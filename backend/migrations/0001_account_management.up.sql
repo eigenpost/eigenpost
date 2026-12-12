@@ -1,6 +1,6 @@
 -- 0001_account_management.up.sql
 --
--- Imapio's users, their mail accounts, two-factor credentials, sessions
+-- Eigenpost's users, their mail accounts, two-factor credentials, sessions
 -- and the administrators' recovery audit trail. Applied with golang-migrate;
 -- this file is plain, hand-written, auditable SQL, no ORM migration DSL.
 --

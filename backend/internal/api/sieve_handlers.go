@@ -52,8 +52,8 @@ type scriptSummaryResponse struct {
 	Active bool   `json:"active"`
 	// Eigenpost marks the script holding Eigenpost's own rules, which the
 	// Filters page shows as rules rather than among the other scripts. Its JSON
-	// name is a stored name kept from before the rename, like the script's.
-	Eigenpost bool `json:"imapio"`
+	// name is a stored name, like the script's.
+	Eigenpost bool `json:"eigenpost"`
 }
 
 type scriptResponse struct {

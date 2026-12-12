@@ -12,7 +12,7 @@ vi.mock('@eigenpost/api', async () => {
 
 import { ApiError, getSession, setAccessToken } from '@/lib/api'
 
-const RECORD_KEY = 'imapio-offline-session'
+const RECORD_KEY = 'eigenpost-offline-session'
 const record = { userId: 'u1', isAdministrator: true, twoFactorEnabled: false, lastAnswerAt: '2026-11-20T10:00:00.000Z' }
 const answer = {
   userId: 'u1',

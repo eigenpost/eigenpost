@@ -142,13 +142,13 @@ func TestAppleProfile(t *testing.T) {
 	if top["PayloadType"] != "Configuration" || top["PayloadVersion"] != 1 {
 		t.Errorf("profile = %v", top)
 	}
-	// The identifiers are stored names kept from before the rename: a phone replaces an
+	// The identifiers are stored names: a phone replaces an
 	// installed profile only when they match.
-	if top["PayloadIdentifier"] != "imapio.calendar.acc1" || p["PayloadIdentifier"] != "imapio.calendar.acc1.caldav" {
-		t.Errorf("identifiers %q and %q, want imapio.calendar.acc1 and imapio.calendar.acc1.caldav", top["PayloadIdentifier"], p["PayloadIdentifier"])
+	if top["PayloadIdentifier"] != "eigenpost.calendar.acc1" || p["PayloadIdentifier"] != "eigenpost.calendar.acc1.caldav" {
+		t.Errorf("identifiers %q and %q, want eigenpost.calendar.acc1 and eigenpost.calendar.acc1.caldav", top["PayloadIdentifier"], p["PayloadIdentifier"])
 	}
 	// The UUIDs come from a stored seed too, so a reinstalled profile replaces the old one.
-	if top["PayloadUUID"] != "F711CC3A-BE8A-5442-B84A-DEB05FAF89EE" {
+	if top["PayloadUUID"] != "3B582F85-7033-5A67-AEAF-91C965C233BF" {
 		t.Errorf("profile UUID %q changed", top["PayloadUUID"])
 	}
 	uuid := strings.ToUpper(p["PayloadUUID"].(string))

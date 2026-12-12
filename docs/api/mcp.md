@@ -4,7 +4,7 @@
 stateless, protocol versions 2026-07-28 and 2025-11-25. It is not part of the app's API; the app manages the
 [connections](assistants.md) that use it.
 
-Every request carries `Authorization: Bearer imapio_ac_…`, a connection secret. Nothing else is accepted, not
+Every request carries `Authorization: Bearer eigenpost_ac_…`, a connection secret. Nothing else is accepted, not
 the app's session cookie or access token: without a valid secret the answer is `401` with
 `WWW-Authenticate: Bearer resource_metadata="<site>/.well-known/oauth-protected-resource"`.
 

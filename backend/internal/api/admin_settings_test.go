@@ -148,7 +148,7 @@ webmail: "https://mail.example.com"
 		{ID: "1001", CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{ID: "2002", CreatedAt: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), Active: true},
 	}}
-	f.fake.SetWebserver(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[{"LogName":"imapio","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
+	f.fake.SetWebserver(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[{"LogName":"eigenpost","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
 	mox, err := mailadmin.NewMox(f.fake.URL, moxtest.Password)
 	if err != nil {
 		t.Fatal(err)
@@ -347,7 +347,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 	if !f.cfg.IsAdminHost("manage.example.org") {
 		t.Error("the hosts aren't in force")
 	}
-	if !strings.Contains(string(f.fake.Webserver()), `"imapio-admin-manage.example.org"`) {
+	if !strings.Contains(string(f.fake.Webserver()), `"eigenpost-admin-manage.example.org"`) {
 		t.Errorf("mox's web server = %s", f.fake.Webserver())
 	}
 	// An address is an admin host too, but mox gets no handler for it.
@@ -375,7 +375,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 	// refused, pointing at the entry as sent; nothing is kept.
 	f.fake.SetWebserver(`{"WebDNSDomainRedirects":[[{"ASCII":"old.example.com","Unicode":""},{"ASCII":"mail.example.com","Unicode":""}]],"WebDomainRedirects":null,"WebHandlers":[
 		{"LogName":"site-blog.example.org","Domain":"blog.example.org","PathRegexp":"^/","WebStatic":{"Root":"/sites/blog"},"DNSDomain":{"ASCII":"blog.example.org","Unicode":""}},
-		{"LogName":"imapio","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
+		{"LogName":"eigenpost","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
 	for body, field := range map[string]string{
 		`{"hosts":["admin.example.net","Blog.example.org."]}`: "hosts[1]",
 		`{"hosts":["old.example.com"]}`:                       "hosts[0]",
@@ -384,7 +384,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 			t.Errorf("PUT %s = %v, want field %s", body, out, field)
 		}
 	}
-	if f.cfg.IsAdminHost("admin.example.net") || f.cfg.IsAdminHost("blog.example.org") || strings.Contains(string(f.fake.Webserver()), "imapio-admin-") {
+	if f.cfg.IsAdminHost("admin.example.net") || f.cfg.IsAdminHost("blog.example.org") || strings.Contains(string(f.fake.Webserver()), "eigenpost-admin-") {
 		t.Errorf("a refused list was kept: %s", f.fake.Webserver())
 	}
 
@@ -394,7 +394,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 	if out := f.expect("PUT", "/api/v1/admin/settings/adminHosts", `{"hosts":["admin.example.net"]}`, 409, "webmail_site_missing"); out["field"] != "hosts" || out["message"] != "The mail server has no site for the webmail yet, so the admin app can't be added beside it." {
 		t.Errorf("refusal = %v", out)
 	}
-	if strings.Contains(string(f.fake.Webserver()), "imapio-admin-") {
+	if strings.Contains(string(f.fake.Webserver()), "eigenpost-admin-") {
 		t.Errorf("mox keeps the hosts: %s", f.fake.Webserver())
 	}
 }

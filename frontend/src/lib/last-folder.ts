@@ -1,9 +1,9 @@
 /**
  * The last folder opened per account on this device (for the start folder
- * "last"): `localStorage["imapio-last-folder"]` maps account id → folder name. Storage
+ * "last"): `localStorage["eigenpost-last-folder"]` maps account id → folder name. Storage
  * is guarded: blocked or malformed storage reads as nothing remembered.
  */
-const STORAGE_KEY = 'imapio-last-folder' // Stored name, kept from before the rename.
+const STORAGE_KEY = 'eigenpost-last-folder'
 
 function readAll(): Record<string, string> {
   try {

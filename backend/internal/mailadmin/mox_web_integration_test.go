@@ -69,7 +69,7 @@ func TestMoxAdminHosts_Real(t *testing.T) {
 		t.Fatal(err)
 	}
 	webmail, err := json.Marshal(map[string]any{
-		"LogName": "imapio", "Domain": "mail.example.com", "PathRegexp": "^/", "DontRedirectPlainHTTP": false, "Compress": false,
+		"LogName": "eigenpost", "Domain": "mail.example.com", "PathRegexp": "^/", "DontRedirectPlainHTTP": false, "Compress": false,
 		"WebStatic": nil, "WebRedirect": nil, "WebInternal": nil, "Name": "",
 		"WebForward": map[string]any{"StripPath": false, "URL": "http://127.0.0.1:8090/", "ResponseHeaders": map[string]string{"Strict-Transport-Security": "max-age=31536000"}},
 		"DNSDomain":  map[string]string{"ASCII": "mail.example.com", "Unicode": ""},
@@ -123,7 +123,7 @@ func TestMoxAdminHosts_Real(t *testing.T) {
 	if err := m.call(ctx, "WebserverConfig", nil, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if h := saved.WebHandlers[0]; h.LogName != "imapio-admin-admin.example.com" || h.Domain != "admin.example.com" || h.WebForward == nil || h.WebForward.URL != "http://127.0.0.1:8090/" {
+	if h := saved.WebHandlers[0]; h.LogName != "eigenpost-admin-admin.example.com" || h.Domain != "admin.example.com" || h.WebForward == nil || h.WebForward.URL != "http://127.0.0.1:8090/" {
 		t.Errorf("first handler = %+v", h)
 	}
 
@@ -153,7 +153,7 @@ func TestMoxAdminHosts_Real(t *testing.T) {
 		Domain     string
 		WebForward *struct{ URL string }
 	}) bool {
-		return h.LogName == "imapio"
+		return h.LogName == "eigenpost"
 	}) {
 		t.Error("the webmail's handler went too")
 	}

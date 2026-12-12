@@ -231,7 +231,7 @@ describe('keeping mail on this device', () => {
 
   it("off set by another tab stops this one's reads", async () => {
     await saveStructure(message(1), structure)
-    window.localStorage.setItem('imapio.keepMail', 'off')
+    window.localStorage.setItem('eigenpost.keepMail', 'off')
     expect(await readStructure(message(1))).toBeNull()
   })
 
@@ -245,7 +245,7 @@ describe('keeping mail on this device', () => {
   it('on again stores mail again', async () => {
     await setKeepsMail(false)
     await setKeepsMail(true)
-    expect(window.localStorage.getItem('imapio.keepMail')).toBeNull()
+    expect(window.localStorage.getItem('eigenpost.keepMail')).toBeNull()
     await saveStructure(message(1), structure)
     expect(await readStructure(message(1))).not.toBeNull()
   })

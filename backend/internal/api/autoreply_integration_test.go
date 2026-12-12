@@ -340,17 +340,17 @@ func testAutoReplyScriptRoutes(t *testing.T, s sieveServer) {
 		}
 	})
 
-	t.Run("with no active script a save creates and activates imapio", func(t *testing.T) {
+	t.Run("with no active script a save creates and activates eigenpost", func(t *testing.T) {
 		r.saveAutoReply(t, a)
 		script := r.stored(t, sieve.AutoReplyScriptName)
 		if !script.Active {
-			t.Fatal("imapio is not active")
+			t.Fatal("eigenpost is not active")
 		}
 		if got, ok := sieve.ParseAutoReply(script.Content); !ok || got != a {
-			t.Fatalf("imapio holds %+v, %v", got, ok)
+			t.Fatalf("eigenpost holds %+v, %v", got, ok)
 		}
 		if rest := sieve.RemoveAutoReply(script.Content); rest != "" {
-			t.Fatalf("imapio holds more than the block: %q", rest)
+			t.Fatalf("eigenpost holds more than the block: %q", rest)
 		}
 	})
 }

@@ -193,7 +193,7 @@ func TestGetAutoReply(t *testing.T) {
 		{
 			name: "broken markers read as off, without the text",
 			script: func(t *testing.T) string {
-				return strings.TrimSuffix(autoReplyBlock(t, awayOn), "# imapio:auto-reply end\r\n")
+				return strings.TrimSuffix(autoReplyBlock(t, awayOn), "# eigenpost:auto-reply end\r\n")
 			},
 			want: noBlock,
 		},
@@ -304,25 +304,25 @@ func TestPutAutoReply_Block(t *testing.T) {
 		wantCalls  []string
 	}{
 		{
-			name:       "none active: a new script imapio, the block only, activated",
-			wantActive: "imapio",
+			name:       "none active: a new script eigenpost, the block only, activated",
+			wantActive: "eigenpost",
 			wantScript: block,
-			wantCalls:  []string{"put imapio", "activate imapio"},
+			wantCalls:  []string{"put eigenpost", "activate eigenpost"},
 		},
 		{
 			name:       "none active, a script of another name is left alone",
 			scripts:    map[string]string{"mine": "keep;\r\n"},
-			wantActive: "imapio",
+			wantActive: "eigenpost",
 			wantScript: block,
 			wantOthers: map[string]string{"mine": "keep;\r\n"},
-			wantCalls:  []string{"put imapio", "activate imapio"},
+			wantCalls:  []string{"put eigenpost", "activate eigenpost"},
 		},
 		{
-			name:       "none active, an old imapio script keeps what it holds",
-			scripts:    map[string]string{"imapio": "keep;\r\n"},
-			wantActive: "imapio",
+			name:       "none active, an old eigenpost script keeps what it holds",
+			scripts:    map[string]string{"eigenpost": "keep;\r\n"},
+			wantActive: "eigenpost",
 			wantScript: block + "keep;\r\n",
-			wantCalls:  []string{"put imapio", "activate imapio"},
+			wantCalls:  []string{"put eigenpost", "activate eigenpost"},
 		},
 		{
 			name:       "a require, then a rule",
@@ -421,7 +421,7 @@ func TestPutAutoReply_Dates(t *testing.T) {
 	if got["start"] != "2026-11-02" || got["end"] != "2026-11-13" {
 		t.Fatalf("read back %v", got)
 	}
-	script := e.m.scripts["imapio"]
+	script := e.m.scripts["eigenpost"]
 	for _, want := range []string{`currentdate :value "ge" "date" "2026-11-02"`, `currentdate :value "le" "date" "2026-11-13"`, `require ["vacation", "date", "relational"];`} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -543,7 +543,7 @@ func TestPutAutoReply_Address(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
 			}
-			script := e.m.scripts["imapio"]
+			script := e.m.scripts["eigenpost"]
 			if tt.want == "" {
 				if strings.Contains(script, ":from") || strings.Contains(script, ":addresses") {
 					t.Fatalf("script names an address:\n%s", script)
@@ -564,7 +564,7 @@ func TestAutoReply_Errors(t *testing.T) {
 	t.Parallel()
 	dial := &sieve.ErrUnavailable{Err: errors.New("dial tcp 192.0.2.7:4190: connection refused")}
 	reauth := &sieve.ErrReauthRequired{Err: errors.New("NO [AUTHENTICATIONFAILED] mail.example.net rejected")}
-	refused := &sieve.ScriptRejected{Name: "imapio", Reason: "mail.example.net: quota exceeded"}
+	refused := &sieve.ScriptRejected{Name: "eigenpost", Reason: "mail.example.net: quota exceeded"}
 	tests := []struct {
 		name        string
 		method      string
@@ -579,7 +579,7 @@ func TestAutoReply_Errors(t *testing.T) {
 		{"PUT, server down", http.MethodPut, func(e *autoReplyEnv) { e.m.extErr = dial }, 502, "imap_unavailable", mailServerUnavailableMessage},
 		{"PUT, sign-in refused", http.MethodPut, func(e *autoReplyEnv) { e.m.extErr = reauth }, 409, "reauth_required", msgMailSignIn},
 		{"PUT, list fails", http.MethodPut, func(e *autoReplyEnv) { e.m.listErr = dial }, 502, "imap_unavailable", mailServerUnavailableMessage},
-		{"PUT, script refused", http.MethodPut, func(e *autoReplyEnv) { e.m.putErr = map[string]error{"imapio": refused} }, 422, "script_rejected", "The mail server rejected the auto-reply"},
+		{"PUT, script refused", http.MethodPut, func(e *autoReplyEnv) { e.m.putErr = map[string]error{"eigenpost": refused} }, 422, "script_rejected", "The mail server rejected the auto-reply"},
 		{"PUT, activate fails", http.MethodPut, func(e *autoReplyEnv) { e.m.activeErr = dial }, 502, "imap_unavailable", mailServerUnavailableMessage},
 		{"PUT, resolver fails", http.MethodPut, func(e *autoReplyEnv) {
 			e.resolve = func(context.Context, string) (sieve.SieveConfig, error) {

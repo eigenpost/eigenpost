@@ -4,7 +4,7 @@
  * and the `cid:` pictures it shows, as `data:` URLs for display. Attachments are not
  * downloaded: they are listed from the structure and kept by part path when the draft
  * saves again or sends. Pictures in the body (a signature's) show as `data:` URLs that
- * remember their part (`data-cid`). A quote Eigenpost wrote (`blockquote.imapio-quote`) becomes the
+ * remember their part (`data-cid`). A quote Eigenpost wrote (`blockquote.eigenpost-quote`) becomes the
  * framed quote again; HTML the editor can't keep (a draft from another mail app) is also
  * kept whole as `original.html`.
  */

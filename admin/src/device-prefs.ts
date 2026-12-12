@@ -9,8 +9,8 @@ export type ThemeChoice = 'system' | 'light' | 'dark'
 
 // `/theme-init.js` (the webmail's, served here too) reads this key before the first paint when there
 // is no preferences copy, which there never is on the admin host. Keep it in sync with that file.
-export const THEME_KEY = 'imapio-theme' // Stored name, kept from before the rename.
-export const LANGUAGE_KEY = 'imapio-admin-language' // Stored name, kept from before the rename.
+export const THEME_KEY = 'eigenpost-theme'
+export const LANGUAGE_KEY = 'eigenpost-admin-language'
 
 function read(key: string): string | null {
   try {

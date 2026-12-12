@@ -117,7 +117,7 @@ interface Remembered {
   contacts: string
 }
 
-export const REMEMBERED_KEY = 'imapio-admin-import:' // Stored name, kept from before the rename.
+export const REMEMBERED_KEY = 'eigenpost-admin-import:'
 
 function recall(domain: string): Remembered | undefined {
   try {

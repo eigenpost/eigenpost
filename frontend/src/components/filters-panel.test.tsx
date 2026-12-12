@@ -245,8 +245,8 @@ describe('FiltersPanel', () => {
           scripts: [
             { name: 'a', active: true },
             { name: 'b', active: false },
-            { name: 'imapio', active: false },
-            { name: 'mine', active: false, imapio: true },
+            { name: 'eigenpost', active: false },
+            { name: 'mine', active: false, eigenpost: true },
           ],
         }),
       )
@@ -256,13 +256,13 @@ describe('FiltersPanel', () => {
       expect(screen.getByRole('heading', { name: 'Other filter scripts' })).toBeInTheDocument()
       expect(screen.getByText('a')).toBeInTheDocument()
       expect(screen.getByText('b')).toBeInTheDocument()
-      expect(screen.queryByText('imapio')).not.toBeInTheDocument()
+      expect(screen.queryByText('eigenpost')).not.toBeInTheDocument()
       expect(screen.queryByText('mine')).not.toBeInTheDocument()
       expect(screen.getByText('active')).toBeInTheDocument()
     })
 
     it('is not shown when there are none', () => {
-      mockedUseSieveScripts.mockReturnValue(scriptsResult({ scripts: [{ name: 'imapio', active: true, imapio: true }] }))
+      mockedUseSieveScripts.mockReturnValue(scriptsResult({ scripts: [{ name: 'eigenpost', active: true, eigenpost: true }] }))
 
       render(<FiltersPanel accountId="test" />)
 

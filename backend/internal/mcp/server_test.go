@@ -797,7 +797,7 @@ func TestUnauthorized(t *testing.T) {
 		"no header":        func(*http.Request) {},
 		"unknown secret":   func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+auth.AssistantSecretPrefix+"nope") },
 		"app access token": func(r *http.Request) { r.Header.Set("Authorization", "Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig") },
-		"session cookie":   func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "imapio_session", Value: "abc"}) },
+		"session cookie":   func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "eigenpost_session", Value: "abc"}) },
 		"basic":            func(r *http.Request) { r.SetBasicAuth("alice", "secret") },
 	} {
 		t.Run(name, func(t *testing.T) {

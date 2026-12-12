@@ -19,9 +19,9 @@ import (
 )
 
 // ProviderFlowCookie holds a provider sign-in in progress between start and
-// callback. A stored name kept from before the rename; the sealed flow is bound
-// to it too.
-const ProviderFlowCookie = "imapio_provider_flow"
+// callback. A stored name; the sealed
+// flow is bound to it too.
+const ProviderFlowCookie = "eigenpost_provider_flow"
 
 // providerFlowTTL is how long a person has at the provider before the
 // sign-in has to start over.

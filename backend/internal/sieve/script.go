@@ -7,16 +7,16 @@ import (
 
 // ScriptName is the script Eigenpost keeps its rules in, and creates and
 // activates for the auto-reply when the account has no active script.
-// A stored name kept from before the rename: the script lives on people's mail servers.
-const ScriptName = "imapio"
+// A stored name: the script lives on people's mail servers.
+const ScriptName = "eigenpost"
 
 // Eigenpost owns marked blocks inside a script: a header comment line
-// `# imapio:<name> <json>`, Sieve text, and a footer `# imapio:<name> end`.
+// `# eigenpost:<name> <json>`, Sieve text, and a footer `# eigenpost:<name> end`.
 // The JSON on the header is the block's source of truth; the text between is
 // regenerated on every save, and nothing outside a block is ever changed.
 const (
-	// A stored name kept from before the rename: saved scripts carry these markers.
-	markerPrefix   = "# imapio:"
+	// A stored name: saved scripts carry these markers.
+	markerPrefix   = "# eigenpost:"
 	blockAutoReply = "auto-reply"
 	blockRules     = "rules"
 )
@@ -27,9 +27,8 @@ var blockOrder = []string{blockAutoReply, blockRules}
 
 // requireMarker ends the one require line Eigenpost writes for its rules. Sieve
 // accepts require only before every other command, so it can't live inside
-// the rules block, which follows the auto-reply's commands. A stored name kept
-// from before the rename, like the block markers.
-const requireMarker = "# imapio:require"
+// the rules block, which follows the auto-reply's commands. A stored name, like the block markers.
+const requireMarker = "# eigenpost:require"
 
 func blockHeaderPrefix(name string) string { return markerPrefix + name + " " }
 func blockFooter(name string) string       { return markerPrefix + name + " end" }

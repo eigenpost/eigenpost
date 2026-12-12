@@ -8,7 +8,7 @@
  */
 import { keepsMail } from '@/lib/mail-cache/db'
 
-const OFFLINE_SESSION_KEY = 'imapio-offline-session' // Stored name, kept from before the rename.
+const OFFLINE_SESSION_KEY = 'eigenpost-offline-session'
 /** Writing on every answer would be wasted work: a minute's precision is plenty. */
 const ANSWER_INTERVAL_MS = 60_000
 

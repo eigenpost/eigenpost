@@ -1,26 +1,26 @@
-# Postgres for the dev stack. Owns the shared `imapio` network; `make down`
+# Postgres for the dev stack. Owns the shared `eigenpost` network; `make down`
 # leaves it running, `make db-down` stops it (data stays in the volume).
-name: imapio-database
+name: eigenpost-database
 
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: imapio
-      POSTGRES_USER: imapio
-      POSTGRES_PASSWORD: imapio
+      POSTGRES_DB: eigenpost
+      POSTGRES_USER: eigenpost
+      POSTGRES_PASSWORD: eigenpost
     volumes:
       - postgres:/var/lib/postgresql/data
-    networks: [imapio]
+    networks: [eigenpost]
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "imapio", "-d", "imapio"]
+      test: ["CMD", "pg_isready", "-U", "eigenpost", "-d", "eigenpost"]
       interval: 2s
       retries: 15
 
 networks:
-  imapio:
-    name: imapio
+  eigenpost:
+    name: eigenpost
 
 volumes:
   postgres:
-    name: imapio-postgres
+    name: eigenpost-postgres

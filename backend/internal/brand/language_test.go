@@ -67,7 +67,7 @@ func TestBrandScriptHostLanguage(t *testing.T) {
 // the preferences, then prints the language and direction it set.
 const languageHarness = `
 const prefs = process.env.PREFS;
-const store = new Map(prefs === undefined ? [] : [['imapio-preferences', prefs]]);
+const store = new Map(prefs === undefined ? [] : [['eigenpost-preferences', prefs]]);
 globalThis.window = globalThis;
 Object.defineProperty(globalThis, 'navigator', {value: {languages: JSON.parse(process.env.LANGS)}, configurable: true});
 globalThis.localStorage = {

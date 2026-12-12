@@ -18,10 +18,10 @@ const webmailConf = `{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebH
 	{"LogName":"own","Domain":"www.example.com","PathRegexp":"^/","DontRedirectPlainHTTP":false,"Compress":true,
 	 "WebStatic":{"StripPrefix":"","Root":"/www","ListFiles":false,"ContinueNotFound":false,"ResponseHeaders":null},
 	 "WebRedirect":null,"WebForward":null,"WebInternal":null,"Name":"own","DNSDomain":{"ASCII":"www.example.com","Unicode":""}},
-	{"LogName":"imapio","Domain":"mail.example.com","PathRegexp":"^/","DontRedirectPlainHTTP":false,"Compress":false,
+	{"LogName":"eigenpost","Domain":"mail.example.com","PathRegexp":"^/","DontRedirectPlainHTTP":false,"Compress":false,
 	 "WebStatic":null,"WebRedirect":null,
 	 "WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":{"Strict-Transport-Security":"max-age=31536000"}},
-	 "WebInternal":null,"Name":"imapio","DNSDomain":{"ASCII":"mail.example.com","Unicode":""}}]}`
+	 "WebInternal":null,"Name":"eigenpost","DNSDomain":{"ASCII":"mail.example.com","Unicode":""}}]}`
 
 type handlerView struct {
 	LogName    string
@@ -60,7 +60,7 @@ func TestMoxAdminHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	hs := handlers(t, fake.Webserver())
-	if got, want := logNames(hs), []string{"imapio-admin-admin.example.com", "imapio-admin-manage.example.org", "own", "imapio"}; !reflect.DeepEqual(got, want) {
+	if got, want := logNames(hs), []string{"eigenpost-admin-admin.example.com", "eigenpost-admin-manage.example.org", "own", "eigenpost"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("handlers = %v, want %v", got, want)
 	}
 	// Each new one forwards as the webmail's does, for every path.
@@ -86,13 +86,13 @@ func TestMoxAdminHosts(t *testing.T) {
 	if err := m.SetAdminHosts(ctx, []string{"manage.example.org"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := logNames(handlers(t, fake.Webserver())), []string{"imapio-admin-manage.example.org", "own", "imapio"}; !reflect.DeepEqual(got, want) {
+	if got, want := logNames(handlers(t, fake.Webserver())), []string{"eigenpost-admin-manage.example.org", "own", "eigenpost"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("handlers = %v, want %v", got, want)
 	}
 	if err := m.SetAdminHosts(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := logNames(handlers(t, fake.Webserver())), []string{"own", "imapio"}; !reflect.DeepEqual(got, want) {
+	if got, want := logNames(handlers(t, fake.Webserver())), []string{"own", "eigenpost"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("handlers = %v, want %v", got, want)
 	}
 }
@@ -118,7 +118,7 @@ func TestMoxAdminHostsSkipsAddresses(t *testing.T) {
 	if err := m.SetAdminHosts(ctx, []string{"192.0.2.10", "admin.example.com", "2001:db8::5"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := logNames(handlers(t, fake.Webserver())), []string{"imapio-admin-admin.example.com", "own", "imapio"}; !reflect.DeepEqual(got, want) {
+	if got, want := logNames(handlers(t, fake.Webserver())), []string{"eigenpost-admin-admin.example.com", "own", "eigenpost"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("handlers = %v, want %v", got, want)
 	}
 	// Addresses alone change nothing, so nothing is saved.

@@ -1,10 +1,10 @@
 /**
  * The last mail URL shown in this tab: `/` (Back to Mail) returns to it,
  * open message and search included. Kept per signed-in user in
- * `sessionStorage["imapio-last-mail-url"]`, so it lasts for the tab only. Storage is
+ * `sessionStorage["eigenpost-last-mail-url"]`, so it lasts for the tab only. Storage is
  * guarded: blocked or malformed storage reads as nothing remembered.
  */
-const STORAGE_KEY = 'imapio-last-mail-url' // Stored name, kept from before the rename.
+const STORAGE_KEY = 'eigenpost-last-mail-url'
 
 interface LastMailUrl {
   userId: string

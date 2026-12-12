@@ -68,7 +68,7 @@ on `#ffffff`, highlight `#e4572e` in light and `#ff6b42` in dark, and warm surfa
 dark `#141514`). The stylesheet's own values stay neutral, so a brand that sets only some colours keeps neutral ones
 for the rest, never Eigenpost's.
 
-With no match, it applies only a brand the app stored earlier under `imapio-brand` in `localStorage`, if any. Which
+With no match, it applies only a brand the app stored earlier under `eigenpost-brand` in `localStorage`, if any. Which
 brand wins is pinned by the [brand choice vectors](#test-vectors-brand-choice).
 
 ### Brand object
@@ -217,18 +217,18 @@ that it doesn't run.
 
 ## Browser storage
 
-The `imapio` in these keys is a stored name, kept from before the rename so browsers keep what they hold.
+Browsers keep what they hold under these keys, so they never change.
 
 | Key | Where | Holds | Removed |
 |---|---|---|---|
-| `imapio-brand` | localStorage | The signed-in person's brand, so it shows before sign-in next time | As the [brand choice vectors](#test-vectors-brand-choice) say |
-| `imapio-offline-session` | localStorage | `{ userId, isAdministrator, twoFactorEnabled, lastAnswerAt }` | On session end, and when "Keep mail on this device" goes off |
-| `imapio.keepMail` | localStorage | `off` when the person turned the mail cache off; never stored as on | — |
-| `imapio.notifyOfferDismissed` | localStorage | `"1"` after the notification offer's Not now | — |
+| `eigenpost-brand` | localStorage | The signed-in person's brand, so it shows before sign-in next time | As the [brand choice vectors](#test-vectors-brand-choice) say |
+| `eigenpost-offline-session` | localStorage | `{ userId, isAdministrator, twoFactorEnabled, lastAnswerAt }` | On session end, and when "Keep mail on this device" goes off |
+| `eigenpost.keepMail` | localStorage | `off` when the person turned the mail cache off; never stored as on | — |
+| `eigenpost.notifyOfferDismissed` | localStorage | `"1"` after the notification offer's Not now | — |
 | `meta` store, key `accounts` | mail cache (IndexedDB) | The last `GET /accounts` reply | With the cache |
-| `open` in the IndexedDB database `imapio-push` | worker and app | The message a tapped notification opens | Read once, then deleted |
-| `imapio-reopen-drafts` | sessionStorage | Draft UIDs to reopen after an update reload | Read once, then removed |
-| `imapio-shell-<version>` | Cache Storage | The app's own files | When a newer version takes over |
+| `open` in the IndexedDB database `eigenpost-push` | worker and app | The message a tapped notification opens | Read once, then deleted |
+| `eigenpost-reopen-drafts` | sessionStorage | Draft UIDs to reopen after an update reload | Read once, then removed |
+| `eigenpost-shell-<version>` | Cache Storage | The app's own files | When a newer version takes over |
 
 "Keep mail" is per device, not a synced preference: a shared computer's choice must not change the person's other
 devices. Unreadable storage counts as on.
@@ -238,7 +238,7 @@ devices. Unreadable storage counts as on.
 The app keeps recently read mail in IndexedDB so it opens without waiting for the server. There is no API for it; it
 caches the API's own replies.
 
-The database is `imapio-cache-<userId>`. Every `imapio-cache-*` database is deleted when a session ends (sign-out,
+The database is `eigenpost-cache-<userId>`. Every `eigenpost-cache-*` database is deleted when a session ends (sign-out,
 expiry, a 401 at start), since nobody is signed in then. Every operation is guarded: a failure logs once and behaves as
 a miss or a no-op, and a read slower than 1 s counts as a miss. Each value also carries its `size`.
 
@@ -266,7 +266,7 @@ a miss or a no-op, and a read slower than 1 s counts as a miss. Each value also 
 | Prefetch of a message | only GET structure and parts (Peek); no flag request |
 | `saveData` true | no prefetch, no folder first pages |
 | Keep mail off | every read misses, every write is a no-op, no prefetch, no folder first pages |
-| Keep mail turned off | every `imapio-cache-*` database deleted; other tabs stop using theirs |
+| Keep mail turned off | every `eigenpost-cache-*` database deleted; other tabs stop using theirs |
 | Sign-out with keep mail off | stays off on this device |
 | Signed in, folders known | first page read for each Sent, Drafts, Archive, Spam, Trash with none kept, one at a time, after fetching ahead has finished, each once per session |
 | That read fails | logged once; unreachable or re-auth stops the run, anything else moves on |

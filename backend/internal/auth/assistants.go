@@ -46,9 +46,9 @@ const (
 
 const (
 	// AssistantSecretPrefix starts every connection secret, so people and
-	// secret scanners can tell what it is. A stored name kept from before the
-	// rename: secrets already handed out start with it.
-	AssistantSecretPrefix = "imapio_ac_"
+	// secret scanners can tell what it is. A stored name:
+	// secrets already handed out start with it.
+	AssistantSecretPrefix = "eigenpost_ac_"
 	// MaxAssistantName is the longest name, in characters, after trimming.
 	MaxAssistantName = 80
 	// AssistantActivityPageSize is how many activity entries one page holds.

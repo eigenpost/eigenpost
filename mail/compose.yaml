@@ -1,7 +1,7 @@
 # Greenmail, a disposable mail server for development: test@example.com (login test / testpass).
 # IMAP published on :3143 for a local mail client; the backend uses greenmail:3143 and SMTP on
 # greenmail:3025 (not published; only the backend sends).
-name: imapio-mail
+name: eigenpost-mail
 
 services:
   greenmail:
@@ -10,7 +10,7 @@ services:
       GREENMAIL_OPTS: -Dgreenmail.setup.test.imap -Dgreenmail.setup.test.smtp -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=test:testpass@example.com
     ports:
       - "3143:3143"
-    networks: [imapio]
+    networks: [eigenpost]
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3143"]
       interval: 2s
@@ -20,7 +20,7 @@ services:
   # arrives in Greenmail, so in dev an auto-reply is saved and read back but never fires.
   dovecot:
     build: ../docker/dovecot
-    networks: [imapio]
+    networks: [eigenpost]
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4190"]
       interval: 2s
@@ -45,7 +45,7 @@ services:
     volumes:
       - ../docker/stalwart/start.sh:/start.sh:ro
       - ../.dev/stalwart:/shared
-    networks: [imapio]
+    networks: [eigenpost]
     healthcheck:
       test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://127.0.0.1:8080/healthz/live"]
       interval: 2s
@@ -77,7 +77,7 @@ services:
       - ../.dev/mox-ca:/mox-ca
     ports:
       - "127.0.0.1:1080:1080"
-    networks: [imapio]
+    networks: [eigenpost]
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:1080/admin/"]
       interval: 2s
@@ -96,19 +96,19 @@ services:
       - ../backend:/src
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
-    networks: [imapio]
+    networks: [eigenpost]
     command: ["go", "run", "./cmd/seed"]
 
 networks:
-  imapio:
-    name: imapio
+  eigenpost:
+    name: eigenpost
     external: true
 
 volumes:
   # Shared Go caches, created by make.
   go-mod:
-    name: imapio-go-mod
+    name: eigenpost-go-mod
     external: true
   go-build:
-    name: imapio-go-build
+    name: eigenpost-go-build
     external: true

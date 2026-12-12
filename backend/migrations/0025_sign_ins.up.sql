@@ -1,6 +1,6 @@
 -- 0025_sign_ins.up.sql
 --
--- Each sign-in to Imapio of an address that belongs to a user, so people can see where their account was
+-- Each sign-in to Eigenpost of an address that belongs to a user, so people can see where their account was
 -- used and end sessions they don't recognise. Kept 30 days by the server's daily pruning. Attempts for
 -- addresses that belong to no one aren't kept. The sign-in that started a session keeps the session's
 -- SHA-256, as the sessions table does, so the list can mark the one in use without the database holding a

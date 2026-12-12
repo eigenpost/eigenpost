@@ -1,5 +1,5 @@
 # --- Go (backend/) ---
-backend/imapio
+backend/eigenpost
 backend/seed
 backend/*.exe
 **/*.test

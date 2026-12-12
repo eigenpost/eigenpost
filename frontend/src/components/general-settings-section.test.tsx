@@ -234,13 +234,13 @@ describe('Offline storage', () => {
   it('turning it off removes the offline sign-in record', async () => {
     const user = userEvent.setup()
     localStorage.setItem(
-      'imapio-offline-session',
+      'eigenpost-offline-session',
       JSON.stringify({ userId: 'u1', isAdministrator: false, twoFactorEnabled: false, lastAnswerAt: '2026-11-20T10:00:00.000Z' }),
     )
     renderSection()
     await screen.findByText(/kB on this device$/)
     await user.click(keepSwitch())
-    expect(localStorage.getItem('imapio-offline-session')).toBeNull()
+    expect(localStorage.getItem('eigenpost-offline-session')).toBeNull()
   })
 
   it('opens off on a device that turned it off', () => {

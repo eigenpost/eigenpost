@@ -8,13 +8,13 @@
   var prefs = {};
   var legacyTheme = null;
   try {
-    // Stored names, kept from before the rename.
-    var copy = JSON.parse(localStorage.getItem('imapio-preferences') || 'null');
+    // Saved under these keys; they never change.
+    var copy = JSON.parse(localStorage.getItem('eigenpost-preferences') || 'null');
     if (copy && typeof copy === 'object') {
       if (copy.pending && typeof copy.pending === 'object') pending = copy.pending;
       if (copy.prefs && typeof copy.prefs === 'object') prefs = copy.prefs;
     }
-    legacyTheme = localStorage.getItem('imapio-theme');
+    legacyTheme = localStorage.getItem('eigenpost-theme');
   } catch {
     pending = {}; // storage blocked or the copy unreadable: the defaults
     prefs = {};

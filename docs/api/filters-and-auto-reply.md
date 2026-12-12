@@ -18,12 +18,11 @@ Every route is under `/api/v1/accounts/{accountID}` and needs the access token. 
 `GET .../sieve/scripts` →
 
 ```json
-{"scripts": [{"name": "my-filters", "active": true, "imapio": false}, {"name": "imapio", "active": false, "imapio": true}]}
+{"scripts": [{"name": "my-filters", "active": true, "eigenpost": false}, {"name": "eigenpost", "active": false, "eigenpost": true}]}
 ```
 
-`imapio` is true for Eigenpost's own script, which the "other filter scripts" list leaves out. The script's name
-`imapio`, its `# imapio:` markers and this field are stored names, kept from before the rename (see
-[Stored names](../architecture.md#stored-names)).
+`eigenpost` is true for Eigenpost's own script, which the "other filter scripts" list leaves out. The script is named
+`eigenpost` on the mail server and marks its parts with `# eigenpost:` lines.
 
 ### Read a script
 
@@ -57,7 +56,7 @@ active script, the auto-reply reads as off.
 
 ## Filter rules
 
-Eigenpost's own rules, kept in its script's `# imapio:rules` block.
+Eigenpost's own rules, kept in its script's `# eigenpost:rules` block.
 
 | Method and path | Request | Response |
 |---|---|---|
@@ -101,21 +100,21 @@ characters; a name of at most 100 characters; at most one `move` or `delete` per
 ### Script layout
 
 ```
-require ["fileinto", "imap4flags", …]; # imapio:require   (the rules' needs only; first line; gone when none)
+require ["fileinto", "imap4flags", …]; # eigenpost:require   (the rules' needs only; first line; gone when none)
 require ["vacation", …];                                  (the auto-reply's own, unchanged inside its block)
-# imapio:auto-reply {…}
+# eigenpost:auto-reply {…}
 …
-# imapio:auto-reply end
-# imapio:rules {"v":1,"rules":[…]}
+# eigenpost:auto-reply end
+# eigenpost:rules {"v":1,"rules":[…]}
 <generated rules>
-# imapio:rules end
+# eigenpost:rules end
 <any other text, unchanged>
 ```
 
 ### Test vectors: rule generation
 
 Lines end in CRLF in the script. They're shown here without the CRLF. The vectors assume the server offers
-`comparator-i;unicode-casemap`, which then joins the `# imapio:require` line.
+`comparator-i;unicode-casemap`, which then joins the `# eigenpost:require` line.
 
 | Rule | Generated Sieve |
 |---|---|
@@ -165,11 +164,11 @@ Lines end in CRLF in the script. They're shown here without the CRLF. The vector
 
 ### The block
 
-Header: `# imapio:auto-reply ` followed by compact JSON of `{on, subject, body, start?, end?, days}`. Footer:
-`# imapio:auto-reply end`. Strings use Sieve quoted-string escaping: `\` → `\\`, `"` → `\"`. Body line breaks are kept
+Header: `# eigenpost:auto-reply ` followed by compact JSON of `{on, subject, body, start?, end?, days}`. Footer:
+`# eigenpost:auto-reply end`. Strings use Sieve quoted-string escaping: `\` → `\\`, `"` → `\"`. Body line breaks are kept
 as CRLF inside the quoted string.
 
-The block goes in the active script, or in a new script `imapio` when none is active. Its test always includes these
+The block goes in the active script, or in a new script `eigenpost` when none is active. Its test always includes these
 guards; with `dates`, the two `currentdate` tests come first:
 
 ```sieve
@@ -185,7 +184,7 @@ Without `dates`, the test is `allof (` these three `)`. `:from` and `:addresses`
 
 | Script before | Saved | Script after |
 |---|---|---|
-| (none active) | on | new script `imapio` = block only, activated |
+| (none active) | on | new script `eigenpost` = block only, activated |
 | `require ["fileinto"];\r\nif … { fileinto "X"; }` | on | `require ["fileinto"];` + block + `if … { fileinto "X"; }` |
 | `# my rules\r\nrequire "fileinto";\r\nrequire "imap4flags";\r\nkeep;` | on | both requires, then block, then `keep;` |
 | script with block | off | same block with `if false {` as its test |

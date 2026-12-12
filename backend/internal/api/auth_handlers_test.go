@@ -563,7 +563,7 @@ func TestHandleLogin_OK_SetsSessionCookie(t *testing.T) {
 	res := rec.Result()
 	var found *http.Cookie
 	for _, c := range res.Cookies() {
-		if c.Name == "imapio_session" {
+		if c.Name == "eigenpost_session" {
 			found = c
 		}
 	}
@@ -711,7 +711,7 @@ func TestHandleLogout_NoContent_ClearsCookie(t *testing.T) {
 	handler := NewAuthHandlers(svc, true)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
-	req.AddCookie(&http.Cookie{Name: "imapio_session", Value: "sesstoken"})
+	req.AddCookie(&http.Cookie{Name: "eigenpost_session", Value: "sesstoken"})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -724,7 +724,7 @@ func TestHandleLogout_NoContent_ClearsCookie(t *testing.T) {
 
 	var cleared *http.Cookie
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "imapio_session" {
+		if c.Name == "eigenpost_session" {
 			cleared = c
 		}
 	}
@@ -775,7 +775,7 @@ func TestHandleGetSession_OK(t *testing.T) {
 	handler := NewAuthHandlers(svc, true)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/session", nil)
-	req.AddCookie(&http.Cookie{Name: "imapio_session", Value: "sesstoken"})
+	req.AddCookie(&http.Cookie{Name: "eigenpost_session", Value: "sesstoken"})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -836,7 +836,7 @@ func TestHandleGetSession_Unauthenticated_InvalidSession(t *testing.T) {
 	handler := NewAuthHandlers(svc, true)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/session", nil)
-	req.AddCookie(&http.Cookie{Name: "imapio_session", Value: "bogus"})
+	req.AddCookie(&http.Cookie{Name: "eigenpost_session", Value: "bogus"})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 

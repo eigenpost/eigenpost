@@ -38,7 +38,7 @@ import {
 
 const ADDRESS = 'https://mail.example.com/mcp'
 const writeText = vi.fn<(text: string) => Promise<void>>()
-const SECRET = `imapio_ac_${'A'.repeat(43)}`
+const SECRET = `eigenpost_ac_${'A'.repeat(43)}`
 
 function account(id: string, address: string): AccountListItem {
   return { id, imapUsername: address, address, isPrimary: id === 'acc-1', credentialStatus: 'ok' }

@@ -372,9 +372,9 @@ export function languageOf(prefs: Preferences): string | null {
 // --- This device's copy ----------------------------------------------------------
 
 /** Keep in sync with the pre-paint script, `frontend/public/theme-init.js`. */
-export const LOCAL_KEY = 'imapio-preferences' // Stored name, kept from before the rename.
+export const LOCAL_KEY = 'eigenpost-preferences'
 /** Before preferences, the theme lived alone here. Read once into the copy, then removed. */
-export const LEGACY_THEME_KEY = 'imapio-theme' // Stored name, kept from before the rename.
+export const LEGACY_THEME_KEY = 'eigenpost-theme'
 /** Fired in this tab after the copy is written (other tabs get `storage`). */
 export const PREFERENCES_EVENT = 'eigenpost:preferences-change'
 

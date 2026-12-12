@@ -266,8 +266,8 @@ volumes:
   mox-ca:
   # Shared Go caches, created by make.
   go-mod:
-    name: imapio-go-mod
+    name: eigenpost-go-mod
     external: true
   go-build:
-    name: imapio-go-build
+    name: eigenpost-go-build
     external: true

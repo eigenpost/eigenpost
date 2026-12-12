@@ -374,11 +374,11 @@ The compose format is the `composeFormat` preference: `"rich"` (default) or `"pl
 ### Test vectors: outgoing quote
 
 The wrapper is
-`<blockquote type="cite" class="imapio-quote" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">`:
-the usual quote bar, inline so every mail app shows it. The class is a stored name, kept from before the rename
-so quotes in mail already sent are still found.
+`<blockquote type="cite" class="eigenpost-quote" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">`:
+the usual quote bar, inline so every mail app shows it. Quotes in mail already sent carry
+the class, so it never changes.
 
-| Original (sanitised) | Written inside `blockquote.imapio-quote` |
+| Original (sanitised) | Written inside `blockquote.eigenpost-quote` |
 |---|---|
 | `<html><head><style>p{color:red}</style></head><body><p>Hi</p></body></html>` | `<p>Hi</p>` |
 | `<link rel="stylesheet" href="https://example.com/a.css"><p>Hi</p>` | `<p>Hi</p>` |
