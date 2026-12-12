@@ -30,7 +30,7 @@ import { suppressedReason } from '@/suppressed-reason'
 import { adminErrorText, mailChangeErrorText } from '@/use-admin'
 import { useOfflineReason } from '@/offline'
 import { isPattern } from '@/patterns'
-import { formatCount, formatSize } from '@/format'
+import { formatCount, formatSize } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 
 export interface MailboxTabProps {

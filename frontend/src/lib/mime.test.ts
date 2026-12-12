@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { charsetOf, decodeEncodedWords, decodePartText, formatBytes } from '@/lib/mime'
+import { charsetOf, decodeEncodedWords, decodePartText } from '@/lib/mime'
 
 function bodyText(contentType: string, body: Uint8Array): string {
   return decodePartText(body, charsetOf(contentType))
@@ -74,16 +74,5 @@ describe('decodeEncodedWords', () => {
 
   it('passes plain ASCII text through unchanged', () => {
     expect(decodeEncodedWords('Plain Subject')).toBe('Plain Subject')
-  })
-})
-
-describe('formatBytes', () => {
-  it('formats small byte counts as bytes', () => {
-    expect(formatBytes(512)).toBe('512 B')
-  })
-
-  it('formats kilobytes and megabytes with one decimal under 10', () => {
-    expect(formatBytes(2048)).toBe('2.0 KB')
-    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB')
   })
 })
