@@ -200,14 +200,14 @@ describe('Offline storage', () => {
     renderSection()
     expect(keepSwitch()).toHaveAccessibleDescription('Mail kept on this device so it opens faster. Removed when you sign out.')
     expect(keepSwitch()).toBeChecked()
-    expect(await screen.findByText(/KB on this device$/)).toBeInTheDocument()
+    expect(await screen.findByText(/kB on this device$/)).toBeInTheDocument()
     expect(removeMail()).toBeEnabled()
   })
 
   it('Remove mail empties with no confirm and shows the new size', async () => {
     const user = userEvent.setup()
     renderSection()
-    await screen.findByText(/KB on this device$/)
+    await screen.findByText(/kB on this device$/)
     vi.mocked(cacheSize).mockResolvedValue(0)
     await user.click(screen.getByRole('button', { name: 'Remove mail' }))
     expect(emptyCache).toHaveBeenCalledTimes(1)
@@ -217,7 +217,7 @@ describe('Offline storage', () => {
   it('turning it off hides the size and Remove mail; on brings them back', async () => {
     const user = userEvent.setup()
     renderSection()
-    await screen.findByText(/KB on this device$/)
+    await screen.findByText(/kB on this device$/)
 
     vi.mocked(cacheSize).mockResolvedValue(0)
     await user.click(keepSwitch())
@@ -234,13 +234,13 @@ describe('Offline storage', () => {
   it('turning it off removes the offline sign-in record', async () => {
     const user = userEvent.setup()
     localStorage.setItem(
-      'imapio-offline-session',
+      'eigenpost-offline-session',
       JSON.stringify({ userId: 'u1', isAdministrator: false, twoFactorEnabled: false, lastAnswerAt: '2026-11-20T10:00:00.000Z' }),
     )
     renderSection()
-    await screen.findByText(/KB on this device$/)
+    await screen.findByText(/kB on this device$/)
     await user.click(keepSwitch())
-    expect(localStorage.getItem('imapio-offline-session')).toBeNull()
+    expect(localStorage.getItem('eigenpost-offline-session')).toBeNull()
   })
 
   it('opens off on a device that turned it off', () => {

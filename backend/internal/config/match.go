@@ -101,80 +101,13 @@ func glob(pattern, s string) bool {
 	return px == len(pattern)
 }
 
-// AccessList is an allow list and a block list: the block list
-// wins, and an empty allow list allows every address not blocked.
+// AccessList is an older allow list and block list, read only into the
+// access rules: the block list wins, and an empty allow list allows every
+// address not blocked.
 type AccessList struct {
 	allow []Pattern
 	block []Pattern
 }
-
-// Allowed reports whether the address may pass. The address is normalised
-// first; a value that is not an address (a legacy IMAP username) passes
-// only when the allow list is empty or matches everything, and no block entry
-// matches everything.
-func (l AccessList) Allowed(address string) bool {
-	for _, p := range l.block {
-		if p.Match(address) {
-			return false
-		}
-	}
-	if len(l.allow) == 0 {
-		return true
-	}
-	for _, p := range l.allow {
-		if p.Match(address) {
-			return true
-		}
-	}
-	return false
-}
-
-// Blocked reports whether a block entry refuses the address, whatever the
-// allow list says.
-func (l AccessList) Blocked(address string) bool {
-	for _, p := range l.block {
-		if p.Match(address) {
-			return true
-		}
-	}
-	return false
-}
-
-// domainBlocked reports whether a block entry shuts out the whole domain.
-func (l AccessList) domainBlocked(domain string) bool {
-	for _, p := range l.block {
-		if strings.Trim(p.local, "*") == "" && p.matchDomain(domain) {
-			return true
-		}
-	}
-	return false
-}
-
-// domainAllowed reports whether some address in the domain may pass: no
-// block entry shuts out the whole domain, and the allow list is empty or
-// has an entry in it. An entry naming one mailbox shuts out only that one.
-func (l AccessList) domainAllowed(domain string) bool {
-	for _, p := range l.block {
-		if strings.Trim(p.local, "*") == "" && p.matchDomain(domain) {
-			return false
-		}
-	}
-	if len(l.allow) == 0 {
-		return true
-	}
-	for _, p := range l.allow {
-		if p.matchDomain(domain) {
-			return true
-		}
-	}
-	return false
-}
-
-// Allow returns the allow entries, lower-cased.
-func (l AccessList) Allow() []string { return patternStrings(l.allow) }
-
-// Block returns the block entries, lower-cased.
-func (l AccessList) Block() []string { return patternStrings(l.block) }
 
 func patternStrings(ps []Pattern) []string {
 	out := make([]string, len(ps))

@@ -63,6 +63,7 @@ import { SendButton } from '@/components/compose/send-button'
 import { archiveAfterSend, unarchiveAfterSend } from '@/components/compose/archive-after-send'
 import { describeActionError } from '@/components/message-list/helpers'
 import { formatSendTime } from '@eigenpost/i18n/format-date'
+import { formatSize } from '@eigenpost/i18n/format-number'
 import { useCorrespondents } from '@/hooks/use-correspondents'
 import { useContacts, withContactsFirst } from '@/hooks/use-contacts'
 import { AddressField } from '@/components/compose/address-field'
@@ -82,7 +83,6 @@ import {
   NO_SIGNATURE,
   SAVE_STATUS,
   fileIcon,
-  formatFileSize,
   hashText,
   initialForm,
   initialFormState,
@@ -144,7 +144,7 @@ export interface ComposeInitialValues {
   conversation?: { accountId: string; folder: string; members: BulkTarget[] }
 }
 
-/** A reply's or forward's original: HTML shown framed and sent as `blockquote.imapio-quote`;
+/** A reply's or forward's original: HTML shown framed and sent as `blockquote.eigenpost-quote`;
  * plain text (`text`) sent as the editor HTML its plain-text quote makes. */
 export interface ComposeQuote extends QuotedOriginal {
   /** The attribution line (reply) or forward header block, written above the quote. */
@@ -1099,7 +1099,7 @@ export function ComposeView({
                       <span className="flex flex-col leading-tight">
                         <span dir="auto" className="max-w-36 truncate text-xs font-medium">{item.filename}</span>
                         {item.kept && (
-                          <span className="text-xs text-muted-foreground">{formatFileSize(t, item.kept.size)}</span>
+                          <span className="text-xs text-muted-foreground">{formatSize(item.kept.size)}</span>
                         )}
                       </span>
                       <Button
@@ -1126,7 +1126,7 @@ export function ComposeView({
                       </span>
                       <span className="flex flex-col leading-tight">
                         <span dir="auto" className="max-w-36 truncate text-xs font-medium">{file.name}</span>
-                        <span className="text-xs text-muted-foreground">{formatFileSize(t, file.size)}</span>
+                        <span className="text-xs text-muted-foreground">{formatSize(file.size)}</span>
                       </span>
                       <Button
                         type="button"

@@ -84,7 +84,7 @@ keep_roots() {
 	mkdir -p "$LOCAL/ca"
 	$COMPOSE cp pebble:/test/certs/pebble.minica.pem "$LOCAL/ca/minica.pem"
 	tries=0
-	until root=$(docker run --rm --network imapio-local_internet -v "$PWD/$LOCAL/ca:/ca:ro" curlimages/curl:8.11.1 \
+	until root=$(docker run --rm --network eigenpost-local_internet -v "$PWD/$LOCAL/ca:/ca:ro" curlimages/curl:8.11.1 \
 		-sf --cacert /ca/minica.pem https://pebble:15000/roots/0); do
 		tries=$((tries + 1))
 		[ "$tries" -lt 15 ] || die "the CA did not answer"
@@ -99,7 +99,7 @@ keep_roots() {
 
 case ${1:-} in
 up)
-	docker network inspect imapio >/dev/null 2>&1 || die "the dev stack isn't up; run make up first"
+	docker network inspect eigenpost >/dev/null 2>&1 || die "the dev stack isn't up; run make up first"
 	write_zones
 	$COMPOSE up --detach dns pebble
 	keep_roots
@@ -125,9 +125,9 @@ caldav-check)
 			sh -c "pip install --quiet --disable-pip-version-check --root-user-action=ignore caldav==1.4.0 icalendar==5.0.13 && python /check.py $3 postmaster@example.test testpass"
 	}
 	say "internal listener"
-	check imapio "" "https://$HOST:1443/dav/cal/"
+	check eigenpost "" "https://$HOST:1443/dav/cal/"
 	say "public listener, from /.well-known/caldav"
-	check imapio-local_internet "$HOST:192.0.2.10" "https://$HOST/.well-known/caldav"
+	check eigenpost-local_internet "$HOST:192.0.2.10" "https://$HOST/.well-known/caldav"
 	;;
 reset)
 	$COMPOSE down --volumes

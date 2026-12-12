@@ -1,7 +1,7 @@
 export type Rule = 'navigate' | 'precached' | 'brand-script' | 'kept' | 'pass'
 
 /** The worker's stores are this plus the build's version, so it can clear the ones it made before. */
-export const SHELL_STORE_PREFIX = 'imapio-shell-' // Stored name, kept from before the rename.
+export const SHELL_STORE_PREFIX = 'eigenpost-shell-'
 
 export interface RouteRequest {
   url: string

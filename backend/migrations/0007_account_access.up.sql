@@ -1,6 +1,6 @@
 -- 0007_account_access.up.sql
 --
--- Recovery addresses and the one-use links Imapio mails out: password resets,
+-- Recovery addresses and the one-use links Eigenpost mails out: password resets,
 -- recovery address confirmations and invitations. Passwords stay on the mail
 -- server. A link is stored only as a SHA-256 of its 256-bit random token, so
 -- reading the database gives nobody a working link.

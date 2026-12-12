@@ -114,7 +114,7 @@ type pageResult struct {
 // prints what it applied and what the browser keeps.
 const harness = `
 const stored = process.env.STORED;
-const store = new Map(stored === undefined ? [] : [['imapio-brand', stored]]);
+const store = new Map(stored === undefined ? [] : [['eigenpost-brand', stored]]);
 globalThis.window = globalThis;
 globalThis.localStorage = {
   getItem: k => store.has(k) ? store.get(k) : null,
@@ -132,7 +132,7 @@ globalThis.document = {
   querySelector: () => link,
 };
 require('vm').runInThisContext(require('fs').readFileSync(process.argv[2], 'utf8'));
-console.log(JSON.stringify({brand: window.eigenpostBrand, title: document.title, stored: store.has('imapio-brand') ? store.get('imapio-brand') : null, icon: link.href, css}));
+console.log(JSON.stringify({brand: window.eigenpostBrand, title: document.title, stored: store.has('eigenpost-brand') ? store.get('eigenpost-brand') : null, icon: link.href, css}));
 `
 
 // runBrandScript runs the script served at host in Node, with stored as the
@@ -174,7 +174,7 @@ func runBrandScript(t *testing.T, h http.Handler, host, stored string) pageResul
 func TestBrandScriptPrefersStored(t *testing.T) {
 	t.Parallel()
 	body := get(Handler(testConfig(t), ""), "mail.example.org", "/brand.js").Body.String()
-	if !strings.Contains(body, "localStorage.getItem('imapio-brand')") || !strings.Contains(body, "if(b==null)b=window.eigenpostHostBrand;") {
+	if !strings.Contains(body, "localStorage.getItem('eigenpost-brand')") || !strings.Contains(body, "if(b==null)b=window.eigenpostHostBrand;") {
 		t.Errorf("the stored brand isn't read before the address's:\n%s", body)
 	}
 	if strings.Contains(body, "setItem") || strings.Contains(body, "removeItem") {

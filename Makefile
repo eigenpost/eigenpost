@@ -1,8 +1,8 @@
-GO_CACHES = docker volume create imapio-go-mod >/dev/null && docker volume create imapio-go-build >/dev/null
+GO_CACHES = docker volume create eigenpost-go-mod >/dev/null && docker volume create eigenpost-go-build >/dev/null
 
-.PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail dev-backend dev-frontend build build-backend build-frontend \
+.PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail \
         mox-image test test-backend test-frontend test-integration test-image test-providers check-refs scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
-        walk-setup walk-setup-down access domain-add domain-remove allow block unlist invite invites invite-resend invite-cancel setup-stalwart
+        walk-setup walk-setup-down invite invites invite-resend invite-cancel setup-stalwart
 
 DB       = docker compose -f database/compose.yaml
 MAIL     = docker compose -f mail/compose.yaml
@@ -14,7 +14,7 @@ TESTS    = docker compose -f backend/compose.test.yaml
 hooks:
 	git config core.hooksPath .githooks
 
-# --- Dev stacks, one compose project each, on the shared `imapio` network ---
+# --- Dev stacks, one compose project each, on the shared `eigenpost` network ---
 # http://localhost:8080; Greenmail test/testpass on :3143.
 
 # The folders the stacks mount from .dev, made as you first: a folder Docker makes for a mount is root's,
@@ -37,7 +37,7 @@ up:
 WALK_MOX = $(MAIL) exec -T mox sh -s
 
 walk-setup: walk-setup-down
-	$(DB) exec -T postgres psql -U imapio -d imapio -qc 'CREATE DATABASE eigenpost_walk'
+	$(DB) exec -T postgres psql -U eigenpost -d eigenpost -qc 'CREATE DATABASE eigenpost_walk'
 	$(WALK_MOX) add <backend/walk-mox.sh
 	docker compose -f backend/compose.walk.yaml up --detach
 	@echo "Waiting for the setup code…"
@@ -47,7 +47,7 @@ walk-setup: walk-setup-down
 walk-setup-down:
 	docker compose -f backend/compose.walk.yaml down --remove-orphans
 	$(WALK_MOX) remove <backend/walk-mox.sh
-	$(DB) exec -T postgres psql -U imapio -d imapio -qc 'DROP DATABASE IF EXISTS eigenpost_walk'
+	$(DB) exec -T postgres psql -U eigenpost -d eigenpost -qc 'DROP DATABASE IF EXISTS eigenpost_walk'
 
 # Leaves the database running (its data persists either way); `make db-down` stops it.
 down:
@@ -85,42 +85,20 @@ seed:
 new-mail:
 	$(MAKE) seed ONLY=023 NEW=1
 
-# --- Access lists: edit the operator config, then restart the backend ---
-# make domain-add DOMAIN=example.com     make allow LIST=signin ENTRY='*.example.net'
-# make domain-remove DOMAIN=example.com  make block LIST=signin ENTRY=bob@example.com
-# make access                            make unlist LIST=signin ENTRY=bob@example.com
-# LIST is signin or addAccount. PROD=1 edits the production file (compose.prod.yaml).
+# PROD=1 runs the commands below against production (compose.prod.yaml).
 
 ifeq ($(PROD),1)
 PROD_COMPOSE = docker compose -f compose.prod.yaml --env-file .env.prod
-CONFIG_CMD = $(PROD_COMPOSE) run --rm config
 INVITE_CMD = $(PROD_COMPOSE) run --rm invite
 KEYS_CMD   = $(PROD_COMPOSE) run --rm keys
 KEYSET     = /etc/eigenpost-keys/keyset.json
-RESTART    = $(PROD_COMPOSE) restart backend
 else
-CONFIG_CMD = $(BACKEND) exec -T backend go run ./cmd/server config
 INVITE_CMD = $(BACKEND) exec -T backend go run ./cmd/server
 KEYS_CMD   = $(BACKEND) exec -T backend go run ./cmd/server keys
 KEYSET     = /run/eigenpost-keys/keyset.json
-RESTART    = $(BACKEND) restart backend
 endif
 
 need = $(if $($(1)),,$(error $(1) is required, e.g. $(1)=$(2)))
-
-access:
-	$(CONFIG_CMD) show
-
-domain-add domain-remove:
-	$(call need,DOMAIN,example.com)
-	$(CONFIG_CMD) $@ $(DOMAIN)
-	$(RESTART)
-
-allow block unlist:
-	$(call need,LIST,signin)
-	$(call need,ENTRY,example.com)
-	$(CONFIG_CMD) $@ $(LIST) '$(ENTRY)'
-	$(RESTART)
 
 # --- Stalwart: prepares a server for Eigenpost's own mail and invitations (scripts/setup-stalwart.sh) ---
 # make setup-stalwart DOMAIN=example.org URL=https://mail.example.org/jmap/ ADMIN=admin@example.org
@@ -161,25 +139,6 @@ keys-add keys-rotate:
 keys-retire:
 	$(call need,ID,the old key's id from make keys-init or keys-add)
 	$(KEYS_CMD) retire '$(ID)'
-
-# --- Without Docker (needs Go, Node, Postgres; backend reads backend/.env) ---
-
-dev-backend:
-	cd backend && set -a && { [ ! -f .env ] || . ./.env; } && set +a && \
-		EIGENPOST_DEV_FRONTEND=$${EIGENPOST_DEV_FRONTEND:-http://localhost:5173} go run ./cmd/server
-
-dev-frontend:
-	pnpm --filter frontend dev
-
-# --- Build ---
-
-build: build-backend build-frontend
-
-build-backend:
-	cd backend && go build -o ../bin/eigenpost ./cmd/server
-
-build-frontend:
-	pnpm --filter frontend build
 
 # --- Tests ---
 
@@ -231,4 +190,4 @@ lint-backend:
 	cd backend && go vet ./...
 
 lint-frontend:
-	pnpm --filter frontend lint
+	pnpm --filter frontend lint && pnpm --filter admin lint

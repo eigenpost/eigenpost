@@ -47,16 +47,16 @@ describe('notification permission', () => {
   it('keeps Not now on this device', () => {
     expect(offerDismissed()).toBe(false)
     dismissOffer()
-    expect(localStorage.getItem('imapio.notifyOfferDismissed')).toBe('1')
+    expect(localStorage.getItem('eigenpost.notifyOfferDismissed')).toBe('1')
     expect(offerDismissed()).toBe(true)
   })
 
   it('reads the old per-browser switch once', () => {
-    localStorage.setItem('imapio.notifications', 'on')
+    localStorage.setItem('eigenpost.notifications', 'on')
     expect(takeLegacySetting()).toBe(true)
-    expect(localStorage.getItem('imapio.notifications')).toBeNull()
+    expect(localStorage.getItem('eigenpost.notifications')).toBeNull()
     expect(takeLegacySetting()).toBe(false)
-    localStorage.setItem('imapio.notifications', 'off')
+    localStorage.setItem('eigenpost.notifications', 'off')
     expect(takeLegacySetting()).toBe(false)
   })
 })

@@ -86,7 +86,7 @@ func main() {
 		logger.Error("invalid operator configuration (EIGENPOST_CONFIG)", "error", err)
 		os.Exit(1)
 	}
-	logger.Info("operator configuration loaded", "path", os.Getenv("EIGENPOST_CONFIG"), "signInRestricted", operatorConfig.SignInRestricted())
+	logger.Info("operator configuration loaded", "path", os.Getenv("EIGENPOST_CONFIG"))
 	humanCheckVerifier, err := humanCheck(operatorConfig, os.Getenv)
 	if err != nil {
 		logger.Error("invalid human check", "error", err)
@@ -111,11 +111,8 @@ func main() {
 	resolver := discovery.New(operatorConfig, append([]discovery.Option{discovery.WithLogger(logger)}, bundled.resolverOptions()...)...)
 	bundled.firstRefresh(resolver, logger)
 	dialFor := dialPolicy(operatorConfig, discovery.NewSafeDialer(nil).DialContext)
-	// The sign-in lists with the bundled server's domains allowed, for the
-	// domains invitations are offered in.
-	lists := newAccessLists(operatorConfig, resolver)
-	// Who may sign in and be added: one set of rules, the admin app's or
-	// those read from the lists and the outside services' rules.
+	// Who may sign in and be added: the stored access rules, or before the
+	// database is up those read from the operator file's older lists.
 	rules := accessRules(operatorConfig, resolver, provider.NewMXCache(net.DefaultResolver))
 
 	// Set once the database is up, before the server starts. Without a database the
@@ -495,7 +492,7 @@ func main() {
 			dialFor: dialFor, brandFor: brands.BrandForPerson,
 			requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(tokens, accessCheck)(h) },
 		})
-		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver, lists), activity))
+		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver), activity))
 		mux.Handle("GET /api/v1/admin/invitations", invitationsHandler)
 		mux.Handle("POST /api/v1/admin/invitations", invitationsHandler)
 		mux.Handle("POST /api/v1/admin/invitations/{id}/resend", invitationsHandler)

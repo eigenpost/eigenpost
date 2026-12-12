@@ -598,7 +598,7 @@ describe('App tab account', () => {
   it('two tabs keep their own accounts', async () => {
     // This tab shows acct-1; another tab switched to acct-2 since, which made it the device's last-used.
     setTabAccount('acct-1')
-    window.localStorage.setItem('imapio-last-account', 'acct-2')
+    window.localStorage.setItem('eigenpost-last-account', 'acct-2')
     window.history.pushState({}, '', '/mail/INBOX')
     const first = render(<App />)
     await screen.findByRole('list', { name: 'List INBOX' })
@@ -612,12 +612,12 @@ describe('App tab account', () => {
     render(<App />)
     await screen.findByRole('list', { name: 'List INBOX' })
     expect(fakes.listAccountIds.at(-1)).toBe('acct-2')
-    expect(window.sessionStorage.getItem('imapio-tab-account')).toBe('acct-2')
+    expect(window.sessionStorage.getItem('eigenpost-tab-account')).toBe('acct-2')
   })
 
   it('a saved account that is no longer the person\'s falls through to the primary', async () => {
     setTabAccount('acct-9')
-    window.localStorage.setItem('imapio-last-account', 'acct-8')
+    window.localStorage.setItem('eigenpost-last-account', 'acct-8')
     window.history.pushState({}, '', '/mail/INBOX')
     render(<App />)
 

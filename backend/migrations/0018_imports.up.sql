@@ -2,9 +2,9 @@
 --
 -- Moving mailboxes in from another IMAP server. Each folder copied in full is recorded per mailbox with
 -- the source's UIDVALIDITY and the last UID copied, so the next run copies only later mail. A mailbox
--- the import created without a password Imapio holds keeps the random password it was given, sealed with
+-- the import created without a password Eigenpost holds keeps the random password it was given, sealed with
 -- the secrets keyset and bound to its row, so a later run can sign in; it is never shown. Contacts read
--- from the source wait here, per address, until their owner next opens the address book Imapio keeps.
+-- from the source wait here, per address, until their owner next opens the address book Eigenpost keeps.
 
 CREATE TABLE import_folders (
     address      TEXT NOT NULL,

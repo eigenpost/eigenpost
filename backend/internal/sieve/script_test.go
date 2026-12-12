@@ -19,7 +19,7 @@ func withoutEigenpost(t *testing.T, script string) string {
 // everything but Eigenpost's require line and rules block stays byte for byte,
 // the auto-reply included, and the result reads back as saved.
 func TestInsertRules_SampleScripts(t *testing.T) {
-	autoReply := mustBlock(t, AutoReply{On: true, Subject: "Away", Body: "Back \"soon\"\n# imapio:rules end\n", Days: 7}, "alice@example.com")
+	autoReply := mustBlock(t, AutoReply{On: true, Subject: "Away", Body: "Back \"soon\"\n# eigenpost:rules end\n", Days: 7}, "alice@example.com")
 	first := []Rule{one(FieldFrom, OpContains, "news@example.com", Action{Type: ActionMove, Folder: "News"}, Action{Type: ActionRead})}
 	second := []Rule{
 		one(FieldList, OpContains, "dev.example.org", Action{Type: ActionForward, Address: "bob@example.org"}),
@@ -35,10 +35,10 @@ func TestInsertRules_SampleScripts(t *testing.T) {
 		"Unix line ends":           "# mine\nrequire \"fileinto\";\n" + strings.ReplaceAll(autoReply, "\r\n", "\n") + "keep;\n",
 		"no line break at the end": "require \"fileinto\";\r\n" + strings.TrimSuffix(autoReply, "\r\n"),
 		"a marker inside a string": "require [\"fileinto\"];\r\n" +
-			"if header :contains \"subject\" \"\r\n# imapio:rules {\\\"v\\\":1,\\\"rules\\\":[]}\r\n# imapio:rules end\r\n\" { keep; }\r\n",
+			"if header :contains \"subject\" \"\r\n# eigenpost:rules {\\\"v\\\":1,\\\"rules\\\":[]}\r\n# eigenpost:rules end\r\n\" { keep; }\r\n",
 		"a marker inside a text literal": "require [\"vacation\"];\r\n" +
-			"if true { vacation text:\r\n# imapio:rules {\"v\":1,\"rules\":[]}\r\n# imapio:require\r\n# imapio:rules end\r\n.\r\n; }\r\n",
-		"a marker inside a bracket comment": "/*\r\n# imapio:rules {\"v\":1,\"rules\":[]}\r\n# imapio:rules end\r\n*/\r\nkeep;\r\n",
+			"if true { vacation text:\r\n# eigenpost:rules {\"v\":1,\"rules\":[]}\r\n# eigenpost:require\r\n# eigenpost:rules end\r\n.\r\n; }\r\n",
+		"a marker inside a bracket comment": "/*\r\n# eigenpost:rules {\"v\":1,\"rules\":[]}\r\n# eigenpost:rules end\r\n*/\r\nkeep;\r\n",
 		"a foreign require line":            "require [\"fileinto\"]; # mine\r\nkeep;\r\n",
 	}
 	for name, before := range samples {
@@ -62,7 +62,7 @@ func TestInsertRules_SampleScripts(t *testing.T) {
 				if back, _, ok := ExtractAutoReply(script); ok != hadAutoReply || back != ar {
 					t.Fatalf("auto-reply = %q, %v; want %q", back, ok, ar)
 				}
-				if strings.Count(script, "# imapio:rules end") != strings.Count(before, "# imapio:rules end")+1 {
+				if strings.Count(script, "# eigenpost:rules end") != strings.Count(before, "# eigenpost:rules end")+1 {
 					t.Fatalf("want one rules block added:\n%s", script)
 				}
 				if need := RulesRequire(rules, allExt); len(need) > 0 && !strings.HasPrefix(script, "require [") {
@@ -79,7 +79,7 @@ func TestInsertRules_Layout(t *testing.T) {
 	autoReply := mustBlock(t, AutoReply{On: true, Subject: "Away", Body: "Back.", Days: 7}, "")
 	rules := []Rule{one(FieldFrom, OpContains, "a@example.com", Action{Type: ActionMove, Folder: "News"}, Action{Type: ActionRead})}
 	block := mustRulesBlock(t, rules, allExt, "")
-	const require = `require ["fileinto", "mailbox", "imap4flags", "comparator-i;unicode-casemap"]; # imapio:require` + "\r\n"
+	const require = `require ["fileinto", "mailbox", "imap4flags", "comparator-i;unicode-casemap"]; # eigenpost:require` + "\r\n"
 
 	got := InsertRules(autoReply+"keep;\r\n", block, RulesRequire(rules, allExt))
 	if want := require + autoReply + block + "keep;\r\n"; got != want {

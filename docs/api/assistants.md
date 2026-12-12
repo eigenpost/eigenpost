@@ -2,9 +2,9 @@
 
 An assistant connection lets an AI assistant (Claude, ChatGPT or any other MCP client) read a person's mail
 and, if allowed, write drafts, through [the MCP endpoint](mcp.md). Each connection is limited to chosen
-accounts and to `read` or `draft`. Its secret, `imapio_ac_` followed by 43 base64url characters, is shown
-once; Eigenpost keeps only its SHA-256. The prefix is a stored name, kept from before the rename so secrets
-already issued still work.
+accounts and to `read` or `draft`. Its secret, `eigenpost_ac_` followed by 43 base64url characters, is shown
+once; Eigenpost keeps only its SHA-256. Secrets already issued keep the
+prefix, so it never changes.
 
 The Settings routes below are session-authenticated like every Settings route. A connection secret is never
 accepted on them. All answer `404 assistants_off` when the operator turned assistants off
@@ -42,7 +42,7 @@ invalid_name`, `invalid_permission`, `invalid_accounts` (with `field`); `409 rev
 ### Test vectors
 
 1. Create `{name: "  Claude  ", permission: "read", accountIds: [A]}` → name `Claude`, secret matching
-   `^imapio_ac_[A-Za-z0-9_-]{43}$`.
+   `^eigenpost_ac_[A-Za-z0-9_-]{43}$`.
 2. `GET` afterwards → the connection without any secret field.
 3. `accountIds: [someone else's account]` → `400 invalid_accounts`.
 4. Password change → every connection has `revokedAt`.
@@ -59,7 +59,7 @@ issues is a connection secret, listed and revoked in Settings like any other (`o
 | `GET /.well-known/oauth-authorization-server` | Issuer `<site>`, the endpoints below, `code` with `S256` only, no client secrets, client ID metadata documents supported, `iss` in responses |
 | `POST /oauth/register` | Dynamic registration: `{client_name, redirect_uris}` → `201 {client_id, …}`; 10 a minute per client address |
 | `GET /oauth/authorize` | Checks the client and redirect URI, then sends the browser to the consent page `/assistants/consent?request=<id>` |
-| `POST /oauth/token` | `authorization_code` with `code_verifier` and `resource` → `{access_token: "imapio_ac_…", token_type: "Bearer"}` |
+| `POST /oauth/token` | `authorization_code` with `code_verifier` and `resource` → `{access_token: "eigenpost_ac_…", token_type: "Bearer"}` |
 
 `<site>` is the webmail address configured for the host the request came in on; a host with none has no
 sign-in (404). Everything answers 404 when the operator turned assistants off for everyone.

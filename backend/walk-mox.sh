@@ -1,7 +1,7 @@
 # The walk's part of the dev mox (mail/compose.yaml), run inside its container by `make walk-setup` and
 # `make walk-setup-down`: sh -s add|remove <walk-mox.sh.
 #
-# add: the site for the webmail a real install writes in domains.conf, a web handler named imapio that
+# add: the site for the webmail a real install writes in domains.conf, a web handler named eigenpost that
 # forwards every path to Eigenpost, here webmail.walk.localhost to the walk container. Setup copies it for
 # each admin app host. Idempotent.
 #
@@ -37,12 +37,12 @@ add)
 	cp "$conf" "$conf.walk"
 	grep -q '^WebHandlers:$' "$conf.walk" || echo 'WebHandlers:' >>"$conf.walk"
 	# First in the list, as the install puts it. Plain HTTP: the dev mox has no certificates. The handler's
-	# name is a stored name kept from before the rename: installed mox configurations hold it.
+	# name is a stored name: installed mox configurations hold it.
 	awk -v host="$host" '
 		{ print }
 		/^WebHandlers:$/ {
 			print "\t-"
-			print "\t\tLogName: imapio"
+			print "\t\tLogName: eigenpost"
 			print "\t\tDomain: " host
 			print "\t\tPathRegexp: ^/"
 			print "\t\tDontRedirectPlainHTTP: true"

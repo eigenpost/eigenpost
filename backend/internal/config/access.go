@@ -305,15 +305,10 @@ func (c *Config) AccessBlocklist() AccessRules {
 	return AccessRules{}
 }
 
-// AccessStored reports whether the admin app stored the access rules, which
-// then alone decide.
-func (c *Config) AccessStored() bool {
-	return c != nil && c.overrides().Access != nil
-}
-
 // AccessRules are the rules in force: the admin app's, else those read from
-// the sign-in and add-account lists and the outside services' rules in
-// force. "own" stands only with a bundled server.
+// the older lists and outside services' rules, which the settings store keeps
+// as the admin app's once the database is up. "own" stands only with a
+// bundled server.
 func (c *Config) AccessRules() AccessRules {
 	if c == nil {
 		var out AccessRules
@@ -332,15 +327,29 @@ func (c *Config) AccessRules() AccessRules {
 	return c.olderAccessRules(bundled)
 }
 
-// olderAccessRules reads the lists and the services' rules in force into
-// rules that decide as they did: "*" on for a use when its allow list admits
+// OlderAccessSet reports whether the file or an older admin app set lists or
+// services' rules, which the settings store reads once into access rules.
+func (c *Config) OlderAccessSet() bool {
+	o := c.overrides()
+	return c != nil && (c.olderAccess || o.SignIn != nil || o.AddAccount != nil || o.ExternalAccounts != nil)
+}
+
+// olderAccessRules reads the older lists and services' rules, the stored
+// ones over the file's, into rules that decide as they did: "*" on for a use when its allow list admits
 // everyone and no block entry covers everyone; own as if named in both allow
 // lists; each pattern of either list once, on for a use when its allow list
 // admits everyone or names the pattern and its block list neither names it
 // nor covers everyone; each service its own rule, on only where "*" is too,
 // as an address had to pass both the lists and its service's rule.
 func (c *Config) olderAccessRules(bundled bool) AccessRules {
-	signIn, add := c.signInList(), c.addAccountList()
+	signIn, add := c.signIn, c.addAccount
+	o := c.overrides()
+	if o.SignIn != nil {
+		signIn = *o.SignIn
+	}
+	if o.AddAccount != nil {
+		add = *o.AddAccount
+	}
 	all := builtIn(accessAll, "")
 	all.SignIn, all.AddAccount = signIn.admitsAll() && !signIn.blocksAll(), add.admitsAll() && !add.blocksAll()
 	var out AccessRules
@@ -351,7 +360,7 @@ func (c *Config) olderAccessRules(bundled bool) AccessRules {
 	}
 	for _, name := range ExternalServices {
 		r := builtIn(accessService, name)
-		s := c.ExternalService(name)
+		s := c.externalService(name)
 		r.SignIn, r.AddAccount = s.SignIn && all.SignIn, s.AddAccount && all.AddAccount
 		out = append(out, r)
 	}
@@ -370,6 +379,39 @@ func (c *Config) olderAccessRules(bundled bool) AccessRules {
 		}
 	}
 	return append(out, all)
+}
+
+// SignInDomainAllowed reports whether the rules let some address at domain
+// sign in, for the domains invitations are offered in: no blocklist entry
+// shuts out the whole domain, and the rule deciding for the whole domain, as
+// the access package picks it, or one for some of its addresses lets them in.
+// served says the bundled server serves the domain.
+func (c *Config) SignInDomainAllowed(domain string, served bool) bool {
+	d := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
+	whole := func(r AccessRule) bool {
+		return r.kind == accessPattern && strings.Trim(r.pattern.local, "*") == "" && r.pattern.matchDomain(d)
+	}
+	own, _ := c.AccessDomain(d)
+	if slices.ContainsFunc(c.AccessBlocklist(), whole) || slices.ContainsFunc(own.Blocklist, whole) {
+		return false
+	}
+	rules := c.AccessRules()
+	best := rules.All()
+	if best < 0 {
+		return true
+	}
+	for i, r := range rules {
+		if !whole(r) && !(r.IsOwn() && served) {
+			continue
+		}
+		// The most specific wins; between equals, the refusal.
+		if l, bl := r.Level(), rules[best].Level(); l < bl || (l == bl && !r.SignIn) {
+			best = i
+		}
+	}
+	return rules[best].SignIn || slices.ContainsFunc(rules, func(r AccessRule) bool {
+		return r.kind == accessPattern && r.SignIn && r.Level() <= 2 && r.pattern.matchDomain(d)
+	})
 }
 
 // admitsAll reports whether the allow list lets anyone in: it is empty, or

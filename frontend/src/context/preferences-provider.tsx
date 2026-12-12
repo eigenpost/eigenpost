@@ -44,7 +44,7 @@ function withoutSent(pending: PreferencesPatch, sent: PreferencesPatch): Prefere
  * Holds the preferences for everyone, signed in or not. Mount inside `SessionProvider`
  * and `ConnectionProvider`, above the routes, so the auth screens read them too.
  *
- * This device's copy (`imapio-preferences`) is the state: a change applies at once and
+ * This device's copy (`eigenpost-preferences`) is the state: a change applies at once and
  * is written to its `pending`. While someone is signed in, `PreferencesSync` (keyed by
  * user) brings in the server's document and saves `pending` in the background. Signed
  * out, the copy is all there is.

@@ -1,5 +1,5 @@
 import { t } from '@/i18n'
-import { ApiError } from '@/lib/api'
+import { ApiError, isUidValidityChanged } from '@/lib/api'
 import { keyOf, nextAfterRemoval, type ListRow } from '@/components/message-list/list-state'
 import { loadFailureCode } from '@/lib/load-failure'
 import type { AfterMove } from '@/lib/preferences'
@@ -39,11 +39,12 @@ export function draftNotSaved(): string {
   return t('shell.mailbox.draftNotSaved')
 }
 
-/** What the pane says when the message in the URL couldn't be looked up. */
+/** What the mailbox pane and the message window say when the message couldn't be looked up. */
 export function openErrorText(err: unknown, offline: boolean): string {
   if (err instanceof ApiError && err.code === 'not_found') return messageNotFound()
   if (offline && loadFailureCode(err) === 'imap_unavailable') return t('reading.message.notAvailableOffline')
   if (err instanceof ApiError && err.code === 'imap_unavailable') return t('shell.mailbox.serverUnreachable')
+  if (isUidValidityChanged(err)) return messageNotFound()
   return t('shell.mailbox.messageNotLoaded')
 }
 

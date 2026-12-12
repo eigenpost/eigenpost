@@ -62,19 +62,28 @@ Once upgraded, open a domain in the admin app, then System addresses, and choose
 every domain its `postmaster@`, `abuse@` and `noreply@`; nothing already there changes. New domains get them by
 themselves.
 
-## From Imapio
+## To 0.14: one name everywhere
 
-The first release named Eigenpost reads only the new names, so an install from before the rename changes
-three things in the same upgrade:
+0.14 stores everything under the name Eigenpost: cookies, browser storage, the filter script, the mox web
+handlers, the classes in sent mail. It reads no name it stored before, so once, for everyone:
 
-1. In `.env.prod`, rename every `IMAPIO_` variable to `EIGENPOST_`, keeping its value. Keep the database,
-   its user and `POSTGRES_*` as they are; only the variable that points at them is renamed.
-2. Rename `config/imapio.yaml` to `config/eigenpost.yaml`.
-3. Take the release's `compose.prod.yaml`: it runs `ghcr.io/eigenpost/webmail` and mounts the new file.
-   Its project name stays `imapio-prod`, so the certificate volumes carry over.
+- everyone signs in again, and push is turned on again on each device;
+- settings kept only on a device go back to their defaults;
+- quotes in mail sent before 0.14 show in full instead of folded;
+- assistants connect again, with new secrets.
 
-Cookies, assistant tokens and saved preferences keep their old names, so people stay signed in. Older images
-moved to `ghcr.io/eigenpost/webmail` under their old tags, which is where going back finds them.
+The road is by hand, in one sitting, for installs made before 0.14:
+
+1. Back up mox (`mox backup`), its config folder, and the webmail's database.
+2. Stop the webmail.
+3. In mox's `domains.conf`, rename the web handler of the mail host to `eigenpost`, and each admin host's to
+   `eigenpost-admin-<host>`. mox reloads the file.
+4. For each account whose filters the webmail wrote, rename that filter script to `eigenpost` over ManageSieve,
+   and rename its `# …:` marker lines the same way; keep it active.
+5. Remove the assistant connections; their apps register again when they reconnect.
+6. Start 0.14.
+
+Going back: restore the backup's mox config and database, and the previous image.
 
 ## Going back
 

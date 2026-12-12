@@ -10,7 +10,8 @@ import { loadFailureCode } from '@/lib/load-failure'
 import { cacheAvailable } from '@/lib/mail-cache/db'
 import { cachedPart, cachedStructure, type MessageIdentity, type ReadOptions } from '@/lib/mail-cache/read-through'
 import { beginAsking } from '@/lib/mail-cache/request-activity'
-import { charsetOf, dataUrlBytes, decodeEncodedWords, decodePartText, formatBytes } from '@/lib/mime'
+import { charsetOf, dataUrlBytes, decodeEncodedWords, decodePartText } from '@/lib/mime'
+import { formatSize } from '@eigenpost/i18n/format-number'
 import { buildMailDocument, findCidReferences, mailAppearance, normalizeCid, sanitizeMail } from '@/lib/sanitize-mail'
 import { useMailTheme } from '@/hooks/use-mail-theme'
 import {
@@ -631,7 +632,7 @@ export function useMessageContent({
         const li = doc.createElement('li')
         const name = doc.createElement('bdi')
         name.textContent = attachmentName(part)
-        li.append(name, ` (${formatBytes(approxDecodedSize(part))})`)
+        li.append(name, ` (${formatSize(approxDecodedSize(part))})`)
         ul.appendChild(li)
       }
       doc.body.appendChild(ul)

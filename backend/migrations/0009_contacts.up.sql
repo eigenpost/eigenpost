@@ -1,6 +1,6 @@
 -- 0009_contacts
 --
--- Address books Imapio keeps for people whose mail server has none. Each contact is its whole
+-- Address books Eigenpost keeps for people whose mail server has none. Each contact is its whole
 -- vCard, with its name and addresses alongside for listing and matching.
 
 CREATE TABLE contacts (

@@ -31,6 +31,9 @@ jobs:
           if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
       - name: No spec references in comments
         run: scripts/check-spec-refs.sh
+      - name: No mention of the product's old name
+        # Spelled with a class so this line never matches itself.
+        run: "! git grep -I -n -i -e 'imap[i]o'"
       - name: Vet
         working-directory: backend
         run: go vet ./...
@@ -117,8 +120,9 @@ jobs:
     env:
       # The test mail server is Eigenpost's mox build (Sieve, ManageSieve, SORT, CalDAV, system mailboxes and send
       # keys, localserve's -hostname and -shorttimers, the client's address from a trusted proxy, the identity
-      # service, device profiles), at the fork commit the tests were written against.
-      MOX_REF: d3a8c83c0532b289bbb0fd97f7f5513cde7e3a0b
+      # service, device profiles), at a released fork commit: v0.0.15.4. A release checks that the commit here
+      # carries a release tag, so the webmail is always tested against a mox operators can get.
+      MOX_REF: e270198de219bedadb7cc871cac5478ccfc05405
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # mox is built once per commit and kept: building it took most of a minute on every run.
@@ -156,8 +160,8 @@ jobs:
       - name: Go caches into the test stack
         run: |
           mkdir -p .go-cache/mod .go-cache/build
-          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/mod" imapio-go-mod
-          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/build" imapio-go-build
+          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/mod" eigenpost-go-mod
+          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/build" eigenpost-go-build
       # The tests run in a container on the test stack's own network, as `make test-integration` does.
       - name: Test
         run: make test-integration
@@ -175,5 +179,6 @@ jobs:
           load: true
           tags: eigenpost-webmail:check
           cache-from: type=gha
+          cache-to: type=gha,mode=max
       - name: Run
         run: docker/image-smoke.sh eigenpost-webmail:check

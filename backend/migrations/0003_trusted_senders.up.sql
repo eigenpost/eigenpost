@@ -1,7 +1,7 @@
 -- 0003_trusted_senders.up.sql
 --
 -- Senders whose mail a User has
--- chosen to show with remote content loaded. Per Imapio User, not per mail
+-- chosen to show with remote content loaded. Per Eigenpost User, not per mail
 -- account. Addresses are stored lower-cased by the caller; adding one twice
 -- is a no-op through the primary key.
 

@@ -31,7 +31,7 @@ import { EventEditor } from './event-editor'
 import { Reminders } from './reminders'
 import { withViewTransition } from '@eigenpost/ui/lib/view-transition'
 
-export const SHEET_KEY = 'imapio-sheet' // Stored name, kept from before the rename.
+export const SHEET_KEY = 'eigenpost-sheet'
 
 function readSheetOpen(): boolean {
   try {

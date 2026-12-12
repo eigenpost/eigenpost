@@ -12,7 +12,7 @@ import { formatCompactTimestamp } from '@eigenpost/i18n/format-date'
 import { keepsMail, setKeepsMail } from '@/lib/mail-cache/db'
 import { cacheSize, emptyCache } from '@/lib/mail-cache/store'
 import { clearOfflineSession } from '@/lib/offline-session'
-import { formatBytes } from '@/lib/mime'
+import { formatSize } from '@eigenpost/i18n/format-number'
 import { preferenceOf } from '@/lib/preferences'
 import { SETTINGS } from '@/lib/settings-index'
 import { cn } from '@eigenpost/ui/lib/utils'
@@ -159,7 +159,7 @@ function OfflineStorageRows() {
       {keep && (
         <SettingRow
           label={t('settings.reading.offline.stored')}
-          description={t('settings.reading.offline.used', { size: size === null ? '…' : formatBytes(size) })}
+          description={t('settings.reading.offline.used', { size: size === null ? '…' : formatSize(size) })}
         >
           <Button type="button" variant="outline" size="sm" disabled={emptying || size === 0} onClick={() => void empty()}>
             {t('settings.reading.offline.remove')}

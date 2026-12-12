@@ -1,5 +1,5 @@
 # The backend with hot reload (air) on :8080. `make up` runs `migrate` first.
-name: imapio-backend
+name: eigenpost-backend
 
 services:
   # The server's own `migrate` command, from the source, as production runs it from the image.
@@ -10,12 +10,12 @@ services:
       context: ../docker
       dockerfile: go.Dockerfile
     environment:
-      EIGENPOST_DATABASE_URL: postgres://imapio:imapio@postgres:5432/imapio?sslmode=disable
+      EIGENPOST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost?sslmode=disable
     volumes:
       - .:/src
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
-    networks: [imapio]
+    networks: [eigenpost]
     command: ["go", "run", "./cmd/server", "migrate"]
 
   backend:
@@ -25,7 +25,7 @@ services:
       dockerfile: go.Dockerfile
     environment:
       EIGENPOST_ADDR: ":8080"
-      EIGENPOST_DATABASE_URL: postgres://imapio:imapio@postgres:5432/imapio?sslmode=disable
+      EIGENPOST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost?sslmode=disable
       # Throwaway dev key; it signs access tokens and, in the keyset, opens this stack's disposable
       # data sealed before the keyset existed.
       EIGENPOST_MASTER_KEY: n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=
@@ -60,7 +60,7 @@ services:
       - air-tmp:/src/tmp
     ports:
       - "8080:8080"
-    networks: [imapio]
+    networks: [eigenpost]
     command:
       - sh
       - -c
@@ -69,18 +69,16 @@ services:
         exec air -c .air.toml
 
 networks:
-  # The project name, shared dev network, Go caches and database keep their old names: the running stack,
-  # the other dev stacks and the existing database volume use them, so they change together or not at all.
-  imapio:
-    name: imapio
+  eigenpost:
+    name: eigenpost
     external: true
 
 volumes:
   air-tmp:
   # Shared Go caches, created by make.
   go-mod:
-    name: imapio-go-mod
+    name: eigenpost-go-mod
     external: true
   go-build:
-    name: imapio-go-build
+    name: eigenpost-go-build
     external: true

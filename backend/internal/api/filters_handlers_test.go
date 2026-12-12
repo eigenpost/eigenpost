@@ -126,13 +126,13 @@ func TestGetFilters(t *testing.T) {
 	}{
 		{name: "no scripts", setup: func(*testing.T, *filtersEnv) {}, wantRules: []sieve.Rule{}},
 		{name: "Eigenpost's script active", setup: func(t *testing.T, e *filtersEnv) {
-			e.m.scripts["imapio"], e.m.active = saved(t, newsRule), "imapio"
+			e.m.scripts["eigenpost"], e.m.active = saved(t, newsRule), "eigenpost"
 		}, wantRules: []sieve.Rule{newsRule}, active: true},
 		{name: "another script active", setup: func(t *testing.T, e *filtersEnv) {
-			e.m.scripts["imapio"], e.m.scripts["mine"], e.m.active = saved(t, newsRule), "keep;\r\n", "mine"
+			e.m.scripts["eigenpost"], e.m.scripts["mine"], e.m.active = saved(t, newsRule), "keep;\r\n", "mine"
 		}, wantRules: []sieve.Rule{newsRule}, other: "mine"},
 		{name: "a header broken by hand", setup: func(t *testing.T, e *filtersEnv) {
-			e.m.scripts["imapio"], e.m.active = strings.Replace(saved(t, newsRule), `{"v":1`, `{"v":`, 1), "imapio"
+			e.m.scripts["eigenpost"], e.m.active = strings.Replace(saved(t, newsRule), `{"v":1`, `{"v":`, 1), "eigenpost"
 		}, wantRules: []sieve.Rule{}, active: true},
 	}
 	for _, tt := range tests {
@@ -177,12 +177,12 @@ func TestPutFilters_Saves(t *testing.T) {
 		if !got.Active || got.OtherActive != nil || len(got.Rules) != 1 || !rulesEqual(got.Rules[0], newsRule) {
 			t.Fatalf("body = %+v", got)
 		}
-		if want := []string{"put imapio", "activate imapio"}; !slices.Equal(e.m.calls, want) {
+		if want := []string{"put eigenpost", "activate eigenpost"}; !slices.Equal(e.m.calls, want) {
 			t.Fatalf("calls = %v, want %v", e.m.calls, want)
 		}
-		script := e.m.scripts["imapio"]
+		script := e.m.scripts["eigenpost"]
 		for _, want := range []string{
-			`require ["fileinto", "mailbox", "imap4flags"]; # imapio:require` + "\r\n",
+			`require ["fileinto", "mailbox", "imap4flags"]; # eigenpost:require` + "\r\n",
 			`  fileinto :create "News";` + "\r\n",
 			`  addflag "\\Seen";` + "\r\n",
 		} {
@@ -197,17 +197,17 @@ func TestPutFilters_Saves(t *testing.T) {
 
 	t.Run("the auto-reply and outside text stay byte for byte", func(t *testing.T) {
 		e := newFiltersEnv()
-		e.m.scripts["imapio"], e.m.active = before+autoReply+after, "imapio"
+		e.m.scripts["eigenpost"], e.m.active = before+autoReply+after, "eigenpost"
 		decodeFilters(t, e.do(t, http.MethodPut, filtersPath, rulesJSON(t, newsRule)))
-		first := e.m.scripts["imapio"]
+		first := e.m.scripts["eigenpost"]
 		decodeFilters(t, e.do(t, http.MethodPut, filtersPath, rulesJSON(t)))
-		second := e.m.scripts["imapio"]
+		second := e.m.scripts["eigenpost"]
 
 		block, err := sieve.RulesBlock([]sieve.Rule{newsRule}, e.m.ext, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `require ["fileinto", "mailbox", "imap4flags"]; # imapio:require` + "\r\n" + before + autoReply + block + after
+		want := `require ["fileinto", "mailbox", "imap4flags"]; # eigenpost:require` + "\r\n" + before + autoReply + block + after
 		if first != want {
 			t.Fatalf("script =\n%q\nwant\n%q", first, want)
 		}
@@ -218,7 +218,7 @@ func TestPutFilters_Saves(t *testing.T) {
 		if want := before + autoReply + empty + after; second != want {
 			t.Fatalf("emptied =\n%q\nwant\n%q", second, want)
 		}
-		if want := []string{"put imapio", "put imapio"}; !slices.Equal(e.m.calls, want) {
+		if want := []string{"put eigenpost", "put eigenpost"}; !slices.Equal(e.m.calls, want) {
 			t.Fatalf("calls = %v, want %v (already active)", e.m.calls, want)
 		}
 		if a, ok := sieve.ParseAutoReply(second); !ok || !a.On {
@@ -233,7 +233,7 @@ func TestPutFilters_Saves(t *testing.T) {
 		if got.Active || got.OtherActive == nil || *got.OtherActive != "mine" {
 			t.Fatalf("active %v, otherActive %v", got.Active, got.OtherActive)
 		}
-		if want := []string{"put imapio"}; !slices.Equal(e.m.calls, want) || e.m.active != "mine" || e.m.scripts["mine"] != "keep;\r\n" {
+		if want := []string{"put eigenpost"}; !slices.Equal(e.m.calls, want) || e.m.active != "mine" || e.m.scripts["mine"] != "keep;\r\n" {
 			t.Fatalf("calls = %v, active %q, mine %q", e.m.calls, e.m.active, e.m.scripts["mine"])
 		}
 	})
@@ -243,8 +243,8 @@ func TestPutFilters_Saves(t *testing.T) {
 		rule := newsRule
 		rule.Actions = []sieve.Action{{Type: sieve.ActionDelete}}
 		decodeFilters(t, e.do(t, http.MethodPut, filtersPath, rulesJSON(t, rule)))
-		if !strings.Contains(e.m.scripts["imapio"], `  fileinto "Papierkorb";`+"\r\n") || e.leases != 1 {
-			t.Fatalf("leases %d, script:\n%s", e.leases, e.m.scripts["imapio"])
+		if !strings.Contains(e.m.scripts["eigenpost"], `  fileinto "Papierkorb";`+"\r\n") || e.leases != 1 {
+			t.Fatalf("leases %d, script:\n%s", e.leases, e.m.scripts["eigenpost"])
 		}
 	})
 }
@@ -278,7 +278,7 @@ func TestPutFilters_Errors(t *testing.T) {
 			e.m.extErr = &sieve.ErrUnsupported{Capability: "ManageSieve"}
 		}, wantStatus: 404, wantCode: "unsupported_extension"},
 		{name: "script rejected", body: rulesJSON(t, newsRule), setup: func(e *filtersEnv) {
-			e.m.putErr = map[string]error{"imapio": &sieve.ScriptRejected{Name: "imapio", Reason: "line 3: unknown extension"}}
+			e.m.putErr = map[string]error{"eigenpost": &sieve.ScriptRejected{Name: "eigenpost", Reason: "line 3: unknown extension"}}
 		}, wantStatus: 422, wantCode: "script_rejected"},
 	}
 	for _, tt := range tests {
@@ -306,7 +306,7 @@ func TestPutFilters_Errors(t *testing.T) {
 
 	t.Run("the server's reason is shown", func(t *testing.T) {
 		e := newFiltersEnv()
-		e.m.putErr = map[string]error{"imapio": &sieve.ScriptRejected{Name: "imapio", Reason: "line 3: unknown extension"}}
+		e.m.putErr = map[string]error{"eigenpost": &sieve.ScriptRejected{Name: "eigenpost", Reason: "line 3: unknown extension"}}
 		rec := e.do(t, http.MethodPut, filtersPath, rulesJSON(t, newsRule))
 		if got := decodeBody(t, rec); !strings.Contains(got["message"].(string), "line 3: unknown extension") {
 			t.Fatalf("message = %v", got["message"])
@@ -324,26 +324,26 @@ func TestActivateFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imapio := sieve.InsertRules("", rulesBlock, []string{"fileinto", "imap4flags"})
+	eigenpost := sieve.InsertRules("", rulesBlock, []string{"fileinto", "imap4flags"})
 
 	t.Run("another active: the auto-reply moves along", func(t *testing.T) {
 		e := newFiltersEnv()
-		e.m.scripts["imapio"], e.m.scripts["mine"], e.m.active = imapio, "require \"fileinto\";\r\n"+autoReply+"keep;\r\n", "mine"
+		e.m.scripts["eigenpost"], e.m.scripts["mine"], e.m.active = eigenpost, "require \"fileinto\";\r\n"+autoReply+"keep;\r\n", "mine"
 		got := decodeFilters(t, e.do(t, http.MethodPost, filtersPath+"/activate", ""))
 		if !got.Active || got.OtherActive != nil || len(got.Rules) != 1 {
 			t.Fatalf("body = %+v", got)
 		}
-		if e.m.active != "imapio" {
+		if e.m.active != "eigenpost" {
 			t.Fatalf("active = %q", e.m.active)
 		}
-		if a, ok := sieve.ParseAutoReply(e.m.scripts["imapio"]); !ok || !a.On {
-			t.Fatalf("auto-reply not moved:\n%s", e.m.scripts["imapio"])
+		if a, ok := sieve.ParseAutoReply(e.m.scripts["eigenpost"]); !ok || !a.On {
+			t.Fatalf("auto-reply not moved:\n%s", e.m.scripts["eigenpost"])
 		}
 		if e.m.scripts["mine"] != "require \"fileinto\";\r\nkeep;\r\n" {
 			t.Fatalf("mine = %q", e.m.scripts["mine"])
 		}
-		if rules, ok := sieve.ReadRules(e.m.scripts["imapio"]); !ok || len(rules) != 1 {
-			t.Fatalf("rules lost:\n%s", e.m.scripts["imapio"])
+		if rules, ok := sieve.ReadRules(e.m.scripts["eigenpost"]); !ok || len(rules) != 1 {
+			t.Fatalf("rules lost:\n%s", e.m.scripts["eigenpost"])
 		}
 	})
 
@@ -351,17 +351,17 @@ func TestActivateFilters(t *testing.T) {
 		e := newFiltersEnv()
 		e.m.scripts["mine"], e.m.active = "keep;\r\n", "mine"
 		got := decodeFilters(t, e.do(t, http.MethodPost, filtersPath+"/activate", ""))
-		if !got.Active || len(got.Rules) != 0 || e.m.active != "imapio" {
+		if !got.Active || len(got.Rules) != 0 || e.m.active != "eigenpost" {
 			t.Fatalf("body = %+v, active %q", got, e.m.active)
 		}
-		if rules, ok := sieve.ReadRules(e.m.scripts["imapio"]); !ok || len(rules) != 0 {
-			t.Fatalf("imapio = %q", e.m.scripts["imapio"])
+		if rules, ok := sieve.ReadRules(e.m.scripts["eigenpost"]); !ok || len(rules) != 0 {
+			t.Fatalf("eigenpost = %q", e.m.scripts["eigenpost"])
 		}
 	})
 
 	t.Run("already active: nothing written", func(t *testing.T) {
 		e := newFiltersEnv()
-		e.m.scripts["imapio"], e.m.active = imapio, "imapio"
+		e.m.scripts["eigenpost"], e.m.active = eigenpost, "eigenpost"
 		got := decodeFilters(t, e.do(t, http.MethodPost, filtersPath+"/activate", ""))
 		if !got.Active || len(e.m.calls) != 0 {
 			t.Fatalf("body = %+v, calls %v", got, e.m.calls)
@@ -370,8 +370,8 @@ func TestActivateFilters(t *testing.T) {
 
 	t.Run("refused", func(t *testing.T) {
 		e := newFiltersEnv()
-		e.m.scripts["imapio"], e.m.scripts["mine"], e.m.active = imapio, "keep;\r\n", "mine"
-		e.m.activeErr = &sieve.ScriptRejected{Name: "imapio", Reason: "no"}
+		e.m.scripts["eigenpost"], e.m.scripts["mine"], e.m.active = eigenpost, "keep;\r\n", "mine"
+		e.m.activeErr = &sieve.ScriptRejected{Name: "eigenpost", Reason: "no"}
 		rec := e.do(t, http.MethodPost, filtersPath+"/activate", "")
 		if rec.Code != http.StatusUnprocessableEntity || e.m.active != "mine" {
 			t.Fatalf("status %d, active %q", rec.Code, e.m.active)
@@ -382,7 +382,7 @@ func TestActivateFilters(t *testing.T) {
 func TestListScripts_MarksEigenpost(t *testing.T) {
 	t.Parallel()
 	m := newMemSieve()
-	m.scripts["imapio"], m.scripts["mine"], m.active = "", "keep;", "mine"
+	m.scripts["eigenpost"], m.scripts["mine"], m.active = "", "keep;", "mine"
 	rec := doSieveRequest(t, NewSieveHandlers(m, fixedSieveConfigResolver(testAccountSieveConfig)), http.MethodGet, "/api/v1/accounts/acct1/sieve/scripts", nil)
 	var got struct {
 		Scripts []map[string]any `json:"scripts"`
@@ -391,8 +391,8 @@ func TestListScripts_MarksEigenpost(t *testing.T) {
 		t.Fatalf("decode %s: %v", rec.Body.String(), err)
 	}
 	want := []map[string]any{
-		{"name": "imapio", "active": false, "imapio": true},
-		{"name": "mine", "active": true, "imapio": false},
+		{"name": "eigenpost", "active": false, "eigenpost": true},
+		{"name": "mine", "active": true, "eigenpost": false},
 	}
 	if len(got.Scripts) != len(want) {
 		t.Fatalf("scripts = %v", got.Scripts)

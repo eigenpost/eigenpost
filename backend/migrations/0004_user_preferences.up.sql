@@ -1,7 +1,7 @@
 -- 0004_user_preferences.up.sql
 --
 -- One JSON document of
--- display choices per Imapio User, not per mail account. Known fields are
+-- display choices per Eigenpost User, not per mail account. Known fields are
 -- validated by the backend before they are written; unknown fields are kept
 -- as sent. The backend keeps the document at most 4 KiB.
 

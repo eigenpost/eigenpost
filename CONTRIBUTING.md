@@ -117,6 +117,18 @@ For maintainers.
 4. Once the release workflow has published the image, rebuild the site so its docs follow:
    `gh workflow run pages --repo eigenpost/eigenpost.github.io`.
 
+The release workflow refuses to publish unless the mox the checks ran against (`MOX_REF` in
+`.github/workflows/ci.yml`) carries one of the fork's release tags, such as `v0.0.15.4`: the webmail is only
+released tested against a mox operators can get. Release mox first when the webmail needs a new one.
+
+A published image reaches people through the installer (`eigenpost/server`): Dependabot proposes the new pin
+there, its install test runs with this exact image, the maintainers' own server runs it first, and only then
+is the pin merged and an installer release cut.
+
+Each release's database migrations must still work with the previous release's code: add a column or table in
+one release and remove the old one in a later release, never both at once. Going back a release is then an
+image swap, and the database backup the installer takes before an upgrade is only a last resort.
+
 Versions follow [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor version may contain breaking
 changes.
 

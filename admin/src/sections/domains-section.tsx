@@ -52,7 +52,7 @@ import { DOMAIN_HOME, domainPath, useDomains, useRouteDomain } from '@/domains-s
 import type { Section } from '@/section-list'
 import { useBundled } from '@/app-info-state'
 import { useOfflineReason } from '@/offline'
-import { formatCount } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 import { FRAME } from '@/frame'
 import { PageTabs } from '@/sections/page-parts'

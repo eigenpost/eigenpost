@@ -24,26 +24,26 @@ describe('resolveAccount', () => {
 
   it('prefers the tab’s account over the last-used one', () => {
     rememberAccount(C)
-    sessionStorage.setItem('imapio-tab-account', B)
+    sessionStorage.setItem('eigenpost-tab-account', B)
     expect(resolveAccount([A, B, C], A)).toBe(B)
   })
 
   it('falls back to the last-used account when the tab has none', () => {
-    localStorage.setItem('imapio-last-account', C)
+    localStorage.setItem('eigenpost-last-account', C)
     expect(resolveAccount([A, B, C], A)).toBe(C)
   })
 
   it('skips saved ids that are no longer the person’s', () => {
-    sessionStorage.setItem('imapio-tab-account', GONE)
-    localStorage.setItem('imapio-last-account', B)
+    sessionStorage.setItem('eigenpost-tab-account', GONE)
+    localStorage.setItem('eigenpost-last-account', B)
     expect(resolveAccount([A, B], A)).toBe(B)
-    localStorage.setItem('imapio-last-account', GONE)
+    localStorage.setItem('eigenpost-last-account', GONE)
     expect(resolveAccount([A, B], A)).toBe(A)
   })
 
   it('reads an empty saved value as nothing saved', () => {
-    sessionStorage.setItem('imapio-tab-account', '')
-    localStorage.setItem('imapio-last-account', '')
+    sessionStorage.setItem('eigenpost-tab-account', '')
+    localStorage.setItem('eigenpost-last-account', '')
     expect(getTabAccount()).toBeNull()
     expect(getLastAccount()).toBeNull()
     expect(resolveAccount(['', A], A)).toBe(A)
@@ -51,8 +51,8 @@ describe('resolveAccount', () => {
 
   // Private mode or blocked site data must open the primary account, not break the app.
   it('treats storage that throws on read as empty, with a warning', () => {
-    sessionStorage.setItem('imapio-tab-account', B)
-    localStorage.setItem('imapio-last-account', B)
+    sessionStorage.setItem('eigenpost-tab-account', B)
+    localStorage.setItem('eigenpost-last-account', B)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError')
@@ -66,7 +66,7 @@ describe('resolveAccount', () => {
     vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError')
     })
-    localStorage.setItem('imapio-last-account', B)
+    localStorage.setItem('eigenpost-last-account', B)
     expect(resolveAccount([A, B], A)).toBe(B)
     expect(warn).toHaveBeenCalledTimes(1)
   })

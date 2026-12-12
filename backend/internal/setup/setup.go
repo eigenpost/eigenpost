@@ -47,9 +47,8 @@ const (
 // CodeFile is the file in the data directory the code is written to.
 const CodeFile = "setup-code"
 
-// CookieName is the cookie a browser that gave the code carries. A stored name
-// kept from before the rename.
-const CookieName = "imapio_setup"
+// CookieName is the cookie a browser that gave the code carries. A stored name.
+const CookieName = "eigenpost_setup"
 
 // CookieLife is how long the cookie lasts.
 const CookieLife = time.Hour

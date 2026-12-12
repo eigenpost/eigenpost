@@ -21,16 +21,12 @@ Edits the operator configuration file (default: $EIGENPOST_CONFIG).
 Changes apply when the backend restarts.
 
 Commands:
-  show                          print the access lists and server domains
-  domain-add <domain>           add a domain to signin.allow
-  domain-remove <domain>        remove a domain from signin.allow
+  show                          print the server domains
   server-remove <domain>        remove a domain from the servers entries, and an
                                 entry left with no domain, so the domain goes to
                                 the bundled mail server
-  allow <signin|addAccount> <entry>
-  block <signin|addAccount> <entry>
-  unlist <signin|addAccount> <entry>
-                                remove an entry from the list's allow and block
+
+Who may sign in and be added is set on the admin app's Access page.
 `
 
 // Exit codes of RunCommand.
@@ -40,7 +36,7 @@ const (
 	exitUsage = 2
 )
 
-// errNotListed is a removal of an entry that isn't there: reported, and the
+// errNotListed is a removal of a domain that isn't there: reported, and the
 // command exits non-zero, but the file is untouched.
 var errNotListed = errors.New("not listed")
 
@@ -113,14 +109,8 @@ func usagef(format string, args ...any) error {
 	return usageError{fmt.Sprintf(format, args...)}
 }
 
-// editOp is one list edit. remove lists the keys an entry is removed from
-// (unlist removes from both allow and block); add is the key it is added to.
+// editOp is one edit: a domain to remove from the servers entries.
 type editOp struct {
-	list   string // "signin" or "addAccount"
-	add    string // "allow" or "block"; empty for a removal
-	remove []string
-	entry  string // lower-cased, validated
-	// server is a domain to remove from the servers entries instead.
 	server string
 }
 
@@ -132,24 +122,6 @@ func parseOp(cmd string, operands []string) (*editOp, error) {
 			return nil, usagef("show takes no arguments")
 		}
 		return nil, nil
-	case "domain-add", "domain-remove":
-		if len(operands) != 1 {
-			return nil, usagef("%s takes one domain", cmd)
-		}
-		p, err := ParsePattern(operands[0])
-		if err != nil {
-			return nil, err
-		}
-		if strings.Contains(p.String(), "@") {
-			return nil, fmt.Errorf("%q is an address, not a domain (use allow signin %s)", operands[0], operands[0])
-		}
-		op := &editOp{list: "signin", entry: p.String()}
-		if cmd == "domain-add" {
-			op.add = "allow"
-		} else {
-			op.remove = []string{"allow"}
-		}
-		return op, nil
 	case "server-remove":
 		if len(operands) != 1 {
 			return nil, usagef("%s takes one domain", cmd)
@@ -162,43 +134,13 @@ func parseOp(cmd string, operands []string) (*editOp, error) {
 			return nil, fmt.Errorf("%q is an address, not a domain", operands[0])
 		}
 		return &editOp{server: p.String()}, nil
-	case "allow", "block", "unlist":
-		if len(operands) != 2 {
-			return nil, usagef("%s takes a list (signin or addAccount) and an entry", cmd)
-		}
-		list, err := listKey(operands[0])
-		if err != nil {
-			return nil, err
-		}
-		p, err := ParsePattern(operands[1])
-		if err != nil {
-			return nil, err
-		}
-		op := &editOp{list: list, entry: p.String()}
-		if cmd == "unlist" {
-			op.remove = []string{"allow", "block"}
-		} else {
-			op.add = cmd
-		}
-		return op, nil
 	default:
 		return nil, usagef("unknown command %q", cmd)
 	}
 }
 
-func listKey(s string) (string, error) {
-	switch strings.ToLower(s) {
-	case "signin":
-		return "signin", nil
-	case "addaccount":
-		return "addAccount", nil
-	default:
-		return "", usagef("unknown list %q (signin or addAccount)", s)
-	}
-}
-
-// show prints the access lists, the servers' domain patterns and the human
-// check's site key of a valid file.
+// show prints the servers' domain patterns and the human check's site key
+// of a valid file.
 func show(path string, w io.Writer) error {
 	c, err := Load(path)
 	if err != nil {
@@ -206,10 +148,7 @@ func show(path string, w io.Writer) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "File: %s\n\n", path)
-	writeList(&b, "signin", c.signIn, "open to any address")
-	b.WriteString("\n")
-	writeList(&b, "addAccount", c.addAccount, "any mailbox")
-	b.WriteString("\nservers:\n")
+	b.WriteString("servers:\n")
 	if len(c.servers) == 0 {
 		b.WriteString("  (none)\n")
 	}
@@ -230,19 +169,6 @@ func show(path string, w io.Writer) error {
 	return err
 }
 
-func writeList(b *strings.Builder, name string, l AccessList, emptyAllow string) {
-	fmt.Fprintf(b, "%s:\n", name)
-	allow := "(empty: " + emptyAllow + ")"
-	if len(l.allow) > 0 {
-		allow = strings.Join(l.Allow(), ", ")
-	}
-	block := "(empty)"
-	if len(l.block) > 0 {
-		block = strings.Join(l.Block(), ", ")
-	}
-	fmt.Fprintf(b, "  allow: %s\n  block: %s\n", allow, block)
-}
-
 // runEdit applies op to the file at path: read (or start empty), edit the
 // node tree, validate, write atomically.
 func runEdit(path string, op *editOp, w, warn io.Writer) error {
@@ -251,12 +177,12 @@ func runEdit(path string, op *editOp, w, warn io.Writer) error {
 		target = resolved // replace the file, not the link
 	}
 	data, err := os.ReadFile(target)
-	created := false
-	mode := fs.FileMode(0o644) // the file holds no secrets; the server must read it
-	var owner *fileOwner       // nil for a new file: it is the caller's
+	var mode fs.FileMode
+	var owner *fileOwner
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		created, data = true, nil
+		// Nothing to remove from: reported as not listed below.
+		data = nil
 	case err != nil:
 		return err
 	default:
@@ -270,8 +196,7 @@ func runEdit(path string, op *editOp, w, warn io.Writer) error {
 		}
 	}
 
-	before, err := Parse(data)
-	if err != nil {
+	if _, err := Parse(data); err != nil {
 		return fmt.Errorf("%s is invalid; fix it first: %w", path, err)
 	}
 
@@ -281,10 +206,7 @@ func runEdit(path string, op *editOp, w, warn io.Writer) error {
 	}
 	if !changed {
 		fmt.Fprintln(w, msg)
-		if op.add == "" {
-			return errNotListed
-		}
-		return nil
+		return errNotListed
 	}
 
 	after, err := Parse(out)
@@ -294,23 +216,12 @@ func runEdit(path string, op *editOp, w, warn io.Writer) error {
 	if err := writeAtomic(target, out, mode, owner, warn); err != nil {
 		return err
 	}
-	if created {
-		fmt.Fprintf(w, "Created %s.\n", path)
-	}
 	fmt.Fprintln(w, msg)
-	switch {
-	case !before.SignInRestricted() && after.SignInRestricted():
-		fmt.Fprintf(w, "Sign-in is now limited to: %s\n", strings.Join(after.SignIn().Allow(), ", "))
-	case before.SignInRestricted() && !after.SignInRestricted():
-		fmt.Fprintln(w, "Sign-in is now open to any address.")
-	}
-	if op.server != "" {
-		// A wildcard entry can still take the domain.
-		for i, e := range after.servers {
-			for _, p := range e.domains {
-				if p.matchDomain(op.server) {
-					fmt.Fprintf(w, "%s still matches %s in servers[%d].\n", op.server, p, i)
-				}
+	// A wildcard entry can still take the domain.
+	for i, e := range after.servers {
+		for _, p := range e.domains {
+			if p.matchDomain(op.server) {
+				fmt.Fprintf(w, "%s still matches %s in servers[%d].\n", op.server, p, i)
 			}
 		}
 	}
@@ -318,8 +229,7 @@ func runEdit(path string, op *editOp, w, warn io.Writer) error {
 }
 
 // edit applies op to the YAML document and returns the new bytes and the
-// message to print. changed is false when there is nothing to do (the entry
-// is already there, or not there to remove).
+// message to print. changed is false when the domain is not there to remove.
 func edit(data []byte, op *editOp) (out []byte, msg string, changed bool, err error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
@@ -339,66 +249,9 @@ func edit(data []byte, op *editOp) (out []byte, msg string, changed bool, err er
 		return nil, "", false, errors.New("the file is not a mapping (key: value)")
 	}
 
-	where := op.list + "." + op.add
-	if op.server != "" {
-		msg, changed, err := removeServerDomain(root, op.server)
-		if err != nil || !changed {
-			return nil, msg, false, err
-		}
-		out, err := encode(data, prefix, &doc)
-		return out, msg, true, err
-	}
-	if op.add != "" {
-		listNode, err := mappingValue(root, op.list, true)
-		if err != nil {
-			return nil, "", false, err
-		}
-		seq, err := sequenceValue(listNode, op.list+"."+op.add, op.add, true)
-		if err != nil {
-			return nil, "", false, err
-		}
-		if indexOf(seq, op.entry) >= 0 {
-			return nil, fmt.Sprintf("%s is already in %s.", op.entry, where), false, nil
-		}
-		item := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: op.entry}
-		if n := len(seq.Content); n > 0 {
-			item.Style = seq.Content[n-1].Style & (yaml.DoubleQuotedStyle | yaml.SingleQuotedStyle)
-		}
-		seq.Content = append(seq.Content, item)
-		msg = fmt.Sprintf("Added %s to %s.", op.entry, where)
-	} else {
-		var names, from []string
-		listNode, err := mappingValue(root, op.list, false)
-		if err != nil {
-			return nil, "", false, err
-		}
-		for _, key := range op.remove {
-			names = append(names, op.list+"."+key)
-			if listNode == nil {
-				continue
-			}
-			seq, err := sequenceValue(listNode, op.list+"."+key, key, false)
-			if err != nil {
-				return nil, "", false, err
-			}
-			if seq == nil {
-				continue
-			}
-			kept := seq.Content[:0:0]
-			for _, n := range seq.Content {
-				if !sameEntry(n, op.entry) {
-					kept = append(kept, n)
-				}
-			}
-			if len(kept) != len(seq.Content) {
-				seq.Content = kept
-				from = append(from, op.list+"."+key)
-			}
-		}
-		if len(from) == 0 {
-			return nil, fmt.Sprintf("%s is not in %s.", op.entry, strings.Join(names, " or ")), false, nil
-		}
-		msg = fmt.Sprintf("Removed %s from %s.", op.entry, strings.Join(from, " and "))
+	msg, changed, err = removeServerDomain(root, op.server)
+	if err != nil || !changed {
+		return nil, msg, false, err
 	}
 	out, err = encode(data, prefix, &doc)
 	return out, msg, err == nil, err

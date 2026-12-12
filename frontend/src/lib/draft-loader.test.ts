@@ -16,9 +16,9 @@ const QUOTE_STYLE = 'margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1
 
 const HTML_BODY =
   '<p>Hi Bob</p>' +
-  '<div class="imapio-signature"><p>Alice<br><img src="cid:logo@eigenpost" width="160"></p></div>' +
+  '<div class="eigenpost-signature"><p>Alice<br><img src="cid:logo@eigenpost" width="160"></p></div>' +
   '<p>On Monday, Bob wrote:</p>' +
-  `<blockquote type="cite" class="imapio-quote" style="${QUOTE_STYLE}"><p style="color:red">Original</p><img src="cid:chart@example.org"></blockquote>`
+  `<blockquote type="cite" class="eigenpost-quote" style="${QUOTE_STYLE}"><p style="color:red">Original</p><img src="cid:chart@example.org"></blockquote>`
 
 function structure(overrides: Partial<MessageStructure> = {}): MessageStructure {
   return {
@@ -110,14 +110,14 @@ describe('loadDraft', () => {
     const values = await loadDraft('acct-1', 'Drafts', 812, 7)
 
     const doc = new DOMParser().parseFromString(values.html ?? '', 'text/html')
-    const img = doc.querySelector('.imapio-signature img')
+    const img = doc.querySelector('.eigenpost-signature img')
     expect(img?.getAttribute('src')).toBe(PNG_DATA_URL)
     expect(img?.getAttribute('data-cid')).toBe('logo@eigenpost')
     expect(doc.querySelector('blockquote')).toBeNull()
     expect(values.html).toBe(
       '<p>Hi Bob</p>' +
-        `<div class="imapio-signature"><p>Alice<br><img src="${PNG_DATA_URL}" width="160" data-cid="logo@eigenpost"></p></div>` +
-        '<p>On Monday, Bob wrote:</p><div data-imapio-quote=""></div>',
+        `<div class="eigenpost-signature"><p>Alice<br><img src="${PNG_DATA_URL}" width="160" data-cid="logo@eigenpost"></p></div>` +
+        '<p>On Monday, Bob wrote:</p><div data-eigenpost-quote=""></div>',
     )
     // The quote keeps its own markup and its cid: pictures, shown from cidImages.
     expect(values.quote?.html).toBe('<p style="color:red">Original</p><img src="cid:chart@example.org">')

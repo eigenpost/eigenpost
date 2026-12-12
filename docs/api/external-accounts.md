@@ -40,32 +40,14 @@ external account.
 
 ## The setting
 
-A settings key ([setup-and-settings.md](setup-and-settings.md#settings-administrators)), `externalAccounts`, with
-the usual `{value, source, fileSet}`, `PUT`, `DELETE` and `400 invalid_request` with `field` (for example
-`services.foo`):
-
-```json
-{"services": {"google": {"signIn": false, "addAccount": true}}}
-```
-
-| Field | Meaning |
-|---|---|
-| `signIn` | the service's addresses may sign in to the webmail |
-| `addAccount` | the service's addresses may be added as another account |
-
-Both default to true. `GET` always answers every service of the table, in its order, filled with the defaults; a
-`PUT` takes any subset of services, leaving the others as they were; a service sent replaces that service's rule
-(a field left out is true). In force, each service uses the admin app's rule, else the file's, else the defaults;
-`DELETE` drops all the admin app's rules. An unknown service is `400` with `field: "services.<name>"`. The operator
-file may set the same key.
-
-**Older values:** a stored or file value in the earlier shape `{enabled, signIn: {mode, domains}, addAccount}` is
-read as `signIn: enabled && mode != "none"`, `addAccount: enabled && addAccount`, and written back in the new shape
-on the next `PUT`.
+Each service is a `service:<name>` rule of the [`access`](access.md) setting. The `externalAccounts` key of earlier
+releases (`{services: {<service>: {signIn, addAccount}}}`, or the earliest shape `{enabled, signIn: {mode,
+domains}, addAccount}`, read as `signIn: enabled && mode != "none"`, `addAccount: enabled && addAccount`) is read
+into those rules once, as in [access.md](access.md#older-values), and is no longer a setting.
 
 A failed MX lookup (other than "no such domain") counts as no service, so DNS trouble never shuts anyone out.
 
-With a stored [`access`](access.md) setting, these rules are its `service:` rules and the most specific rule decides; without one, they are read into it as in [access.md](access.md#older-values). Turning one
+The most specific rule decides. Turning one
 off never removes an account already added; a person it now refuses to sign in is signed out on their next request,
 as the rules do for everyone ([access.md](access.md#where-it-applies)).
 
@@ -106,5 +88,4 @@ address, and `GET /api/v1/auth/options` follows the rules as described there.
 
 ## Admin app
 
-`externalAccounts` is read and changed through the settings routes; the provider set-up routes stay as they are.
-Activity: `settings.externalAccounts`.
+The services' rules are read and changed as `access` rules; the provider set-up routes stay as they are.

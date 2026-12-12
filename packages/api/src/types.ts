@@ -501,7 +501,7 @@ export interface ScriptSummary {
   name: string
   active: boolean
   /** Eigenpost's own script, which holds its rules: shown as the rules, not as a script. */
-  imapio?: boolean // Contract name, kept from before the rename.
+  eigenpost?: boolean // Contract name.
 }
 
 /** Mirrors the `GET .../sieve/scripts/{name}` response (docs/api/filters-and-auto-reply.md#read-a-script). */
@@ -1039,7 +1039,7 @@ export interface Contact {
 
 /** Where the person's contacts are kept, and whether they can be reached now. */
 export interface ContactsSource {
-  kind: 'server' | 'imapio' // Contract value, kept from before the rename.
+  kind: 'server' | 'eigenpost' // Contract value.
   available: boolean
   reason?: 'server_unreachable'
 }

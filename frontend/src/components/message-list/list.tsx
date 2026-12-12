@@ -28,7 +28,8 @@ import type React from 'react'
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { loadFailureCode } from '@/lib/load-failure'
 import { getLanguage, t as translate, useT } from '@/i18n'
-import { formatCount, formatMessages } from '@/lib/format-count'
+import { formatMessages } from '@/lib/format-count'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import type { MessageSummary, ScheduledItem, SearchScope, SpecialFolders } from '@eigenpost/api/types'
 import {
   ArchiveIcon,

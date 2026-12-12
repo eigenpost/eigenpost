@@ -24,10 +24,10 @@ func mustRulesBlock(t *testing.T, rules []Rule, ext Extensions, trash string) st
 func ruleLines(t *testing.T, block string) string {
 	t.Helper()
 	_, body, ok := strings.Cut(block, "\r\n")
-	if !ok || !strings.HasSuffix(body, "# imapio:rules end\r\n") {
+	if !ok || !strings.HasSuffix(body, "# eigenpost:rules end\r\n") {
 		t.Fatalf("not a rules block: %q", block)
 	}
-	return strings.TrimSuffix(body, "# imapio:rules end\r\n")
+	return strings.TrimSuffix(body, "# eigenpost:rules end\r\n")
 }
 
 func one(field, op, value string, actions ...Action) Rule {
@@ -142,13 +142,13 @@ func TestRulesBlock_Vectors(t *testing.T) {
 func TestRulesBlock_Header(t *testing.T) {
 	block := mustRulesBlock(t, []Rule{one(FieldFrom, OpContains, "<a> & b", Action{Type: ActionRead})}, allExt, "")
 	header, _, _ := strings.Cut(block, "\r\n")
-	want := `# imapio:rules {"v":1,"rules":[{"id":"r1","name":"n","on":true,"match":"all","conditions":[{"field":"from","op":"contains","value":"<a> & b"}],"actions":[{"type":"read"}]}]}`
+	want := `# eigenpost:rules {"v":1,"rules":[{"id":"r1","name":"n","on":true,"match":"all","conditions":[{"field":"from","op":"contains","value":"<a> & b"}],"actions":[{"type":"read"}]}]}`
 	if header != want {
 		t.Fatalf("header =\n%s\nwant\n%s", header, want)
 	}
 
 	empty := mustRulesBlock(t, nil, allExt, "")
-	if want := "# imapio:rules {\"v\":1,\"rules\":[]}\r\n# imapio:rules end\r\n"; empty != want {
+	if want := "# eigenpost:rules {\"v\":1,\"rules\":[]}\r\n# eigenpost:rules end\r\n"; empty != want {
 		t.Fatalf("no rules = %q, want %q", empty, want)
 	}
 
@@ -160,7 +160,7 @@ func TestRulesBlock_Header(t *testing.T) {
 // TestReadRules_RoundTrip: what is saved reads back identical, through a
 // whole script, special and non-ASCII characters included.
 func TestReadRules_RoundTrip(t *testing.T) {
-	values := []string{`He said "hi"`, `back\slash`, `a\b*?`, `*`, `?`, `"`, `\`, `\"`, "Rechnungen", "請求書", "émoji 📬", "# imapio:rules end", "# imapio:auto-reply end", "text:", "/* not a comment */"}
+	values := []string{`He said "hi"`, `back\slash`, `a\b*?`, `*`, `?`, `"`, `\`, `\"`, "Rechnungen", "請求書", "émoji 📬", "# eigenpost:rules end", "# eigenpost:auto-reply end", "text:", "/* not a comment */"}
 	var rules []Rule
 	for i, v := range values {
 		r := one(FieldSubject, OpContains, v, Action{Type: ActionMove, Folder: "Ordner/" + v}, Action{Type: ActionForward, Address: "bob@example.org"})
@@ -196,7 +196,7 @@ func TestReadRules_Unreadable(t *testing.T) {
 	tests := map[string]string{
 		"no script":     "",
 		"no block":      "keep;\r\n",
-		"no footer":     strings.TrimSuffix(block, "# imapio:rules end\r\n"),
+		"no footer":     strings.TrimSuffix(block, "# eigenpost:rules end\r\n"),
 		"broken JSON":   strings.TrimSuffix(header, "}") + "\r\n" + rest,
 		"other version": strings.Replace(header, `{"v":1`, `{"v":2`, 1) + "\r\n" + rest,
 		"in a string":   "if header :contains \"subject\" \"\r\n" + block + "\" { stop; }\r\n",

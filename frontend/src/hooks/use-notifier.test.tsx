@@ -378,7 +378,7 @@ describe('useNotifier', () => {
   })
 
   it('carries the old per-browser switch into the preference', () => {
-    localStorage.setItem('imapio.notifications', 'on')
+    localStorage.setItem('eigenpost.notifications', 'on')
     const { value } = renderNotifier({})
     expect(value.setPreference).toHaveBeenCalledWith('notifications', true)
   })

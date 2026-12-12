@@ -8,7 +8,7 @@ services:
     image: eigenpost-go
     environment:
       EIGENPOST_ADDR: ":8080"
-      EIGENPOST_DATABASE_URL: postgres://imapio:imapio@postgres:5432/eigenpost_walk?sslmode=disable
+      EIGENPOST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost_walk?sslmode=disable
       EIGENPOST_DATA_DIR: /data
       # Throwaway, like the dev stack's.
       EIGENPOST_MASTER_KEY: n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=
@@ -25,7 +25,7 @@ services:
       - /data
     ports:
       - "8081:8080"
-    networks: [imapio]
+    networks: [eigenpost]
     command:
       - sh
       - -c
@@ -33,14 +33,14 @@ services:
         go run ./cmd/server migrate && exec go run ./cmd/server
 
 networks:
-  imapio:
-    name: imapio
+  eigenpost:
+    name: eigenpost
     external: true
 
 volumes:
   go-mod:
-    name: imapio-go-mod
+    name: eigenpost-go-mod
     external: true
   go-build:
-    name: imapio-go-build
+    name: eigenpost-go-build
     external: true

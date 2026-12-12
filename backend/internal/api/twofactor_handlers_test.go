@@ -304,7 +304,7 @@ func TestHandleCompleteTwoFactorLogin_OK_SetsSessionCookie(t *testing.T) {
 
 	var found *http.Cookie
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "imapio_session" {
+		if c.Name == "eigenpost_session" {
 			found = c
 		}
 	}

@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearOfflineSession, noteAnswer, readOfflineSession, writeOfflineSession } from './offline-session'
 
-const KEY = 'imapio-offline-session'
-const KEEP_MAIL_KEY = 'imapio.keepMail'
+const KEY = 'eigenpost-offline-session'
+const KEEP_MAIL_KEY = 'eigenpost.keepMail'
 const session = { userId: 'u1', isAdministrator: false, twoFactorEnabled: true }
 
 function stored(): unknown {

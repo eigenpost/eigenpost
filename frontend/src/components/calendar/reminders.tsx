@@ -17,7 +17,7 @@ import { useNotify } from '@eigenpost/ui/lib/notify'
 import { useHiddenCalendar } from './calendar-hooks'
 
 const WINDOW_MS = 24 * 60 * 60 * 1000
-export const SHOWN_KEY = 'imapio-reminded' // Stored name, kept from before the rename.
+export const SHOWN_KEY = 'eigenpost-reminded'
 // setTimeout fires at once past about 24.8 days; nothing here waits that long, but a clock can jump.
 const LONGEST_WAIT_MS = 2 ** 31 - 1
 

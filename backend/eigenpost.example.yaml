@@ -2,13 +2,13 @@
 #
 # Point EIGENPOST_CONFIG at a copy of this file. It is optional, and read once at
 # start-up: edits apply on restart, and an invalid file stops the server with
-# the error. Unknown keys are an error. Without EIGENPOST_CONFIG sign-in is open
-# to anyone who can log in to a mail server (a warning is logged).
+# the error. Unknown keys are an error.
 #
-# The admin app's Settings page holds signin, addAccount, assistants (on or
-# off, allow and block), servers and default, webmail, systemMail and
-# admin.hosts too. A value set there wins over this file's and applies at
-# once; removing it there brings this file's back.
+# Who may sign in and which mailboxes may be added is set on the admin app's
+# Access page. Its Settings pages hold assistants (on or off, allow and
+# block), servers and default, webmail, systemMail and admin.hosts too. A
+# value set there wins over this file's and applies at once; removing it
+# there brings this file's back.
 #
 # List entries are a domain or local@domain. "*" matches any run of
 # characters within its part; matching ignores case.
@@ -17,18 +17,6 @@
 #   sales-*@example.com  sales-eu@example.com, sales-us@example.com, ...
 #   *                    every address
 # The block list always wins.
-
-# Who may sign in. An empty or absent allow list means anyone. A user the
-# lists no longer allow loses their sessions at the next restart.
-signin:
-  allow: ["example.com", "*.example.net", "alice@example.org"]
-  block: ["bob@example.com"]
-
-# Which mailboxes a signed-in user may add. Empty allow list = any mailbox.
-# Mailboxes already added are not re-checked.
-addAccount:
-  allow: []
-  block: ["biz.example"]
 
 # Mail servers per domain; the first entry whose domains match wins. A
 # matching entry overrides the account's stored server settings at sign-in,

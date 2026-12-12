@@ -75,7 +75,7 @@ describe('NotificationOffer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
     expect(onDismissed).toHaveBeenCalledTimes(1)
     expect(container).toBeEmptyDOMElement()
-    expect(localStorage.getItem('imapio.notifyOfferDismissed')).toBe('1')
+    expect(localStorage.getItem('eigenpost.notifyOfferDismissed')).toBe('1')
     const again = renderOffer()
     expect(again.container).toBeEmptyDOMElement()
   })

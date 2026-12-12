@@ -16,8 +16,8 @@ import (
 // Where a person's contacts are kept, as the source route reports it.
 const (
 	ContactsOnServer = "server"
-	// A stored name kept from before the rename: the API and the address book it names still say imapio.
-	ContactsInEigenpost = "imapio"
+	// A stored name: address books Eigenpost keeps are saved under this kind.
+	ContactsInEigenpost = "eigenpost"
 )
 
 const (

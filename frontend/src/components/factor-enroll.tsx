@@ -19,7 +19,7 @@ import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useCopyText } from '@eigenpost/ui/hooks/use-copy-text'
 import { useOfflineReason } from '@/context/connection-context'
 import { useOnce } from '@/hooks/use-once'
-import { ApiError, finishEmailFactor, finishPasskeyFactor, finishTotpFactor } from '@/lib/api'
+import { ApiError, finishEmailFactor, finishPasskeyFactor, finishTotpFactor, saveBlob } from '@/lib/api'
 import { t as translate, useT } from '@/i18n'
 
 /** The longest name a factor takes. */
@@ -27,12 +27,7 @@ export const FACTOR_NAME_MAX = 64
 
 /** The recovery codes as a file: one per line, for a password manager or a printer. */
 function downloadCodes(codes: string[]) {
-  const url = URL.createObjectURL(new Blob([codes.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'recovery-codes.txt'
-  link.click()
-  URL.revokeObjectURL(url)
+  saveBlob(new Blob([codes.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }), 'recovery-codes.txt')
 }
 
 /** The recovery codes, the one time they are seen, with Copy and Download to keep them. */

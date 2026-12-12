@@ -54,13 +54,13 @@ import { actionUnavailable, filterFolderLabel, MAX_RULES, ruleSentence } from '@
 import { cn } from '@eigenpost/ui/lib/utils'
 
 /** A private type, so other drop zones and apps ignore a rule's drag. */
-export const RULE_DRAG_TYPE = 'application/x-imapio-filter-rule' // Stored name, kept from before the rename.
+export const RULE_DRAG_TYPE = 'application/x-eigenpost-filter-rule'
 
 /** The script Eigenpost keeps its rules in, for a server answer that doesn't mark it. */
-export const OWN_SCRIPT = 'imapio' // Stored name, kept from before the rename.
+export const OWN_SCRIPT = 'eigenpost'
 
 function isEigenpostScript(script: ScriptSummary): boolean {
-  return script.imapio ?? script.name === OWN_SCRIPT
+  return script.eigenpost ?? script.name === OWN_SCRIPT
 }
 
 /** `rules` with the one at `from` moved to `to`, an index in the list without it. */

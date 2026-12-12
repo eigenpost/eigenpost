@@ -7,7 +7,7 @@ JSON; errors as in `docs/api/errors.md`. Times RFC 3339 UTC.
 | Method and path | Body / answer |
 |---|---|
 | `GET /api/v1/setup` | `{needed, step, bundled}`; `needed` false once setup finished (then `step` `"done"`) |
-| `POST /api/v1/setup/code` | `{code}` → 204 and a host-only `imapio_setup` cookie (1 hour); `403 setup_code_invalid`; `404 not_found` when not needed |
+| `POST /api/v1/setup/code` | `{code}` → 204 and a host-only `eigenpost_setup` cookie (1 hour); `403 setup_code_invalid`; `404 not_found` when not needed |
 | `POST /api/v1/setup/server` | `{kind: "bundled"}` \| `{kind: "existing", domain}` \| `{kind: "existing", imap: {host, port, tls}, smtp: {host, port, tls}}` → `{imap, smtp, sieve}` (`sieve` null when none; for `bundled`, the `bundled` block's `sieve`); `422 mail_server_unreachable` with `which: "imap"\|"smtp"` |
 | `POST /api/v1/setup/administrator` | `{address, password}` → as `POST /api/v1/auth/login` answers (session cookie, access token). Bundled: creates the mailbox (and its domain if new); existing: signs in at the server. The person becomes the first administrator. `422 password_rejected`, `401 invalid_credentials` |
 
@@ -29,12 +29,9 @@ default. `400 invalid_request` with `field`. Changes apply within a second, no r
 
 | Key | Value |
 |---|---|
-| `signIn` | `{allow: [pattern], block: [pattern]}` (patterns as the file's: `example.com`, `*.example.net`, `alice@example.org`) |
-| `addAccount` | `{allow: [pattern], block: [pattern]}` |
 | `assistants` | `{enabled}`: on or off for everyone who can sign in |
 | `mailServers` | `{default: server \| null, domains: [{domain, server}]}`, server `{imap: {host, port, tls}, smtp: {host, port, tls}, sieve: {host, port, tls} \| null}` |
-| `externalAccounts` | `{services: {<service>: {signIn, addAccount}}}` (booleans), as in [external-accounts.md](external-accounts.md#the-setting) |
-| `access` | `{rules: [{match, signIn, addAccount}]}`, as in [access.md](access.md); once stored it alone decides who may sign in and be added, over `signIn`, `addAccount` and `externalAccounts` |
+| `access` | `{rules: [{match, signIn, addAccount}]}`, as in [access.md](access.md); it alone decides who may sign in and be added. `signIn`, `addAccount` and `externalAccounts` are gone (`404 not_found`): see [access.md](access.md#older-values) |
 | `webmail` | `{url}` (absolute `https`, `http` only for `localhost`) |
 | `systemMail` | `{address, name, mailbox, smtp: {host, port, tls}, username, passwordSet, invitations: {address, mailbox, username, passwordSet}}`; `PUT` takes `password` and `invitations.password` (each omitted keeps the stored one), never answers them. With `mailbox` set (a system mailbox on the bundled server) `PUT` takes only `mailbox`, `name` and `invitations.mailbox`; see [System emails](#answers-in-detail). Otherwise as before: `invitations` is the sender of invitation mail, on the same `smtp`; `invitations.address: ""` turns it off, and invitations then come from `address` |
 | `POST settings/systemMail/test` | the same body as `PUT` plus `which: "system" \| "invitations"` (default `"system"`; all optional: what is left out comes from the setting in force) → `204` once a test message from that sender to the signed-in administrator's address was accepted; `422 system_mail_failed` with `stage: "connect"\|"tls"\|"auth"\|"send"` and a plain `message`; `400 invalid_request` with `field` for a body that fails validation; `429 too_many_attempts` with `Retry-After` past 5 tests a minute per administrator (each sends real mail). Nothing is saved |
@@ -71,7 +68,7 @@ bundled server.
   or `administrator`, and those two routes answer `403 setup_code_invalid`.
 - **`409 setup_done`**: another setup finished first, or setup isn't needed; the page sends the person to
   sign in. A setup route after setup finished answers `404 not_found`, read the same way.
-- **The steps move on by themselves:** `PUT settings/signIn` moves `signin` to `hosts`, `PUT
+- **The steps move on by themselves:** `PUT settings/access` moves `signin` to `hosts`, `PUT
   settings/adminHosts` moves `hosts` to `done`: setup ends there. A stored `brand` step from before this
   reads as `done`. Brand, two-factor, the webmail's address and sign-in providers are next steps on the
   admin app's Overview, not setup steps; `POST admin/setup/finish` stays, answering `204` when setup is
@@ -96,8 +93,7 @@ bundled server.
 - **`mailServers`** from the admin app are merged with the file's `servers` per domain, the admin app's
   first; a domain in both keeps the file's other fields. The admin app's `default` replaces the file's. A
   host the file reaches with the PROXY header is refused here (`400`).
-- **An empty `signIn.allow` means anyone**, as in the file; setup requires at least one domain.
-- **`field`** in a `400` is a path into the value, as `allow[0]` or `domains[1].server.imap.host`.
+- **`field`** in a `400` is a path into the value, as `rules[0]` or `domains[1].server.imap.host`.
 - **Key ids** are decimal strings; `createdAt` is when Eigenpost first saw the key. Rotating while resealing
   adds the key and queues another pass.
 - **Admin hosts on the bundled server** get a forward in mox's web server shaped as the install writes it;
@@ -135,12 +131,7 @@ bundled server.
 - **Nothing found:** `POST setup/server` with a domain that discovery finds nothing for answers `404 not_found`,
   as `settings/mailServers/find` does; `422 mail_server_unreachable` is only for a server found but not
   answering.
-- **Not locking oneself out:** `PUT settings/signIn` with a value whose lists would refuse the administrator
-  saving it (the address patterns of [server-config.md](server-config.md#test-vectors-address-patterns), with the
-  bundled server's domains allowed as there) answers `422 signin_locks_you_out` with `field` `"allow"` or
-  `"block"` (the list that refuses them; `"block"` when both), and saves nothing.
-- **Setup's allow list:** during setup, `PUT settings/signIn` with an empty `allow` answers `400
-  invalid_request` with `field: "allow"`.
-- **Brands without a bundled server:** any plain domain in `signIn.allow` (no wildcard, not an address) can be
+- **Not locking oneself out:** as for `PUT settings/access` in [access.md](access.md).
+- **Brands without a bundled server:** a domain the access rules name as in [access.md](access.md) can be
   branded, besides the bundled server's domains and `servers`/`mailServers.domains` entries.
 

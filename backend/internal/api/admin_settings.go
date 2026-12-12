@@ -60,17 +60,10 @@ type SettingsAdmin struct {
 	// Changed, when set, hears of each setting kept: setup moves on when its
 	// screens are answered. It reports whether the setting finished setup.
 	Changed func(ctx context.Context, key string) (setupFinished bool)
-	// InSetup, when set, reports whether setup is still to finish: until it
-	// does, the sign-in list must name someone, or nobody chosen could sign
-	// in to finish it.
-	InSetup func() bool
-	// Users finds the administrator saving the sign-in lists, so lists that
+	// Users finds the administrator saving the access rules, so rules that
 	// would refuse them are refused; nil skips that check.
 	Users UserLookup
-	// Bundled reports whether the bundled server serves a domain, whose
-	// addresses the sign-in lists allow unless blocked; nil without one.
-	Bundled func(domain string) bool
-	Keys    KeysAdmin
+	Keys  KeysAdmin
 	// Discover finds a domain's mail servers as setup does; an error that is
 	// discovery.ErrNotFound means nothing answered.
 	Discover func(ctx context.Context, domain string) (config.Server, error)
@@ -175,35 +168,6 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 		d.putSystemMail(w, r, adminID, body)
 		return
 	}
-	if key == config.KeySignIn && d.InSetup != nil && d.InSetup() {
-		var v settings.Lists
-		// A value that doesn't decode is refused by the store below, with
-		// its own field.
-		if json.Unmarshal(body, &v) == nil && len(v.Allow) == 0 {
-			writeInvalid(w, "allow", "Allow at least one domain.")
-			return
-		}
-	}
-	if key == config.KeySignIn && d.Users != nil {
-		var v settings.Lists
-		// A value that doesn't decode or pass is refused by the store
-		// below, with its own field.
-		if json.Unmarshal(body, &v) == nil {
-			if lists, err := config.NewAccessList(key, v.Allow, v.Block); err == nil {
-				admin, err := d.Users.GetUser(r.Context(), adminID)
-				if err != nil {
-					writeInternalError(w, r, err)
-					return
-				}
-				if field := d.locksOut(lists, admin.SignInSubject()); field != "" {
-					writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-						"error": "signin_locks_you_out", "field": field, "message": "These lists would stop you signing in.",
-					})
-					return
-				}
-			}
-		}
-	}
 	if key == config.KeyAccess && d.Users != nil && d.Access != nil {
 		// Rules that don't pass are refused by the store below, with the
 		// rule at fault.
@@ -265,29 +229,6 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 // UserLookup finds a person by id. auth.Service implements it.
 type UserLookup interface {
 	GetUser(ctx context.Context, userID string) (auth.User, error)
-}
-
-// locksOut names the list in lists that would refuse subject, the
-// administrator's sign-in address, as sign-in matches it (the bundled
-// server's domains allowed unless blocked): "block" when a block entry
-// refuses it, whatever the allow list says, else "allow"; "" when they let
-// it in.
-func (d SettingsAdmin) locksOut(lists config.AccessList, subject string) string {
-	if lists.Blocked(subject) {
-		return "block"
-	}
-	if lists.Allowed(subject) {
-		return ""
-	}
-	if d.Bundled != nil {
-		if address, err := config.NormalizeAddress(subject); err == nil {
-			_, domain, _ := strings.Cut(address, "@")
-			if d.Bundled(domain) {
-				return ""
-			}
-		}
-	}
-	return "allow"
 }
 
 // writeAdminHostsError answers a failure to serve the admin hosts on the

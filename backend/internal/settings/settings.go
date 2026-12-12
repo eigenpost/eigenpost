@@ -22,8 +22,7 @@ import (
 
 // Keys lists every setting, in the order the admin app shows them.
 var Keys = []string{
-	config.KeySignIn, config.KeyAddAccount, config.KeyAssistants, config.KeyMailServers,
-	config.KeyExternalAccounts, config.KeyAccess, config.KeyWebmail, config.KeySystemMail, config.KeyAdminHosts,
+	config.KeyAssistants, config.KeyMailServers, config.KeyAccess, config.KeyWebmail, config.KeySystemMail, config.KeyAdminHosts,
 }
 
 // SealedColumn is where the system mailbox's password is kept, sealed with
@@ -139,7 +138,10 @@ func (s *Store) reload(ctx context.Context) error {
 	}
 	stored, values := map[string]Row{}, map[string]any{}
 	var o config.Overrides
+	accessKept := false
 	for _, row := range list {
+		// Kept even when it no longer passes: never replaced by older lists.
+		accessKept = accessKept || row.Key == config.KeyAccess
 		p, err := s.parse(row.Key, row.Value, true)
 		if err != nil {
 			slog.Default().WarnContext(ctx, "settings: a stored setting no longer passes its checks; the file's serves", "key", row.Key, "error", err)
@@ -159,6 +161,33 @@ func (s *Store) reload(ctx context.Context) error {
 		return nil
 	}
 	s.stored, s.values = stored, values
+	if accessKept || !s.file.OlderAccessSet() {
+		return nil
+	}
+	return s.keepOlderAccess(ctx, o)
+}
+
+// keepOlderAccess stores the rules read from the older lists and services'
+// rules, the file's and those older admin apps kept, as the access setting:
+// from then on only stored rules decide. o is the settings in force. Called
+// with mu held.
+func (s *Store) keepOlderAccess(ctx context.Context, o config.Overrides) error {
+	value, err := json.Marshal(accessOf(s.file.AccessRules(), nil, nil))
+	if err != nil {
+		return fmt.Errorf("settings: encode the access rules: %w", err)
+	}
+	p, err := s.parse(config.KeyAccess, value, true)
+	if err != nil {
+		return fmt.Errorf("settings: read the older lists into access rules: %w", err)
+	}
+	if err := s.rows.PutSetting(ctx, Row{Key: config.KeyAccess, Value: value}); err != nil {
+		return fmt.Errorf("settings: keep the access rules: %w", err)
+	}
+	p.apply(&o)
+	if err := s.file.Apply(o); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	s.stored[config.KeyAccess], s.values[config.KeyAccess] = Row{Key: config.KeyAccess, Value: value}, p.value
 	return nil
 }
 
@@ -203,14 +232,6 @@ func (s *Store) entry(key string) Entry {
 		source = SourceDashboard
 	}
 	switch key {
-	case config.KeySignIn:
-		if !dashboard {
-			value = listsOf(s.file.FileSignIn())
-		}
-	case config.KeyAddAccount:
-		if !dashboard {
-			value = listsOf(s.file.FileAddAccount())
-		}
 	case config.KeyAssistants:
 		if !dashboard {
 			value = Assistants{Enabled: s.file.FileAssistants().Enabled}
@@ -250,42 +271,11 @@ func (s *Store) entry(key string) Entry {
 		if !dashboard {
 			value = AdminHosts{Hosts: orEmpty(s.file.FileAdminHosts())}
 		}
-	case config.KeyExternalAccounts:
-		// Every service, each as in force: the admin app's over the
-		// file's over the default.
-		value = externalAccountsOf(s.file)
 	case config.KeyAccess:
-		// Every rule in force, built-in ones filled in; without stored rules,
-		// those read from the lists and the services' rules, whose newest
-		// source they share.
+		// Every rule in force, built-in ones filled in.
 		value = accessOf(s.file.AccessRules(), s.file.AccessDomains(), s.file.AccessBlocklist())
-		if !dashboard {
-			older := []string{config.KeySignIn, config.KeyAddAccount, config.KeyExternalAccounts}
-			source = SourceDefault
-			for _, k := range older {
-				_, set := s.values[k]
-				switch {
-				case set:
-					source = SourceDashboard
-				case s.file.FileSets(k) && source == SourceDefault:
-					source = SourceFile
-				}
-			}
-		}
-		return Entry{Value: value, Source: source, FileSet: s.accessFileSet()}
 	}
 	return Entry{Value: value, Source: source, FileSet: s.file.FileSets(key)}
-}
-
-// accessFileSet reports whether the operator file sets one of the values the
-// rules are read from without stored ones: what DELETE goes back to.
-func (s *Store) accessFileSet() bool {
-	for _, k := range []string{config.KeySignIn, config.KeyAddAccount, config.KeyExternalAccounts} {
-		if s.file.FileSets(k) {
-			return true
-		}
-	}
-	return false
 }
 
 // ParseAccess reads body as PUT access takes it, without keeping it: the
@@ -349,13 +339,6 @@ func (s *Store) Put(ctx context.Context, key string, body []byte, adminID string
 	defer s.mu.Unlock()
 	if s.rows == nil {
 		return Entry{}, ErrNoDatabase
-	}
-	if key == config.KeyExternalAccounts {
-		// The services sent replace those; the others the admin app set
-		// stay as they were.
-		if kept, ok := s.values[key].(externalAccounts); ok {
-			p = mergeExternalAccounts(kept, p.value.(externalAccounts))
-		}
 	}
 	value, err := json.Marshal(p.value)
 	if err != nil {

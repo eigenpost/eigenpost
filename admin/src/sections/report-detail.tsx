@@ -12,7 +12,8 @@ import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { AdminLoadError, EmptyLine, Facts, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
 import { DataCell, DataRow, DataTable } from '@/data-table'
 import { useAdminLoad } from '@/use-admin'
-import { formatCount, formatPeriod } from '@/format'
+import { formatPeriod } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 
 export interface OpenReport {

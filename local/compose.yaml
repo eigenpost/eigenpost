@@ -3,7 +3,7 @@
 # `make up` by `make local-up` (local/local.sh), which also points the dev backend at this mox.
 #
 # 192.0.2.0/24 is the documentation range, so no address here belongs to anyone.
-name: imapio-local
+name: eigenpost-local
 
 networks:
   internet:
@@ -11,8 +11,8 @@ networks:
       config:
         - subnet: 192.0.2.0/24
   # The dev stack's network, where the backend reaches mox as mail.example.test.
-  imapio:
-    name: imapio
+  eigenpost:
+    name: eigenpost
     external: true
 
 services:
@@ -59,7 +59,7 @@ services:
       - mox:/mox/state
     networks:
       internet: {ipv4_address: 192.0.2.10}
-      imapio: {aliases: [mail.example.test]}
+      eigenpost: {aliases: [mail.example.test]}
     healthcheck:
       # Listening on the internal listener's HTTPS port; its certificate comes from the local CA on first use.
       test: ["CMD", "nc", "-z", "127.0.0.1", "1443"]

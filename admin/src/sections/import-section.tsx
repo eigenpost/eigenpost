@@ -33,7 +33,7 @@ import { emptyEndpoint, endpointComplete, endpointPortValid } from '@/server-end
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { mailboxPath, useRouteDomain } from '@/domains-state'
 import { useOfflineReason } from '@/offline'
-import { formatCount } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT, type TranslationKey } from '@/i18n'
 import { FRAME } from '@/frame'
 
@@ -117,7 +117,7 @@ interface Remembered {
   contacts: string
 }
 
-export const REMEMBERED_KEY = 'imapio-admin-import:' // Stored name, kept from before the rename.
+export const REMEMBERED_KEY = 'eigenpost-admin-import:'
 
 function recall(domain: string): Remembered | undefined {
   try {

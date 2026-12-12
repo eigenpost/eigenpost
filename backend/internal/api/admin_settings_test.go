@@ -135,7 +135,6 @@ type settingsFixture struct {
 	changed  []string
 	// finishesSetup is the setting whose change finishes setup.
 	finishesSetup string
-	inSetup       bool
 	handler       http.Handler
 }
 
@@ -143,15 +142,13 @@ func newSettingsFixture(t *testing.T) *settingsFixture {
 	t.Helper()
 	f := &settingsFixture{t: t, activity: &memActivity{}, fake: moxtest.New(t)}
 	f.cfg, f.store, f.rows = newSettingsStore(t, `
-signin:
-  allow: ["example.com"]
 webmail: "https://mail.example.com"
 `)
 	f.keys = &fakeKeys{keys: []KeyInfo{
 		{ID: "1001", CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{ID: "2002", CreatedAt: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), Active: true},
 	}}
-	f.fake.SetWebserver(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[{"LogName":"imapio","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
+	f.fake.SetWebserver(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[{"LogName":"eigenpost","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
 	mox, err := mailadmin.NewMox(f.fake.URL, moxtest.Password)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +165,6 @@ webmail: "https://mail.example.com"
 			f.changed = append(f.changed, key)
 			return key == f.finishesSetup
 		},
-		InSetup: func() bool { return f.inSetup },
 		Discover: func(ctx context.Context, domain string) (config.Server, error) {
 			switch domain {
 			case "example.org":
@@ -237,7 +233,7 @@ func TestSettingsAdminGate(t *testing.T) {
 	f := newSettingsFixture(t)
 	for _, pattern := range SettingsAdminRoutes {
 		method, path, _ := strings.Cut(pattern, " ")
-		path = strings.ReplaceAll(path, "{key}", "signIn")
+		path = strings.ReplaceAll(path, "{key}", "webmail")
 		if status, out := f.do("someone-else", method, path, "{}"); status != http.StatusForbidden || out["error"] != "administrator_required" {
 			t.Errorf("%s as a non-administrator = %d %v", pattern, status, out)
 		}
@@ -254,8 +250,8 @@ func TestSettingsAdminPutAndDelete(t *testing.T) {
 	t.Parallel()
 	f := newSettingsFixture(t)
 	all := f.expect("GET", "/api/v1/admin/settings", "", 200, "")
-	if got := all["signIn"].(map[string]any); got["source"] != "file" {
-		t.Errorf("signIn = %v", got)
+	if got := all["webmail"].(map[string]any); got["source"] != "file" {
+		t.Errorf("webmail = %v", got)
 	}
 	for _, key := range settings.Keys {
 		if _, ok := all[key]; !ok {
@@ -263,54 +259,35 @@ func TestSettingsAdminPutAndDelete(t *testing.T) {
 		}
 	}
 
-	out := f.expect("PUT", "/api/v1/admin/settings/signIn", `{"allow":["example.org"],"block":[]}`, 200, "")
-	if out["source"] != "dashboard" || out["value"].(map[string]any)["allow"].([]any)[0] != "example.org" {
+	out := f.expect("PUT", "/api/v1/admin/settings/webmail", `{"url":"https://mail.example.org"}`, 200, "")
+	if out["source"] != "dashboard" || out["value"].(map[string]any)["url"] != "https://mail.example.org" {
 		t.Errorf("PUT = %v", out)
 	}
 	// In force at once.
-	if !f.cfg.SignInAllowed("alice@example.org") || f.cfg.SignInAllowed("alice@example.com") {
+	if f.cfg.Webmail() != "https://mail.example.org" {
 		t.Error("the change isn't in force")
 	}
-	out = f.expect("PUT", "/api/v1/admin/settings/signIn", `{"allow":["a@b@c"],"block":[]}`, 400, "invalid_request")
-	if out["field"] != "allow[0]" {
+	out = f.expect("PUT", "/api/v1/admin/settings/webmail", `{"url":"ftp://mail.example.org"}`, 400, "invalid_request")
+	if out["field"] != "url" {
 		t.Errorf("field = %v", out["field"])
 	}
 	f.expect("PUT", "/api/v1/admin/settings/push", `{}`, 404, "not_found")
+	// The older lists are set through the access rules now.
+	f.expect("PUT", "/api/v1/admin/settings/signIn", `{"allow":[],"block":[]}`, 404, "not_found")
 	f.expect("PUT", "/api/v1/admin/settings/webmail", `not json`, 400, "invalid_request")
 
-	out = f.expect("DELETE", "/api/v1/admin/settings/signIn", "", 200, "")
-	if out["source"] != "file" || !f.cfg.SignInAllowed("alice@example.com") {
+	out = f.expect("DELETE", "/api/v1/admin/settings/webmail", "", 200, "")
+	if out["source"] != "file" || f.cfg.Webmail() != "https://mail.example.com" {
 		t.Errorf("DELETE = %v", out)
 	}
-	out = f.expect("DELETE", "/api/v1/admin/settings/addAccount", "", 200, "")
+	out = f.expect("DELETE", "/api/v1/admin/settings/assistants", "", 200, "")
 	if out["source"] != "default" {
 		t.Errorf("DELETE of an unset one = %v", out)
 	}
-	f.activity.expect(t, adminID+" settings.signIn ", adminID+" settings.signIn ", adminID+" settings.addAccount ")
-	if !slices.Equal(f.changed, []string{"signIn"}) {
+	f.activity.expect(t, adminID+" settings.webmail ", adminID+" settings.webmail ", adminID+" settings.assistants ")
+	if !slices.Equal(f.changed, []string{"webmail"}) {
 		t.Errorf("changed = %v", f.changed)
 	}
-}
-
-// During setup the sign-in list must name someone; after it, empty means
-// anyone.
-func TestSettingsAdminSetupAllowList(t *testing.T) {
-	t.Parallel()
-	f := newSettingsFixture(t)
-	f.inSetup = true
-	for _, body := range []string{`{"allow":[],"block":[]}`, `{"block":["bob@example.org"]}`} {
-		if out := f.expect("PUT", "/api/v1/admin/settings/signIn", body, 400, "invalid_request"); out["field"] != "allow" {
-			t.Errorf("%s: field = %v", body, out["field"])
-		}
-	}
-	if len(f.changed) != 0 {
-		t.Errorf("setup moved on: %v", f.changed)
-	}
-	// Only sign-in's list; adding accounts may still be open to anyone.
-	f.expect("PUT", "/api/v1/admin/settings/addAccount", `{"allow":[],"block":[]}`, 200, "")
-	f.expect("PUT", "/api/v1/admin/settings/signIn", `{"allow":["example.org"],"block":[]}`, 200, "")
-	f.inSetup = false
-	f.expect("PUT", "/api/v1/admin/settings/signIn", `{"allow":[],"block":[]}`, 200, "")
 }
 
 // The system mailbox's password goes in, and never comes back out: not in
@@ -356,7 +333,7 @@ func TestSettingsAdminSecretNeverShown(t *testing.T) {
 func TestSettingsAdminHostsFinishSetup(t *testing.T) {
 	t.Parallel()
 	f := newSettingsFixture(t)
-	f.inSetup, f.finishesSetup = true, config.KeyAdminHosts
+	f.finishesSetup = config.KeyAdminHosts
 	f.expect("PUT", "/api/v1/admin/settings/adminHosts", `{"hosts":["admin.example.com"]}`, 200, "")
 	f.activity.expect(t, adminID+" settings.adminHosts ", adminID+" setup.finish ")
 }
@@ -370,7 +347,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 	if !f.cfg.IsAdminHost("manage.example.org") {
 		t.Error("the hosts aren't in force")
 	}
-	if !strings.Contains(string(f.fake.Webserver()), `"imapio-admin-manage.example.org"`) {
+	if !strings.Contains(string(f.fake.Webserver()), `"eigenpost-admin-manage.example.org"`) {
 		t.Errorf("mox's web server = %s", f.fake.Webserver())
 	}
 	// An address is an admin host too, but mox gets no handler for it.
@@ -398,7 +375,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 	// refused, pointing at the entry as sent; nothing is kept.
 	f.fake.SetWebserver(`{"WebDNSDomainRedirects":[[{"ASCII":"old.example.com","Unicode":""},{"ASCII":"mail.example.com","Unicode":""}]],"WebDomainRedirects":null,"WebHandlers":[
 		{"LogName":"site-blog.example.org","Domain":"blog.example.org","PathRegexp":"^/","WebStatic":{"Root":"/sites/blog"},"DNSDomain":{"ASCII":"blog.example.org","Unicode":""}},
-		{"LogName":"imapio","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
+		{"LogName":"eigenpost","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
 	for body, field := range map[string]string{
 		`{"hosts":["admin.example.net","Blog.example.org."]}`: "hosts[1]",
 		`{"hosts":["old.example.com"]}`:                       "hosts[0]",
@@ -407,7 +384,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 			t.Errorf("PUT %s = %v, want field %s", body, out, field)
 		}
 	}
-	if f.cfg.IsAdminHost("admin.example.net") || f.cfg.IsAdminHost("blog.example.org") || strings.Contains(string(f.fake.Webserver()), "imapio-admin-") {
+	if f.cfg.IsAdminHost("admin.example.net") || f.cfg.IsAdminHost("blog.example.org") || strings.Contains(string(f.fake.Webserver()), "eigenpost-admin-") {
 		t.Errorf("a refused list was kept: %s", f.fake.Webserver())
 	}
 
@@ -417,7 +394,7 @@ func TestSettingsAdminHosts(t *testing.T) {
 	if out := f.expect("PUT", "/api/v1/admin/settings/adminHosts", `{"hosts":["admin.example.net"]}`, 409, "webmail_site_missing"); out["field"] != "hosts" || out["message"] != "The mail server has no site for the webmail yet, so the admin app can't be added beside it." {
 		t.Errorf("refusal = %v", out)
 	}
-	if strings.Contains(string(f.fake.Webserver()), "imapio-admin-") {
+	if strings.Contains(string(f.fake.Webserver()), "eigenpost-admin-") {
 		t.Errorf("mox keeps the hosts: %s", f.fake.Webserver())
 	}
 }

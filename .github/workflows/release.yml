@@ -18,7 +18,33 @@ permissions:
   packages: write
 
 jobs:
+  # The webmail is tested against one mox, pinned by commit in the checks. A release must have been tested
+  # against a mox that operators can actually get: that commit must carry one of the fork's release tags
+  # (four numbers, such as v0.0.15.4), which publish its image.
+  mox-published:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: The tested mox is a published release
+        run: |
+          ref=$(sed -n 's/^ *MOX_REF: *\([0-9a-f]\{40\}\).*/\1/p' .github/workflows/ci.yml)
+          [ -n "$ref" ] || { echo "no MOX_REF in .github/workflows/ci.yml"; exit 1; }
+          # Annotated tags list their commit on the peeled (^{}) line; lightweight ones on their own.
+          tags=$(git ls-remote --tags "https://github.com/${{ github.repository_owner }}/mox" |
+            awk -v ref="$ref" '$1 == ref { sub("refs/tags/", "", $2); sub("\\^\\{\\}$", "", $2); print $2 }' |
+            grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          if [ -z "$tags" ]; then
+            echo "The checks ran against mox $ref, which no release tag names. Release mox at that commit, or pin the checks to a released mox, then tag again."
+            exit 1
+          fi
+          echo "Tested against mox $tags ($ref)"
+
   image:
+    needs: mox-published
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,4 +74,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max

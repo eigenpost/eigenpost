@@ -157,8 +157,6 @@ type serverEntry struct {
 type Config struct {
 	brandLogos map[string]*brandLogo
 	brandIcons map[string]*brandIcon
-	signIn     AccessList
-	addAccount AccessList
 	servers    []serverEntry
 	def        *Server
 	limits     Limits
@@ -169,8 +167,13 @@ type Config struct {
 	// unless they do.
 	pushOff    bool
 	assistants Assistants
-	// externalAccounts are the outside mail services the file sets.
+	// signIn, addAccount and externalAccounts are the older lists and
+	// services' rules, read only into the access rules; olderAccess says
+	// the file sets one of them.
+	signIn           AccessList
+	addAccount       AccessList
 	externalAccounts ExternalAccounts
+	olderAccess      bool
 	// providers holds the configured sign-in providers by name.
 	providers map[string]*Provider
 	// bundled is the mail server installed beside Eigenpost, nil for none.
@@ -278,35 +281,6 @@ func yamlErr(err error) error {
 	return errors.New(strings.Join(msgs, "; "))
 }
 
-// SignIn returns the sign-in access list.
-func (c *Config) SignIn() AccessList { return c.signInList() }
-
-// signInList is the sign-in lists in force: the admin app's, else the file's.
-func (c *Config) signInList() AccessList {
-	if o := c.overrides(); o.SignIn != nil {
-		return *o.SignIn
-	}
-	return c.signIn
-}
-
-// addAccountList is the add-account lists in force.
-func (c *Config) addAccountList() AccessList {
-	if o := c.overrides(); o.AddAccount != nil {
-		return *o.AddAccount
-	}
-	return c.addAccount
-}
-
-// AddAccount returns the add-account access list.
-func (c *Config) AddAccount() AccessList { return c.addAccountList() }
-
-// SignInAllowed reports whether the sign-in lists let the address in.
-func (c *Config) SignInAllowed(address string) bool { return c.signInList().Allowed(address) }
-
-// AddAccountAllowed reports whether the add-account lists let the mailbox be
-// added.
-func (c *Config) AddAccountAllowed(address string) bool { return c.addAccountList().Allowed(address) }
-
 // Assistants returns the assistant settings.
 func (c *Config) Assistants() Assistants {
 	a := c.assistants
@@ -323,9 +297,6 @@ func (c *Config) Assistants() Assistants {
 func (c *Config) AssistantsAllowed(string) bool {
 	return c.Assistants().Enabled
 }
-
-// SignInRestricted reports whether sign-in has an allow list.
-func (c *Config) SignInRestricted() bool { return len(c.signInList().allow) > 0 }
 
 // ServerFor returns the first `servers` entry matching the domain, else the
 // `default` server, else false. The domain is trimmed and lower-cased.
@@ -520,8 +491,8 @@ func (c *Config) SignInAt(domain string) string {
 
 // InvitationDomains returns, sorted, the domains invitations can create
 // mailboxes in: the literal domains of entries with manage.invitations that
-// the sign-in lists allow. A wildcard entry names no single domain to build an
-// address from, so it isn't offered.
+// the access rules let sign in. A wildcard entry names no single domain to
+// build an address from, so it isn't offered.
 func (c *Config) InvitationDomains() []string {
 	out := []string{}
 	for _, e := range c.servers {
@@ -533,7 +504,7 @@ func (c *Config) InvitationDomains() []string {
 			// An earlier entry may claim the domain; invitations follow the
 			// entry the domain is served by.
 			s, ok := c.ServerFor(d)
-			if !ok || s.Manage == nil || !s.Manage.Invitations || !c.signInList().domainAllowed(d) {
+			if !ok || s.Manage == nil || !s.Manage.Invitations || !c.SignInDomainAllowed(d, false) {
 				continue
 			}
 			out = append(out, d)
@@ -541,24 +512,6 @@ func (c *Config) InvitationDomains() []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// SignInBlocked reports whether a signin.block entry refuses the address.
-func (c *Config) SignInBlocked(address string) bool { return c.signInList().Blocked(address) }
-
-// AddAccountBlocked reports whether an addAccount.block entry refuses the address.
-func (c *Config) AddAccountBlocked(address string) bool { return c.addAccountList().Blocked(address) }
-
-// SignInDomainBlocked reports whether a signin.block entry shuts out the whole domain.
-func (c *Config) SignInDomainBlocked(domain string) bool {
-	return c.signInList().domainBlocked(strings.ToLower(strings.TrimSpace(domain)))
-}
-
-// SignInDomainAllowed reports whether the sign-in lists let some address in
-// the domain in: no block entry shuts out the whole domain, and the allow list
-// is empty or names it.
-func (c *Config) SignInDomainAllowed(domain string) bool {
-	return c.signInList().domainAllowed(strings.ToLower(strings.TrimSpace(domain)))
 }
 
 // SystemMailbox returns the mailbox Eigenpost's own mail is sent from, or false.
@@ -572,8 +525,7 @@ func (c *Config) SystemMailbox() (SystemMail, bool) {
 	return *c.systemMail, true
 }
 
-// Warnings returns the start-up warnings: open sign-in, each limit that is
-// off, account management over an unencrypted connection, and a retired
+// Warnings returns the start-up warnings: each limit that is off, account management over an unencrypted connection, and a retired
 // signIn: any.
 func (c *Config) Warnings() []string { return append([]string(nil), c.warnings...) }
 
@@ -867,18 +819,13 @@ func (r rawConfig) build() (*Config, error) {
 		return nil, err
 	}
 
+	c.olderAccess = r.SignIn != nil || r.AddAccount != nil || r.External != nil
 	c.fileKeys = map[string]bool{
-		KeySignIn:           r.SignIn != nil,
-		KeyAddAccount:       r.AddAccount != nil,
-		KeyAssistants:       r.Assistants != nil && r.Assistants.Enabled != nil,
-		KeyMailServers:      len(r.Servers) > 0 || r.Default != nil,
-		KeyWebmail:          r.Webmail.set,
-		KeySystemMail:       r.SystemMail != nil,
-		KeyAdminHosts:       r.Admin != nil,
-		KeyExternalAccounts: r.External != nil,
-	}
-	if !c.SignInRestricted() {
-		c.warnings = append(c.warnings, "sign-in is open to any address: signin.allow is empty")
+		KeyAssistants:  r.Assistants != nil && r.Assistants.Enabled != nil,
+		KeyMailServers: len(r.Servers) > 0 || r.Default != nil,
+		KeyWebmail:     r.Webmail.set,
+		KeySystemMail:  r.SystemMail != nil,
+		KeyAdminHosts:  r.Admin != nil,
 	}
 	if !c.limits.SignIn.Enabled() {
 		c.warnings = append(c.warnings, "limits.signin is off (attempts: 0): failed sign-ins are not slowed down")

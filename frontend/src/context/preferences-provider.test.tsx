@@ -438,7 +438,7 @@ describe('pre-paint script', () => {
   })
 
   it('reads the old theme key when the copy has no theme', () => {
-    window.localStorage.setItem('imapio-theme', 'dark')
+    window.localStorage.setItem('eigenpost-theme', 'dark')
 
     runPrePaint()
 

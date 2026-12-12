@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +12,16 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/access"
 	"github.com/eigenpost/webmail/backend/internal/auth"
 )
+
+// oneUser finds only the administrator, by the address they sign in with.
+type oneUser struct{ address string }
+
+func (u oneUser) GetUser(_ context.Context, id string) (auth.User, error) {
+	if id != adminID {
+		return auth.User{}, errors.New("no such user")
+	}
+	return auth.User{ID: id, SignInAddress: &u.address}, nil
+}
 
 // bundledYAML names a bundled server, so "own" is a rule.
 const bundledYAML = `
@@ -68,15 +80,15 @@ func matches(t *testing.T, entry any) []string {
 
 const services = "service:google,service:microsoft,service:yahoo,service:icloud,service:fastmail,service:zoho,service:aol,service:gmx"
 
-// GET answers the rules in their order, built-in ones filled in; read from
-// the lists without stored rules, with their source. PUT keeps them, DELETE
-// goes back to the lists.
+// GET answers the rules in their order, built-in ones filled in; the file's
+// older lists are stored as rules at start. PUT keeps them, DELETE goes back
+// to the rules read from the older lists, stored again.
 func TestSettingsAccessRoundTrip(t *testing.T) {
 	t.Parallel()
 	r := newAccessRig(t, bundledYAML+"signin: {allow: [\"example.com\"]}\n", "alice@example.org")
 	_, all := r.do(t, http.MethodGet, "")
 	entry := all["access"].(map[string]any)
-	if got := strings.Join(matches(t, entry), ","); got != "own,"+services+",example.com,*" || entry["source"] != "file" || entry["fileSet"] != true {
+	if got := strings.Join(matches(t, entry), ","); got != "own,"+services+",example.com,*" || entry["source"] != "dashboard" || entry["fileSet"] != false {
 		t.Errorf("older values: %s, source %v, fileSet %v", got, entry["source"], entry["fileSet"])
 	}
 
@@ -97,7 +109,7 @@ func TestSettingsAccessRoundTrip(t *testing.T) {
 	}
 
 	code, out = r.do(t, http.MethodDelete, "")
-	if code != http.StatusOK || out["source"] != "file" || strings.Join(matches(t, out), ",") != "own,"+services+",example.com,*" {
+	if code != http.StatusOK || out["source"] != "dashboard" || strings.Join(matches(t, out), ",") != "own,"+services+",example.com,*" {
 		t.Errorf("DELETE: %d %v", code, out)
 	}
 }

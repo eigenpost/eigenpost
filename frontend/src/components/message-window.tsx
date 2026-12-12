@@ -12,6 +12,8 @@ import { ConversationView } from '@/components/conversation-view'
 import { FilterLikeThisProvider } from '@/components/filter-like-this-provider'
 import { MessageView, type MessageViewHandle } from '@/components/message-view'
 import type { ListRow } from '@/components/message-list/list-state'
+import { messageNotFound, openErrorText } from '@/components/mailbox/helpers'
+import { lookUpMessage } from '@/components/mailbox/look-up-message'
 import { NoticeSlot } from '@eigenpost/ui/components/notice-host'
 import { useOfflineReason } from '@/context/connection-context'
 import { useNotify, useUndoKey } from '@eigenpost/ui/lib/notify'
@@ -20,16 +22,13 @@ import { useFolders } from '@/hooks/use-folders'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { usePreference } from '@/hooks/use-preference'
 import { useSignatures } from '@/hooks/use-signatures'
-import { useT, type Translate } from '@/i18n'
+import { useT } from '@/i18n'
 import { accountAddress } from '@/lib/account-address'
-import { ApiError, isUidValidityChanged, listMessagesByUid, setMessageFlags } from '@/lib/api'
+import { setMessageFlags } from '@/lib/api'
 import type { AccountListItem } from '@eigenpost/api/types'
 import { brand } from '@eigenpost/session/brand'
 import { folderGroupsConversations, folderIgnoresReadState } from '@/lib/folder-role'
-import { loadFailureCode } from '@/lib/load-failure'
-import { readCachedRow } from '@/lib/mail-cache/store'
 import { mailPath } from '@/lib/mail-route'
-import { rememberedUidValidity, rememberUidValidity } from '@/lib/opened-uidvalidity'
 import { cn } from '@eigenpost/ui/lib/utils'
 
 export interface MessageWindowProps {
@@ -68,46 +67,27 @@ function MessageWindowView({ accounts, accountId, folder, uid }: MessageWindowPr
   // Going offline or coming back looks again: offline the cache is all there is, and back
   // online the server has the answer.
   const offline = useOfflineReason() !== undefined
-  useEffect(() => {
-    let cancelled = false
-    let answered = false
-    let painted = false
-    const remembered = rememberedUidValidity(accountId, folder, uid)
-    // The cached row paints the message at once, and is all there is offline; the reply
-    // below still decides whether it exists.
-    const cachedRow = remembered === null ? Promise.resolve(null) : readCachedRow(accountId, folder, uid, remembered)
-    void cachedRow.then((cached) => {
-      if (cancelled || answered || cached === null) return
-      painted = true
-      setMissing(null)
-      setRow(cached)
-    })
-    listMessagesByUid(accountId, folder, [uid])
-      .then(({ messages, uidValidity }) => {
-        if (cancelled) return
-        answered = true
-        const message = messages.find((m) => m.uid === uid)
-        // The folder was renumbered since the tab saw it: this UID is another message, or none.
-        if (message === undefined || (remembered !== null && uidValidity !== remembered)) {
+  useEffect(
+    () =>
+      lookUpMessage(accountId, folder, uid, {
+        cached: (cached) => {
+          setMissing(null)
+          setRow(cached)
+        },
+        found: (found) => {
+          setMissing(null)
+          setRow(found)
+        },
+        notFound: () => {
           setRow(null)
-          setMissing(t('shell.mailbox.messageNotFound'))
-          return
-        }
-        rememberUidValidity(accountId, folder, uid, uidValidity)
-        setMissing(null)
-        setRow({ folder, message, uidValidity })
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        console.warn('Opening the message window failed', err)
-        // Not `answered`: offline the lookup fails before the cache is read, and the cached
-        // row should still paint over the error.
-        if (!painted) setMissing(openErrorText(err, t, offline))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [accountId, folder, uid, t, offline])
+          setMissing(messageNotFound())
+        },
+        failed: (err, painted) => {
+          if (!painted) setMissing(openErrorText(err, offline))
+        },
+      }),
+    [accountId, folder, uid, offline],
+  )
 
   const subject = row === null ? null : row.message.envelope.subject.trim() || t('reading.message.noSubject')
   useEffect(() => {
@@ -338,13 +318,4 @@ function MessageWindowView({ accounts, accountId, folder, uid }: MessageWindowPr
       <NoticeSlot />
     </div>
   )
-}
-
-/** What shows when the message couldn't be looked up. */
-function openErrorText(err: unknown, t: Translate, offline: boolean): string {
-  if (err instanceof ApiError && err.code === 'not_found') return t('shell.mailbox.messageNotFound')
-  if (offline && loadFailureCode(err) === 'imap_unavailable') return t('reading.message.notAvailableOffline')
-  if (err instanceof ApiError && err.code === 'imap_unavailable') return t('shell.mailbox.serverUnreachable')
-  if (isUidValidityChanged(err)) return t('shell.mailbox.messageNotFound')
-  return t('shell.mailbox.messageNotLoaded')
 }

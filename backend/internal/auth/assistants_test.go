@@ -54,7 +54,7 @@ func (f *assistantFixture) create(t *testing.T, userID string, req NewAssistant)
 	return c, secret
 }
 
-var assistantSecretShape = regexp.MustCompile(`^imapio_ac_[A-Za-z0-9_-]{43}$`)
+var assistantSecretShape = regexp.MustCompile(`^eigenpost_ac_[A-Za-z0-9_-]{43}$`)
 
 func TestAssistantCreate_TrimsTheNameAndReturnsTheSecretOnce(t *testing.T) {
 	f := newAssistantFixture(t)
@@ -310,7 +310,7 @@ func TestAssistantAuthenticate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"", "imapio_ac_", secret[:len(secret)-1], secret + "a", strings.ToUpper(secret[:10]) + secret[10:],
+	for _, s := range []string{"", "eigenpost_ac_", secret[:len(secret)-1], secret + "a", strings.ToUpper(secret[:10]) + secret[10:],
 		strings.TrimPrefix(secret, AssistantSecretPrefix), "Bearer " + secret, secret[:20] + "+" + secret[21:], other} {
 		if _, err := f.assistants.Authenticate(ctx, s); !errors.Is(err, ErrAssistantSecretInvalid) {
 			t.Errorf("Authenticate(%q) = %v, want ErrAssistantSecretInvalid", s, err)

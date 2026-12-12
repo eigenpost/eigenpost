@@ -53,13 +53,12 @@ width (`@container`), never the viewport; each action is defined once. On coarse
 
 People sign in with email and password only. The operator's YAML file (`EIGENPOST_CONFIG`;
 `backend/eigenpost.example.yaml`, dev `backend/eigenpost.dev.yaml`) is read **once at start**; edits apply on
-restart, and an invalid file stops start-up. It holds the sign-in and add-account allow/block lists
-(domains or addresses, `*` wildcards, block wins, empty allow = open), mail servers per domain plus a
-default, `limits` (0 = off, warned) and `trustProxy`. Edit it with
-`make domain-add|domain-remove|allow|block|unlist|access` (`PROD=1` for production), which run
-`eigenpost config` and restart the backend. Servers come from a matching `servers` entry, then `default`,
+restart, and an invalid file stops start-up. It holds mail servers per domain plus a default, `limits`
+(0 = off, warned) and `trustProxy`. Who may sign in and be added is the access rules stored from the
+admin app's Access page; the sign-in and add-account lists of earlier files are read into them once, at
+the first start without stored rules, and ignored after. Servers come from a matching `servers` entry, then `default`,
 then discovery (`internal/discovery`); a `servers` entry overrides an account's stored settings, so moving
-a domain to another mail server is a config edit. Lists are checked before any lookup or connection and on
+a domain to another mail server is a config edit. The rules are checked before any lookup or connection and on
 every authenticated request. Session tokens are stored only as SHA-256 hashes, and changing 2FA needs a
 code (or the password to turn it on), not just a session.
 
@@ -129,7 +128,7 @@ compose tiles' FLIP motion in `hooks/use-tile-motion.ts` follows the same rule.
 Each person's choices live in one JSON document per Eigenpost user (`user_preferences`,
 `GET/PATCH /api/v1/preferences`; PATCH merges, `null` removes, unknown fields are kept, 4 KiB, known fields
 validated on both sides as described in [api/preferences.md](api/preferences.md)). The frontend keeps a
-local copy (`imapio-preferences`: `prefs`, `pending`, `owner`) for the first paint (`index.html` sets
+local copy (`eigenpost-preferences`: `prefs`, `pending`, `owner`) for the first paint (`index.html` sets
 theme, density, text size, contrast and motion before React) and for changes made offline; a person's own
 pending changes win at sign-in, a signed-out choice only fills gaps, another user's is dropped; saves retry
 after 5/15/60 s even while Eigenpost is marked down. Read options with `usePreferences()` /
@@ -169,7 +168,7 @@ Compose is TipTap (`components/compose/rich-editor.tsx`, loaded lazily); the edi
 boundary (paragraphs, marks, lists, quotes, http/https/mailto links, `data:` PNG/JPEG/GIF pictures). Every
 formatted message is HTML plus a text part from `lib/html-to-text.ts`; Settings → Actions → Compose format
 `plain` sends text only. An HTML reply or forward shows the original in a framed, read-only quote node and
-sends it as `blockquote.imapio-quote type=cite`; its `cid:` pictures and any `data:` picture in the body go
+sends it as `blockquote.eigenpost-quote type=cite`; its `cid:` pictures and any `data:` picture in the body go
 out as inline parts (`contentId`, `multipart/related`).
 
 Drafts autosave (`hooks/use-draft-autosave.ts`: 3 s debounce, 30 s cap, one save in flight, a 409 saves as
@@ -221,7 +220,7 @@ Outlook and Gmail message that sets a single colour.
 ## Auto-reply, spam and bulk actions
 
 The auto-reply is a Sieve vacation rule the mail server runs, so it answers while Eigenpost is closed; Eigenpost
-only writes it. It's one marked block (`# imapio:auto-reply`, `internal/sieve/autoreply.go`) in the
+only writes it. It's one marked block (`# eigenpost:auto-reply`, `internal/sieve/autoreply.go`) in the
 account's active script: the script routes hide it from the editor, re-insert it on save and move it on
 activate, and off keeps the text under `if false`. Markers count only outside quoted strings. The mail
 screen's line (`auto-reply-notice.tsx`) only reminds: Settings opens the section, Dismiss hides it until a
@@ -249,7 +248,7 @@ IndexedDB database per Eigenpost user, disposable: every access goes through `wi
 and parts never change for folder + UIDVALIDITY + UID, so a hit needs no check (`read-through.ts`);
 folders, first-page rows and conversations paint from the cache, then the server's answer replaces them.
 Attachments, `parts/-` and parts over 1 MB are never kept; past 500 MB the oldest-read messages go. Every
-`imapio-cache-*` database is deleted when a session ends. "Keep mail on this device" (Settings → Reading)
+`eigenpost-cache-*` database is deleted when a session ends. "Keep mail on this device" (Settings → Reading)
 is per device in `localStorage`, not a synced preference.
 
 Background work gives way to the person: requests through `authorizedFetch` count as asking,
@@ -333,7 +332,7 @@ Traps:
 A `servers` entry's `brand` is read at start. `/brand.js`, chosen by the request's host, runs before the
 page paints, and it owns applying a brand: the app calls its `eigenpostApplyBrand` too. The session response
 carries the primary account's brand, but the host's brand wins wherever it has one: the person's is shown
-and kept under `imapio-brand` (so a reload doesn't flash) only at an address without a brand, and a branded
+and kept under `eigenpost-brand` (so a reload doesn't flash) only at an address without a brand, and a branded
 address removes it. Storage is per origin, so one address's brand never reaches another. Sign-out removes
 it. System mail takes the name from `SystemMessage.Account`, the address the mail is about, because it
 often goes to a recovery address on another domain.
@@ -521,7 +520,7 @@ The app installs from the browser and opens offline.
 - **Per-address manifest and icons.** The manifest, `/brand/icon/{hash}` and `/apple-touch-icon.png` come
   from `internal/brand`, chosen by host like `/brand.js`. A brand's optional `icon` is a square PNG; without
   one, the icons are Eigenpost's from `public/icons/`.
-- **Opening offline.** A successful session check writes `imapio-offline-session` (ids and flags, only
+- **Opening offline.** A successful session check writes `eigenpost-offline-session` (ids and flags, only
   while "Keep mail on this device" is on). When the check gets no answer, that record opens the app
   `authenticated` with `offline: true`, painting from the mail cache, which also keeps the account list in
   its `meta` store. Going online, or the tab coming into view, checks again. Signing out or turning
@@ -609,12 +608,12 @@ Traps:
 Settings → Filters edits rules, not Sieve. The API and the generation vectors are in
 [api/filters-and-auto-reply.md](api/filters-and-auto-reply.md).
 
-- **Where rules live.** They're one marked block in the account's `imapio` script, after the auto-reply
-  block: `# imapio:rules {"v":1,"rules":[…]}`, then the generated Sieve, then `# imapio:rules end`.
+- **Where rules live.** They're one marked block in the account's `eigenpost` script, after the auto-reply
+  block: `# eigenpost:rules {"v":1,"rules":[…]}`, then the generated Sieve, then `# eigenpost:rules end`.
 - **Reading back.** Rules are read only from that header's JSON, so they round-trip exactly and
   hand-written Sieve is never parsed.
 - **Splicing** (`internal/sieve/script.go`) keeps every byte outside the rules block and the marked first
-  line, `require […]; # imapio:require`, which holds only what the rules need. The auto-reply's own
+  line, `require […]; # eigenpost:require`, which holds only what the rules need. The auto-reply's own
   `require` stays inside its block, unchanged. Markers count only outside strings, bracket comments and
   `text:` literals.
 - **Generation** (`rules.go`) follows the API reference's vectors.
@@ -623,11 +622,11 @@ Settings → Filters edits rules, not Sieve. The API and the generation vectors 
   - `:comparator "i;unicode-casemap"` is used only when the server offers it; otherwise the default case
     folding applies, so a server never rejects the script for it.
 - **Scripts written elsewhere** can be viewed, made active or deleted, never edited. The script list marks
-  Eigenpost's own with `imapio: true`.
+  Eigenpost's own with `eigenpost: true`.
 - **Filter mail like this** opens the rule dialog over the mail screen with the sender filled in. It rereads
   the rules when it opens, so it never overwrites changes made in Settings.
 
-Trap: the raw `PUT …/sieve/scripts/imapio` would still replace the whole script, rules and auto-reply
+Trap: the raw `PUT …/sieve/scripts/eigenpost` would still replace the whole script, rules and auto-reply
 included. The UI doesn't call it for any script.
 
 **Connections.** ManageSieve goes through `sieve.Pool` (`internal/sieve/pool.go`): one connection per account,
@@ -668,7 +667,7 @@ Traps:
 AI assistants reach a person's mail through `/mcp`, with a connection made in Settings or by signing in from a
 web assistant. The routes and tools are in [api/assistants.md](api/assistants.md) and [api/mcp.md](api/mcp.md).
 
-- **Its own credential.** A connection secret is `imapio_ac_` plus 32 random bytes; only its SHA-256 is stored,
+- **Its own credential.** A connection secret is `eigenpost_ac_` plus 32 random bytes; only its SHA-256 is stored,
   looked up by hash on every call, so a revoke stops the next call. `/mcp` accepts nothing else, and the app's
   API never accepts a secret. Password change and reset revoke them where they end sessions.
 - **Narrow by type.** `internal/mcp` holds a `MailReader`, the read methods of the engine plus `SaveDraft` and
@@ -699,7 +698,7 @@ Traps:
 Accounts at Google and Microsoft hold a provider grant (a refresh token, sealed in
 `mail_accounts.provider_grant_encrypted`) instead of passwords; `sign_in_kind` says which. The backend runs the
 OAuth code flow (`internal/provider`, routes in `internal/api/provider_handlers.go`): PKCE, state and nonce in a
-sealed, 10-minute `imapio_provider_flow` cookie, which also carries the user id since the session cookie is
+sealed, 10-minute `eigenpost_provider_flow` cookie, which also carries the user id since the session cookie is
 SameSite=Strict and doesn't come back on the provider's redirect. The address comes from the ID token and is
 **proved by an IMAP XOAUTH2 login before anything is stored**, so an unverified claim can't take over a user.
 
@@ -765,22 +764,3 @@ Traps:
 - Each column has its own associated data, so the same password stored for IMAP and SMTP is sealed twice;
   copying the bytes from one column to another makes them unreadable.
 - The running server keeps the keyset it loaded; after `keys add` or `keys retire`, restart it.
-
-## Stored names
-
-Eigenpost was called Imapio. These values still say "imapio" because they are saved in browsers, on mail
-servers, in sent mail or in production, and changing them would sign people out or orphan their data. Each
-keeps a comment in the code saying it is a stored name; don't rename them.
-
-- **On people's mail servers:** the Sieve filter script `imapio`, its `# imapio:` markers, and the JSON
-  field `imapio` on a script summary; the address book kind `imapio`; the calendar profile identifier
-  `imapio.calendar.<id>`; the mox web handler names `imapio` and `imapio-admin-…`.
-- **In mail already sent:** the classes `imapio-quote`, `data-imapio-quote` and `imapio-signature`.
-- **Sign-in:** the cookies `imapio_session`, `imapio_setup` and `imapio_provider_flow`; the assistant secret
-  prefix `imapio_ac_` and the access token key label `imapio-access-token-v1`.
-- **In browsers:** storage keys `imapio-*` and `imapio.*`; the IndexedDB databases `imapio-cache-<user>` and
-  `imapio-push`; the service worker cache prefix `imapio-shell-`; the drag types `application/x-imapio-*`.
-- **In production:** the compose project `imapio-prod`, which names the certificate volumes.
-- **On contributors' machines:** the dev network `imapio`; the compose projects `imapio-backend`,
-  `imapio-frontend`, `imapio-mail`, `imapio-local` and `imapio-database`; the volumes `imapio-go-mod`,
-  `imapio-go-build` and `imapio-postgres`; the dev Postgres user and database `imapio`.

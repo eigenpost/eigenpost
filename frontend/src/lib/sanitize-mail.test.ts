@@ -553,7 +553,7 @@ describe('setsColours', () => {
 
   it.each([
     ['plain paragraphs and links', '<p>Hi <a href="https://example.com/">there</a></p>'],
-    ["Eigenpost's quote bar (a border colour only)", '<blockquote type="cite" class="imapio-quote" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex"><p>x</p></blockquote>'],
+    ["Eigenpost's quote bar (a border colour only)", '<blockquote type="cite" class="eigenpost-quote" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex"><p>x</p></blockquote>'],
     ['layout styles', '<div style="font-size:14px;margin:0 auto;max-width:600px">Hi</div>'],
     ['a <style> without colours', '<style>p{margin:0;font-family:sans-serif}</style><p>Hi</p>'],
   ])('%s is uncoloured', (_name, html) => {

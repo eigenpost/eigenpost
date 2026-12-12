@@ -44,7 +44,7 @@ import { LinkDialog } from './link-dialog'
 import { QuotedOriginalNode } from './quoted-original'
 
 /** The account's signature as one block: editable like any text, and
- * written as `div.imapio-signature` so the plain-text part puts `-- ` above it. */
+ * written as `div.eigenpost-signature` so the plain-text part puts `-- ` above it. */
 const SignatureNode = Node.create({
   name: 'signature',
   group: 'block',

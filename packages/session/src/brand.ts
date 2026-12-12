@@ -17,7 +17,7 @@ declare global {
 
 const DEFAULT_NAME = 'Eigenpost'
 /** Keep in step with `/brand.js`, which reads it before the app starts. */
-const STORAGE_KEY = 'imapio-brand' // Stored name, kept from before the rename.
+const STORAGE_KEY = 'eigenpost-brand'
 
 const listeners = new Set<() => void>()
 

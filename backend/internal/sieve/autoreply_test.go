@@ -9,7 +9,7 @@ const (
 	guardsCRLF = `not exists "list-id",` + "\r\n          " +
 		`not header :contains "precedence" ["bulk", "list", "junk"],` + "\r\n          " +
 		`not header :matches "auto-submitted" "auto-*"`
-	testFooter = "# imapio:auto-reply end\r\n"
+	testFooter = "# eigenpost:auto-reply end\r\n"
 )
 
 // mustBlock is AutoReplyBlock for an auto-reply known to encode.
@@ -37,7 +37,7 @@ func TestAutoReplyBlock(t *testing.T) {
 			name:    "on, with dates",
 			a:       AutoReply{On: true, Subject: "Away", Body: "Back on the 13th.", Start: "2026-11-02", End: "2026-11-13", Days: 7},
 			address: "alice@example.com",
-			want: `# imapio:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","start":"2026-11-02","end":"2026-11-13","days":7}` + "\r\n" +
+			want: `# eigenpost:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","start":"2026-11-02","end":"2026-11-13","days":7}` + "\r\n" +
 				`require ["vacation", "date", "relational"];` + "\r\n" +
 				`if allof (currentdate :value "ge" "date" "2026-11-02",` + "\r\n          " +
 				`currentdate :value "le" "date" "2026-11-13",` + "\r\n          " +
@@ -47,7 +47,7 @@ func TestAutoReplyBlock(t *testing.T) {
 			name:    "on, no dates: allof of the three guards",
 			a:       AutoReply{On: true, Subject: "Away", Body: "Back on the 13th.", Days: 7},
 			address: "alice@example.com",
-			want: `# imapio:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","days":7}` + "\r\n" +
+			want: `# eigenpost:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","days":7}` + "\r\n" +
 				`require ["vacation"];` + "\r\n" +
 				"if allof (" + guardsCRLF + ") {\r\n" + vacation + testFooter,
 		},
@@ -55,7 +55,7 @@ func TestAutoReplyBlock(t *testing.T) {
 			name:    "on, only a start",
 			a:       AutoReply{On: true, Subject: "Away", Body: "Back on the 13th.", Start: "2026-11-02", Days: 7},
 			address: "alice@example.com",
-			want: `# imapio:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","start":"2026-11-02","days":7}` + "\r\n" +
+			want: `# eigenpost:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","start":"2026-11-02","days":7}` + "\r\n" +
 				`require ["vacation", "date", "relational"];` + "\r\n" +
 				`if allof (currentdate :value "ge" "date" "2026-11-02",` + "\r\n          " +
 				guardsCRLF + ") {\r\n" + vacation + testFooter,
@@ -64,7 +64,7 @@ func TestAutoReplyBlock(t *testing.T) {
 			name:    "on, only an end",
 			a:       AutoReply{On: true, Subject: "Away", Body: "Back on the 13th.", End: "2026-11-13", Days: 7},
 			address: "alice@example.com",
-			want: `# imapio:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","end":"2026-11-13","days":7}` + "\r\n" +
+			want: `# eigenpost:auto-reply {"on":true,"subject":"Away","body":"Back on the 13th.","end":"2026-11-13","days":7}` + "\r\n" +
 				`require ["vacation", "date", "relational"];` + "\r\n" +
 				`if allof (currentdate :value "le" "date" "2026-11-13",` + "\r\n          " +
 				guardsCRLF + ") {\r\n" + vacation + testFooter,
@@ -73,14 +73,14 @@ func TestAutoReplyBlock(t *testing.T) {
 			name:    "off keeps the text, with `if false` as its test",
 			a:       AutoReply{On: false, Subject: "Away", Body: "Back on the 13th.", Start: "2026-11-02", End: "2026-11-13", Days: 7},
 			address: "alice@example.com",
-			want: `# imapio:auto-reply {"on":false,"subject":"Away","body":"Back on the 13th.","start":"2026-11-02","end":"2026-11-13","days":7}` + "\r\n" +
+			want: `# eigenpost:auto-reply {"on":false,"subject":"Away","body":"Back on the 13th.","start":"2026-11-02","end":"2026-11-13","days":7}` + "\r\n" +
 				`require ["vacation"];` + "\r\n" +
 				"if false {\r\n" + vacation + testFooter,
 		},
 		{
 			name: "no address: no :from, no :addresses",
 			a:    AutoReply{On: true, Subject: "Away", Body: "Back.", Days: 3},
-			want: `# imapio:auto-reply {"on":true,"subject":"Away","body":"Back.","days":3}` + "\r\n" +
+			want: `# eigenpost:auto-reply {"on":true,"subject":"Away","body":"Back.","days":3}` + "\r\n" +
 				`require ["vacation"];` + "\r\n" +
 				"if allof (" + guardsCRLF + ") {\r\n" +
 				`  vacation :days 3 :subject "Away" "Back.";` + "\r\n}\r\n" + testFooter,
@@ -133,7 +133,7 @@ func TestAutoReplyBlock_Escaping(t *testing.T) {
 func TestAutoReplyBlock_HeaderIsCompactJSON(t *testing.T) {
 	block := mustBlock(t, AutoReply{On: true, Subject: "<a> & b", Body: "one\ntwo", Days: 7}, "")
 	header, _, _ := strings.Cut(block, "\r\n")
-	want := `# imapio:auto-reply {"on":true,"subject":"<a> & b","body":"one\ntwo","days":7}`
+	want := `# eigenpost:auto-reply {"on":true,"subject":"<a> & b","body":"one\ntwo","days":7}`
 	if header != want {
 		t.Fatalf("header = %q, want %q", header, want)
 	}
@@ -223,15 +223,15 @@ func TestParseAutoReply(t *testing.T) {
 		{name: "among rules", script: "require \"fileinto\";\r\n" + block + "keep;\r\n", want: a, wantOK: true},
 		{name: "footer at the end with no line break", script: strings.TrimSuffix(block, "\r\n"), want: a, wantOK: true},
 		{name: "LF line endings", script: strings.ReplaceAll(block, "\r\n", "\n"), want: a, wantOK: true},
-		{name: "two headers, one footer: the last one starts it", script: `# imapio:auto-reply {"on":false}` + "\r\n" + block, want: a, wantOK: true},
+		{name: "two headers, one footer: the last one starts it", script: `# eigenpost:auto-reply {"on":false}` + "\r\n" + block, want: a, wantOK: true},
 		{name: "no script", script: ""},
 		{name: "a script without a block", script: "keep;\r\n"},
 		{name: "no footer", script: withoutFooter},
 		{name: "no header", script: afterHeader},
 		{name: "footer before the header", script: testFooter + withoutFooter},
-		{name: "header without JSON", script: "# imapio:auto-reply off\r\n" + afterHeader},
+		{name: "header without JSON", script: "# eigenpost:auto-reply off\r\n" + afterHeader},
 		{name: "header with broken JSON", script: strings.Replace(header, `"days":12}`, `"days":`, 1) + "\r\n" + afterHeader},
-		{name: "a misspelt footer", script: withoutFooter + "# imapio:auto-reply ended\r\n"},
+		{name: "a misspelt footer", script: withoutFooter + "# eigenpost:auto-reply ended\r\n"},
 		{name: "marker not at the start of its line", script: " " + block},
 	}
 	for _, tt := range tests {
@@ -248,10 +248,10 @@ func TestParseAutoReply(t *testing.T) {
 // are inside the quoted string, so they neither end nor start a block.
 func TestAutoReply_MarkerLinesInTheBody(t *testing.T) {
 	bodies := map[string]string{
-		"footer":               "before\n# imapio:auto-reply end\nafter",
-		"header":               "before\n# imapio:auto-reply {\"on\":false}\nafter",
-		"both":                 "# imapio:auto-reply {\"on\":false}\n# imapio:auto-reply end\n",
-		"footer after a quote": "said \"hi\"\n# imapio:auto-reply end\nand \\\"bye\\\"\\",
+		"footer":               "before\n# eigenpost:auto-reply end\nafter",
+		"header":               "before\n# eigenpost:auto-reply {\"on\":false}\nafter",
+		"both":                 "# eigenpost:auto-reply {\"on\":false}\n# eigenpost:auto-reply end\n",
+		"footer after a quote": "said \"hi\"\n# eigenpost:auto-reply end\nand \\\"bye\\\"\\",
 	}
 	const head, rules = "require [\"fileinto\"];\r\n", "keep;\r\n"
 	for name, body := range bodies {
