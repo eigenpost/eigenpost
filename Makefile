@@ -1,6 +1,6 @@
 GO_CACHES = docker volume create imapio-go-mod >/dev/null && docker volume create imapio-go-build >/dev/null
 
-.PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail dev-backend dev-frontend build build-backend build-frontend \
+.PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail \
         mox-image test test-backend test-frontend test-integration test-image test-providers check-refs scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
         walk-setup walk-setup-down access domain-add domain-remove allow block unlist invite invites invite-resend invite-cancel setup-stalwart
 
@@ -162,25 +162,6 @@ keys-retire:
 	$(call need,ID,the old key's id from make keys-init or keys-add)
 	$(KEYS_CMD) retire '$(ID)'
 
-# --- Without Docker (needs Go, Node, Postgres; backend reads backend/.env) ---
-
-dev-backend:
-	cd backend && set -a && { [ ! -f .env ] || . ./.env; } && set +a && \
-		EIGENPOST_DEV_FRONTEND=$${EIGENPOST_DEV_FRONTEND:-http://localhost:5173} go run ./cmd/server
-
-dev-frontend:
-	pnpm --filter frontend dev
-
-# --- Build ---
-
-build: build-backend build-frontend
-
-build-backend:
-	cd backend && go build -o ../bin/eigenpost ./cmd/server
-
-build-frontend:
-	pnpm --filter frontend build
-
 # --- Tests ---
 
 # Comments and test titles cite no spec, task or requirement numbers.
@@ -231,4 +212,4 @@ lint-backend:
 	cd backend && go vet ./...
 
 lint-frontend:
-	pnpm --filter frontend lint
+	pnpm --filter frontend lint && pnpm --filter admin lint

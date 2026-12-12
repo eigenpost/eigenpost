@@ -176,5 +176,6 @@ jobs:
           load: true
           tags: eigenpost-webmail:check
           cache-from: type=gha
+          cache-to: type=gha,mode=max
       - name: Run
         run: docker/image-smoke.sh eigenpost-webmail:check
