@@ -20,12 +20,6 @@ func TestLoadEmptyPathIsOpen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(\"\"): %v", err)
 	}
-	if c.SignInRestricted() {
-		t.Error("SignInRestricted() = true, want false")
-	}
-	if !c.SignInAllowed("anyone@example.net") || !c.AddAccountAllowed("anyone@example.net") {
-		t.Error("open config refused an address")
-	}
 	if _, ok := c.ServerFor("example.com"); ok {
 		t.Error("ServerFor on an open config returned a server")
 	}
@@ -35,8 +29,8 @@ func TestLoadEmptyPathIsOpen(t *testing.T) {
 	if got := c.TrustedProxies(); len(got) != 0 {
 		t.Errorf("TrustedProxies() = %v, want none", got)
 	}
-	if w := c.Warnings(); len(w) != 1 || !strings.Contains(w[0], "sign-in is open") {
-		t.Errorf("Warnings() = %q, want the open sign-in warning", w)
+	if w := c.Warnings(); len(w) != 0 {
+		t.Errorf("Warnings() = %q, want none", w)
 	}
 }
 
@@ -44,23 +38,6 @@ func TestLoadExampleFile(t *testing.T) {
 	c, err := Load(filepath.Join("..", "..", "eigenpost.example.yaml"))
 	if err != nil {
 		t.Fatalf("Load example: %v", err)
-	}
-	if !c.SignInRestricted() {
-		t.Error("example: sign-in should be restricted")
-	}
-	for addr, want := range map[string]bool{
-		"alice@example.com":      true,
-		"bob@example.com":        false,
-		"erin@sales.example.net": true,
-		"alice@example.org":      true,
-		"carol@example.org":      false,
-	} {
-		if got := c.SignInAllowed(addr); got != want {
-			t.Errorf("example SignInAllowed(%q) = %v, want %v", addr, got, want)
-		}
-	}
-	if c.AddAccountAllowed("dave@biz.example") || !c.AddAccountAllowed("alice@example.org") {
-		t.Error("example add-account lists wrong")
 	}
 	s, ok := c.ServerFor("Sales.Example.NET")
 	want := Server{
@@ -97,9 +74,6 @@ func TestLoadDevFile(t *testing.T) {
 	c, err := Load(filepath.Join("..", "..", "eigenpost.dev.yaml"))
 	if err != nil {
 		t.Fatalf("Load dev: %v", err)
-	}
-	if !c.SignInAllowed("test@example.com") || c.SignInAllowed("test@localhost") {
-		t.Error("dev: sign-in lists wrong")
 	}
 	s, ok := c.ServerFor("example.com")
 	want := Server{
@@ -174,8 +148,8 @@ limits:
 	}
 
 	c = mustParse(t, "limits: {signin: {attempts: 0}, twoFactor: {attempts: 0}}\n")
-	if got := len(c.Warnings()); got != 3 {
-		t.Errorf("Warnings() = %q, want 3 (open, both limits)", c.Warnings())
+	if got := len(c.Warnings()); got != 2 {
+		t.Errorf("Warnings() = %q, want 2 (both limits)", c.Warnings())
 	}
 }
 
@@ -193,28 +167,6 @@ func TestTrustProxy(t *testing.T) {
 	got[0] = netip.Prefix{}
 	if c.TrustedProxies()[0] != want[0] {
 		t.Error("TrustedProxies() exposes internal state")
-	}
-}
-
-func TestAccessorsReturnCopies(t *testing.T) {
-	c := mustParse(t, `signin: {allow: ["example.com"], block: ["bob@example.com"]}`)
-	a := c.SignIn().Allow()
-	a[0] = "*"
-	if !reflect.DeepEqual(c.SignIn().Allow(), []string{"example.com"}) {
-		t.Error("Allow() exposes internal state")
-	}
-	if c.SignInAllowed("carol@example.org") {
-		t.Error("list changed through a returned slice")
-	}
-	if !reflect.DeepEqual(c.SignIn().Block(), []string{"bob@example.com"}) {
-		t.Errorf("Block() = %v", c.SignIn().Block())
-	}
-}
-
-func TestParseCommentsOnlyIsOpen(t *testing.T) {
-	c := mustParse(t, "# nothing yet\n")
-	if c.SignInRestricted() {
-		t.Error("comment-only file restricted sign-in")
 	}
 }
 

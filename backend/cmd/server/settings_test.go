@@ -129,7 +129,7 @@ func (m *memRows) DeleteSetting(_ context.Context, key string) (bool, error) {
 }
 
 // A change in the admin app reaches what the server built at start, with no
-// restart: the sign-in lists with the bundled domains, the sender of
+// restart: the access rules with the bundled domains, the sender of
 // Eigenpost's own mail and the hosts the admin app is served at.
 func TestSettingsReachTheServer(t *testing.T) {
 	cfg, err := config.Parse([]byte(testBundled + `
@@ -169,14 +169,15 @@ webmail: "https://mail.example.com"
 			t.Fatalf("put %s: %v", key, err)
 		}
 	}
-	put("signIn", `{"allow":["example.net"],"block":["example.org"]}`)
+	put("access", `{"rules":[{"match":"example.net","signIn":true,"addAccount":true},`+
+		`{"match":"example.org","signIn":false,"addAccount":false},{"match":"*","signIn":false,"addAccount":true}]}`)
 	put("systemMail", `{"address":"no-reply@example.net","smtp":{"host":"smtp.example.net","port":465,"tls":"tls"},"username":"","password":"system-secret-3"}`)
 	put("adminHosts", `{"hosts":["admin.example.net"]}`)
 	switch {
 	case !signIn("alice@example.net"), signIn("alice@example.com"):
-		t.Error("the sign-in lists don't follow")
+		t.Error("the access rules don't follow")
 	case signIn("alice@example.org"):
-		t.Error("a block entry doesn't refuse a bundled domain")
+		t.Error("a rule doesn't refuse a bundled domain")
 	case !mailer.MailOn():
 		t.Error("system mail isn't on")
 	case !admin("admin.example.net:8080"), admin("mail.example.com"):

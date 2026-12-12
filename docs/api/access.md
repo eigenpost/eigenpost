@@ -118,8 +118,12 @@ service's domains (by the table, or by MX for a domain rule without `*`); on the
 **Not locking oneself out:** a `PUT access` whose rules would refuse sign-in to the administrator saving it
 answers `422 signin_locks_you_out` with `field: "rules[i]"`, the rule that decides, and saves nothing.
 
-**Brands:** a pattern rule naming a plain domain with `signIn` true can be branded, as a plain domain in
-`signIn.allow` could.
+**Brands:** a pattern rule naming a plain domain with `signIn` true can be branded.
+
+**Invitations:** a domain is offered for invitations when no blocklist entry covering the whole domain refuses it,
+and the rule that decides for its addresses (the most specific covering the whole domain, `own` for a bundled
+server's domain, else `*`; a refusal winning between rules as specific) lets them sign in, or a rule for some of its
+addresses does.
 
 ## Each domain's own lists
 
@@ -192,8 +196,11 @@ Add to the above: `example.org` with `blocklist` `["bob@example.org", "example.e
 
 ## Older values
 
-Without a stored `access`, the rules in force are read from the stored or file `signIn`, `addAccount` and
-`externalAccounts`, and `GET` answers them (`source` that of the newest of the three):
+Earlier releases decided by `signIn`, `addAccount` and `externalAccounts`, set in the operator file or stored by
+the admin app. At start, when no `access` is stored, the server reads those (the stored ones over the file's)
+into rules once and stores them as `access`; from then on only the stored `access` decides, and the three keys
+are no longer settings. Without a database the rules are read this way at each start. `DELETE access` reads them
+again the same way. The reading:
 
 - `*`: a use is on when its list's `allow` is empty (or holds an entry covering everyone) and no `block` entry
   covers everyone;
@@ -203,10 +210,9 @@ Without a stored `access`, the rules in force are read from the stored or file `
   list's `allow` (or the `allow` is empty), not in its `block`, and no `block` entry of that list covers everyone;
 - each service: its rule, a use on only where `*`'s is (the lists had to allow a service's address too).
 
-Read this way, `blocklist` is `[]`. A stored `access` alone decides; `signIn`, `addAccount` and `externalAccounts` are still accepted (setup writes
-`signIn`) and apply again after `DELETE access`. Read this way, the rules decide as the lists did except where the
-older reading was "a block entry always wins" or "the lists and the service must both allow": now the more
-specific rule decides (an allowed `alice@example.org` beside a blocked `example.org`, or an allowed `example.com`
-hosted at Google with Google's sign-in off, now pass).
+Read this way, `blocklist` is `[]`, and the rules decide as the lists did except where the older reading was "a
+block entry always wins" or "the lists and the service must both allow": now the more specific rule decides (an
+allowed `alice@example.org` beside a blocked `example.org`, or an allowed `example.com` hosted at Google with
+Google's sign-in off, now pass).
 
 `GET /api/v1/admin/settings/externalAccounts/effect` is gone: nothing else decides beside the rules.

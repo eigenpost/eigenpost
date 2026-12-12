@@ -192,12 +192,16 @@ func (b *bundledServer) imapHost() string {
 }
 
 // invitationDomains is the domains invitations can create mailboxes in: the
-// operator file's, and the bundled server's that the sign-in lists allow.
-func invitationDomains(cfg *config.Config, resolver *discovery.Resolver, lists accessLists) func() []string {
+// operator file's, and the bundled server's that the access rules let sign in.
+func invitationDomains(cfg *config.Config, resolver *discovery.Resolver) func() []string {
+	served := bundledDomains(cfg, resolver)
 	return func() []string {
 		out := cfg.InvitationDomains()
+		if served == nil {
+			return out
+		}
 		for _, d := range resolver.BundledDomainList() {
-			if lists.domainAllowed(d) && !slices.Contains(out, d) {
+			if cfg.SignInDomainAllowed(d, served(d)) && !slices.Contains(out, d) {
 				out = append(out, d)
 			}
 		}
@@ -225,28 +229,4 @@ func routedElsewhere(cfg *config.Config) func(domain string) bool {
 func sameMailHost(a, b string) bool {
 	norm := func(h string) string { return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".") }
 	return norm(a) == norm(b)
-}
-
-// accessLists are the sign-in lists in force, with every domain the bundled
-// server serves allowed too, for the domains invitations are offered in. A
-// block entry still refuses it. Who may sign in is decided by the access
-// rules (accessRules).
-type accessLists struct {
-	cfg *config.Config
-	// bundled reports whether the bundled server serves a domain, from its
-	// cached list; nil without one.
-	bundled func(domain string) bool
-}
-
-func newAccessLists(cfg *config.Config, resolver *discovery.Resolver) accessLists {
-	l := accessLists{cfg: cfg}
-	if _, ok := cfg.Bundled(); ok {
-		l.bundled = resolver.ServesBundled
-	}
-	return l
-}
-
-// domainAllowed reports whether some address in domain may sign in.
-func (l accessLists) domainAllowed(domain string) bool {
-	return l.cfg.SignInDomainAllowed(domain) || (l.bundled != nil && l.bundled(domain) && !l.cfg.SignInDomainBlocked(domain))
 }

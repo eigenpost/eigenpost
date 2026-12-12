@@ -78,9 +78,9 @@ func OldExternalService(name string, enabled *bool, mode *string, addAccount *bo
 	return NewExternalService(name, &signIn, &add)
 }
 
-// ExternalService is the rule in force for the outside service name: the
-// admin app's, else the file's, else the default.
-func (c *Config) ExternalService(name string) ExternalService {
+// externalService is the older rule for the outside service name: the
+// stored one, else the file's, else the default.
+func (c *Config) externalService(name string) ExternalService {
 	if c != nil {
 		if s, ok := c.overrides().ExternalAccounts[name]; ok {
 			return s
@@ -91,9 +91,6 @@ func (c *Config) ExternalService(name string) ExternalService {
 	}
 	return DefaultExternalService()
 }
-
-// FileExternalAccounts is the services the operator file sets.
-func (c *Config) FileExternalAccounts() ExternalAccounts { return c.externalAccounts.clone() }
 
 type rawExternalAccounts struct {
 	Services map[string]*rawExternalService `yaml:"services"`

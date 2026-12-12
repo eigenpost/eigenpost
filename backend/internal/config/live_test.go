@@ -7,10 +7,6 @@ import (
 )
 
 const liveFile = `
-signin:
-  allow: ["example.com"]
-addAccount:
-  block: ["biz.example"]
 assistants:
   enabled: true
   callsPerMinute: 10
@@ -37,15 +33,6 @@ func liveConfig(t *testing.T) *Config {
 	return c
 }
 
-func list(t *testing.T, key string, allow, block []string) *AccessList {
-	t.Helper()
-	l, err := NewAccessList(key, allow, block)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &l
-}
-
 func endpoint(t *testing.T, host string, port int, tls string) Endpoint {
 	t.Helper()
 	e, err := NewEndpoint(host, port, tls)
@@ -59,9 +46,6 @@ func endpoint(t *testing.T, host string, port int, tls string) Endpoint {
 // configuration, and Apply with none puts the file's back.
 func TestOverridesApplyAtOnce(t *testing.T) {
 	c := liveConfig(t)
-	if c.SignInAllowed("alice@example.org") || !c.AddAccountAllowed("alice@example.org") || c.AddAccountAllowed("dave@biz.example") {
-		t.Fatal("the file's lists don't hold")
-	}
 	webmail := "https://mail.example.org"
 	hosts := []string{"manage.example.org"}
 	mailbox, err := NewSystemMail("Mail <no-reply@example.org>", endpoint(t, "smtp.example.org", 465, "tls"), "no-reply@example.org")
@@ -69,8 +53,6 @@ func TestOverridesApplyAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := c.Apply(Overrides{
-		SignIn:     list(t, KeySignIn, []string{"example.org"}, []string{"bob@example.org"}),
-		AddAccount: list(t, KeyAddAccount, nil, []string{"*"}),
 		Assistants: &AssistantAccess{Enabled: false},
 		Webmail:    &webmail,
 		SystemMail: &mailbox,
@@ -79,12 +61,6 @@ func TestOverridesApplyAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	switch {
-	case !c.SignInAllowed("alice@example.org"), c.SignInAllowed("alice@example.com"), c.SignInAllowed("bob@example.org"):
-		t.Error("signIn isn't the admin app's")
-	case !c.SignInRestricted(), !c.SignInBlocked("bob@example.org"), !c.SignInDomainAllowed("example.org"):
-		t.Error("signIn's readers aren't the admin app's")
-	case c.AddAccountAllowed("alice@example.org"):
-		t.Error("addAccount isn't the admin app's")
 	case c.AssistantsAllowed("alice@example.org"), c.Assistants().Enabled:
 		t.Error("assistants are still on")
 	case c.Assistants().CallsPerMinute != 10:
@@ -103,14 +79,14 @@ func TestOverridesApplyAtOnce(t *testing.T) {
 		t.Errorf("SystemMailbox = %+v, %v", m, ok)
 	}
 	// The file's values stay readable as the file's.
-	if c.FileWebmail() != "https://webmail.example.com" || !reflect.DeepEqual(c.FileAdminHosts(), []string{"admin.example.com"}) || !c.FileSignIn().Allowed("alice@example.com") {
+	if c.FileWebmail() != "https://webmail.example.com" || !reflect.DeepEqual(c.FileAdminHosts(), []string{"admin.example.com"}) {
 		t.Error("the file's values changed")
 	}
 
 	if err := c.Apply(Overrides{}); err != nil {
 		t.Fatal(err)
 	}
-	if !c.SignInAllowed("alice@example.com") || c.Webmail() != "https://webmail.example.com" || !c.IsAdminHost("admin.example.com") || !c.Assistants().Enabled {
+	if c.Webmail() != "https://webmail.example.com" || !c.IsAdminHost("admin.example.com") || !c.Assistants().Enabled {
 		t.Error("the file's values don't serve again")
 	}
 	if _, ok := c.SystemMailbox(); ok {
@@ -203,8 +179,7 @@ func TestOverridesSystemMailNeedsWebmail(t *testing.T) {
 func TestFileSets(t *testing.T) {
 	c := liveConfig(t)
 	want := map[string]bool{
-		KeySignIn: true, KeyAddAccount: true, KeyAssistants: true, KeyMailServers: true,
-		KeyWebmail: true, KeySystemMail: false, KeyAdminHosts: true,
+		KeyAssistants: true, KeyMailServers: true, KeyWebmail: true, KeySystemMail: false, KeyAdminHosts: true,
 	}
 	for key, set := range want {
 		if c.FileSets(key) != set {

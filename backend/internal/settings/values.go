@@ -15,8 +15,8 @@ import (
 
 // The values as the API shows and takes them.
 
-// Lists is the sign-in or add-account lists.
-type Lists struct {
+// lists is the sign-in or add-account lists an older admin app kept.
+type lists struct {
 	Allow []string `json:"allow"`
 	Block []string `json:"block"`
 }
@@ -175,10 +175,6 @@ func orEmpty(list []string) []string {
 	return list
 }
 
-func listsOf(l config.AccessList) Lists {
-	return Lists{Allow: orEmpty(l.Allow()), Block: orEmpty(l.Block())}
-}
-
 func endpointOf(e config.Endpoint) Endpoint {
 	return Endpoint{Host: e.Host, Port: e.Port, TLS: string(e.TLS)}
 }
@@ -257,7 +253,8 @@ func (s *Store) parse(key string, body []byte, stored bool) (parsed, error) {
 			o.Access, o.AccessDomains, o.AccessBlocklist = &v.rules, v.domains, v.blocklist
 		}}, nil
 	case config.KeySignIn, config.KeyAddAccount:
-		var v Lists
+		// Kept by an older admin app; read only into the access rules.
+		var v lists
 		if err := decodeStrict(key, body, &v); err != nil {
 			return parsed{}, err
 		}
@@ -265,7 +262,7 @@ func (s *Store) parse(key string, body []byte, stored bool) (parsed, error) {
 		if err != nil {
 			return parsed{}, err
 		}
-		return parsed{value: listsOf(l), apply: func(o *config.Overrides) {
+		return parsed{value: v, apply: func(o *config.Overrides) {
 			if key == config.KeySignIn {
 				o.SignIn = &l
 			} else {
@@ -356,106 +353,11 @@ func (s *Store) parse(key string, body []byte, stored bool) (parsed, error) {
 	return parsed{}, ErrUnknownKey
 }
 
-// ExternalAccounts is what each outside mail service's accounts may do here,
-// every service listed.
-type ExternalAccounts struct {
-	Services ExternalServices `json:"services"`
-}
-
-// ExternalServices are the services by name. They are written in the order
-// config.ExternalServices lists them, not sorted by name.
-type ExternalServices map[string]ExternalService
-
-// MarshalJSON writes the services in their listed order.
-func (e ExternalServices) MarshalJSON() ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	first := true
-	for _, name := range config.ExternalServices {
-		s, ok := e[name]
-		if !ok {
-			continue
-		}
-		if !first {
-			b.WriteByte(',')
-		}
-		first = false
-		k, err := json.Marshal(name)
-		if err != nil {
-			return nil, err
-		}
-		v, err := json.Marshal(s)
-		if err != nil {
-			return nil, err
-		}
-		b.Write(k)
-		b.WriteByte(':')
-		b.Write(v)
-	}
-	b.WriteByte('}')
-	return b.Bytes(), nil
-}
-
-// ExternalService is one service's rule.
-type ExternalService struct {
-	SignIn     bool `json:"signIn"`
-	AddAccount bool `json:"addAccount"`
-}
-
-func externalServiceOf(s config.ExternalService) ExternalService {
-	return ExternalService{SignIn: s.SignIn, AddAccount: s.AddAccount}
-}
-
-// externalAccountsOf is every service as cfg has it in force.
-func externalAccountsOf(cfg *config.Config) ExternalAccounts {
-	out := ExternalAccounts{Services: ExternalServices{}}
-	for _, name := range config.ExternalServices {
-		out.Services[name] = externalServiceOf(cfg.ExternalService(name))
-	}
-	return out
-}
-
-// externalAccounts is the services the admin app set, as kept: only those.
-type externalAccounts struct {
-	Services ExternalServices `json:"services"`
-	set      config.ExternalAccounts
-}
-
-// MarshalJSON keeps the services set.
-func (e externalAccounts) MarshalJSON() ([]byte, error) {
-	return json.Marshal(struct {
-		Services ExternalServices `json:"services"`
-	}{e.Services})
-}
-
-func newExternalAccounts(set config.ExternalAccounts) externalAccounts {
-	out := externalAccounts{Services: ExternalServices{}, set: set}
-	for name, s := range set {
-		out.Services[name] = externalServiceOf(s)
-	}
-	return out
-}
-
-// mergeExternalAccounts is kept with sent's services over it.
-func mergeExternalAccounts(kept, sent externalAccounts) parsed {
-	set := config.ExternalAccounts{}
-	for name, s := range kept.set {
-		set[name] = s
-	}
-	for name, s := range sent.set {
-		set[name] = s
-	}
-	return parsedExternalAccounts(set)
-}
-
-func parsedExternalAccounts(set config.ExternalAccounts) parsed {
-	return parsed{value: newExternalAccounts(set), apply: func(o *config.Overrides) { o.ExternalAccounts = set }}
-}
-
-// parseExternalAccounts reads {services: {name: {signIn, addAccount}}}: any
-// subset of the services, each field left out true. A service in the
-// earlier shape, {enabled, signIn: {mode, domains}, addAccount}, as a row
-// kept before may hold, is read as config.OldExternalService says.
+// parseExternalAccounts reads what an older admin app kept, only into the
+// access rules: {services: {name: {signIn, addAccount}}}, any subset of the
+// services, each field left out true. A service in the earliest shape,
+// {enabled, signIn: {mode, domains}, addAccount}, is read as
+// config.OldExternalService says.
 func parseExternalAccounts(body []byte) (parsed, error) {
 	key := config.KeyExternalAccounts
 	var v struct {
@@ -472,7 +374,7 @@ func parseExternalAccounts(body []byte) (parsed, error) {
 		}
 		set[name] = rule
 	}
-	return parsedExternalAccounts(set), nil
+	return parsed{value: v, apply: func(o *config.Overrides) { o.ExternalAccounts = set }}, nil
 }
 
 // parseExternalService reads one service's rule, in either shape. An error

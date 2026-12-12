@@ -136,7 +136,7 @@ func TestBeta_Integration_SettingsAndKeys(t *testing.T) {
 	if _, err := store.Put(ctx, "systemMail", []byte(`{"address":"no-reply@example.org","smtp":{"host":"smtp.example.org","port":465,"tls":"tls"},"username":"no-reply@example.org","password":"`+secret+`"}`), userID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Put(ctx, "signIn", []byte(`{"allow":["example.org"],"block":[]}`), userID); err != nil {
+	if _, err := store.Put(ctx, "assistants", []byte(`{"enabled":false}`), userID); err != nil {
 		t.Fatal(err)
 	}
 	var value string
@@ -159,8 +159,8 @@ func TestBeta_Integration_SettingsAndKeys(t *testing.T) {
 	if got, err := again.SystemMailPassword(); err != nil || got != secret {
 		t.Fatalf("password = %q, %v", got, err)
 	}
-	if !cfg.SignInAllowed("bob@example.org") || cfg.SignInAllowed("bob@example.com") {
-		t.Error("signIn isn't in force")
+	if cfg.Assistants().Enabled {
+		t.Error("assistants aren't in force")
 	}
 
 	keys := &keyManager{path: path, keyring: keyring, pool: pool, logger: quiet, jobs: ctx}

@@ -2,7 +2,7 @@ GO_CACHES = docker volume create imapio-go-mod >/dev/null && docker volume creat
 
 .PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail dev-backend dev-frontend build build-backend build-frontend \
         mox-image test test-backend test-frontend test-integration test-image test-providers check-refs scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
-        walk-setup walk-setup-down access domain-add domain-remove allow block unlist invite invites invite-resend invite-cancel setup-stalwart
+        walk-setup walk-setup-down invite invites invite-resend invite-cancel setup-stalwart
 
 DB       = docker compose -f database/compose.yaml
 MAIL     = docker compose -f mail/compose.yaml
@@ -85,42 +85,20 @@ seed:
 new-mail:
 	$(MAKE) seed ONLY=023 NEW=1
 
-# --- Access lists: edit the operator config, then restart the backend ---
-# make domain-add DOMAIN=example.com     make allow LIST=signin ENTRY='*.example.net'
-# make domain-remove DOMAIN=example.com  make block LIST=signin ENTRY=bob@example.com
-# make access                            make unlist LIST=signin ENTRY=bob@example.com
-# LIST is signin or addAccount. PROD=1 edits the production file (compose.prod.yaml).
+# PROD=1 runs the commands below against production (compose.prod.yaml).
 
 ifeq ($(PROD),1)
 PROD_COMPOSE = docker compose -f compose.prod.yaml --env-file .env.prod
-CONFIG_CMD = $(PROD_COMPOSE) run --rm config
 INVITE_CMD = $(PROD_COMPOSE) run --rm invite
 KEYS_CMD   = $(PROD_COMPOSE) run --rm keys
 KEYSET     = /etc/eigenpost-keys/keyset.json
-RESTART    = $(PROD_COMPOSE) restart backend
 else
-CONFIG_CMD = $(BACKEND) exec -T backend go run ./cmd/server config
 INVITE_CMD = $(BACKEND) exec -T backend go run ./cmd/server
 KEYS_CMD   = $(BACKEND) exec -T backend go run ./cmd/server keys
 KEYSET     = /run/eigenpost-keys/keyset.json
-RESTART    = $(BACKEND) restart backend
 endif
 
 need = $(if $($(1)),,$(error $(1) is required, e.g. $(1)=$(2)))
-
-access:
-	$(CONFIG_CMD) show
-
-domain-add domain-remove:
-	$(call need,DOMAIN,example.com)
-	$(CONFIG_CMD) $@ $(DOMAIN)
-	$(RESTART)
-
-allow block unlist:
-	$(call need,LIST,signin)
-	$(call need,ENTRY,example.com)
-	$(CONFIG_CMD) $@ $(LIST) '$(ENTRY)'
-	$(RESTART)
 
 # --- Stalwart: prepares a server for Eigenpost's own mail and invitations (scripts/setup-stalwart.sh) ---
 # make setup-stalwart DOMAIN=example.org URL=https://mail.example.org/jmap/ ADMIN=admin@example.org

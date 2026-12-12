@@ -212,7 +212,7 @@ func setupSteps(state *setup.Service, logger *slog.Logger) func(ctx context.Cont
 		var finished bool
 		var err error
 		switch key {
-		case config.KeySignIn:
+		case config.KeyAccess:
 			err = state.SignInSet(ctx)
 		case config.KeyAdminHosts:
 			finished, err = state.HostsSet(ctx)
@@ -222,11 +222,6 @@ func setupSteps(state *setup.Service, logger *slog.Logger) func(ctx context.Cont
 		}
 		return finished && err == nil
 	}
-}
-
-// setupNeeded reports whether setup is still to finish; never without one.
-func setupNeeded(state *setup.Service) func() bool {
-	return func() bool { return state != nil && state.Needed() }
 }
 
 // adminHere decides which hosts get the admin app's pages: its own hosts, and
@@ -274,10 +269,10 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 	}
 	settingsHandler := d.requireUser(api.NewSettingsAdminHandlers(api.SettingsAdmin{
 		Auth: d.service, Settings: d.settings, Activity: d.activity, Test: testServer(d.logger),
-		AdminHosts: adminHosts, Changed: setupSteps(d.state, d.logger), InSetup: setupNeeded(d.state), Keys: d.keys,
+		AdminHosts: adminHosts, Changed: setupSteps(d.state, d.logger), Keys: d.keys,
 		Discover: discoverServer(d.resolver), LookupHost: lookupHost, PublicAddresses: d.publicAddresses.Get,
 		MailTest: d.service, SenderFor: trialSender(d.cfg, d.dialFor, d.brandFor, d.logger),
-		Users: d.service, Bundled: bundledDomains(d.cfg, d.resolver), Access: &d.access,
+		Users: d.service, Access: &d.access,
 		SystemMailboxes: systemMailboxes,
 	}))
 	for _, pattern := range api.SettingsAdminRoutes {

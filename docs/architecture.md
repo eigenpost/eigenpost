@@ -53,13 +53,12 @@ width (`@container`), never the viewport; each action is defined once. On coarse
 
 People sign in with email and password only. The operator's YAML file (`EIGENPOST_CONFIG`;
 `backend/eigenpost.example.yaml`, dev `backend/eigenpost.dev.yaml`) is read **once at start**; edits apply on
-restart, and an invalid file stops start-up. It holds the sign-in and add-account allow/block lists
-(domains or addresses, `*` wildcards, block wins, empty allow = open), mail servers per domain plus a
-default, `limits` (0 = off, warned) and `trustProxy`. Edit it with
-`make domain-add|domain-remove|allow|block|unlist|access` (`PROD=1` for production), which run
-`eigenpost config` and restart the backend. Servers come from a matching `servers` entry, then `default`,
+restart, and an invalid file stops start-up. It holds mail servers per domain plus a default, `limits`
+(0 = off, warned) and `trustProxy`. Who may sign in and be added is the access rules stored from the
+admin app's Access page; the sign-in and add-account lists of earlier files are read into them once, at
+the first start without stored rules, and ignored after. Servers come from a matching `servers` entry, then `default`,
 then discovery (`internal/discovery`); a `servers` entry overrides an account's stored settings, so moving
-a domain to another mail server is a config edit. Lists are checked before any lookup or connection and on
+a domain to another mail server is a config edit. The rules are checked before any lookup or connection and on
 every authenticated request. Session tokens are stored only as SHA-256 hashes, and changing 2FA needs a
 code (or the password to turn it on), not just a session.
 
