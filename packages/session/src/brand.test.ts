@@ -25,7 +25,7 @@ describe('brand', () => {
     setSignedInBrand(signedIn)
     expect(apply).toHaveBeenCalledWith(signedIn)
     expect(brand.name).toBe('Example Co')
-    expect(JSON.parse(localStorage.getItem('imapio-brand') ?? 'null')).toEqual(signedIn)
+    expect(JSON.parse(localStorage.getItem('eigenpost-brand') ?? 'null')).toEqual(signedIn)
   })
 
   it('goes back to the address brand on sign-out and forgets the copy', () => {
@@ -33,7 +33,7 @@ describe('brand', () => {
     setSignedInBrand(signedIn)
     clearSignedInBrand()
     expect(brand.name).toBe('Host Co')
-    expect(localStorage.getItem('imapio-brand')).toBeNull()
+    expect(localStorage.getItem('eigenpost-brand')).toBeNull()
   })
 
   it('falls back to the address brand when the domain has none', () => {
@@ -64,7 +64,7 @@ describe('brand choice: address brand x person brand', () => {
   ]
 
   it.each(rows)('$row', ({ host: hostBrand, signedIn: who, shown, stored }) => {
-    localStorage.setItem('imapio-brand', JSON.stringify(earlier))
+    localStorage.setItem('eigenpost-brand', JSON.stringify(earlier))
     window.eigenpostHostBrand = hostBrand
     const apply = vi.fn((next: Brand | null) => {
       window.eigenpostBrand = next
@@ -76,16 +76,16 @@ describe('brand choice: address brand x person brand', () => {
 
     expect(apply).toHaveBeenCalledTimes(1)
     expect(apply).toHaveBeenCalledWith(shown)
-    const kept = localStorage.getItem('imapio-brand')
+    const kept = localStorage.getItem('eigenpost-brand')
     expect(kept === null ? null : JSON.parse(kept)).toEqual(stored)
   })
 
   it('shows the person brand at an unbranded address and replaces an earlier copy', () => {
-    localStorage.setItem('imapio-brand', JSON.stringify(earlier))
+    localStorage.setItem('eigenpost-brand', JSON.stringify(earlier))
     window.eigenpostHostBrand = null
     setSignedInBrand(person)
     expect(brand.name).toBe('Person Co')
-    expect(JSON.parse(localStorage.getItem('imapio-brand') ?? 'null')).toEqual(person)
+    expect(JSON.parse(localStorage.getItem('eigenpost-brand') ?? 'null')).toEqual(person)
   })
 
   it('is the default when an unbranded address has nothing to show', () => {

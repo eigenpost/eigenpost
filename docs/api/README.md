@@ -44,8 +44,7 @@ what each side's tests run. Change a rule by changing its vectors first.
 
 Eigenpost uses two credentials:
 
-- **The session cookie** `imapio_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` behind HTTPS), a
-  stored name kept from before the rename so nobody is signed out. It is
+- **The session cookie** `eigenpost_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` behind HTTPS). It is
   set by a successful `POST /api/v1/auth/login`, `POST /api/v1/auth/login/2fa` or
   `POST /api/v1/auth/invitations/accept`, and cleared by `POST /api/v1/auth/logout`. On its own it authorizes
   only `GET /api/v1/auth/session`.

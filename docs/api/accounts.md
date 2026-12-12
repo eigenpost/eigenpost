@@ -212,7 +212,7 @@ well.
 | `reauth` | yes | renews the grant of `account` |
 | `switch` | yes | moves `account` (a password account at the same provider) to provider sign-in |
 
-Sets the `imapio_provider_flow` cookie (HttpOnly, Secure, SameSite=Lax, 10 minutes, sealed: state, PKCE
+Sets the `eigenpost_provider_flow` cookie (HttpOnly, Secure, SameSite=Lax, 10 minutes, sealed: state, PKCE
 verifier, nonce, intent, account, return host) and answers `302` to the provider. `email` is passed as the
 login hint. Unknown or unconfigured provider → `404`.
 

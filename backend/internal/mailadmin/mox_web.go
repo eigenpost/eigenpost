@@ -10,13 +10,13 @@ import (
 )
 
 // The web handlers the install writes in mox's domains.conf: the webmail's,
-// named imapio, and one per admin app host, named imapio-admin-<host>. Each
+// named eigenpost, and one per admin app host, named eigenpost-admin-<host>. Each
 // forwards every path to the webmail, which tells the hosts apart, and mox
-// fetches each host's certificate. Both are stored names kept from before the
-// rename: installed mox configurations already hold them.
+// fetches each host's certificate. Both are stored names:
+// installed mox configurations hold them.
 const (
-	webmailHandler     = "imapio"
-	adminHandlerPrefix = "imapio-admin-"
+	webmailHandler     = "eigenpost"
+	adminHandlerPrefix = "eigenpost-admin-"
 )
 
 // dnsDomain is a domain as mox's admin API gives it: its ASCII form, and its

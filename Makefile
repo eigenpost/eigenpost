@@ -1,4 +1,4 @@
-GO_CACHES = docker volume create imapio-go-mod >/dev/null && docker volume create imapio-go-build >/dev/null
+GO_CACHES = docker volume create eigenpost-go-mod >/dev/null && docker volume create eigenpost-go-build >/dev/null
 
 .PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail \
         mox-image test test-backend test-frontend test-integration test-image test-providers check-refs scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
@@ -14,7 +14,7 @@ TESTS    = docker compose -f backend/compose.test.yaml
 hooks:
 	git config core.hooksPath .githooks
 
-# --- Dev stacks, one compose project each, on the shared `imapio` network ---
+# --- Dev stacks, one compose project each, on the shared `eigenpost` network ---
 # http://localhost:8080; Greenmail test/testpass on :3143.
 
 # The folders the stacks mount from .dev, made as you first: a folder Docker makes for a mount is root's,
@@ -37,7 +37,7 @@ up:
 WALK_MOX = $(MAIL) exec -T mox sh -s
 
 walk-setup: walk-setup-down
-	$(DB) exec -T postgres psql -U imapio -d imapio -qc 'CREATE DATABASE eigenpost_walk'
+	$(DB) exec -T postgres psql -U eigenpost -d eigenpost -qc 'CREATE DATABASE eigenpost_walk'
 	$(WALK_MOX) add <backend/walk-mox.sh
 	docker compose -f backend/compose.walk.yaml up --detach
 	@echo "Waiting for the setup code…"
@@ -47,7 +47,7 @@ walk-setup: walk-setup-down
 walk-setup-down:
 	docker compose -f backend/compose.walk.yaml down --remove-orphans
 	$(WALK_MOX) remove <backend/walk-mox.sh
-	$(DB) exec -T postgres psql -U imapio -d imapio -qc 'DROP DATABASE IF EXISTS eigenpost_walk'
+	$(DB) exec -T postgres psql -U eigenpost -d eigenpost -qc 'DROP DATABASE IF EXISTS eigenpost_walk'
 
 # Leaves the database running (its data persists either way); `make db-down` stops it.
 down:

@@ -84,10 +84,10 @@ export interface CacheSchema extends DBSchema {
 
 export type CacheDatabase = IDBPDatabase<CacheSchema>
 
-export const DATABASE_PREFIX = 'imapio-cache-' // Stored name, kept from before the rename.
+export const DATABASE_PREFIX = 'eigenpost-cache-'
 const DATABASE_VERSION = 2
 /** Per device, not a synced preference: a shared computer's choice stays on that computer. */
-const KEEP_MAIL_KEY = 'imapio.keepMail' // Stored name, kept from before the rename.
+const KEEP_MAIL_KEY = 'eigenpost.keepMail'
 /** A read slower than this counts as a miss, so a stuck database can't hold up mail. */
 const READ_TIMEOUT_MS = 1000
 /** Sign-out waits this long at most for the wipe before showing the sign-in screen. */

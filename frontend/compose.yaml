@@ -1,6 +1,6 @@
 # Vite dev server. The browser gets the page and its modules through the backend on :8080
 # (EIGENPOST_DEV_FRONTEND), so open that. :5173 is published only for the hot reload socket.
-name: imapio-frontend
+name: eigenpost-frontend
 
 services:
   frontend:
@@ -33,7 +33,7 @@ services:
       timeout: 3s
       retries: 100
       start_period: 300s
-    networks: [imapio]
+    networks: [eigenpost]
 
   # The admin app's Vite dev server. The backend proxies the admin hosts to it
   # (EIGENPOST_DEV_ADMIN_FRONTEND, http://admin:5174): open http://admin.localhost:8080. :5174 is
@@ -61,11 +61,11 @@ services:
     command: ["sh", "-c", "corepack enable && exec pnpm exec vite --host 0.0.0.0"]
     ports:
       - "5174:5174"
-    networks: [imapio]
+    networks: [eigenpost]
 
 networks:
-  imapio:
-    name: imapio
+  eigenpost:
+    name: eigenpost
     external: true
 
 volumes:

@@ -252,7 +252,7 @@ describe('App options', () => {
 
   describe('start in', () => {
     const remember = (folder: string) =>
-      window.localStorage.setItem('imapio-last-folder', JSON.stringify({ 'acct-1': folder }))
+      window.localStorage.setItem('eigenpost-last-folder', JSON.stringify({ 'acct-1': folder }))
 
     it('"last folder" opens the folder last opened on this device', async () => {
       savePreferences({ startFolder: 'last' })
@@ -282,7 +282,7 @@ describe('App options', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Folder Work' }))
       await screen.findByRole('list', { name: 'List Work' })
 
-      expect(JSON.parse(window.localStorage.getItem('imapio-last-folder') ?? '{}')).toEqual({ 'acct-1': 'Work' })
+      expect(JSON.parse(window.localStorage.getItem('eigenpost-last-folder') ?? '{}')).toEqual({ 'acct-1': 'Work' })
     })
   })
 })
@@ -399,7 +399,7 @@ describe('App review follow-up', () => {
   })
 
   describe('Back to Mail returns to the last mail URL', () => {
-    const LAST = 'imapio-last-mail-url'
+    const LAST = 'eigenpost-last-mail-url'
     const remember = (userId: string, path: string) =>
       window.sessionStorage.setItem(LAST, JSON.stringify({ userId, path }))
 

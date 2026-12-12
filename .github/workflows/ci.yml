@@ -31,6 +31,9 @@ jobs:
           if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
       - name: No spec references in comments
         run: scripts/check-spec-refs.sh
+      - name: No mention of the product's old name
+        # Spelled with a class so this line never matches itself.
+        run: "! git grep -I -n -i -e 'imap[i]o'"
       - name: Vet
         working-directory: backend
         run: go vet ./...
@@ -157,8 +160,8 @@ jobs:
       - name: Go caches into the test stack
         run: |
           mkdir -p .go-cache/mod .go-cache/build
-          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/mod" imapio-go-mod
-          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/build" imapio-go-build
+          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/mod" eigenpost-go-mod
+          docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/build" eigenpost-go-build
       # The tests run in a container on the test stack's own network, as `make test-integration` does.
       - name: Test
         run: make test-integration

@@ -186,7 +186,7 @@ const (
 // The service main.go passes is what the routes need.
 var _ AssistantPeople = auth.Service(nil)
 
-var assistantSecretShape = regexp.MustCompile(`^imapio_ac_[A-Za-z0-9_-]{43}$`)
+var assistantSecretShape = regexp.MustCompile(`^eigenpost_ac_[A-Za-z0-9_-]{43}$`)
 
 type assistantFixture struct {
 	handler http.Handler

@@ -670,7 +670,7 @@ function useNextSteps({
 
 const SKIPPED_PREFERENCE = 'adminSkippedSteps'
 /** Where skips were kept on one device before they moved to the preferences. */
-export const SKIPPED_STEPS_KEY = 'imapio-admin-skipped-steps' // Stored name, kept from before the rename.
+export const SKIPPED_STEPS_KEY = 'eigenpost-admin-skipped-steps'
 
 function stepIds(value: unknown): StepId[] {
   return Array.isArray(value) ? STEP_IDS.filter((id) => value.includes(id)) : []

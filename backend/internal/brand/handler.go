@@ -52,9 +52,9 @@ window.eigenpostBrand=b};
 // load shows the brand the last sign-in at this address stored, which is the person's own or
 // their domain's and so more specific than the address's; without one, the address's brand. The
 // browser keeps the stored brand per address, and the app changes it, never this script.
-// Its storage key, imapio-brand, is a stored name kept from before the rename.
+// Its storage key, eigenpost-brand, is a stored name.
 const load = `(function(){var b=null;
-try{var k=localStorage.getItem('imapio-brand');if(k)b=JSON.parse(k)}catch(e){b=null}
+try{var k=localStorage.getItem('eigenpost-brand');if(k)b=JSON.parse(k)}catch(e){b=null}
 if(b==null)b=window.eigenpostHostBrand;
 window.eigenpostApplyBrand(b)})();
 `
@@ -63,13 +63,12 @@ window.eigenpostApplyBrand(b)})();
 // paints that way from the first frame. The order is the person's choice in this device's copy of
 // their preferences (unsaved changes over the saved ones), the address's language, the browser's,
 // then English. It is called with the shipped codes (c) and the right-to-left ones (r), so the list
-// of languages lives only in the locale files. The storage key imapio-preferences is a stored name
-// kept from before the rename.
+// of languages lives only in the locale files. The storage key eigenpost-preferences is a stored name.
 const language = `(function(c,r){var h=window.eigenpostHostLanguage,l,i,n=navigator,b=n.languages||[n.language];
 function e(t){if(typeof t!='string')return null;t=t.toLowerCase();for(var i=0;i<c.length;i++)if(c[i].toLowerCase()==t)return c[i];return null}
 function m(t){if(typeof t!='string')return null;t=t.replace(/_/g,'-').toLowerCase();var p=t.split('-')[0];if(e(t))return e(t);
 if(p=='zh'){if(t!='zh'&&t!='zh-cn'&&t!='zh-sg'&&t.indexOf('zh-hans-')!=0)return null;p='zh-hans'}else if(p=='pt')p='pt-br';return e(p)}
-try{var s=JSON.parse(localStorage.getItem('imapio-preferences')),q=s&&s.pending,o=s&&s.prefs;
+try{var s=JSON.parse(localStorage.getItem('eigenpost-preferences')),q=s&&s.pending,o=s&&s.prefs;
 l=e(q&&typeof q=='object'&&'language' in q?q.language:o&&o.language)}catch(x){l=null}
 l=l||e(h);for(i=0;!l&&i<b.length;i++)l=m(b[i]);l=l||'en';
 document.documentElement.lang=l;document.documentElement.dir=r.indexOf(l)<0?'ltr':'rtl'}`

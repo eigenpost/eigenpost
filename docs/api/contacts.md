@@ -5,9 +5,8 @@ Eigenpost's database. Every route needs the access token and acts on the caller'
 
 ## Where contacts are kept
 
-`GET /api/v1/contacts/source` → `200 {"kind": "server" | "imapio", "available": true}`, or with `"available": false`
-a `reason` naming why (`server_unreachable`). `imapio` (Eigenpost's own address book) is a stored name, kept
-from before the rename.
+`GET /api/v1/contacts/source` → `200 {"kind": "server" | "eigenpost", "available": true}`, or with `"available": false`
+a `reason` naming why (`server_unreachable`). `eigenpost` (Eigenpost's own address book) is a stored name.
 
 ## List and search
 

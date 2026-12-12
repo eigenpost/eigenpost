@@ -10,7 +10,7 @@ export interface PushTarget {
   uidValidity?: number
 }
 
-export const PUSH_DATABASE = 'imapio-push' // Stored name, kept from before the rename.
+export const PUSH_DATABASE = 'eigenpost-push'
 const STORE = 'open'
 const KEY = 'open'
 

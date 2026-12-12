@@ -70,7 +70,7 @@ import { eventColour, SWATCHES } from './colours'
 import { GuestList, GuestStatusIcon } from './guest-status'
 import { useGuestTitle } from './guest-title'
 
-export const LAST_CALENDAR_KEY = 'imapio-last-calendar' // Stored name, kept from before the rename.
+export const LAST_CALENDAR_KEY = 'eigenpost-last-calendar'
 const REMINDERS = [null, 0, 5, 10, 30, 60, 1440] as const
 
 type RepeatChoice = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom' | 'kept'

@@ -144,7 +144,7 @@ export interface ComposeInitialValues {
   conversation?: { accountId: string; folder: string; members: BulkTarget[] }
 }
 
-/** A reply's or forward's original: HTML shown framed and sent as `blockquote.imapio-quote`;
+/** A reply's or forward's original: HTML shown framed and sent as `blockquote.eigenpost-quote`;
  * plain text (`text`) sent as the editor HTML its plain-text quote makes. */
 export interface ComposeQuote extends QuotedOriginal {
   /** The attribution line (reply) or forward header block, written above the quote. */

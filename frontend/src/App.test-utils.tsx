@@ -44,12 +44,12 @@ export function setUpApp() {
   window.history.pushState({}, '', '/')
   resetFakes()
   // Plain-text compose; formatted compose is tested after approval.
-  window.localStorage.removeItem('imapio-preferences')
+  window.localStorage.removeItem('eigenpost-preferences')
   savePreferences({ composeFormat: 'plain' })
-  window.localStorage.removeItem('imapio-last-folder')
+  window.localStorage.removeItem('eigenpost-last-folder')
   // The tab's account, its opened messages and Back to Mail live in per-tab storage.
   window.sessionStorage.clear()
-  window.localStorage.removeItem('imapio-last-account')
+  window.localStorage.removeItem('eigenpost-last-account')
   vi.mocked(useSession).mockReturnValue(makeSession())
   vi.mocked(useAccounts).mockReturnValue({
     data: [{ id: 'acct-1', imapUsername: 'alice@example.com', isPrimary: true, credentialStatus: 'ok' }],
@@ -97,7 +97,7 @@ export function savePreferences(preferences: Record<string, unknown>) {
   // These tests cover the per-message reading pane: conversations are off.
   const saved = { conversations: false, ...preferences }
   prefs.saved = saved
-  window.localStorage.setItem('imapio-preferences', JSON.stringify({ prefs: saved, pending: {}, owner: 'user-1' }))
+  window.localStorage.setItem('eigenpost-preferences', JSON.stringify({ prefs: saved, pending: {}, owner: 'user-1' }))
 }
 
 /** A key pressed with focus on the page (nothing focused). */

@@ -9,7 +9,7 @@ vi.mock('@/lib/sw-register', () => ({ useWaitingUpdate: vi.fn(), applyUpdate: vi
 
 import { applyUpdate, useWaitingUpdate } from '@/lib/sw-register'
 
-const REOPEN_KEY = 'imapio-reopen-drafts'
+const REOPEN_KEY = 'eigenpost-reopen-drafts'
 
 /** A screen holding composes, saving as `save` says. */
 function Composes({ save }: { save: () => Promise<SavedForUpdate> }) {

@@ -2,7 +2,7 @@
 
 A self-hosted webmail for the mail accounts people already have, on any IMAP server. One install serves
 several domains, each with its own name, logo and colours. AI assistants can read your mail and draft
-replies; you send. Free software under the AGPL. Formerly Imapio.
+replies; you send. Free software under the AGPL.
 
 <p>
   <img src="docs/images/desktop-light.png" alt="The inbox with a conversation open, light theme" width="100%">

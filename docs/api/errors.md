@@ -20,7 +20,7 @@ code where it has one, else `message`.
 | `last_administrator` | 409 | Deleting the caller's own mailbox when it is the last administrator's |
 | `confirm_mismatch` | 400 | Deleting a mailbox without its address typed as `confirm` |
 | `host_in_use` | 409 | `PUT admin/settings/adminHosts` names a host the bundled mail server's web server already serves as another site (a handler for that domain that isn't Eigenpost's, or a whole-domain redirect); carries `field` (`hosts[i]`) and nothing is saved |
-| `webmail_site_missing` | 409 | `PUT admin/settings/adminHosts` adds a host while the bundled mail server's web server has no site for the webmail (the install's `imapio` forward, a stored name) to copy; carries `field: "hosts"`, the message is "The mail server has no site for the webmail yet, so the admin app can't be added beside it." and nothing is saved |
+| `webmail_site_missing` | 409 | `PUT admin/settings/adminHosts` adds a host while the bundled mail server's web server has no site for the webmail (the install's `eigenpost` forward, a stored name) to copy; carries `field: "hosts"`, the message is "The mail server has no site for the webmail yet, so the admin app can't be added beside it." and nothing is saved |
 | `web_server_refused` | 409 | `PUT admin/settings/adminHosts`: the bundled mail server refused to save its web server's new configuration (it changed meanwhile, or failed its own check); its reason goes to the log only, and nothing is saved |
 | `spare_not_published` | 409 | Rotating a domain's signing key before the spare's DNS record is seen; carries `record` |
 | `signing_key` | 409 | Removing the key that signs a domain's mail |

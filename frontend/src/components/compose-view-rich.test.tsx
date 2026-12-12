@@ -160,14 +160,14 @@ function replyWithQuote(overrides: Partial<ComposeInitialValues> = {}): ComposeI
 }
 
 describe('ComposeView, the outgoing quote', () => {
-  it('sends the original as blockquote.imapio-quote with the inline bar, its body only, cid kept', async () => {
+  it('sends the original as blockquote.eigenpost-quote with the inline bar, its body only, cid kept', async () => {
     renderCompose({ initialValues: replyWithQuote() })
     await editor()
 
     const message = await sendNow()
 
     expect(message.htmlBody).toContain(
-      `<p>On Monday, Bob wrote:</p><blockquote type="cite" class="imapio-quote" style="${QUOTE_BAR}"><p style="color:blue">Original</p><img src="cid:chart@example.org"></blockquote>`,
+      `<p>On Monday, Bob wrote:</p><blockquote type="cite" class="eigenpost-quote" style="${QUOTE_BAR}"><p style="color:blue">Original</p><img src="cid:chart@example.org"></blockquote>`,
     )
     expect(message.htmlBody).not.toContain('<style>')
     expect(message.textBody).toBe('On Monday, Bob wrote:\n\n> Original')
@@ -236,7 +236,7 @@ describe('ComposeView, the folded quote', () => {
     send.mockClear()
     const opened = await sendNow()
 
-    expect(folded.htmlBody).toContain('<blockquote type="cite" class="imapio-quote"')
+    expect(folded.htmlBody).toContain('<blockquote type="cite" class="eigenpost-quote"')
     expect(folded.htmlBody).toContain('<p style="color:blue">Original</p>')
     expect(folded.htmlBody).toBe(opened.htmlBody)
     expect(folded.textBody).toBe('On Monday, Bob wrote:\n\n> Original')
@@ -316,7 +316,7 @@ describe('ComposeView, signatures', () => {
 
     const message = await sendNow()
 
-    expect(message.htmlBody).toContain('<div class="imapio-signature"><p>Alice Example</p></div>')
+    expect(message.htmlBody).toContain('<div class="eigenpost-signature"><p>Alice Example</p></div>')
     expect(message.textBody).toBe('-- \nAlice Example')
   })
 
@@ -326,7 +326,7 @@ describe('ComposeView, signatures', () => {
 
     const message = await sendNow()
 
-    expect(message.htmlBody).toMatch(/<div class="imapio-signature"><p>A\.<\/p><\/div><p>On Monday, Bob wrote:<\/p><blockquote/)
+    expect(message.htmlBody).toMatch(/<div class="eigenpost-signature"><p>A\.<\/p><\/div><p>On Monday, Bob wrote:<\/p><blockquote/)
     expect(message.htmlBody).not.toContain('Alice Example')
   })
 
@@ -341,13 +341,13 @@ describe('ComposeView, signatures', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
     let message = await sendNow()
-    expect(message.htmlBody).toContain('<div class="imapio-signature"><p>A.</p></div>')
+    expect(message.htmlBody).toContain('<div class="eigenpost-signature"><p>A.</p></div>')
     expect(message.htmlBody).not.toContain('Alice Example')
 
     await user.click(screen.getByRole('button', { name: 'Signature' }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'None' }))
     message = await sendNow()
-    expect(message.htmlBody).not.toContain('imapio-signature')
+    expect(message.htmlBody).not.toContain('eigenpost-signature')
     expect(message.textBody).not.toContain('-- ')
   })
 
@@ -361,7 +361,7 @@ describe('ComposeView, signatures', () => {
     const message = await sendNow()
 
     expect(message.from).toBe('alice@example.org')
-    expect(message.htmlBody).toContain('<div class="imapio-signature"><p>Alice at Work</p></div>')
+    expect(message.htmlBody).toContain('<div class="eigenpost-signature"><p>Alice at Work</p></div>')
     expect(message.htmlBody).not.toContain('Alice Example')
   })
 

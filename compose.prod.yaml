@@ -9,8 +9,8 @@
 # proxy. On a server without one, COMPOSE_PROFILES=caddy adds Caddy on 80/443 for HTTPS.
 # The webmail runs the published image, EIGENPOST_VERSION of ghcr.io/eigenpost/webmail (latest if
 # unset); EIGENPOST_IMAGE names another, such as one built here.
-# Stored name, kept from before the rename: the project names the certificate volumes.
-name: imapio-prod
+# The project names the certificate volumes, so it never changes.
+name: eigenpost-prod
 
 x-image: &image
   image: ${EIGENPOST_IMAGE:-ghcr.io/eigenpost/webmail}:${EIGENPOST_VERSION:-latest}
