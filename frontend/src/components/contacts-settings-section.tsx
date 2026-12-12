@@ -34,6 +34,7 @@ import {
   getContactsSource,
   importContacts,
   listContacts,
+  saveBlob,
   updateContact,
 } from '@/lib/api'
 import type { Contact, ContactsSource } from '@eigenpost/api/types'
@@ -112,13 +113,7 @@ export function ContactsSettingsSection() {
   async function handleExport() {
     const startedAt = Date.now()
     try {
-      const blob = await exportContacts()
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'contacts.vcf'
-      link.click()
-      URL.revokeObjectURL(url)
+      saveBlob(await exportContacts(), 'contacts.vcf')
     } catch (err) {
       notify({ tone: 'danger', text: message(err), startedAt })
     }

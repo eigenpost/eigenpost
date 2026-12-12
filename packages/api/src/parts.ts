@@ -120,7 +120,11 @@ export async function downloadAuthorizedFile(
   if (!response.ok) {
     await throwApiError(response)
   }
-  const blob = await response.blob()
+  saveBlob(await response.blob(), filename)
+}
+
+/** Saves a blob as a file through a `blob:` URL. */
+export function saveBlob(blob: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(blob)
   try {
     const link = document.createElement('a')

@@ -74,6 +74,7 @@ export {
   fetchStructure,
   fetchMessagePart,
   downloadAuthorizedFile,
+  saveBlob,
 } from './parts'
 export type { ReadRequestOptions, FetchedPart } from './parts'
 export {
