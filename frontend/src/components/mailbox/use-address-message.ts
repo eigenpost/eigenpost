@@ -1,9 +1,8 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { listMessagesByUid } from '@/lib/api'
 import { keyOf, rowKey, type ListRow } from '@/components/message-list/list-state'
-import { readCachedRow } from '@/lib/mail-cache/store'
 import { rememberedUidValidity, rememberUidValidity } from '@/lib/opened-uidvalidity'
 import { isReauthRequired, messageNotFound, openErrorText } from './helpers'
+import { lookUpMessage } from './look-up-message'
 
 /**
  * The message the URL names. One opened here (a row, Previous/Next) is already the
@@ -56,45 +55,25 @@ export function useAddressMessage({
       selectedRef.current = listed
       return
     }
-    let cancelled = false
-    let answered = false
-    let painted = false
-    // A reload opens the message from its cached row, without waiting for the reply below
-    // when this tab knows its UIDVALIDITY; the reply still decides whether it exists.
-    const cachedRow = remembered === null ? Promise.resolve(null) : readCachedRow(accountId, urlFolder, urlUid, remembered)
-    void cachedRow.then((cached) => {
-      if (cancelled || answered || cached === null) return
-      painted = true
-      setMissingMessage(null)
-      setSelectedMessage(cached)
-      selectedRef.current = cached
-    })
-    listMessagesByUid(accountId, urlFolder, [urlUid])
-      .then(({ messages, uidValidity }) => {
-        if (cancelled) return
-        answered = true
-        const message = messages.find((m) => m.uid === urlUid)
-        if ((remembered !== null && uidValidity !== remembered) || !message) {
-          setSelectedMessage(null)
-          selectedRef.current = null
-          setMissingMessage(messageNotFound())
-          return
-        }
-        const row: ListRow = { folder: urlFolder, message, uidValidity }
-        rememberUidValidity(accountId, urlFolder, urlUid, uidValidity)
+    return lookUpMessage(accountId, urlFolder, urlUid, {
+      cached: (row) => {
+        setMissingMessage(null)
         setSelectedMessage(row)
         selectedRef.current = row
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        console.warn('Opening the message in the URL failed', err)
-        // Not `answered`: offline the lookup fails before the cache is read, and the cached
-        // row should still paint over the error.
+      },
+      found: (row) => {
+        setSelectedMessage(row)
+        selectedRef.current = row
+      },
+      notFound: () => {
+        setSelectedMessage(null)
+        selectedRef.current = null
+        setMissingMessage(messageNotFound())
+      },
+      failed: (err, painted) => {
         if (isReauthRequired(err)) setListRefused(true)
         else if (!painted) setMissingMessage(openErrorText(err, offlineRef.current))
-      })
-    return () => {
-      cancelled = true
-    }
+      },
+    })
   }, [accountId, urlFolder, urlUid, selectedRef, orderRef, offlineRef, setSelectedMessage, setMissingMessage, setOpenMessageGone, setListRefused])
 }
