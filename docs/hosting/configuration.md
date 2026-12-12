@@ -77,7 +77,7 @@ Don't put these in `.env.prod`; `compose.prod.yaml` and the image set them.
 | Name | Value | What it does |
 |---|---|---|
 | `EIGENPOST_ADDR` | `:8080` | The address the backend listens on inside the container. |
-| `EIGENPOST_CONFIG` | `/etc/eigenpost/eigenpost.yaml` | The operator file, mounted from `./config`. Unset, sign-in is open to anyone and a warning is logged. |
+| `EIGENPOST_CONFIG` | `/etc/eigenpost/eigenpost.yaml` | The operator file, mounted from `./config`. |
 | `EIGENPOST_KEYSET_FILE` | `/etc/eigenpost-keys/keyset.json` | The keyset, mounted from `./keys`. When the file doesn't exist, the backend makes it on start, as `keys init` does, and logs that it did. Unset, it's `keyset.json` in `EIGENPOST_DATA_DIR`. |
 | `EIGENPOST_DATA_DIR` | the keyset's folder | Where the backend keeps its own files: the keyset when `EIGENPOST_KEYSET_FILE` is unset, and `setup-code`, the one-time code of a new install's setup. |
 | `EIGENPOST_WEB_DIR` | `/web` | The built app inside the image, which the backend serves. |
@@ -90,7 +90,7 @@ backend with the key and line. `eigenpost.example.yaml`, from the release, shows
 
 ### Address patterns
 
-The access lists and `domains` take patterns. A pattern is a domain or `local@domain`; `*` matches any
+`domains` and the admin app's Access page take patterns. A pattern is a domain or `local@domain`; `*` matches any
 run of characters within its part; case doesn't matter.
 
 | Pattern | Matches |
@@ -100,28 +100,11 @@ run of characters within its part; case doesn't matter.
 | `sales-*@example.com` | `sales-eu@example.com`, `sales-us@example.com`, ... |
 | `*` | every address |
 
-### `signin`
+### Who may sign in
 
-Who may sign in.
-
-| Key | Default | What it does |
-|---|---|---|
-| `signin.allow` | empty | Patterns allowed to sign in. Empty or absent means anyone who can log in to a mail server anywhere; the backend warns at start. |
-| `signin.block` | empty | Patterns refused. The block list always wins. |
-
-A user the lists no longer allow loses their sessions at the next restart. Edit the lists by hand, or
-with the `config` tool ([Accounts](accounts.md#who-may-sign-in)).
-
-### `addAccount`
-
-Which further mailboxes a signed-in person may add.
-
-| Key | Default | What it does |
-|---|---|---|
-| `addAccount.allow` | empty | Patterns allowed. Empty means any mailbox. |
-| `addAccount.block` | empty | Patterns refused; wins over `allow`. |
-
-Mailboxes already added aren't checked again.
+Who may sign in and which further mailboxes people may add is set on the admin app's Access page, not
+here. A file from an earlier release may still hold `signin`, `addAccount` and `externalAccounts`: they
+are read once, at the first start without Access rules stored, into those rules, and ignored after.
 
 ### `assistants`
 

@@ -25,7 +25,8 @@ func TestLoadOperatorConfig(t *testing.T) {
 		wantErr  bool
 		warnings []string
 	}{
-		{"no file is open and warned", "", false, []string{"sign-in is open"}},
+		// Without a file nothing is warned: the stored access rules decide who may sign in.
+		{"no file warns nothing", "", false, nil},
 		// Only that the dev Stalwart is reached over plain HTTP, inside Docker.
 		{"dev file warns only about its local mail server", filepath.Join("..", "..", "eigenpost.dev.yaml"), false, []string{"manage.url is not https"}},
 		{"local file warns the same", filepath.Join("..", "..", "eigenpost.local.yaml"), false, []string{"manage.url is not https"}},

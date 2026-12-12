@@ -130,7 +130,7 @@ func inviteErrorText(err error) string {
 	case errors.Is(err, auth.ErrInvitationsOff):
 		return "invitations aren't set up: they need systemMail, EIGENPOST_MAIL_ADMIN_KEY and manage.invitations (docs/hosting/accounts.md#invitations)"
 	case errors.Is(err, auth.ErrDomainNotAllowed):
-		return "this domain can't take invitations: check manage.invitations, the sign-in lists, and that the mail server hosts it"
+		return "this domain can't take invitations: check manage.invitations, the access rules, and that the mail server hosts it"
 	case errors.Is(err, auth.ErrAddressTaken):
 		return "that mailbox already exists"
 	case errors.Is(err, auth.ErrInvalidAddress):

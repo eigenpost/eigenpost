@@ -14,6 +14,8 @@ import (
 // field left nil keeps the file's value. They are swapped whole (Apply), so
 // every reader of the Config sees a change at once, without a restart.
 type Overrides struct {
+	// SignIn, AddAccount and ExternalAccounts are what older admin apps
+	// stored, read only into the access rules until those are stored.
 	SignIn     *AccessList
 	AddAccount *AccessList
 	// Assistants replaces the switch; the rate and how long activity is
@@ -23,13 +25,11 @@ type Overrides struct {
 	Webmail     *string
 	SystemMail  *SystemMail
 	AdminHosts  *[]string
-	// ExternalAccounts are the outside services the admin app set; each
-	// one it names wins over the file's for that service, the others keep
-	// the file's. Nil sets none.
+	// Each service ExternalAccounts names wins over the file's for it.
 	ExternalAccounts ExternalAccounts
-	// Access is the rules the admin app stored; once there they alone
-	// decide who may sign in and be added, over the lists and the services'
-	// rules. Nil reads those into rules.
+	// Access is the stored rules, which alone decide who may sign in and be
+	// added. Nil reads the older lists into rules, only until the settings
+	// store keeps them.
 	Access *AccessRules
 	// AccessDomains are the domains' own lists, stored with Access; read
 	// only while Access is set.
@@ -185,12 +185,6 @@ func (c *Config) FileSets(key string) bool {
 	}
 	return c.fileKeys[key]
 }
-
-// FileSignIn is the operator file's sign-in lists.
-func (c *Config) FileSignIn() AccessList { return c.signIn }
-
-// FileAddAccount is the operator file's add-account lists.
-func (c *Config) FileAddAccount() AccessList { return c.addAccount }
 
 // FileAssistants is the operator file's assistant switch.
 func (c *Config) FileAssistants() AssistantAccess {

@@ -105,6 +105,5 @@ cat <<EOF
 
 Done. The secret is in config/microsoft-client-secret and expires on $expires; run this again before then.
 Restart the backend:  eigenpost restart backend
-Allow the addresses that will use the button in signin.allow, for example:
-  eigenpost run --rm config domain-add outlook.com
+Allow the addresses that will use the button on the admin app's Access page.
 EOF

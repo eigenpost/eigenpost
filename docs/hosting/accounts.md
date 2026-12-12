@@ -2,22 +2,9 @@
 
 ## Who may sign in
 
-`signin.allow` and `signin.block` in `config/eigenpost.yaml` decide it ([patterns](configuration.md#address-patterns)).
-Edit the file and restart, or use the `config` tool, which edits the file and leaves the restart to you:
-
-```sh
-eigenpost run --rm config show                                  # the lists and server domains
-eigenpost run --rm config domain-add example.com                # add a domain to signin.allow
-eigenpost run --rm config domain-remove example.com
-eigenpost run --rm config allow  signin '*.example.net'         # or addAccount
-eigenpost run --rm config block  signin bob@example.com
-eigenpost run --rm config unlist signin bob@example.com         # remove from allow and block
-eigenpost restart backend
-```
-
-From a checkout, with Docker, `make domain-add DOMAIN=example.com PROD=1` and friends (`allow`, `block`, `unlist` with
-`LIST=` and `ENTRY=`, `access`) do both steps. An invalid file stops the backend, and the log names
-the line.
+Who may sign in and which further mailboxes people may add is set on the admin app's Access page
+([patterns](configuration.md#address-patterns)). Lists left in `config/eigenpost.yaml` by an earlier
+release are read into those rules once and ignored after ([configuration](configuration.md#who-may-sign-in)).
 
 ## Administrators
 

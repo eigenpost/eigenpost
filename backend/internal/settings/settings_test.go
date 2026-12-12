@@ -71,8 +71,6 @@ func (xorSealer) Open(sealed, ad []byte) ([]byte, error) {
 }
 
 const file = `
-signin:
-  allow: ["example.com"]
 servers:
   - domains: ["example.com"]
     imap: {host: "mail.example.com", port: 993, tls: "tls"}
@@ -143,27 +141,13 @@ func mustJSON(t *testing.T, s string) any {
 func TestSettingsFromFileAndDefault(t *testing.T) {
 	f := newFixture(t, file)
 	want := map[string]string{
-		"signIn":           `{"value":{"allow":["example.com"],"block":[]},"source":"file","fileSet":true}`,
-		"addAccount":       `{"value":{"allow":[],"block":[]},"source":"default","fileSet":false}`,
-		"assistants":       `{"value":{"enabled":true},"source":"default","fileSet":false}`,
-		"mailServers":      `{"value":{"default":null,"domains":[{"domain":"example.com","server":{"imap":{"host":"mail.example.com","port":993,"tls":"tls"},"smtp":{"host":"mail.example.com","port":465,"tls":"tls"},"sieve":null}}]},"source":"file","fileSet":true}`,
-		"webmail":          `{"value":{"url":"https://mail.example.com"},"source":"file","fileSet":true}`,
-		"systemMail":       `{"value":{"address":"","name":"","mailbox":"","smtp":{"host":"","port":0,"tls":"tls"},"username":"","passwordSet":false,"invitations":{"address":"","mailbox":"","username":"","passwordSet":false}},"source":"default","fileSet":false}`,
-		"adminHosts":       `{"value":{"hosts":[]},"source":"default","fileSet":false}`,
-		"externalAccounts": `{"value":{"services":{` + allDefaultServices + `}},"source":"default","fileSet":false}`,
-		// Read from the file's sign-in list: outside services sign in only
-		// where the list let everyone in.
-		"access": `{"value":{"rules":[` +
-			`{"match":"service:google","signIn":false,"addAccount":true},` +
-			`{"match":"service:microsoft","signIn":false,"addAccount":true},` +
-			`{"match":"service:yahoo","signIn":false,"addAccount":true},` +
-			`{"match":"service:icloud","signIn":false,"addAccount":true},` +
-			`{"match":"service:fastmail","signIn":false,"addAccount":true},` +
-			`{"match":"service:zoho","signIn":false,"addAccount":true},` +
-			`{"match":"service:aol","signIn":false,"addAccount":true},` +
-			`{"match":"service:gmx","signIn":false,"addAccount":true},` +
-			`{"match":"example.com","signIn":true,"addAccount":true},` +
-			`{"match":"*","signIn":false,"addAccount":true}],"domains":[],"blocklist":[]},"source":"file","fileSet":true}`,
+		"assistants":  `{"value":{"enabled":true},"source":"default","fileSet":false}`,
+		"mailServers": `{"value":{"default":null,"domains":[{"domain":"example.com","server":{"imap":{"host":"mail.example.com","port":993,"tls":"tls"},"smtp":{"host":"mail.example.com","port":465,"tls":"tls"},"sieve":null}}]},"source":"file","fileSet":true}`,
+		"webmail":     `{"value":{"url":"https://mail.example.com"},"source":"file","fileSet":true}`,
+		"systemMail":  `{"value":{"address":"","name":"","mailbox":"","smtp":{"host":"","port":0,"tls":"tls"},"username":"","passwordSet":false,"invitations":{"address":"","mailbox":"","username":"","passwordSet":false}},"source":"default","fileSet":false}`,
+		"adminHosts":  `{"value":{"hosts":[]},"source":"default","fileSet":false}`,
+		// Nothing older to read in: everyone may do both.
+		"access": `{"value":{"rules":[` + allServicesOn + `,{"match":"*","signIn":true,"addAccount":true}],"domains":[],"blocklist":[]},"source":"default","fileSet":false}`,
 	}
 	all := f.store.All()
 	if len(all) != len(want) {
@@ -182,14 +166,6 @@ func TestSettingsPutEachKey(t *testing.T) {
 	f := newFixture(t, file)
 	c := f.cfg
 
-	f.put("signIn", `{"allow":["Example.ORG"],"block":["bob@example.org"]}`)
-	if !c.SignInAllowed("alice@example.org") || c.SignInAllowed("bob@example.org") || c.SignInAllowed("alice@example.com") {
-		t.Error("signIn doesn't apply")
-	}
-	f.put("addAccount", `{"allow":[],"block":["biz.example"]}`)
-	if c.AddAccountAllowed("dave@biz.example") || !c.AddAccountAllowed("dave@example.net") {
-		t.Error("addAccount doesn't apply")
-	}
 	f.put("assistants", `{"enabled":false}`)
 	if c.AssistantsAllowed("alice@example.org") {
 		t.Error("assistants stay on")
@@ -232,7 +208,7 @@ func TestSettingsPutEachKey(t *testing.T) {
 			t.Errorf("%s: still the admin app's", key)
 		}
 	}
-	if !c.SignInAllowed("alice@example.com") || c.SignInAllowed("alice@example.org") || c.Webmail() != "https://mail.example.com" || c.IsAdminHost("admin.example.org") {
+	if c.Webmail() != "https://mail.example.com" || c.IsAdminHost("admin.example.org") {
 		t.Error("the file's values don't serve again")
 	}
 	if _, ok := c.SystemMailbox(); ok {
@@ -245,8 +221,6 @@ func TestSettingsPutEachKey(t *testing.T) {
 func TestSettingsRefused(t *testing.T) {
 	f := newFixture(t, `{}`)
 	for _, c := range []struct{ key, body, field string }{
-		{"signIn", `{"allow":["a@b@c"],"block":[]}`, "allow[0]"},
-		{"signIn", `{"allow":[],"block":[],"extra":1}`, ""},
 		{"assistants", `{}`, "enabled"},
 		// The lists of earlier releases are gone, not quietly dropped.
 		{"assistants", `{"enabled":true,"allow":["example.org"]}`, ""},
@@ -257,15 +231,6 @@ func TestSettingsRefused(t *testing.T) {
 		{"systemMail", `{"address":"not an address","smtp":{"host":"s","port":465,"tls":"tls"},"username":""}`, "address"},
 		{"systemMail", `{"address":"no-reply@example.org","smtp":{"host":"s","port":465,"tls":"tls"},"username":""}`, ""},
 		{"adminHosts", `{"hosts":["admin.example.org/x"]}`, "hosts[0]"},
-		{"externalAccounts", `{"services":{"foo":{"signIn":false}}}`, "services.foo"},
-		{"externalAccounts", `{"services":{"google":{"signIn":false,"extra":1}}}`, "services.google"},
-		{"externalAccounts", `{"services":{"google":{"signIn":"no"}}}`, "services.google.signIn"},
-		{"externalAccounts", `{"services":{"google":{"signIn":0}}}`, "services.google.signIn"},
-		{"externalAccounts", `{"services":{"yahoo":{"addAccount":"false"}}}`, "services.yahoo.addAccount"},
-		{"externalAccounts", `{"services":{"yahoo":{"enabled":1}}}`, "services.yahoo.enabled"},
-		{"externalAccounts", `{"services":{"yahoo":{"enabled":true,"signIn":true}}}`, "services.yahoo.signIn"},
-		{"externalAccounts", `{"services":{"google":{"signIn":{"mode":"most","domains":[]}}}}`, "services.google.signIn.mode"},
-		{"externalAccounts", `{"services":{"google":{"signIn":{"mode":"all","where":1}}}}`, "services.google.signIn"},
 	} {
 		_, err := f.store.Put(context.Background(), c.key, []byte(c.body), "user-1")
 		var se *config.SettingError
@@ -276,8 +241,11 @@ func TestSettingsRefused(t *testing.T) {
 	if len(f.rows.rows) != 0 {
 		t.Errorf("refused values were kept: %v", f.rows.rows)
 	}
-	if _, err := f.store.Put(context.Background(), "push", []byte(`{}`), "user-1"); !errors.Is(err, ErrUnknownKey) {
-		t.Errorf("an unknown key: %v", err)
+	// The older lists are set on the access rules now.
+	for _, key := range []string{"push", "signIn", "addAccount", "externalAccounts"} {
+		if _, err := f.store.Put(context.Background(), key, []byte(`{}`), "user-1"); !errors.Is(err, ErrUnknownKey) {
+			t.Errorf("%s: %v, want an unknown key", key, err)
+		}
 	}
 }
 
@@ -353,7 +321,7 @@ func mustString(t *testing.T, v any) string {
 // no longer passes is skipped for the file's.
 func TestSettingsReopen(t *testing.T) {
 	f := newFixture(t, file)
-	f.put("signIn", `{"allow":["example.org"],"block":[]}`)
+	f.put("assistants", `{"enabled":false}`)
 	f.rows.rows["webmail"] = Row{Key: "webmail", Value: json.RawMessage(`{"url":"ftp://nowhere"}`)}
 
 	cfg, err := config.Parse([]byte(file))
@@ -364,8 +332,8 @@ func TestSettingsReopen(t *testing.T) {
 	if err := again.Open(context.Background(), f.rows); err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.SignInAllowed("alice@example.org") {
-		t.Error("the kept signIn doesn't serve")
+	if cfg.Assistants().Enabled {
+		t.Error("the kept assistants don't serve")
 	}
 	if e, err := again.Get("webmail"); err != nil || e.Source != SourceFile || cfg.Webmail() != "https://mail.example.com" {
 		t.Errorf("webmail = %+v, %v", e, err)
@@ -379,11 +347,11 @@ func TestSettingsWithoutDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewStore(cfg, xorSealer{})
-	if _, err := s.Put(context.Background(), "signIn", []byte(`{"allow":[],"block":[]}`), "user-1"); !errors.Is(err, ErrNoDatabase) {
+	if _, err := s.Put(context.Background(), "webmail", []byte(`{"url":"https://mail.example.org"}`), "user-1"); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("put = %v", err)
 	}
-	if e, err := s.Get("signIn"); err != nil || e.Source != SourceFile {
-		t.Errorf("signIn = %+v, %v", e, err)
+	if e, err := s.Get("webmail"); err != nil || e.Source != SourceFile {
+		t.Errorf("webmail = %+v, %v", e, err)
 	}
 }
 
@@ -401,137 +369,126 @@ func TestSettingsWebmailNeededBySystemMail(t *testing.T) {
 	}
 }
 
-// allDefaultServices is every outside service with the defaults, in the
+// allServicesOn is every outside service's rule with both uses on, in the
 // table's order.
-var allDefaultServices = func() string {
+var allServicesOn = func() string {
 	var parts []string
 	for _, name := range config.ExternalServices {
-		parts = append(parts, `"`+name+`":{"signIn":true,"addAccount":true}`)
+		parts = append(parts, `{"match":"service:`+name+`","signIn":true,"addAccount":true}`)
 	}
 	return strings.Join(parts, ",")
 }()
 
-// externalJSON is the externalAccounts entry as the API writes it.
-func externalJSON(t *testing.T, s *Store) string {
-	t.Helper()
-	e, err := s.Get("externalAccounts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := json.Marshal(e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
-// externalAccounts answers every service in the table's order, filled with
-// the defaults; a PUT stores the services it is sent and leaves the others
-// as they were; the rules serve at once; DELETE goes back to the file's.
-func TestSettingsExternalAccounts(t *testing.T) {
-	f := newFixture(t, file+`
+// olderLists is a file with every older key: the lists and the services'
+// rules.
+const olderLists = file + `signin:
+  allow: ["example.com", "example.org"]
+  block: ["bob@example.com"]
+addAccount:
+  block: ["biz.example"]
 externalAccounts:
   services:
     yahoo: {signIn: false}
-    gmx: {addAccount: false}
-`)
-	fileServices := strings.NewReplacer(
-		`"yahoo":{"signIn":true,`, `"yahoo":{"signIn":false,`,
-		`"gmx":{"signIn":true,"addAccount":true}`, `"gmx":{"signIn":true,"addAccount":false}`,
-	).Replace(allDefaultServices)
-	if got, want := externalJSON(t, f.store), `{"value":{"services":{`+fileServices+`}},"source":"file","fileSet":true}`; got != want {
-		t.Errorf("from the file:\n%s\nwant\n%s", got, want)
-	}
+`
 
-	// A subset: Google may not sign in, Microsoft not be added. A field left
-	// out is true.
-	f.put("externalAccounts", `{"services":{"google":{"signIn":false,"addAccount":true},"microsoft":{"addAccount":false}}}`)
-	if s := f.cfg.ExternalService("google"); s != (config.ExternalService{SignIn: false, AddAccount: true}) {
-		t.Errorf("google = %+v", s)
-	}
-	if s := f.cfg.ExternalService("microsoft"); s != (config.ExternalService{SignIn: true, AddAccount: false}) {
-		t.Errorf("microsoft = %+v", s)
-	}
-	// The file's still serve for the services the admin app left alone.
-	if f.cfg.ExternalService("yahoo").SignIn {
-		t.Error("the file's yahoo rule went")
-	}
+// accessJSON is the rules cfg has in force, as the access setting writes
+// them.
+func accessJSON(t *testing.T, cfg *config.Config) any {
+	t.Helper()
+	return asJSON(t, accessOf(cfg.AccessRules(), nil, nil))
+}
 
-	// A second PUT names only Yahoo: Google and Microsoft stay as they were.
-	f.put("externalAccounts", `{"services":{"yahoo":{"signIn":true,"addAccount":false}}}`)
-	if f.cfg.ExternalService("google").SignIn || f.cfg.ExternalService("microsoft").AddAccount {
-		t.Error("a PUT of yahoo changed the others")
-	}
-	want := strings.NewReplacer(
-		`"google":{"signIn":true,"addAccount":true}`, `"google":{"signIn":false,"addAccount":true}`,
-		`"microsoft":{"signIn":true,"addAccount":true}`, `"microsoft":{"signIn":true,"addAccount":false}`,
-		`"yahoo":{"signIn":false,"addAccount":true}`, `"yahoo":{"signIn":true,"addAccount":false}`,
-	).Replace(fileServices)
-	if got := externalJSON(t, f.store); got != `{"value":{"services":{`+want+`}},"source":"dashboard","fileSet":true}` {
-		t.Errorf("after two PUTs:\n%s\nwant services\n%s", got, want)
-	}
-	// Only what the admin app set is kept.
-	var kept map[string]map[string]any
-	if err := json.Unmarshal(f.rows.rows["externalAccounts"].Value, &kept); err != nil || len(kept["services"]) != 3 {
-		t.Errorf("kept %s (%v)", f.rows.rows["externalAccounts"].Value, err)
-	}
-
-	// A restart serves what was kept.
-	cfg, err := config.Parse([]byte(file))
+// Without stored rules, the older lists, the file's and those an older admin
+// app kept, are read into rules once and stored: those then decide alone,
+// whatever the file says later.
+func TestSettingsKeepOlderAccess(t *testing.T) {
+	// What the older lists decided, read without a store.
+	before, err := config.Parse([]byte(olderLists))
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := NewStore(cfg, xorSealer{})
-	if err := again.Open(context.Background(), f.rows); err != nil {
+	f := newFixture(t, olderLists)
+	row, ok := f.rows.rows["access"]
+	if !ok {
+		t.Fatal("the older lists weren't stored as access rules")
+	}
+	var stored any
+	if err := json.Unmarshal(row.Value, &stored); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ExternalService("microsoft").AddAccount || cfg.ExternalService("google").SignIn {
-		t.Error("the kept rules don't serve after a restart")
+	if want := accessJSON(t, before); !reflect.DeepEqual(stored, want) {
+		t.Errorf("stored %v\nwant %v", stored, want)
+	}
+	if e := f.store.All()["access"]; e.Source != SourceDashboard {
+		t.Errorf("access source = %s", e.Source)
 	}
 
-	if _, err := f.store.Delete(context.Background(), "externalAccounts"); err != nil {
+	// A restart on a file whose lists changed keeps the stored rules.
+	cfg, err := config.Parse([]byte(file + "signin: {allow: [example.net]}\n"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := externalJSON(t, f.store); got != `{"value":{"services":{`+fileServices+`}},"source":"file","fileSet":true}` {
-		t.Errorf("after DELETE: %s", got)
+	if err := NewStore(cfg, xorSealer{}).Open(context.Background(), f.rows); err != nil {
+		t.Fatal(err)
+	}
+	if got := accessJSON(t, cfg); !reflect.DeepEqual(got, stored) {
+		t.Errorf("after the file changed: %v\nwant %v", got, stored)
+	}
+	if !reflect.DeepEqual(f.rows.rows["access"], row) {
+		t.Error("the stored rules were written again")
 	}
 }
 
-// A value kept in the earlier shape, {enabled, signIn: {mode, domains},
-// addAccount}, serves as signIn: enabled && mode != none, addAccount:
-// enabled && addAccount, and the next PUT writes it back in the new shape.
-func TestSettingsExternalAccountsOldShapeStored(t *testing.T) {
-	f := newFixture(t, file)
-	f.rows.rows["externalAccounts"] = Row{Key: "externalAccounts", UpdatedBy: "user-1", Value: []byte(`{"services":{` +
-		`"google":{"enabled":true,"signIn":{"mode":"some","domains":["example.org"]},"addAccount":false},` +
-		`"microsoft":{"enabled":true,"signIn":{"mode":"none","domains":[]},"addAccount":true},` +
-		`"yahoo":{"enabled":false,"signIn":{"mode":"all","domains":[]},"addAccount":true}}}`)}
-	if err := f.store.Reload(context.Background()); err != nil {
+// Lists and services' rules an older admin app kept, the earliest shape
+// among them, are read in with the file's, theirs winning.
+func TestSettingsKeepOlderStoredAccess(t *testing.T) {
+	rows := newMemRows()
+	rows.rows["signIn"] = Row{Key: "signIn", Value: json.RawMessage(`{"allow":["example.net"],"block":[]}`)}
+	rows.rows["externalAccounts"] = Row{Key: "externalAccounts", Value: json.RawMessage(`{"services":{` +
+		`"google":{"enabled":true,"signIn":{"mode":"none","domains":[]},"addAccount":false}}}`)}
+	cfg, err := config.Parse([]byte(file + "signin: {allow: [example.com]}\n"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]config.ExternalService{
-		"google":    {SignIn: true, AddAccount: false},
-		"microsoft": {SignIn: false, AddAccount: true},
-		"yahoo":     {SignIn: false, AddAccount: false},
-		"gmx":       config.DefaultExternalService(),
-	} {
-		if got := f.cfg.ExternalService(name); got != want {
-			t.Errorf("%s = %+v, want %+v", name, got, want)
+	if err := NewStore(cfg, xorSealer{}).Open(context.Background(), rows); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := rows.rows["access"]; !ok {
+		t.Fatal("no access rules stored")
+	}
+	rules := cfg.AccessRules()
+	has := func(match string, signIn, add bool) bool {
+		for _, r := range rules {
+			if r.Match == match {
+				return r.SignIn == signIn && r.AddAccount == add
+			}
 		}
+		return false
 	}
-	want := strings.NewReplacer(
-		`"google":{"signIn":true,"addAccount":true}`, `"google":{"signIn":true,"addAccount":false}`,
-		`"microsoft":{"signIn":true,"addAccount":true}`, `"microsoft":{"signIn":false,"addAccount":true}`,
-		`"yahoo":{"signIn":true,"addAccount":true}`, `"yahoo":{"signIn":false,"addAccount":false}`,
-	).Replace(allDefaultServices)
-	if got := externalJSON(t, f.store); got != `{"value":{"services":{`+want+`}},"source":"dashboard","fileSet":false}` {
-		t.Errorf("read from the old shape:\n%s\nwant services\n%s", got, want)
+	switch {
+	case !has("example.net", true, true):
+		t.Errorf("the kept sign-in list isn't in the rules: %+v", rules)
+	case has("example.com", true, true):
+		t.Errorf("the file's list won over the kept one: %+v", rules)
+	case !has("service:google", false, false):
+		t.Errorf("the kept google rule isn't in the rules: %+v", rules)
 	}
+}
 
-	f.put("externalAccounts", `{"services":{"gmx":{"signIn":false}}}`)
-	if got, want := string(f.rows.rows["externalAccounts"].Value), `{"services":{`+
-		`"google":{"signIn":true,"addAccount":false},"microsoft":{"signIn":false,"addAccount":true},`+
-		`"yahoo":{"signIn":false,"addAccount":false},"gmx":{"signIn":false,"addAccount":true}}}`; got != want {
-		t.Errorf("kept after a PUT:\n%s\nwant\n%s", got, want)
+// Stored access rules that no longer pass are never replaced by the older
+// lists.
+func TestSettingsKeepOlderAccessLeavesStoredRules(t *testing.T) {
+	rows := newMemRows()
+	bad := Row{Key: "access", Value: json.RawMessage(`{"rules":[{"match":"own","signIn":true}]}`)}
+	rows.rows["access"] = bad
+	cfg, err := config.Parse([]byte(olderLists))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := NewStore(cfg, xorSealer{}).Open(context.Background(), rows); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(rows.rows["access"], bad) {
+		t.Errorf("the stored rules were replaced: %s", rows.rows["access"].Value)
 	}
 }

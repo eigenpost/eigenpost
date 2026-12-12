@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The file sets externalAccounts as the admin app does: each service named,
+// The file's older externalAccounts are read as older admin apps kept them: each service named,
 // fields left out true, the rest at the defaults.
 func TestExternalAccountsFromFile(t *testing.T) {
 	c, err := Parse([]byte(`
@@ -19,7 +19,7 @@ externalAccounts:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.FileSets(KeyExternalAccounts) {
+	if !c.OlderAccessSet() {
 		t.Error("the file's key isn't counted")
 	}
 	for name, want := range map[string]ExternalService{
@@ -28,7 +28,7 @@ externalAccounts:
 		"icloud": DefaultExternalService(),
 		"gmx":    DefaultExternalService(),
 	} {
-		if got := c.ExternalService(name); got != want {
+		if got := c.externalService(name); got != want {
 			t.Errorf("%s = %+v, want %+v", name, got, want)
 		}
 	}
@@ -37,11 +37,11 @@ externalAccounts:
 	if err := c.Apply(Overrides{ExternalAccounts: ExternalAccounts{"google": DefaultExternalService()}}); err != nil {
 		t.Fatal(err)
 	}
-	if !c.ExternalService("google").AddAccount || c.ExternalService("yahoo").SignIn {
+	if !c.externalService("google").AddAccount || c.externalService("yahoo").SignIn {
 		t.Error("the admin app's rule doesn't layer over the file's")
 	}
 
-	if c, err := Parse(nil); err != nil || c.FileSets(KeyExternalAccounts) {
+	if c, err := Parse(nil); err != nil || c.OlderAccessSet() {
 		t.Errorf("an empty file sets externalAccounts: %v", err)
 	}
 }
@@ -70,7 +70,7 @@ externalAccounts:
 		"icloud":    {SignIn: true, AddAccount: true},
 		"fastmail":  {SignIn: true, AddAccount: true},
 	} {
-		if got := c.ExternalService(name); got != want {
+		if got := c.externalService(name); got != want {
 			t.Errorf("%s = %+v, want %+v", name, got, want)
 		}
 	}

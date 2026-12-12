@@ -293,3 +293,32 @@ func TestInvitationDomains(t *testing.T) {
 		})
 	}
 }
+
+// Once stored, the access rules alone decide where invitations go: the file's
+// older lists are ignored, and a domain the blocklist shuts out gets none.
+func TestInvitationDomainsFollowStoredRules(t *testing.T) {
+	c := mustParse(t, invitationsSetUp+"signin: {allow: [example.com]}\n"+
+		"servers:"+entry(`"example.com", "example.org", "example.info", "example.edu"`, invites))
+	rules, err := NewAccessRules([]AccessRuleInput{
+		{Match: "example.com", SignIn: false, AddAccount: true},
+		{Match: "example.org", SignIn: true, AddAccount: true},
+		{Match: "example.info", SignIn: true, AddAccount: true},
+		{Match: "alice@example.edu", SignIn: true, AddAccount: true},
+		{Match: "*", SignIn: false, AddAccount: true},
+	}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocklist, err := NewAccessBlocklist([]string{"example.info"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Apply(Overrides{Access: &rules, AccessBlocklist: blocklist}); err != nil {
+		t.Fatal(err)
+	}
+	// example.com is off by its rule though the file allows it; example.edu
+	// has one mailbox let in.
+	if got := c.InvitationDomains(); strings.Join(got, ",") != "example.edu,example.org" {
+		t.Errorf("InvitationDomains() = %q, want example.edu and example.org", got)
+	}
+}
