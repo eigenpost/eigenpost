@@ -52,7 +52,7 @@ import { adminErrorText, mailChangeErrorText, useAdminLoad, type Loaded } from '
 import { useDomains } from '@/domains-state'
 import { useOfflineReason } from '@/offline'
 import { isHostName } from '@/patterns'
-import { formatCount, formatSize } from '@/format'
+import { formatCount, formatSize } from '@eigenpost/i18n/format-number'
 import { useT, type Translate, type TranslationKey } from '@/i18n'
 
 // Removed from the queue here: not a delivery that failed.

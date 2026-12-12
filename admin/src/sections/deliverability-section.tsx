@@ -17,7 +17,8 @@ import { usePaged } from '@/list-state'
 import { useAdminLoad } from '@/use-admin'
 import { domainPath, useDomains } from '@/domains-state'
 import { REPORT_ADDRESSES_ANCHOR } from '@/sections/report-addresses'
-import { formatCount, formatPeriod } from '@/format'
+import { formatPeriod } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 
 const REPORT_DAYS = 30

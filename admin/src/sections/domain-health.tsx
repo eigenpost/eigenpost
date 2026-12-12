@@ -15,7 +15,7 @@ import { cn } from '@eigenpost/ui/lib/utils'
 import { CopyButton, Disclosure, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
 import { parseRecordLine, type RecordLine } from '@/dns-record'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
-import { formatCount } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT, type Translate, type TranslationKey } from '@/i18n'
 import { FRAME } from '@/frame'
 

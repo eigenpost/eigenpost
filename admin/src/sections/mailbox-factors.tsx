@@ -15,7 +15,8 @@ import { AdminListSkeleton, AdminLoadError, EmptyLine, SectionHeading, StatusBad
 import { EntryList, type ListEntry } from '@/sections/access-rows'
 import { useAdminLoad } from '@/use-admin'
 import { useOfflineReason } from '@/offline'
-import { formatCount, formatDay } from '@/format'
+import { formatDay } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT, type TranslationKey } from '@/i18n'
 
 const TYPE_LABEL: Record<FactorType, TranslationKey> = {

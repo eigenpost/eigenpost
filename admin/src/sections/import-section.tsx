@@ -33,7 +33,7 @@ import { emptyEndpoint, endpointComplete, endpointPortValid } from '@/server-end
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { mailboxPath, useRouteDomain } from '@/domains-state'
 import { useOfflineReason } from '@/offline'
-import { formatCount } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT, type TranslationKey } from '@/i18n'
 import { FRAME } from '@/frame'
 

@@ -1,6 +1,6 @@
 // Compose's pieces that need no React state: address parsing, signatures, the quote as sent, and texts.
 import { FileArchiveIcon, FileIcon, FileTextIcon, ImageIcon } from 'lucide-react'
-import { getLanguage, type Translate, type TranslationKey } from '@/i18n'
+import { type Translate, type TranslationKey } from '@/i18n'
 import type { ApiError } from '@/lib/api'
 import { htmlToText, SIGNATURE_CLASS } from '@/lib/html-to-text'
 import { plainToHtml } from '@/lib/plain-to-html'
@@ -85,14 +85,6 @@ export const initialFormState = {
   bcc: '',
   subject: '',
   body: '',
-}
-
-export function formatFileSize(t: Translate, bytes: number): string {
-  // In the language's own digits, without grouping ("1000 B") and with one decimal always ("2.0 KB").
-  if (bytes < 1024) return t('compose.size.bytes', { size: new Intl.NumberFormat(getLanguage(), { useGrouping: false }).format(bytes) })
-  const oneDecimal = new Intl.NumberFormat(getLanguage(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-  if (bytes < 1024 * 1024) return t('compose.size.kilobytes', { size: oneDecimal.format(bytes / 1024) })
-  return t('compose.size.megabytes', { size: oneDecimal.format(bytes / (1024 * 1024)) })
 }
 
 /** Picks a file-type icon from a `File`'s MIME type/extension for the staged-attachment

@@ -37,7 +37,7 @@ import { CatchAll } from '@/sections/catch-all'
 import { EntryField, EntryList, EntryName, type ListEntry } from '@/sections/access-rows'
 import { isPattern } from '@/patterns'
 import { useOfflineReason } from '@/offline'
-import { formatCount } from '@/format'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 
 export function AddressesSection() {

@@ -8,7 +8,7 @@ import { Age, StatusBadge } from '@/sections/admin-shared'
 import { StatusBand, StatusFact } from '@/sections/page-parts'
 import type { MailboxFacts } from '@/sections/mailbox-state'
 import { mailboxPath } from '@/domains-state'
-import { formatCount, formatSize } from '@/format'
+import { formatCount, formatSize } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 import { signInFailed } from '@/sign-in-result'
 

@@ -176,14 +176,14 @@ describe('placeholders', () => {
   })
 
   it('formats numbers in the active language', async () => {
-    expect(t('compose.size.bytes', { size: 1234567 })).toBe('1,234,567 B')
+    expect(t('calendar.month.dayWithEvents', { day: 1234567 })).toBe('1,234,567, events')
     await setLanguage('de')
-    expect(t('compose.size.bytes', { size: 1234567 })).toContain('1.234.567')
+    expect(t('calendar.month.dayWithEvents', { day: 1234567 })).toContain('1.234.567')
   })
 
   it('puts a string in as given', async () => {
     await setLanguage('de')
-    expect(t('compose.size.bytes', { size: '1234567' })).toContain('1234567')
+    expect(t('calendar.month.dayWithEvents', { day: '1234567' })).toContain('1234567')
   })
 })
 

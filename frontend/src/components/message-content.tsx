@@ -11,7 +11,7 @@ import { DownloadIcon, ExternalLinkIcon, FileArchiveIcon, FileIcon, FileTextIcon
 import { ActionMenu } from '@/components/action-menu'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useT } from '@/i18n'
-import { formatBytes } from '@/lib/mime'
+import { formatSize } from '@eigenpost/i18n/format-number'
 import { buildMailDocument, type MailTheme } from '@/lib/sanitize-mail'
 import { useMailColours } from '@/hooks/use-mail-colours'
 import { approxDecodedSize, attachmentName, viewableType } from '@/lib/message-parts'
@@ -399,7 +399,7 @@ export function MessageBody({ content, foldQuote = false }: MessageBodyProps) {
                             <span dir="auto" className="truncate text-sm font-medium text-foreground">
                               {name}
                             </span>
-                            <span className="text-xs text-muted-foreground">{formatBytes(approxDecodedSize(part))}</span>
+                            <span className="text-xs text-muted-foreground">{formatSize(approxDecodedSize(part))}</span>
                           </span>
                           {!opens && (
                             <DownloadIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" />

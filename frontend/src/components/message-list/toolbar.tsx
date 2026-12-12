@@ -40,7 +40,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@eigenpost/ui/component
 import { useOfflineReason } from '@/context/connection-context'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useT } from '@/i18n'
-import { formatCount } from '@/lib/format-count'
+import { formatCount } from '@eigenpost/i18n/format-number'
 import { hasFilters } from '@/lib/mail-route'
 import { FilterChips } from './filter-chips'
 import { FilterPanel, type FilterPanelHandle } from './filter-panel'
