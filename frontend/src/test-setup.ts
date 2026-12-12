@@ -38,7 +38,7 @@ afterEach(() => {
   cleanup()
 })
 
-// jsdom doesn't implement matchMedia (used by src/hooks/use-theme.ts for
+// jsdom doesn't implement matchMedia (used by src/hooks/use-mail-theme.ts and lib/preferences.ts for
 // prefers-color-scheme detection).
 if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = (query: string) => ({
