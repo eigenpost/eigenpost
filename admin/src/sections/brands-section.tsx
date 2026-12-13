@@ -86,9 +86,9 @@ export function BrandsSection() {
   )
 }
 
-/** A brand's mark in the list: its mark, else its icon, else its logo, else its first letter on its accent. */
+/** A brand's mark in the list: its icon, else its mark, else its logo, else its first letter on its accent. */
 function BrandThumb({ brand }: { brand: AdminBrand }) {
-  const src = brand.markUrl ?? brand.iconUrl ?? brand.logoUrl
+  const src = brand.iconUrl ?? brand.markUrl ?? brand.logoUrl
   if (src !== null) {
     return (
       <span aria-hidden="true" className="flex h-7 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background p-0.5">
@@ -210,6 +210,14 @@ function plateColour(value: string): string | null {
   return HEX.test(typed) ? typed.toLowerCase() : null
 }
 
+/** The dark accent worked out from the accent: the nearest readable shade when the accent is too faint on the dark page, else none. */
+function derivedDarkAccent(accent: string, surfaces: BrandSurfaces | null | undefined): string | null {
+  const value = accent.trim()
+  if (!HEX.test(value)) return null
+  const page = paletteFor('dark', surfaces ?? {}).background
+  return accentReads(value, page) === false ? readableShade(value, page) : null
+}
+
 const anySet = (typed: Typed) => COLOURS.some(({ key }) => typed[key].trim() !== '')
 
 /** The page and text colours the server judges an unset one by, per mode. */
@@ -329,7 +337,8 @@ function BrandForm({
 
   const [name, setName] = useState(brand?.name ?? (copy === null ? '' : t('admin.brands.copyName', { name: copy.name })))
   const [accent, setAccent] = useState(base?.accent ?? '')
-  const [accentDark, setAccentDark] = useState(base?.accentDark ?? '')
+  // A stored dark accent that is the readable shade the editor works out is shown as automatic, so it follows the accent.
+  const [accentDark, setAccentDark] = useState(() => (base === null || base.accentDark === derivedDarkAccent(base.accent ?? '', base.surfaces) ? '' : (base.accentDark ?? '')))
   const [language, setLanguage] = useState(base?.language ?? NO_LANGUAGE)
   const [light, setLight] = useState<Typed>(() => typedFrom(base?.surfacesLight))
   const [dark, setDark] = useState<Typed>(() => typedFrom(base?.surfaces))
@@ -343,23 +352,9 @@ function BrandForm({
   const [busy, setBusy] = useState(false)
   // A new brand made by a Save whose assignments then failed: the next Save changes it rather than making another.
   const [madeId, setMadeId] = useState<string | null>(null)
-  // Advanced opens by itself when the brand already uses anything in it, so nothing set is out of sight.
-  const [advanced, setAdvanced] = useState(
-    () =>
-      base !== null &&
-      (base.logoDarkUrl != null ||
-        base.markUrl != null ||
-        base.markDarkUrl != null ||
-        base.faviconUrl != null ||
-        (base.accentDark ?? '') !== '' ||
-        (base.language ?? '') !== '' ||
-        (base.surfacesLight?.logoBackground ?? '') !== '' ||
-        (base.surfaces?.logoBackground ?? '') !== '' ||
-        lookOf(typedFrom(base.surfacesLight), typedFrom(base.surfaces), base.accent ?? '') === null),
-  )
+  const [advanced, setAdvanced] = useState(false)
   const [previewMode, setPreviewMode] = useState<BrandMode>('light')
   const [previewPage, setPreviewPage] = useState<PreviewPage>('webmail')
-  const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewShown, setPreviewShown] = useState(false)
   const [leaveTo, setLeaveTo] = useState<string | null>(null)
@@ -444,8 +439,10 @@ function BrandForm({
   const lightPlate = plateColour(logoBackground)
   const darkPlate = plateColour(logoBackgroundDark.trim() || logoBackground)
   const look = lookOf(light, dark, accent)
-  const darkAccent = accentDark.trim() || accent
-  const darkAccentFaint = accentReads(darkAccent, darkPage) === false
+  const autoDark = derivedDarkAccent(accent, surfacesFrom(dark))
+  const darkAccent = accentDark.trim() || autoDark || accent
+  // Only a dark accent typed here can be too faint: the automatic one never is.
+  const darkAccentFaint = accentDark.trim() !== '' && accentReads(accentDark, darkPage) === false
 
   /** The colours of a look, keeping each mode's highlight as the admin set it. */
   function applyLook(next: BackgroundLook, forAccent = accent) {
@@ -526,7 +523,7 @@ function BrandForm({
     const fields: AdminBrandFields = {
       name: trimmed,
       accent: accent.trim(),
-      accentDark: accentDark.trim(),
+      accentDark: accentDark.trim() || (autoDark ?? ''),
       radius: base?.radius ?? undefined,
       language: language === NO_LANGUAGE ? '' : language,
       logoHeight,
@@ -585,12 +582,13 @@ function BrandForm({
     }
   }
 
-  const tile = (key: FileKey, props: { kind: BrandFileKind; caption: string; captionHidden?: boolean; file: TranslationKey; mode: BrandMode; notes?: string[] }) => (
+  const tile = (key: FileKey, props: { kind: BrandFileKind; caption: string; captionHidden?: boolean; ruleShown?: boolean; file: TranslationKey; mode: BrandMode; notes?: string[] }) => (
     <FileTile
       id={`${id}-${key}`}
       kind={props.kind}
       caption={props.caption}
       captionHidden={props.captionHidden}
+      ruleShown={props.ruleShown}
       fileName={t(props.file)}
       storedUrl={stored[key]}
       choice={files[key]}
@@ -624,8 +622,6 @@ function BrandForm({
       onPage={setPreviewPage}
       mode={previewMode}
       onMode={setPreviewMode}
-      collapsed={previewCollapsed}
-      onCollapsed={setPreviewCollapsed}
       name={name.trim() || t('admin.brands.new')}
       logoUrl={previewMode === 'dark' ? (logoDarkUrl ?? logoUrl) : logoUrl}
       markUrl={previewMode === 'dark' ? markDark : markLight}
@@ -633,7 +629,7 @@ function BrandForm({
       logoHeight={logoHeight}
       logoBackground={previewMode === 'dark' ? darkPlate : lightPlate}
       radius={base?.radius ?? DEFAULT_RADIUS}
-      accent={previewMode === 'dark' ? accentDark.trim() || accent : accent}
+      accent={previewMode === 'dark' ? darkAccent : accent}
       surfaces={surfacesFrom(previewMode === 'dark' ? dark : light)}
       problem={previewMode === 'dark' ? darkProblem : lightProblem}
     />
@@ -708,9 +704,9 @@ function BrandForm({
                   )}
                 </div>
 
-                <FileRow id={`${id}-files`} title={t('admin.brand.logoAndIcon')} rule={`${t('admin.brand.logoHint')} · ${t('admin.brand.iconRule')}`}>
-                  {tile('logo', { kind: 'logo', caption: t('admin.brand.logo'), file: 'admin.brand.file.logo', mode: 'light', notes: cropped(logoSize) })}
-                  {tile('icon', { kind: 'icon', caption: t('admin.brand.icon'), file: 'admin.brand.file.icon', mode: 'light' })}
+                <FileRow id={`${id}-files`} title={t('admin.brand.logoAndIcon')}>
+                  {tile('logo', { kind: 'logo', caption: t('admin.brand.logo'), file: 'admin.brand.file.logo', mode: 'light', notes: cropped(logoSize), ruleShown: true })}
+                  {tile('icon', { kind: 'icon', caption: t('admin.brand.icon'), file: 'admin.brand.file.icon', mode: 'light', ruleShown: true })}
                 </FileRow>
 
                 <div className="flex max-w-sm flex-col gap-1.5">
@@ -726,49 +722,40 @@ function BrandForm({
                     error={fieldError('accent')}
                     onChange={changeAccent}
                   />
-                  {lightAccentReads === false && (
-                    <ShadeFix
-                      text={t('admin.brand.faintLight')}
-                      shade={readableShade(accent, lightPage)}
-                      onUse={(shade) => {
-                        changeAccent(shade)
-                      }}
-                    />
-                  )}
-                  {darkAccentFaint && (
-                    <ShadeFix
-                      text={t('admin.brand.faintDark')}
-                      shade={readableShade(darkAccent, darkPage)}
-                      onUse={(shade) => {
-                        setAccentDark(shade)
-                        clearError('accentDark')
-                        editing('dark')
-                      }}
-                    />
-                  )}
+                  {lightAccentReads === false && <ShadeFix text={t('admin.brand.tooFaint')} shade={readableShade(accent, lightPage)} onUse={changeAccent} />}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
                   <span id={`${id}-look-label`} className="text-sm font-medium">
                     {t('admin.brand.background')}
                   </span>
-                  <Segmented
-                    labelledBy={`${id}-look-label`}
-                    value={look ?? 'custom'}
-                    options={[
-                      { value: 'neutral', label: t('admin.brand.look.neutral') },
-                      { value: 'warm', label: t('admin.brand.look.warm') },
-                      { value: 'tinted', label: t('admin.brand.look.tinted') },
-                      { value: 'custom', label: t('admin.brand.look.custom') },
-                    ]}
-                    onChange={(value) => {
-                      if (value === 'custom') {
-                        setAdvanced(true)
-                        requestAnimationFrame(() => document.getElementById(`${id}-light-background`)?.focus())
-                      } else chooseLook(value)
-                      editing(previewMode)
-                    }}
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Segmented
+                      labelledBy={`${id}-look-label`}
+                      value={look ?? ''}
+                      options={[
+                        { value: 'neutral', label: t('admin.brand.look.neutral') },
+                        { value: 'warm', label: t('admin.brand.look.warm') },
+                        { value: 'tinted', label: t('admin.brand.look.tinted') },
+                      ]}
+                      onChange={(value) => {
+                        if (value !== '') chooseLook(value)
+                      }}
+                    />
+                    {look === null && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          setAdvanced(true)
+                          requestAnimationFrame(() => document.getElementById(`${id}-colours-title`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+                        }}
+                      >
+                        {t('admin.brand.customColours')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </BrandCard>
 
@@ -787,8 +774,8 @@ function BrandForm({
                 />
               </BrandCard>
 
-              <FoldCard id={`${id}-advanced`} title={t('admin.brands.advanced')} open={advanced} onOpenChange={setAdvanced}>
-                <div className="flex flex-col gap-8">
+              <FoldCard id={`${id}-advanced`} title={t('admin.brands.moreOptions')} open={advanced} onOpenChange={setAdvanced}>
+                <div className="flex flex-col gap-8 [&>*+[data-group]]:border-t [&>*+[data-group]]:pt-8">
                   <FileRow id={`${id}-dark-logo`} title={t('admin.brand.darkLogo')} rule={t('admin.brand.logoHint')}>
                     {tile('logoDark', {
                       kind: 'logo',
@@ -847,6 +834,7 @@ function BrandForm({
                     />,
                   )}
 
+                  <div data-group className="flex flex-col gap-8">
                   <FileRow id={`${id}-mark`} title={t('admin.brand.mark')} rule={t('admin.brand.markRule')}>
                     {tile('mark', { kind: 'mark', caption: lightLabel, file: 'admin.brand.file.mark', mode: 'light', notes: notSquare(markSize) })}
                     {tile('markDark', { kind: 'mark', caption: darkLabel, file: 'admin.brand.file.markDark', mode: 'dark', notes: notSquare(markDarkSize) })}
@@ -856,6 +844,9 @@ function BrandForm({
                     {tile('favicon', { kind: 'favicon', caption: t('admin.brand.tabIcon'), captionHidden: true, file: 'admin.brand.file.favicon', mode: 'light' })}
                   </FileRow>
 
+                  </div>
+
+                  <div data-group className="flex flex-col gap-8">
                   <div className="flex max-w-sm flex-col gap-1.5">
                     <Label htmlFor={`${id}-accent-dark`}>{t('admin.brand.accentDark')}</Label>
                     <ColourField
@@ -865,8 +856,8 @@ function BrandForm({
                       pickerLabel={t('admin.brand.accentPickerDark')}
                       resetLabel={t('admin.brand.resetAccentDark')}
                       value={accentDark}
-                      fallback={HEX.test(accent.trim()) ? accent.trim().toLowerCase() : DEFAULT_SURFACES.dark.highlight}
-                      placeholder={t('admin.brand.sameAsLight')}
+                      fallback={autoDark ?? (HEX.test(accent.trim()) ? accent.trim().toLowerCase() : DEFAULT_SURFACES.dark.highlight)}
+                      placeholder={t('admin.brand.automatic')}
                       error={fieldError('accentDark')}
                       onChange={(value) => {
                         setAccentDark(value)
@@ -874,6 +865,17 @@ function BrandForm({
                         editing('dark')
                       }}
                     />
+                    {darkAccentFaint && (
+                      <ShadeFix
+                        text={t('admin.brand.tooFaint')}
+                        shade={readableShade(accentDark, darkPage)}
+                        onUse={(shade) => {
+                          setAccentDark(shade)
+                          clearError('accentDark')
+                          editing('dark')
+                        }}
+                      />
+                    )}
                   </div>
 
                   <div role="group" aria-labelledby={`${id}-colours-title`} className="flex flex-col gap-3">
@@ -932,7 +934,9 @@ function BrandForm({
                   </div>
                   </div>
 
-                  <div className="flex max-w-sm flex-col gap-1.5">
+                  </div>
+
+                  <div data-group className="flex max-w-sm flex-col gap-1.5">
                     <Label htmlFor={`${id}-language`}>{t('admin.brand.language')}</Label>
                     <Select
                       value={language}
@@ -1096,7 +1100,7 @@ function LogoHeight({ id, value, error, onChange }: { id: string; value: number;
 }
 
 /**
- * The preview: a page (the webmail with its sidebar open or collapsed, sign-in, the browser tab) in Light
+ * The preview: a page (the webmail, sign-in, the browser tab) in Light
  * or Dark, its drawing, and in words what the drawing shows that matters (whether the accent is used
  * there, and any text that won't read), since the drawing is hidden from screen readers.
  */
@@ -1107,8 +1111,6 @@ function BrandPreviewPanel({
   onPage,
   mode,
   onMode,
-  collapsed,
-  onCollapsed,
   name,
   logoUrl,
   markUrl,
@@ -1127,8 +1129,6 @@ function BrandPreviewPanel({
   onPage: (page: PreviewPage) => void
   mode: BrandMode
   onMode: (mode: BrandMode) => void
-  collapsed: boolean
-  onCollapsed: (collapsed: boolean) => void
   name: string
   logoUrl: string | null
   markUrl: string | null
@@ -1173,22 +1173,11 @@ function BrandPreviewPanel({
           ]}
           onChange={onMode}
         />
-        {shownPage === 'webmail' && (
-          <Segmented
-            label={t('admin.brand.sidebar')}
-            value={collapsed ? 'collapsed' : 'open'}
-            options={[
-              { value: 'open', label: t('admin.brand.sidebarOpen') },
-              { value: 'collapsed', label: t('admin.brand.sidebarCollapsed') },
-            ]}
-            onChange={(value) => onCollapsed(value === 'collapsed')}
-          />
-        )}
       </div>
       <ModePreview
         page={shownPage}
         mode={mode}
-        collapsed={collapsed}
+        collapsed={false}
         name={name}
         logoUrl={logoUrl}
         markUrl={markUrl}

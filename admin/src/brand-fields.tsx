@@ -90,6 +90,7 @@ export function FileTile({
   kind,
   caption,
   captionHidden = false,
+  ruleShown = false,
   fileName,
   storedUrl,
   choice,
@@ -108,6 +109,8 @@ export function FileTile({
   caption: string
   /** Alone in its row, the row's title says it: the caption is read but not shown. */
   captionHidden?: boolean
+  /** Shows its own rule under it, for a row whose tiles take different files. */
+  ruleShown?: boolean
   /** The file's full name for the buttons' names: "dark logo". */
   fileName: string
   storedUrl: string | null
@@ -245,7 +248,7 @@ export function FileTile({
           {problem}
         </p>
       )}
-      <span id={ruleId} className="sr-only">
+      <span id={ruleId} className={ruleShown ? 'text-xs text-muted-foreground' : 'sr-only'}>
         {fileRule(kind, t)}
       </span>
     </div>
@@ -253,14 +256,14 @@ export function FileTile({
 }
 
 /** A row of tiles under its name, the rule for its files under them, side by side from a narrow width up. */
-export function FileRow({ id, title, rule, children }: { id: string; title: string; rule: string; children: ReactNode }) {
+export function FileRow({ id, title, rule, children }: { id: string; title: string; rule?: string; children: ReactNode }) {
   return (
     <div role="group" aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
       <h3 id={`${id}-title`} className="text-sm font-medium">
         {title}
       </h3>
       <div className="grid gap-3 @md:grid-cols-2">{children}</div>
-      <p className="text-xs text-muted-foreground">{rule}</p>
+      {rule !== undefined && <p className="text-xs text-muted-foreground">{rule}</p>}
     </div>
   )
 }
