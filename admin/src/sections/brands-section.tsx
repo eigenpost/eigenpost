@@ -22,7 +22,7 @@ import { useNotify } from '@eigenpost/ui/lib/notify'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { BrandCard, ColourField, FileRow, FileTile, FoldCard, ModePreview, type PreviewPage } from '@/brand-fields'
 import { LOGO_MAX_WIDTH, NO_CHOICE, useFileUrl, useShownSize, type BrandFileKind, type FileChoice } from '@/brand-files'
-import { DEFAULT_RADIUS, DEFAULT_SURFACES, HEX, MIN_TEXT_CONTRAST, accentReads, contrast, paletteFor, textOn, type BrandMode, type SurfaceKey } from '@/brand-colors'
+import { DEFAULT_RADIUS, DEFAULT_SURFACES, HEX, MIN_TEXT_CONTRAST, accentReads, contrast, lookColours, lookOf, paletteFor, readableShade, textOn, type BackgroundLook, type BrandMode, type SurfaceKey } from '@/brand-colors'
 import { useLeaveGuard } from '@/use-leave-guard'
 import { AdminListSkeleton, AdminLoadError, ConfirmDialog, EmptyLine, Page, PageHeader, Segmented, TypeToConfirmDialog } from '@/sections/admin-shared'
 import { DataCell, DataRow, DataTable, RowMenu } from '@/data-table'
@@ -300,8 +300,6 @@ function firstOf(chain: Array<[string | null, string]>, last: string): { url: st
   return found === undefined ? { url: null, label: last } : { url: found[0], label: found[1] }
 }
 
-type Fold = 'colours' | 'more'
-
 /**
  * A brand's page: its name as the title with the brand's menu; who it is (name, the logo group of full
  * logo, mark and app icons, light beside dark, the accent) and what it applies to; then custom colours and
@@ -345,10 +343,20 @@ function BrandForm({
   const [busy, setBusy] = useState(false)
   // A new brand made by a Save whose assignments then failed: the next Save changes it rather than making another.
   const [madeId, setMadeId] = useState<string | null>(null)
-  const [folds, setFolds] = useState<Record<Fold, boolean>>({
-    colours: anySet(typedFrom(base?.surfacesLight)) || anySet(typedFrom(base?.surfaces)),
-    more: false,
-  })
+  // Advanced opens by itself when the brand already uses anything in it, so nothing set is out of sight.
+  const [advanced, setAdvanced] = useState(
+    () =>
+      base !== null &&
+      (base.logoDarkUrl != null ||
+        base.markUrl != null ||
+        base.markDarkUrl != null ||
+        base.faviconUrl != null ||
+        (base.accentDark ?? '') !== '' ||
+        (base.language ?? '') !== '' ||
+        (base.surfacesLight?.logoBackground ?? '') !== '' ||
+        (base.surfaces?.logoBackground ?? '') !== '' ||
+        lookOf(typedFrom(base.surfacesLight), typedFrom(base.surfaces), base.accent ?? '') === null),
+  )
   const [previewMode, setPreviewMode] = useState<BrandMode>('light')
   const [previewPage, setPreviewPage] = useState<PreviewPage>('webmail')
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
@@ -357,6 +365,8 @@ function BrandForm({
   const [leaveTo, setLeaveTo] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [resetting, setResetting] = useState<BrandMode | null>(null)
+  // A look chosen over colours of the admin's own, waiting for the go-ahead to replace them.
+  const [replacingWith, setReplacingWith] = useState<BackgroundLook | null>(null)
 
   const design = JSON.stringify({ name, accent, accentDark, language, light, dark, logoBackground, logoBackgroundDark, logoHeight, files: Object.values(files).map((choice) => [choice.file?.name ?? null, choice.file?.size ?? 0, choice.remove]) })
   const [initialDesign] = useState(design)
@@ -427,19 +437,41 @@ function BrandForm({
   const clearError = (field: string) => {
     if (error !== null && (error.field === field || error.field.startsWith(`${field}.`))) setError(null)
   }
-  const setFold = (fold: Fold, open: boolean) => setFolds((previous) => ({ ...previous, [fold]: open }))
 
   const lightPage = paletteFor('light', surfacesFrom(light)).background
   const darkPage = paletteFor('dark', surfacesFrom(dark)).background
   const lightAccentReads = accentReads(accent, lightPage)
-  const darkAccentReads = accentDark.trim() === '' ? null : accentReads(accentDark, darkPage)
   const lightPlate = plateColour(logoBackground)
   const darkPlate = plateColour(logoBackgroundDark.trim() || logoBackground)
+  const look = lookOf(light, dark, accent)
+  const darkAccent = accentDark.trim() || accent
+  const darkAccentFaint = accentReads(darkAccent, darkPage) === false
+
+  /** The colours of a look, keeping each mode's highlight as the admin set it. */
+  function applyLook(next: BackgroundLook, forAccent = accent) {
+    const typed = (mode: BrandMode, previous: Typed): Typed => ({ ...NO_COLOURS, ...lookColours(next, mode, forAccent), highlight: previous.highlight })
+    setLight((previous) => typed('light', previous))
+    setDark((previous) => typed('dark', previous))
+    clearError('surfaces')
+    clearError('surfacesLight')
+  }
+
+  function chooseLook(next: BackgroundLook) {
+    if (look === null && (anySet(light) || anySet(dark))) setReplacingWith(next)
+    else applyLook(next)
+  }
+
+  function changeAccent(value: string) {
+    // Tinted tones follow the accent they were made from.
+    if (look === 'tinted' && HEX.test(value.trim())) applyLook('tinted', value)
+    setAccent(value)
+    clearError('accent')
+    editing('light')
+  }
 
   /** Opens the fold a field is in and puts the focus there, once it is drawn. */
   function reveal(field: string) {
-    if (field === 'language') setFold('more', true)
-    if ((field.startsWith('surfaces.') || field.startsWith('surfacesLight.')) && !field.endsWith('.logoBackground')) setFold('colours', true)
+    if (['language', 'accentDark', 'logoDark', 'mark', 'markDark', 'favicon', 'logoHeight'].includes(field) || field.startsWith('surfaces.') || field.startsWith('surfacesLight.')) setAdvanced(true)
     const target: Record<string, string> = {
       name: `${id}-name`,
       accent: `${id}-accent`,
@@ -675,112 +707,68 @@ function BrandForm({
                   )}
                 </div>
 
-                <FileRow id={`${id}-full`} title={t('admin.brand.fullLogo')} rule={t('admin.brand.logoHint')}>
-                  {tile('logo', { kind: 'logo', caption: lightLabel, file: 'admin.brand.file.logo', mode: 'light', notes: cropped(logoSize) })}
-                  {tile('logoDark', {
-                    kind: 'logo',
-                    caption: darkLabel,
-                    file: 'admin.brand.file.logoDark',
-                    mode: 'dark',
-                    notes: [...cropped(logoDarkSize), ...(logoDarkUrl !== null && logoUrl === null ? [t('admin.brand.noLightLogo')] : [])],
-                  })}
-                </FileRow>
-                {(logoUrl !== null || logoDarkUrl !== null) && (
-                  <LogoHeight
-                    id={`${id}-logo-height`}
-                    value={logoHeight}
-                    error={fieldError('logoHeight')}
-                    onChange={(value) => {
-                      setLogoHeight(value)
-                      clearError('logoHeight')
-                    }}
-                  />
-                )}
-
-                <FileRow id={`${id}-mark`} title={t('admin.brand.mark')} rule={t('admin.brand.markRule')}>
-                  {tile('mark', { kind: 'mark', caption: lightLabel, file: 'admin.brand.file.mark', mode: 'light', notes: notSquare(markSize) })}
-                  {tile('markDark', { kind: 'mark', caption: darkLabel, file: 'admin.brand.file.markDark', mode: 'dark', notes: notSquare(markDarkSize) })}
+                <FileRow id={`${id}-files`} title={t('admin.brand.logoAndIcon')} rule={`${t('admin.brand.logoHint')} · ${t('admin.brand.iconRule')}`}>
+                  {tile('logo', { kind: 'logo', caption: t('admin.brand.logo'), file: 'admin.brand.file.logo', mode: 'light', notes: cropped(logoSize) })}
+                  {tile('icon', { kind: 'icon', caption: t('admin.brand.icon'), file: 'admin.brand.file.icon', mode: 'light' })}
                 </FileRow>
 
-                {pair(
-                  `${id}-plate`,
-                  t('admin.brand.logoBackground'),
-                  <ColourField
-                    id={`${id}-light-logoBackground`}
-                    label={t('admin.brand.logoBackgroundLight')}
-                    labelHidden
-                    pickerLabel={t('admin.brand.logoBackgroundPicker')}
-                    resetLabel={t('admin.brand.resetLogoBackground')}
-                    value={logoBackground}
-                    fallback={lightPage}
-                    placeholder={t('admin.brand.noLogoBackground')}
-                    error={fieldError('surfacesLight.logoBackground')}
-                    onChange={(value) => {
-                      setLogoBackground(value)
-                      clearError('surfacesLight.logoBackground')
-                      editing('light')
-                    }}
-                  />,
-                  <ColourField
-                    id={`${id}-dark-logoBackground`}
-                    label={t('admin.brand.logoBackgroundDark')}
-                    labelHidden
-                    pickerLabel={t('admin.brand.logoBackgroundPickerDark')}
-                    resetLabel={t('admin.brand.resetLogoBackgroundDark')}
-                    value={logoBackgroundDark}
-                    fallback={plateColour(logoBackground) ?? darkPage}
-                    placeholder={t('admin.brand.sameAsLight')}
-                    error={fieldError('surfaces.logoBackground')}
-                    onChange={(value) => {
-                      setLogoBackgroundDark(value)
-                      clearError('surfaces.logoBackground')
-                      editing('dark')
-                    }}
-                  />,
-                )}
-
-                <FileRow id={`${id}-icons`} title={t('admin.brand.appIcons')} rule={`${t('admin.brand.iconRule')} · ${t('admin.brand.faviconRule')}`}>
-                  {tile('icon', { kind: 'icon', caption: t('admin.brand.homeScreen'), file: 'admin.brand.file.icon', mode: 'light' })}
-                  {tile('favicon', { kind: 'favicon', caption: t('admin.brand.browserTab'), file: 'admin.brand.file.favicon', mode: 'light' })}
-                </FileRow>
-
-                {pair(
-                  `${id}-accent-row`,
-                  t('admin.brand.accent'),
+                <div className="flex max-w-sm flex-col gap-1.5">
+                  <Label htmlFor={`${id}-accent`}>{t('admin.brand.accent')}</Label>
                   <ColourField
                     id={`${id}-accent`}
-                    label={t('admin.brand.accentLight')}
+                    label={t('admin.brand.accent')}
                     labelHidden
                     pickerLabel={t('admin.brand.accentPicker')}
                     resetLabel={t('admin.brand.resetAccent')}
                     value={accent}
                     fallback={DEFAULT_SURFACES.light.highlight}
                     error={fieldError('accent')}
-                    note={lightAccentReads === false ? t('admin.brand.tooFaint') : null}
+                    onChange={changeAccent}
+                  />
+                  {lightAccentReads === false && (
+                    <ShadeFix
+                      text={t('admin.brand.faintLight')}
+                      shade={readableShade(accent, lightPage)}
+                      onUse={(shade) => {
+                        changeAccent(shade)
+                      }}
+                    />
+                  )}
+                  {darkAccentFaint && (
+                    <ShadeFix
+                      text={t('admin.brand.faintDark')}
+                      shade={readableShade(darkAccent, darkPage)}
+                      onUse={(shade) => {
+                        setAccentDark(shade)
+                        clearError('accentDark')
+                        editing('dark')
+                      }}
+                    />
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span id={`${id}-look-label`} className="text-sm font-medium">
+                    {t('admin.brand.background')}
+                  </span>
+                  <Segmented
+                    labelledBy={`${id}-look-label`}
+                    value={look ?? 'custom'}
+                    options={[
+                      { value: 'neutral', label: t('admin.brand.look.neutral') },
+                      { value: 'warm', label: t('admin.brand.look.warm') },
+                      { value: 'tinted', label: t('admin.brand.look.tinted') },
+                      { value: 'custom', label: t('admin.brand.look.custom') },
+                    ]}
                     onChange={(value) => {
-                      setAccent(value)
-                      clearError('accent')
-                      editing('light')
+                      if (value === 'custom') {
+                        setAdvanced(true)
+                        requestAnimationFrame(() => document.getElementById(`${id}-light-background`)?.focus())
+                      } else chooseLook(value)
+                      editing(previewMode)
                     }}
-                  />,
-                  <ColourField
-                    id={`${id}-accent-dark`}
-                    label={t('admin.brand.accentDark')}
-                    labelHidden
-                    pickerLabel={t('admin.brand.accentPickerDark')}
-                    resetLabel={t('admin.brand.resetAccentDark')}
-                    value={accentDark}
-                    fallback={HEX.test(accent.trim()) ? accent.trim().toLowerCase() : DEFAULT_SURFACES.dark.highlight}
-                    placeholder={t('admin.brand.sameAsLight')}
-                    error={fieldError('accentDark')}
-                    note={darkAccentReads === false ? t('admin.brand.tooFaint') : null}
-                    onChange={(value) => {
-                      setAccentDark(value)
-                      clearError('accentDark')
-                      editing('dark')
-                    }}
-                  />,
-                )}
+                  />
+                </div>
               </BrandCard>
 
               <BrandCard id={`${id}-applies`} title={t('admin.brands.appliesTo')}>
@@ -798,91 +786,182 @@ function BrandForm({
                 />
               </BrandCard>
 
-              <FoldCard id={`${id}-colours`} title={t('admin.brands.customColours')} open={folds.colours} onOpenChange={(open) => setFold('colours', open)}>
-                <div role="table" aria-label={t('admin.brands.customColours')} className="flex flex-col gap-3">
-                  <div role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-end gap-3">
-                    <span role="columnheader">
-                      <span className="sr-only">{t('admin.brand.colour')}</span>
-                    </span>
-                    {(['light', 'dark'] as const).map((mode) => (
-                      <span key={mode} role="columnheader" className="flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
-                        {mode === 'light' ? lightLabel : darkLabel}
-                        {setCount(mode === 'light' ? light : dark) > 0 && (
-                          <Button type="button" variant="ghost" size="xs" onClick={() => setResetting(mode)}>
-                            {t(mode === 'light' ? 'admin.brand.resetLight' : 'admin.brand.resetDark')}
-                          </Button>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-                  {COLOURS.map(({ key, label }) => {
-                    const colour = t(label)
-                    return (
-                      <div key={key} role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-3">
-                        <span role="rowheader" className="pt-1.5 text-sm">
-                          {colour}
-                        </span>
-                        {(['light', 'dark'] as const).map((mode) => {
-                          const typed = mode === 'light' ? light : dark
-                          const problem = mode === 'light' ? lightProblem : darkProblem
-                          return (
-                            <div key={mode} role="cell" className="min-w-0">
-                              <ColourField
-                                id={`${id}-${mode}-${key}`}
-                                label={t(mode === 'light' ? 'admin.brand.colourLight' : 'admin.brand.colourDark', { colour })}
-                                labelHidden
-                                pickerLabel={t(mode === 'light' ? 'admin.brand.colourPickerLight' : 'admin.brand.colourPickerDark', { colour })}
-                                resetLabel={t('admin.brand.resetColour', { colour })}
-                                value={typed[key]}
-                                fallback={DEFAULT_SURFACES[mode][key]}
-                                error={problem?.key === key ? problem.text : null}
-                                onChange={(value) => {
-                                  ;(mode === 'light' ? setLight : setDark)((previous) => ({ ...previous, [key]: value }))
-                                  clearError(mode === 'light' ? 'surfacesLight' : 'surfaces')
-                                  editing(mode)
-                                }}
-                              />
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )
-                  })}
-                </div>
-              </FoldCard>
-
-              <FoldCard id={`${id}-more`} title={t('admin.brands.more')} open={folds.more} onOpenChange={(open) => setFold('more', open)}>
-                <div className="flex max-w-sm flex-col gap-1.5">
-                  <Label htmlFor={`${id}-language`}>{t('admin.brand.language')}</Label>
-                  <Select
-                    value={language}
-                    items={languageChoices}
-                    onValueChange={(value) => {
-                      setLanguage(value ?? NO_LANGUAGE)
-                      clearError('language')
-                    }}
-                  >
-                    <SelectTrigger
-                      id={`${id}-language`}
-                      className="w-full"
-                      aria-invalid={fieldError('language') !== null || undefined}
-                      aria-describedby={fieldError('language') !== null ? `${id}-language-error` : undefined}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {languageChoices.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {fieldError('language') !== null && (
-                    <p id={`${id}-language-error`} role="alert" className="text-sm text-destructive">
-                      {fieldError('language')}
-                    </p>
+              <FoldCard id={`${id}-advanced`} title={t('admin.brands.advanced')} open={advanced} onOpenChange={setAdvanced}>
+                <div className="flex flex-col gap-8">
+                  <FileRow id={`${id}-dark-logo`} title={t('admin.brand.darkLogo')} rule={t('admin.brand.logoHint')}>
+                    {tile('logoDark', {
+                      kind: 'logo',
+                      caption: darkLabel,
+                      file: 'admin.brand.file.logoDark',
+                      mode: 'dark',
+                      notes: [...cropped(logoDarkSize), ...(logoDarkUrl !== null && logoUrl === null ? [t('admin.brand.noLightLogo')] : [])],
+                    })}
+                  </FileRow>
+                  {(logoUrl !== null || logoDarkUrl !== null) && (
+                    <LogoHeight
+                      id={`${id}-logo-height`}
+                      value={logoHeight}
+                      error={fieldError('logoHeight')}
+                      onChange={(value) => {
+                        setLogoHeight(value)
+                        clearError('logoHeight')
+                      }}
+                    />
                   )}
+                  {pair(
+                    `${id}-plate`,
+                    t('admin.brand.logoBackground'),
+                    <ColourField
+                      id={`${id}-light-logoBackground`}
+                      label={t('admin.brand.logoBackgroundLight')}
+                      labelHidden
+                      pickerLabel={t('admin.brand.logoBackgroundPicker')}
+                      resetLabel={t('admin.brand.resetLogoBackground')}
+                      value={logoBackground}
+                      fallback={lightPage}
+                      placeholder={t('admin.brand.noLogoBackground')}
+                      error={fieldError('surfacesLight.logoBackground')}
+                      onChange={(value) => {
+                        setLogoBackground(value)
+                        clearError('surfacesLight.logoBackground')
+                        editing('light')
+                      }}
+                    />,
+                    <ColourField
+                      id={`${id}-dark-logoBackground`}
+                      label={t('admin.brand.logoBackgroundDark')}
+                      labelHidden
+                      pickerLabel={t('admin.brand.logoBackgroundPickerDark')}
+                      resetLabel={t('admin.brand.resetLogoBackgroundDark')}
+                      value={logoBackgroundDark}
+                      fallback={plateColour(logoBackground) ?? darkPage}
+                      placeholder={t('admin.brand.sameAsLight')}
+                      error={fieldError('surfaces.logoBackground')}
+                      onChange={(value) => {
+                        setLogoBackgroundDark(value)
+                        clearError('surfaces.logoBackground')
+                        editing('dark')
+                      }}
+                    />,
+                  )}
+
+                  <FileRow id={`${id}-mark`} title={t('admin.brand.mark')} rule={t('admin.brand.markRule')}>
+                    {tile('mark', { kind: 'mark', caption: lightLabel, file: 'admin.brand.file.mark', mode: 'light', notes: notSquare(markSize) })}
+                    {tile('markDark', { kind: 'mark', caption: darkLabel, file: 'admin.brand.file.markDark', mode: 'dark', notes: notSquare(markDarkSize) })}
+                  </FileRow>
+
+                  <FileRow id={`${id}-tab`} title={t('admin.brand.tabIcon')} rule={t('admin.brand.faviconRule')}>
+                    {tile('favicon', { kind: 'favicon', caption: t('admin.brand.browserTab'), file: 'admin.brand.file.favicon', mode: 'light' })}
+                  </FileRow>
+
+                  <div className="flex max-w-sm flex-col gap-1.5">
+                    <Label htmlFor={`${id}-accent-dark`}>{t('admin.brand.accentDark')}</Label>
+                    <ColourField
+                      id={`${id}-accent-dark`}
+                      label={t('admin.brand.accentDark')}
+                      labelHidden
+                      pickerLabel={t('admin.brand.accentPickerDark')}
+                      resetLabel={t('admin.brand.resetAccentDark')}
+                      value={accentDark}
+                      fallback={HEX.test(accent.trim()) ? accent.trim().toLowerCase() : DEFAULT_SURFACES.dark.highlight}
+                      placeholder={t('admin.brand.sameAsLight')}
+                      error={fieldError('accentDark')}
+                      onChange={(value) => {
+                        setAccentDark(value)
+                        clearError('accentDark')
+                        editing('dark')
+                      }}
+                    />
+                  </div>
+
+                  <div role="group" aria-labelledby={`${id}-colours-title`} className="flex flex-col gap-3">
+                    <h3 id={`${id}-colours-title`} className="text-sm font-medium">
+                      {t('admin.brands.customColours')}
+                    </h3>
+                  <div role="table" aria-label={t('admin.brands.customColours')} className="flex flex-col gap-3">
+                    <div role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-end gap-3">
+                      <span role="columnheader">
+                        <span className="sr-only">{t('admin.brand.colour')}</span>
+                      </span>
+                      {(['light', 'dark'] as const).map((mode) => (
+                        <span key={mode} role="columnheader" className="flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
+                          {mode === 'light' ? lightLabel : darkLabel}
+                          {setCount(mode === 'light' ? light : dark) > 0 && (
+                            <Button type="button" variant="ghost" size="xs" onClick={() => setResetting(mode)}>
+                              {t(mode === 'light' ? 'admin.brand.resetLight' : 'admin.brand.resetDark')}
+                            </Button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    {COLOURS.map(({ key, label }) => {
+                      const colour = t(label)
+                      return (
+                        <div key={key} role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-3">
+                          <span role="rowheader" className="pt-1.5 text-sm">
+                            {colour}
+                          </span>
+                          {(['light', 'dark'] as const).map((mode) => {
+                            const typed = mode === 'light' ? light : dark
+                            const problem = mode === 'light' ? lightProblem : darkProblem
+                            return (
+                              <div key={mode} role="cell" className="min-w-0">
+                                <ColourField
+                                  id={`${id}-${mode}-${key}`}
+                                  label={t(mode === 'light' ? 'admin.brand.colourLight' : 'admin.brand.colourDark', { colour })}
+                                  labelHidden
+                                  pickerLabel={t(mode === 'light' ? 'admin.brand.colourPickerLight' : 'admin.brand.colourPickerDark', { colour })}
+                                  resetLabel={t('admin.brand.resetColour', { colour })}
+                                  value={typed[key]}
+                                  fallback={DEFAULT_SURFACES[mode][key]}
+                                  error={problem?.key === key ? problem.text : null}
+                                  onChange={(value) => {
+                                    ;(mode === 'light' ? setLight : setDark)((previous) => ({ ...previous, [key]: value }))
+                                    clearError(mode === 'light' ? 'surfacesLight' : 'surfaces')
+                                    editing(mode)
+                                  }}
+                                />
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  </div>
+
+                  <div className="flex max-w-sm flex-col gap-1.5">
+                    <Label htmlFor={`${id}-language`}>{t('admin.brand.language')}</Label>
+                    <Select
+                      value={language}
+                      items={languageChoices}
+                      onValueChange={(value) => {
+                        setLanguage(value ?? NO_LANGUAGE)
+                        clearError('language')
+                      }}
+                    >
+                      <SelectTrigger
+                        id={`${id}-language`}
+                        className="w-full"
+                        aria-invalid={fieldError('language') !== null || undefined}
+                        aria-describedby={fieldError('language') !== null ? `${id}-language-error` : undefined}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {languageChoices.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {fieldError('language') !== null && (
+                      <p id={`${id}-language-error`} role="alert" className="text-sm text-destructive">
+                        {fieldError('language')}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </FoldCard>
               <SaveBar>
@@ -935,6 +1014,18 @@ function BrandForm({
         }}
         onClose={() => setResetting(null)}
       />
+      <ConfirmDialog
+        open={replacingWith !== null}
+        title={t('admin.brand.replaceColoursTitle', { count: setCount(light) + setCount(dark) })}
+        confirm={t('admin.brand.replaceColours')}
+        failed="admin.brand.saveFailed"
+        onConfirm={async () => {
+          if (replacingWith !== null) applyLook(replacingWith)
+          setReplacingWith(null)
+          await Promise.resolve()
+        }}
+        onClose={() => setReplacingWith(null)}
+      />
       {brand !== null && (
         <TypeToConfirmDialog
           open={deleting}
@@ -951,6 +1042,22 @@ function BrandForm({
         />
       )}
     </div>
+  )
+}
+
+/** A colour too faint to be used, and the nearest shade that isn't, one click away. */
+function ShadeFix({ text, shade, onUse }: { text: string; shade: string | null; onUse: (shade: string) => void }) {
+  const t = useT()
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-destructive">
+      {text}
+      {shade !== null && (
+        <Button type="button" variant="outline" size="xs" onClick={() => onUse(shade)}>
+          <span aria-hidden className="size-3 rounded-sm border" style={{ background: shade }} />
+          {t('admin.brand.useShade', { shade })}
+        </Button>
+      )}
+    </p>
   )
 }
 

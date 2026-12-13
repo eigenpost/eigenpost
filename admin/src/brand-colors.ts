@@ -97,3 +97,84 @@ export function accentReads(accent: string, page: string): boolean | null {
 
 /** The theme's own corner radius, for a brand that doesn't set one. */
 export const DEFAULT_RADIUS = '0.25rem'
+
+function toHsl(hex: string): [number, number, number] {
+  const [r, g, b] = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255) as [number, number, number]
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, s, l]
+}
+
+function toHex(h: number, s: number, l: number): string {
+  const a = s * Math.min(l, 1 - l)
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12
+    const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    return Math.round(value * 255)
+      .toString(16)
+      .padStart(2, '0')
+  }
+  return `#${channel(0)}${channel(8)}${channel(4)}`
+}
+
+/** The accent's own hue and saturation at the nearest lightness that stands out from the page; `null` when none does. */
+export function readableShade(accent: string, page: string): string | null {
+  const [h, s, l] = toHsl(accent.trim().toLowerCase())
+  // Away from the page: lighter on a dark page, darker on a light one.
+  const step = luminance(page) < 0.18 ? 0.01 : -0.01
+  for (let next = l + step; next >= 0 && next <= 1; next += step) {
+    const shade = toHex(h, s, next)
+    if (contrast(shade, page) >= MIN_ACCENT_CONTRAST) return shade
+  }
+  return null
+}
+
+/** The simple Background choices: the theme's own colours, warm paper tones, or soft tones of the accent's hue. */
+export type BackgroundLook = 'neutral' | 'warm' | 'tinted'
+
+/** The hue the warm tones take. */
+const WARM_HUE = 42
+
+/** The colours a look sets in a mode (all but the highlight, which stays the admin's); neutral sets none. */
+export function lookColours(look: BackgroundLook, mode: BrandMode, accent: string): Partial<Palette> {
+  if (look === 'neutral') return {}
+  const value = accent.trim()
+  const hue = look === 'warm' || !HEX.test(value) ? WARM_HUE : toHsl(value.toLowerCase())[0]
+  const tone = (s: number, l: number) => toHex(hue, s, l)
+  return mode === 'light'
+    ? {
+        background: tone(0.22, 0.955),
+        card: tone(0.3, 0.98),
+        sidebar: tone(0.2, 0.92),
+        muted: tone(0.18, 0.9),
+        border: tone(0.15, 0.84),
+        input: tone(0.13, 0.8),
+        foreground: tone(0.2, 0.12),
+        mutedForeground: tone(0.08, 0.37),
+        sidebarForeground: tone(0.15, 0.18),
+      }
+    : {
+        background: tone(0.06, 0.08),
+        card: tone(0.06, 0.11),
+        sidebar: tone(0.06, 0.07),
+        muted: tone(0.06, 0.15),
+        border: tone(0.05, 0.17),
+        input: tone(0.05, 0.21),
+        foreground: tone(0.1, 0.91),
+        mutedForeground: tone(0.05, 0.62),
+        sidebarForeground: tone(0.07, 0.8),
+      }
+}
+
+/** Which look a brand's colours are, or `null` when they are the admin's own. */
+export function lookOf(light: Partial<Record<SurfaceKey, string>>, dark: Partial<Record<SurfaceKey, string>>, accent: string): BackgroundLook | null {
+  const same = (typed: Partial<Record<SurfaceKey, string>>, want: Partial<Palette>) =>
+    (Object.keys(DEFAULT_SURFACES.light) as SurfaceKey[]).every((key) => key === 'highlight' || (typed[key]?.trim().toLowerCase() ?? '') === (want[key] ?? ''))
+  const looks: BackgroundLook[] = ['neutral', 'warm', 'tinted']
+  return looks.find((look) => same(light, lookColours(look, 'light', accent)) && same(dark, lookColours(look, 'dark', accent))) ?? null
+}
