@@ -23,6 +23,9 @@ const (
 	StateSending State = "sending"
 	StateFailed  State = "failed"
 	StateSent    State = "sent"
+	// StateHeld is a message handed to the bundled mox, which holds it in
+	// its queue until SendAt and sends it itself.
+	StateHeld State = "held"
 )
 
 // Failure is why a failed message didn't go out.
@@ -75,6 +78,9 @@ type Scheduled struct {
 	ClaimedAt time.Time
 	Origin    *Origin
 	CreatedAt time.Time
+	// QueueID is mox's id of a held message's submission; 0 when the row
+	// isn't held, or mox's id couldn't be learned.
+	QueueID int64
 }
 
 // Store keeps the schedules in Postgres.
@@ -89,7 +95,7 @@ func NewStore(pool *pgxpool.Pool) *Store {
 
 const columns = `id, user_id, account_id, folder, uid_validity, uid, send_at, state, failure,
 	attempts, next_attempt_at, claimed_at, origin_folder, origin_uid, origin_uid_validity,
-	origin_kind, created_at`
+	origin_kind, created_at, queue_id`
 
 // scan reads one row selected with columns.
 func scan(row pgx.Row) (Scheduled, error) {
@@ -101,10 +107,11 @@ func scan(row pgx.Row) (Scheduled, error) {
 		originFolder            *string
 		originUID, originUIDVal *int64
 		originKind              *string
+		queueID                 *int64
 	)
 	err := row.Scan(&s.ID, &s.UserID, &s.AccountID, &s.Folder, &uidValidity, &uid, &s.SendAt,
 		&s.State, &failure, &s.Attempts, &s.NextAttemptAt, &claimedAt, &originFolder,
-		&originUID, &originUIDVal, &originKind, &s.CreatedAt)
+		&originUID, &originUIDVal, &originKind, &s.CreatedAt, &queueID)
 	if err != nil {
 		return Scheduled{}, err
 	}
@@ -114,6 +121,9 @@ func scan(row pgx.Row) (Scheduled, error) {
 	}
 	if claimedAt != nil {
 		s.ClaimedAt = *claimedAt
+	}
+	if queueID != nil {
+		s.QueueID = *queueID
 	}
 	if originFolder != nil && originUID != nil && originUIDVal != nil && originKind != nil {
 		s.Origin = &Origin{Folder: *originFolder, UID: uint32(*originUID), UIDValidity: uint32(*originUIDVal), Kind: *originKind}
@@ -148,9 +158,9 @@ func bySendAt(a, b Scheduled) int {
 }
 
 // Insert saves a new schedule for a message just appended to its folder. It
-// starts waiting, first due at SendAt. ID, State, Failure, Attempts,
-// NextAttemptAt, ClaimedAt and CreatedAt in s are ignored; the stored row is
-// returned.
+// starts waiting, first due at SendAt, or held with QueueID when s.State is
+// StateHeld. ID, Failure, Attempts, NextAttemptAt, ClaimedAt and CreatedAt
+// in s are ignored; the stored row is returned.
 func (st *Store) Insert(ctx context.Context, s Scheduled) (Scheduled, error) {
 	var originFolder, originKind *string
 	var originUID, originUIDVal *int64
@@ -158,13 +168,21 @@ func (st *Store) Insert(ctx context.Context, s Scheduled) (Scheduled, error) {
 		uid, val := int64(o.UID), int64(o.UIDValidity)
 		originFolder, originUID, originUIDVal, originKind = &o.Folder, &uid, &val, &o.Kind
 	}
+	state := StateWaiting
+	var queueID *int64
+	if s.State == StateHeld {
+		state = StateHeld
+		if s.QueueID != 0 {
+			queueID = &s.QueueID
+		}
+	}
 	row := st.pool.QueryRow(ctx, `
 		INSERT INTO scheduled_sends (user_id, account_id, folder, uid_validity, uid, send_at,
-			state, next_attempt_at, origin_folder, origin_uid, origin_uid_validity, origin_kind)
-		VALUES ($1, $2, $3, $4, $5, $6, 'waiting', $6, $7, $8, $9, $10)
+			state, next_attempt_at, origin_folder, origin_uid, origin_uid_validity, origin_kind, queue_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $11, $6, $7, $8, $9, $10, $12)
 		RETURNING `+columns,
 		s.UserID, s.AccountID, s.Folder, int64(s.UIDValidity), int64(s.UID), s.SendAt,
-		originFolder, originUID, originUIDVal, originKind)
+		originFolder, originUID, originUIDVal, originKind, string(state), queueID)
 	out, err := scan(row)
 	if err != nil {
 		return Scheduled{}, fmt.Errorf("schedule: insert: %w", err)
@@ -339,15 +357,16 @@ func (st *Store) GetByUID(ctx context.Context, accountID string, uid uint32) (Sc
 }
 
 // DeleteByUID removes the schedule of accountID's message uid and returns
-// it, so the caller can move the message out of Scheduled. A row being sent
-// can't be cancelled: it returns ErrBusy. ErrNotFound when there is none.
+// it, so the caller can move the message out of Scheduled; a held one must
+// then be taken back from mox. A row being sent can't be cancelled: it
+// returns ErrBusy. ErrNotFound when there is none.
 func (st *Store) DeleteByUID(ctx context.Context, accountID string, uid uint32) (Scheduled, error) {
 	row := st.pool.QueryRow(ctx, `
 		DELETE FROM scheduled_sends
 		WHERE id = (
 			SELECT id FROM scheduled_sends WHERE account_id = $1 AND uid = $2
 			ORDER BY created_at DESC LIMIT 1
-		) AND state IN ('waiting', 'failed')
+		) AND state IN ('waiting', 'failed', 'held')
 		RETURNING `+columns, accountID, int64(uid))
 	s, err := scan(row)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -357,4 +376,40 @@ func (st *Store) DeleteByUID(ctx context.Context, accountID string, uid uint32) 
 		return Scheduled{}, fmt.Errorf("schedule: delete: %w", err)
 	}
 	return s, nil
+}
+
+// DueHeld returns up to limit held rows due by now, earliest first: their
+// send time has passed, or they were released early. Mox sends them; the
+// scheduler only asks whether it has.
+func (st *Store) DueHeld(ctx context.Context, now time.Time, limit int) ([]Scheduled, error) {
+	rows, err := st.pool.Query(ctx, `
+		SELECT `+columns+` FROM scheduled_sends
+		WHERE state = 'held' AND next_attempt_at <= $1
+		ORDER BY send_at, uid
+		LIMIT $2`, now, limit)
+	if err != nil {
+		return nil, fmt.Errorf("schedule: due held: %w", err)
+	}
+	held, err := collect(rows)
+	if err != nil {
+		return nil, fmt.Errorf("schedule: due held: %w", err)
+	}
+	return held, nil
+}
+
+// MarkHeldSent records that mox sent a held row, so only one scheduler
+// tidies up after it. ErrNotFound when the row is no longer held: cancelled
+// meanwhile, or taken by another scheduler.
+func (st *Store) MarkHeldSent(ctx context.Context, id string) error {
+	return st.update(ctx, "mark held sent", `
+		UPDATE scheduled_sends SET state = 'sent'
+		WHERE id = $1 AND state = 'held'`, id)
+}
+
+// Release makes a held row due at now, after mox was asked to send it at
+// once, so the scheduler tidies up after it without waiting for its time.
+func (st *Store) Release(ctx context.Context, id string, now time.Time) error {
+	return st.update(ctx, "release", `
+		UPDATE scheduled_sends SET next_attempt_at = $2
+		WHERE id = $1 AND state = 'held'`, id, now)
 }

@@ -599,7 +599,7 @@ func (c *Client) accountCallUpTo(ctx context.Context, step, endpoint, accessToke
 	known := map[int]map[string]error{
 		http.StatusUnauthorized: {"invalid_token": ErrInvalidToken},
 		http.StatusForbidden:    {"setup_required": ErrSetupRequired, "factor_required": ErrFactorNeeded},
-		http.StatusConflict:     {"exists": ErrExists, "last_factor": ErrLastFactor, "no_passkey": ErrNoPasskey},
+		http.StatusConflict:     {"exists": ErrExists, "last_factor": ErrLastFactor, "no_passkey": ErrNoPasskey, "sending": ErrSending},
 		http.StatusNotFound:     {"not_found": ErrNotFound},
 		http.StatusBadRequest: {
 			"invalid_address":    ErrInvalidAddress,

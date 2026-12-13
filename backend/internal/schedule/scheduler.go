@@ -53,6 +53,11 @@ type Rows interface {
 	Retry(ctx context.Context, id string, nextAttemptAt time.Time, attempts int) error
 	Delete(ctx context.Context, id string) error
 	RecoverStale(ctx context.Context, claimedBefore time.Time) ([]Scheduled, error)
+	// The held path's.
+	GetByUID(ctx context.Context, accountID string, uid uint32) (Scheduled, error)
+	DueHeld(ctx context.Context, now time.Time, limit int) ([]Scheduled, error)
+	MarkHeldSent(ctx context.Context, id string) error
+	Release(ctx context.Context, id string, now time.Time) error
 }
 
 // Mailbox is what sending needs from a session on the account's mail
@@ -78,9 +83,10 @@ type Accounts interface {
 	Outgoing(ctx context.Context, userID, accountID string) (smtp.SMTPConfig, error)
 }
 
-// Relay hands composed bytes to SMTP; *smtp.Client is the real one.
+// Relay hands composed bytes to SMTP, for the server to hold until
+// holdUntil when it isn't zero; *smtp.Client is the real one.
 type Relay interface {
-	SendRaw(ctx context.Context, cfg smtp.SMTPConfig, from string, rcpts []string, raw []byte) error
+	SendRaw(ctx context.Context, cfg smtp.SMTPConfig, from string, rcpts []string, raw []byte, holdUntil time.Time) error
 }
 
 // Notifier tells a person a message wasn't sent; *push.Manager is the real
@@ -96,6 +102,9 @@ type Scheduler struct {
 	relay    Relay
 	notifier Notifier
 	logger   *slog.Logger
+	// queue and onMox are the held path's (WithHold); queue is nil without.
+	queue Queue
+	onMox func(ctx context.Context, userID, accountID string) (bool, error)
 
 	// Tunables, replaced by tests.
 	now      func() time.Time
@@ -116,11 +125,11 @@ type Scheduler struct {
 
 // New returns a scheduler; nothing runs until Start. notifier may be nil,
 // when pushes are off.
-func New(rows Rows, accounts Accounts, relay Relay, notifier Notifier, logger *slog.Logger) *Scheduler {
+func New(rows Rows, accounts Accounts, relay Relay, notifier Notifier, logger *slog.Logger, opts ...Option) *Scheduler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Scheduler{
+	s := &Scheduler{
 		rows:     rows,
 		accounts: accounts,
 		relay:    relay,
@@ -131,6 +140,10 @@ func New(rows Rows, accounts Accounts, relay Relay, notifier Notifier, logger *s
 		slots:    make(chan struct{}, maxInFlight),
 		loopDone: make(chan struct{}),
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Start begins looking for due messages. Sends end when ctx does or at Stop.
@@ -181,8 +194,18 @@ func (s *Scheduler) Stop(ctx context.Context) {
 
 // SendNow sends accountID's scheduled message uid at once, whether it was
 // waiting or had failed. It returns when the send has started: ErrNotFound
-// when there's no schedule, ErrBusy when it's already being sent.
+// when there's no schedule, ErrBusy when it's already being sent. A message
+// mox holds is released: mox sends it.
 func (s *Scheduler) SendNow(ctx context.Context, accountID string, uid uint32) error {
+	if s.queue != nil {
+		row, err := s.rows.GetByUID(ctx, accountID, uid)
+		if err != nil {
+			return err
+		}
+		if row.State == StateHeld {
+			return s.release(ctx, row)
+		}
+	}
 	sendCtx, ok := s.begin()
 	if !ok {
 		return ErrStopped
@@ -224,10 +247,12 @@ func (s *Scheduler) loop(ctx context.Context) {
 	}
 }
 
-// tick fails the sends a stopped scheduler left behind, then claims as many
+// tick fails the sends a stopped scheduler left behind, tidies up after the
+// held messages mox sent, then claims as many
 // due messages as there are free slots and starts sending them.
 func (s *Scheduler) tick(ctx context.Context) {
 	s.recoverStale(ctx)
+	s.tidyHeld(ctx)
 
 	free := s.takeSlots()
 	if free == 0 {
@@ -340,7 +365,7 @@ func (s *Scheduler) send(ctx context.Context, row Scheduled) {
 		s.fail(ctx, log, row, raw, FailureRejected, err)
 		return
 	}
-	if err := s.relay.SendRaw(ctx, cfg, from, rcpts, out); err != nil {
+	if err := s.relay.SendRaw(ctx, cfg, from, rcpts, out, time.Time{}); err != nil {
 		s.settle(ctx, log, row, raw, err, true)
 		return
 	}

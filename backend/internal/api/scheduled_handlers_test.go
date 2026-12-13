@@ -30,7 +30,10 @@ func (f *fakeScheduleStore) Insert(ctx context.Context, s schedule.Scheduled) (s
 	if f.insertErr != nil {
 		return schedule.Scheduled{}, f.insertErr
 	}
-	s.ID, s.State = "row", schedule.StateWaiting
+	s.ID = "row"
+	if s.State != schedule.StateHeld {
+		s.State, s.QueueID = schedule.StateWaiting, 0
+	}
 	f.rows = append(f.rows, s)
 	return s, nil
 }
@@ -60,6 +63,26 @@ func (f *fakeScheduleStore) DeleteByUID(ctx context.Context, accountID string, u
 type fakeScheduleSender struct {
 	err error
 	got []uint32
+	// holdID and holdErr answer Hold; without either it answers
+	// schedule.ErrNotHeld, as for an account on another server.
+	holdID      int64
+	holdErr     error
+	held        []time.Time
+	takeBackErr error
+	takenBack   []int64
+}
+
+func (f *fakeScheduleSender) Hold(ctx context.Context, userID, accountID string, cfg smtp.SMTPConfig, raw []byte, sendAt time.Time) (int64, error) {
+	if f.holdID == 0 && f.holdErr == nil {
+		return 0, schedule.ErrNotHeld
+	}
+	f.held = append(f.held, sendAt)
+	return f.holdID, f.holdErr
+}
+
+func (f *fakeScheduleSender) TakeBack(ctx context.Context, row schedule.Scheduled) error {
+	f.takenBack = append(f.takenBack, row.QueueID)
+	return f.takeBackErr
 }
 
 func (f *fakeScheduleSender) SendNow(ctx context.Context, accountID string, uid uint32) error {
@@ -335,6 +358,119 @@ func TestCancelScheduled(t *testing.T) {
 		}
 		if len(f.store.rows) != 1 || f.store.rows[0].UID != 12 {
 			t.Errorf("rows %v, want the schedule restored", f.store.rows)
+		}
+	})
+}
+
+func TestScheduleMessage_HeldByMox(t *testing.T) {
+	t.Parallel()
+	f := newScheduledFixture()
+	f.sender.holdID = 41
+	sendAt := inAnHour()
+	got := f.do(t, http.MethodPost, scheduledPath, scheduleBody(sendAt, ""))
+	if got["status"] != float64(http.StatusCreated) || got["uid"] != float64(12) {
+		t.Fatalf("response %v, want 201 uid 12", got)
+	}
+	if len(f.sender.held) != 1 || f.sender.held[0].Format(time.RFC3339) != sendAt {
+		t.Errorf("held %v, want once until %s", f.sender.held, sendAt)
+	}
+	if len(f.store.rows) != 1 || f.store.rows[0].State != schedule.StateHeld || f.store.rows[0].QueueID != 41 {
+		t.Errorf("rows %+v, want one held with queue id 41", f.store.rows)
+	}
+}
+
+func TestScheduleMessage_HoldRefusedRemovesTheCopy(t *testing.T) {
+	t.Parallel()
+	f := newScheduledFixture()
+	f.sender.holdErr = &smtp.SendRejected{Err: errors.New("550 no")}
+	var removed []uint32
+	f.engine.DeleteUIDFunc = func(folder string, uid, uidValidity uint32) error {
+		removed = append(removed, uid)
+		return nil
+	}
+	got := f.do(t, http.MethodPost, scheduledPath, scheduleBody(inAnHour(), ""))
+	if got["status"] != float64(http.StatusUnprocessableEntity) || got["error"] != "send_rejected" {
+		t.Fatalf("response %v, want 422 send_rejected as Send answers", got)
+	}
+	if !slices.Equal(removed, []uint32{12}) || len(f.store.rows) != 0 {
+		t.Errorf("removed %v, rows %v; want the copy removed and no row", removed, f.store.rows)
+	}
+}
+
+func TestScheduleMessage_HeldButNotRecordedIsTakenBack(t *testing.T) {
+	t.Parallel()
+	f := newScheduledFixture()
+	f.sender.holdID = 41
+	f.store.insertErr = errors.New("database down")
+	f.engine.DeleteUIDFunc = func(string, uint32, uint32) error { return nil }
+	got := f.do(t, http.MethodPost, scheduledPath, scheduleBody(inAnHour(), ""))
+	if got["status"] != float64(http.StatusInternalServerError) {
+		t.Fatalf("response %v, want 500", got)
+	}
+	if !slices.Equal(f.sender.takenBack, []int64{41}) {
+		t.Errorf("taken back %v, want 41", f.sender.takenBack)
+	}
+}
+
+func TestListScheduled_HeldShowsWaiting(t *testing.T) {
+	t.Parallel()
+	f := newScheduledFixture()
+	f.engine.FindFolderFunc = func(string) (string, error) { return "Scheduled", nil }
+	f.store.rows = []schedule.Scheduled{{UID: 12, UIDValidity: 3, SendAt: time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC), State: schedule.StateHeld, QueueID: 41}}
+	h := withTestUser(NewScheduledHandlers(f.store, f.sender, f.smtp, fixedImapResolver(f.engine), NewAccountLocks()), auth.User{ID: "user-1"})
+	rec := doDraftRequest(t, h, http.MethodGet, scheduledPath, "")
+	want := `{"folder":"Scheduled","items":[{"uid":12,"uidValidity":3,"sendAt":"2026-11-28T08:00:00Z","state":"waiting","failure":null}]}`
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("status %d body\n%s\nwant\n%s", rec.Code, rec.Body.String(), want)
+	}
+}
+
+func TestCancelScheduled_Held(t *testing.T) {
+	t.Parallel()
+	held := schedule.Scheduled{UID: 12, UIDValidity: 3, Folder: "Scheduled", State: schedule.StateHeld, QueueID: 41, SendAt: time.Now().Add(time.Hour)}
+
+	t.Run("taken back, then moved to Drafts", func(t *testing.T) {
+		f := newScheduledFixture()
+		f.store.rows = []schedule.Scheduled{held}
+		f.engine.MoveToDraftsFunc = func(string, uint32, uint32) (uint32, error) { return 41, nil }
+		got := f.do(t, http.MethodPost, scheduledPath+"/12/cancel", "")
+		if got["status"] != float64(http.StatusOK) || got["draftUid"] != float64(41) {
+			t.Fatalf("response %v, want 200 draftUid 41", got)
+		}
+		if !slices.Equal(f.sender.takenBack, []int64{41}) || len(f.store.rows) != 0 {
+			t.Errorf("taken back %v, rows %v; want 41 and no row", f.sender.takenBack, f.store.rows)
+		}
+	})
+
+	t.Run("already sending", func(t *testing.T) {
+		f := newScheduledFixture()
+		f.store.rows = []schedule.Scheduled{held}
+		f.sender.takeBackErr = schedule.ErrAlreadySending
+		f.engine.MoveToDraftsFunc = func(string, uint32, uint32) (uint32, error) {
+			t.Error("moved to Drafts while mox sends it")
+			return 0, nil
+		}
+		got := f.do(t, http.MethodPost, scheduledPath+"/12/cancel", "")
+		if got["status"] != float64(http.StatusConflict) || got["error"] != "already_sending" {
+			t.Fatalf("response %v, want 409 already_sending", got)
+		}
+		if len(f.store.rows) != 1 || f.store.rows[0].State != schedule.StateHeld || f.store.rows[0].QueueID != 41 {
+			t.Errorf("rows %+v, want the held row kept", f.store.rows)
+		}
+	})
+
+	t.Run("taken back, not moved: the webmail sends it", func(t *testing.T) {
+		f := newScheduledFixture()
+		f.store.rows = []schedule.Scheduled{held}
+		f.engine.MoveToDraftsFunc = func(string, uint32, uint32) (uint32, error) {
+			return 0, &imap.ErrUnavailable{Err: errors.New("connection reset")}
+		}
+		got := f.do(t, http.MethodPost, scheduledPath+"/12/cancel", "")
+		if got["status"] != float64(http.StatusBadGateway) {
+			t.Fatalf("response %v, want 502", got)
+		}
+		if len(f.store.rows) != 1 || f.store.rows[0].State != schedule.StateWaiting || f.store.rows[0].QueueID != 0 {
+			t.Errorf("rows %+v, want it back waiting", f.store.rows)
 		}
 	})
 }

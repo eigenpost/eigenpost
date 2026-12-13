@@ -798,7 +798,18 @@ func main() {
 			}
 			scheduleStore := schedule.NewStore(dbPool)
 			accounts := scheduleAccounts{getAccount: store.GetMailAccount, creds: creds, dialFor: dialFor, pool: imapPool}
-			scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger)
+			var scheduleOpts []schedule.Option
+			if idTokens != nil {
+				// Mailboxes on the bundled mox: mox holds their scheduled mail.
+				scheduleOpts = append(scheduleOpts, schedule.WithHold(idTokens, func(ctx context.Context, userID, accountID string) (bool, error) {
+					account, err := store.GetMailAccount(ctx, userID, accountID)
+					if err != nil {
+						return false, err
+					}
+					return creds.signsInWithTokens(account), nil
+				}))
+			}
+			scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger, scheduleOpts...)
 			scheduler.Start(context.Background())
 			scheduledHandler := requireAuth(api.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
 			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled", scheduledHandler)

@@ -4,6 +4,11 @@ A scheduled message is stored on the mail server, in a folder named `Scheduled`,
 keeps only where it is, when to send it and its state, never its subject, body or addresses. The backend sends it at
 `sendAt` whether or not the person is online.
 
+On Eigenpost's own mail server (mox), the message is also handed to the mail server at once, which holds it in its
+queue and sends it at `sendAt` itself, so it goes out with the webmail stopped. The shape of every route is the same:
+the list shows such a message as `waiting` until it has gone. Cancel takes it back from the mail server first, and
+Send now asks the mail server to send it at once. Other servers keep the backend's own sending.
+
 Every route needs the access token and that the account is the caller's.
 
 ## Routes
@@ -24,7 +29,8 @@ Every route needs the access token and that the account is the caller's.
 - `400 invalid_request` with field `sendAt`: missing, not RFC 3339, less than 60 s ahead, or more than a year ahead;
 - send's own validation errors: recipients, size limits, `409 smtp_not_configured`;
 - `404 not_found`: no schedule for that UID;
-- `409 schedule_busy`: send now or cancel on a message being sent.
+- `409 schedule_busy`: send now or cancel on a message being sent;
+- `409 already_sending`: cancel (and so Edit) on a message the mail server has started sending, or already sent.
 
 ## Failure reasons
 
