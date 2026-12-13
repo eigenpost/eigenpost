@@ -285,6 +285,17 @@ func (s *Server) factorList(p params) (any, *refusal) {
 	return out, nil
 }
 
+// factorAddresses answers which addresses deliver to an account with a factor.
+func (s *Server) factorAddresses(p params) (any, *refusal) {
+	out := []string{}
+	for _, address := range p.strs(0) {
+		if a := s.accounts[s.addresses[canonical(address)]]; a != nil && len(a.factors) > 0 {
+			out = append(out, address)
+		}
+	}
+	return out, nil
+}
+
 // factorsReset removes every factor, and as mox does, the app passwords.
 func (s *Server) factorsReset(p params) (any, *refusal) {
 	a := s.accounts[p.str(0)]
@@ -594,6 +605,7 @@ var functions = map[string]function{
 	"AppPasswordAdd":                {3, (*Server).appPasswordAdd},
 	"Factors":                       {1, (*Server).factorList},
 	"FactorsReset":                  {1, (*Server).factorsReset},
+	"FactorAddresses":               {1, (*Server).factorAddresses},
 	"DomainSecondFactorSave":        {2, (*Server).domainSecondFactorSave},
 }
 
@@ -601,7 +613,7 @@ var functions = map[string]function{
 var forkOnly = map[string]bool{
 	"AccountSystemSave": true, "SendKeyCreate": true, "SendKeys": true, "SendKeyRemove": true,
 	"AppPasswords": true, "AppPasswordRemove": true, "AppPasswordAdd": true,
-	"Factors": true, "FactorsReset": true, "DomainSecondFactorSave": true,
+	"Factors": true, "FactorsReset": true, "FactorAddresses": true, "DomainSecondFactorSave": true,
 }
 
 // noSuchAccount is how the fork's system and send key calls refuse an

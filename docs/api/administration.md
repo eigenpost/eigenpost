@@ -265,7 +265,7 @@ are `null` when not applicable. Overview never waits on DNS: domain items come f
 
 | Method and path | Body / answer |
 |---|---|
-| `GET users` | `[{id, address, administrator, twoFactor, createdAt}]`, administrators first then by address |
+| `GET users` | `[{id, address, administrator, twoFactor, twoFactorOnServer, createdAt}]`, administrators first then by address. `twoFactor` is on when Eigenpost or the bundled mail server keeps a factor; `twoFactorOnServer` when the mail server does, so its mailbox page resets it |
 | `PUT users/{id}/administrator` | `{administrator: bool}` → 204; `409 last_administrator` when it would leave none |
 | `POST users/{id}/2fa/disable` | as today |
 | `POST users/{id}/sign-out` | → 204, ends every session of that person; on oneself, this session too |

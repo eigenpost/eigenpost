@@ -20,8 +20,8 @@ beforeEach(() => {
   localStorage.clear()
   vi.mocked(listDomains).mockResolvedValue([domain('example.org')])
   vi.mocked(listUsers).mockResolvedValue([
-    { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, createdAt: '2026-01-01T00:00:00Z' },
-    { id: 'u2', address: 'bob@example.org', administrator: true, twoFactor: true, createdAt: '2026-01-01T00:00:00Z' },
+    { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, twoFactorOnServer: false, createdAt: '2026-01-01T00:00:00Z' },
+    { id: 'u2', address: 'bob@example.org', administrator: true, twoFactor: true, twoFactorOnServer: false, createdAt: '2026-01-01T00:00:00Z' },
   ])
 })
 

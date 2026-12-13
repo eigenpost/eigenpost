@@ -394,6 +394,16 @@ func (m *Mox) Factors(ctx context.Context, name string) ([]Factor, error) {
 	return out, nil
 }
 
+// FactorAddresses answers which of the addresses deliver to a mailbox with a
+// second factor, in one call. ErrNotSupported on a mox without it.
+func (m *Mox) FactorAddresses(ctx context.Context, addresses []string) ([]string, error) {
+	var answer []string
+	if err := m.call(ctx, "FactorAddresses", []any{addresses}, &answer); err != nil {
+		return nil, err
+	}
+	return answer, nil
+}
+
 // ResetFactors removes every second factor and recovery code of the account,
 // for a person who lost them; the mail server also ends every session of the
 // account, removes its app passwords and tells the person. ErrNotSupported on
