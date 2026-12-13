@@ -38,11 +38,12 @@ func TestTrustedSenders_MoxMetadata_Integration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	defer func() {
+	// Cleanups run last first: this one after clearEntry's below.
+	t.Cleanup(func() {
 		if err := raw.Close(context.Background()); err != nil {
 			t.Errorf("close: %v", err)
 		}
-	}()
+	})
 	if ok, err := raw.MetadataAvailable(ctx); err != nil || !ok {
 		t.Fatalf("mox MetadataAvailable = %v, %v; want true", ok, err)
 	}
@@ -55,7 +56,9 @@ func TestTrustedSenders_MoxMetadata_Integration(t *testing.T) {
 	clearEntry()
 	t.Cleanup(clearEntry)
 
-	s := NewMailServerTrustedSenders(nil, open)
+	// The table is the fallback; nothing may land there for a mox account.
+	table := newMemTrustedSenders()
+	s := NewMailServerTrustedSenders(table, open)
 	for _, a := range []string{"carol@example.org", "bob@example.com"} {
 		if err := s.AddTrustedSender(ctx, "user-1", a); err != nil {
 			t.Fatalf("add %s: %v", a, err)
@@ -66,7 +69,11 @@ func TestTrustedSenders_MoxMetadata_Integration(t *testing.T) {
 		t.Fatalf("entry = %q, %v, %v; want the two addresses, sorted", value, ok, err)
 	}
 
-	second := NewMailServerTrustedSenders(nil, open)
+	if l, _ := table.ListTrustedSenders(ctx, "user-1"); len(l) != 0 {
+		t.Fatalf("table = %v, want nothing kept outside mox", l)
+	}
+
+	second := NewMailServerTrustedSenders(table, open)
 	if err := second.RemoveTrustedSender(ctx, "user-1", "bob@example.com"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
