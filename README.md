@@ -127,6 +127,8 @@ database.
   port 25 is open.
 - mox sees every webmail sign-in as coming from the server itself, so its slowdown after failed
   sign-ins applies to everyone at once.
+- Each run replaces `compose.yaml`. Put your own changes, such as another logging driver, in
+  `compose.override.yaml` beside it: no run touches that file, and every run uses it.
 - Something wrong? `docker compose -f /opt/eigenpost/compose.yaml logs` shows the mail server and the
   webmail.
 

@@ -192,7 +192,12 @@ fi
 "$ENGINE" compose version >/dev/null 2>&1 || die "$ENGINE compose is not available; install the compose plugin"
 
 compose() {
-	"$ENGINE" compose --project-directory "$DIR" -f "$DIR/compose.yaml" --env-file "$DIR/.env" "$@"
+	# The operator's own additions, kept across runs, as `docker compose` in the folder reads them too.
+	if [ -f "$DIR/compose.override.yaml" ]; then
+		"$ENGINE" compose --project-directory "$DIR" -f "$DIR/compose.yaml" -f "$DIR/compose.override.yaml" --env-file "$DIR/.env" "$@"
+	else
+		"$ENGINE" compose --project-directory "$DIR" -f "$DIR/compose.yaml" --env-file "$DIR/.env" "$@"
+	fi
 }
 
 # --- Answers --------------------------------------------------------------------------------------
@@ -859,7 +864,8 @@ if [ -n "$NEW_SITES" ]; then
 	mv "$SITES_FILE.tmp" "$SITES_FILE"
 	say "sites.conf written"
 fi
-# The bundle's own file: replaced on every run, so an upgrade brings its changes.
+# The bundle's own file: replaced on every run, so an upgrade brings its changes. The operator's own
+# changes go in compose.override.yaml beside it, which no run touches.
 cp "$SRC/compose.yaml" "$DIR/compose.yaml"
 chmod 644 "$DIR/compose.yaml"
 
