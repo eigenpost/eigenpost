@@ -801,8 +801,8 @@ function BrandForm({
               <FoldCard id={`${id}-colours`} title={t('admin.brands.customColours')} open={folds.colours} onOpenChange={(open) => setFold('colours', open)}>
                 <div role="table" aria-label={t('admin.brands.customColours')} className="flex flex-col gap-3">
                   <div role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-end gap-3">
-                    <span role="columnheader" className="sr-only">
-                      {t('admin.brand.colour')}
+                    <span role="columnheader">
+                      <span className="sr-only">{t('admin.brand.colour')}</span>
                     </span>
                     {(['light', 'dark'] as const).map((mode) => (
                       <span key={mode} role="columnheader" className="flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
