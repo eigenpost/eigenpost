@@ -38,7 +38,7 @@ describe('Deliverability', () => {
   it('lists every domain’s reports, newest first', async () => {
     vi.mocked(listReports).mockImplementation(async (kind, domain) =>
       kind === 'dmarc'
-        ? [{ id: `${domain}-1`, domain, reporter: 'a.example.com', start: domain === 'example.org' ? '2026-11-01T00:00:00Z' : '2026-11-02T00:00:00Z', end: domain === 'example.org' ? '2026-11-02T00:00:00Z' : '2026-11-03T00:00:00Z', passed: 3, failed: 1 }]
+        ? [{ id: `${domain}-1`, domain, reporter: 'a.example.com', start: domain === 'example.org' ? '2026-11-01T00:00:00Z' : '2026-11-02T00:00:00Z', end: domain === 'example.org' ? '2026-11-02T00:00:00Z' : '2026-11-03T00:00:00Z', passed: 3, failed: 1, dkimFailed: 0 }]
         : [],
     )
     renderPage(<DeliverabilitySection />, '/deliverability')
@@ -55,8 +55,8 @@ describe('Deliverability', () => {
     vi.mocked(listReports).mockImplementation(async (kind, domain) =>
       kind === 'dmarc' && domain === 'example.org'
         ? [
-            { id: 'r1', domain, reporter: 'bad.example.com', start: '2026-11-02T00:00:00Z', end: '2026-11-03T00:00:00Z', passed: 9, failed: 4 },
-            { id: 'r2', domain, reporter: 'good.example.com', start: '2026-11-01T00:00:00Z', end: '2026-11-02T00:00:00Z', passed: 7, failed: 0 },
+            { id: 'r1', domain, reporter: 'bad.example.com', start: '2026-11-02T00:00:00Z', end: '2026-11-03T00:00:00Z', passed: 9, failed: 4, dkimFailed: 4 },
+            { id: 'r2', domain, reporter: 'good.example.com', start: '2026-11-01T00:00:00Z', end: '2026-11-02T00:00:00Z', passed: 7, failed: 0, dkimFailed: 0 },
           ]
         : [],
     )
@@ -65,6 +65,22 @@ describe('Deliverability', () => {
     const [bad, good] = within(dmarc).getAllByRole('row').slice(1)
     expect(within(bad!).getByText('4').closest('[data-slot="status-badge"]')).not.toBeNull()
     expect(within(good!).getByText('0').closest('[data-slot="status-badge"]')).toBeNull()
+  })
+
+  it('warns of DKIM failing even when SPF passed DMARC', async () => {
+    vi.mocked(listReports).mockImplementation(async (kind, domain) =>
+      kind === 'dmarc' && domain === 'example.org'
+        ? [
+            { id: 'r1', domain, reporter: 'outlook.example', start: '2026-11-02T00:00:00Z', end: '2026-11-03T00:00:00Z', passed: 4, failed: 0, dkimFailed: 2 },
+            { id: 'r2', domain, reporter: 'good.example.com', start: '2026-11-01T00:00:00Z', end: '2026-11-02T00:00:00Z', passed: 7, failed: 0, dkimFailed: 0 },
+          ]
+        : [],
+    )
+    renderPage(<DeliverabilitySection />, '/deliverability')
+    const dmarc = await screen.findByRole('table', { name: 'DMARC reports, last 30 days' })
+    const [mixed, good] = within(dmarc).getAllByRole('row').slice(1)
+    expect(within(mixed!).getByText('DKIM failed: 2')).toBeInTheDocument()
+    expect(within(good!).queryByText(/DKIM failed/)).toBeNull()
   })
 
   it('offers to set report addresses where none came, on the one domain’s Checks', async () => {

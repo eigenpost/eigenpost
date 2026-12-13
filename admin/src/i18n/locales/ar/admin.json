@@ -344,6 +344,7 @@
   "admin.deliverability.passed": "نجحت",
   "admin.deliverability.succeeded": "نجحت",
   "admin.deliverability.failed": "فشلت",
+  "admin.deliverability.dkimFailed": "فشل DKIM: {{n}}",
   "admin.deliverability.period": "الفترة",
   "admin.reports.dmarc": "تقرير DMARC",
   "admin.reports.tls": "تقرير TLS",

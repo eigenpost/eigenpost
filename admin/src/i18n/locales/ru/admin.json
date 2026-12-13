@@ -333,6 +333,7 @@
   "admin.deliverability.passed": "Пройдено",
   "admin.deliverability.succeeded": "Успешно",
   "admin.deliverability.failed": "Неудачно",
+  "admin.deliverability.dkimFailed": "DKIM не прошла: {{n}}",
   "admin.deliverability.period": "Период",
   "admin.reports.dmarc": "Отчёт DMARC",
   "admin.reports.tls": "Отчёт TLS",

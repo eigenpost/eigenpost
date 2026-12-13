@@ -83,6 +83,29 @@ func (d *domain) dkimRecords(name string) []string {
 	return out
 }
 
+// SignSimple makes the domain's keys sign in simple mode, as mox made them
+// before Eigenpost's build signed relaxed.
+func (s *Server) SignSimple(domainName string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name, sel := range s.domains[domainName].dkim {
+		sel.Canonicalization.HeaderRelaxed, sel.Canonicalization.BodyRelaxed = false, false
+		s.domains[domainName].dkim[name] = sel
+	}
+}
+
+// SignsRelaxed reports whether every key of the domain signs relaxed.
+func (s *Server) SignsRelaxed(domainName string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, sel := range s.domains[domainName].dkim {
+		if !sel.Canonicalization.HeaderRelaxed || !sel.Canonicalization.BodyRelaxed {
+			return false
+		}
+	}
+	return true
+}
+
 // DKIMSigning returns the selectors the domain signs with, in mox's order.
 func (s *Server) DKIMSigning(domainName string) []string {
 	s.mu.Lock()

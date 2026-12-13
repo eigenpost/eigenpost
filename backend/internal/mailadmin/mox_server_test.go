@@ -294,7 +294,7 @@ func TestMoxReportsOneByOne(t *testing.T) {
 	dmarc, err := m.DMARCReportList(ctx, "example.org", now.Add(-30*24*time.Hour), now)
 	must(t, "dmarc list", err)
 	want := []mailadmin.MoxReport{
-		{ID: newer, Domain: "example.org", Reporter: "example.com", Start: now.Add(-48 * time.Hour), End: now.Add(-24 * time.Hour), Passed: 10, Failed: 2},
+		{ID: newer, Domain: "example.org", Reporter: "example.com", Start: now.Add(-48 * time.Hour), End: now.Add(-24 * time.Hour), Passed: 10, Failed: 2, DKIMFailed: 2},
 		{ID: older, Domain: "example.org", Reporter: "example.net", Start: now.Add(-72 * time.Hour), End: now.Add(-48 * time.Hour), Passed: 5},
 	}
 	if !reflect.DeepEqual(dmarc, want) {

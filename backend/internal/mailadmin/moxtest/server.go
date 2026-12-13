@@ -65,6 +65,8 @@ type report struct {
 	domain, reporter string
 	at               time.Time
 	passed, failed   int64
+	// spfOnly passed DMARC through SPF while DKIM failed.
+	spfOnly int64
 }
 
 // SlowChecks holds every domain check until release is called, as a mox
@@ -190,6 +192,18 @@ func (s *Server) DMARCReport(domain, reporter string, at time.Time, passed, fail
 	s.lastReport++
 	s.dmarc = append(s.dmarc, report{id: s.lastReport, domain: domain, reporter: reporter, at: at, passed: passed, failed: failed})
 	return s.lastReport
+}
+
+// DMARCReportSPFOnly adds to report id n messages that passed DMARC through
+// SPF alone, their DKIM failing.
+func (s *Server) DMARCReportSPFOnly(id, n int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.dmarc {
+		if s.dmarc[i].id == id {
+			s.dmarc[i].spfOnly = n
+		}
+	}
 }
 
 // TLSReport records a TLS report reporter sent about domain, covering the
@@ -406,16 +420,20 @@ func (s *Server) dmarcReports(p params) (any, *refusal) {
 // dmarcReport is the report as mox stores it: a row that passed and one
 // that failed, from documentation addresses.
 func (r report) dmarcReport() map[string]any {
-	row := func(ip string, count int64, verdict, disposition string) map[string]any {
+	row := func(ip string, count int64, dkim, spf, disposition string) map[string]any {
 		return map[string]any{
 			"Row": map[string]any{"SourceIP": ip, "Count": count, "PolicyEvaluated": map[string]any{
-				"Disposition": disposition, "DKIM": verdict, "SPF": verdict,
+				"Disposition": disposition, "DKIM": dkim, "SPF": spf,
 			}},
 			"AuthResults": map[string]any{
-				"DKIM": []any{map[string]any{"Domain": r.domain, "Selector": "fake", "Result": verdict}},
-				"SPF":  []any{map[string]any{"Domain": r.domain, "Scope": "mfrom", "Result": verdict}},
+				"DKIM": []any{map[string]any{"Domain": r.domain, "Selector": "fake", "Result": dkim}},
+				"SPF":  []any{map[string]any{"Domain": r.domain, "Scope": "mfrom", "Result": spf}},
 			},
 		}
+	}
+	records := []any{row("192.0.2.1", r.passed, "pass", "pass", "none"), row("198.51.100.7", r.failed, "fail", "fail", "reject")}
+	if r.spfOnly > 0 {
+		records = append(records, row("192.0.2.1", r.spfOnly, "fail", "pass", "none"))
 	}
 	return map[string]any{
 		"ID": r.id, "Domain": r.domain, "FromDomain": r.domain,
@@ -424,7 +442,7 @@ func (r report) dmarcReport() map[string]any {
 			"DateRange": map[string]any{"Begin": r.at.Add(-24 * time.Hour).Unix(), "End": r.at.Unix()},
 		},
 		"PolicyPublished": map[string]any{"Domain": r.domain, "Policy": "reject", "SubdomainPolicy": "", "Percentage": 100},
-		"Records":         []any{row("192.0.2.1", r.passed, "pass", "none"), row("198.51.100.7", r.failed, "fail", "reject")},
+		"Records":         records,
 	}
 }
 

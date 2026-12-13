@@ -13,6 +13,8 @@ func TestReportLists(t *testing.T) {
 	at := time.Now().Add(-time.Hour).Truncate(time.Second).UTC()
 	older := f.fake.DMARCReport("example.org", "example.net", at.Add(-48*time.Hour), 40, 2)
 	newer := f.fake.DMARCReport("example.org", "example.com", at, 5, 0)
+	// Three more passed DMARC through SPF alone, their DKIM failing.
+	f.fake.DMARCReportSPFOnly(newer, 3)
 	f.fake.DMARCReport("example.net", "example.com", at, 7, 7)
 	tls := f.fake.TLSReport("example.org", "example.net", at, 12, 1)
 
@@ -20,11 +22,11 @@ func TestReportLists(t *testing.T) {
 	want := []any{
 		map[string]any{
 			"id": strconv.FormatInt(newer, 10), "domain": "example.org", "reporter": "example.com",
-			"start": rfc3339(at.Add(-24 * time.Hour)), "end": rfc3339(at), "passed": float64(5), "failed": float64(0),
+			"start": rfc3339(at.Add(-24 * time.Hour)), "end": rfc3339(at), "passed": float64(8), "failed": float64(0), "dkimFailed": float64(3),
 		},
 		map[string]any{
 			"id": strconv.FormatInt(older, 10), "domain": "example.org", "reporter": "example.net",
-			"start": rfc3339(at.Add(-72 * time.Hour)), "end": rfc3339(at.Add(-48 * time.Hour)), "passed": float64(40), "failed": float64(2),
+			"start": rfc3339(at.Add(-72 * time.Hour)), "end": rfc3339(at.Add(-48 * time.Hour)), "passed": float64(40), "failed": float64(2), "dkimFailed": float64(2),
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
