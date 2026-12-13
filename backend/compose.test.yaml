@@ -184,6 +184,8 @@ services:
       - ./migrations/0033_invitation_sender.up.sql:/docker-entrypoint-initdb.d/0033.sql:ro
       - ./migrations/0034_identity_sign_in.up.sql:/docker-entrypoint-initdb.d/0034.sql:ro
       - ./migrations/0035_device_setup_links.up.sql:/docker-entrypoint-initdb.d/0035.sql:ro
+      - ./migrations/0036_data_on_mail_server.up.sql:/docker-entrypoint-initdb.d/0036.sql:ro
+      - ./migrations/0037_brand_mark.up.sql:/docker-entrypoint-initdb.d/0037.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "eigenpost", "-d", "eigenpost"]
       interval: 2s
