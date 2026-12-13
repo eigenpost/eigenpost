@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// scheduledService answers the scheduled/* calls as the contract
-// (specs 069, mox-scheduled.md) has them, for alice's token only.
+// scheduledService answers the scheduled/* calls as Eigenpost's mox does,
+// for alice's token only.
 func scheduledService(t *testing.T) *Client {
 	t.Helper()
 	mux := http.NewServeMux()
