@@ -88,6 +88,7 @@ func TestPostgresRows_Integration(t *testing.T) {
 	variants, err := s.Create(ctx, Row{
 		Name: name + " variants", Accent: "#0a66c2", AccentDark: "#ffd500", LogoHeight: 28,
 		LogoDark: testPNG, LogoDarkType: LogoPNG, Icon: testPNG, Favicon: testPNG, FaviconType: LogoPNG,
+		Mark: testPNG, MarkType: LogoPNG, MarkDark: testPNG, MarkDarkType: LogoPNG,
 		Surfaces: &config.BrandSurfaces{Background: "#030303"}, SurfacesLight: &config.BrandSurfaces{Background: "#fbfaf7"},
 	})
 	if err != nil {
@@ -99,7 +100,8 @@ func TestPostgresRows_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, ok := read.Stored(variants); !ok || got.AccentDark != "#ffd500" || got.LogoHeight != 28 || string(got.Icon) != string(testPNG) ||
-		got.FaviconType != LogoPNG || got.LogoDarkType != LogoPNG || got.Surfaces == nil || got.Surfaces.Background != "#030303" ||
+		got.FaviconType != LogoPNG || got.LogoDarkType != LogoPNG ||
+		string(got.Mark) != string(testPNG) || got.MarkType != LogoPNG || got.MarkDarkType != LogoPNG || got.Surfaces == nil || got.Surfaces.Background != "#030303" ||
 		got.SurfacesLight == nil || got.SurfacesLight.Background != "#fbfaf7" {
 		t.Errorf("variants read back = %+v", got)
 	}

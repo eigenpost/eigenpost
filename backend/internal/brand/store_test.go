@@ -380,3 +380,71 @@ func TestCheckLogo(t *testing.T) {
 		}
 	}
 }
+
+// The mark's fallbacks, as the contract's mark vectors pin them
+// (docs/api/pages-and-branding.md): mark, else app icon, else full logo; dark
+// mode takes the dark mark, else the light mark, else the icon, else the dark
+// logo, else the logo. Each file is served under /brand/logo/ or /brand/icon/.
+func TestMarkVectors(t *testing.T) {
+	t.Parallel()
+	s, _ := openStore(t)
+	h := Handler(s, "")
+	png := func(b byte) []byte { return append(append([]byte{}, testPNG...), b) }
+	files := map[string][]byte{"mark": png(1), "markDark": png(2), "icon": png(3), "logo": png(4), "logoDark": png(5)}
+	for i, v := range []struct {
+		has            []string
+		light, dark    string // the file each mode shows, "" for none
+		ownLight, ownD string // what the admin app shows as the brand's own mark
+	}{
+		{[]string{"mark", "markDark", "icon", "logo", "logoDark"}, "mark", "markDark", "mark", "markDark"},
+		{[]string{"mark", "icon", "logo", "logoDark"}, "mark", "mark", "mark", ""},
+		{[]string{"markDark", "logo"}, "logo", "markDark", "", "markDark"},
+		{[]string{"icon", "logo", "logoDark"}, "icon", "icon", "", ""},
+		{[]string{"logo", "logoDark"}, "logo", "logoDark", "", ""},
+		{[]string{"logo"}, "logo", "logo", "", ""},
+		{nil, "", "", "", ""},
+	} {
+		row := Row{Name: fmt.Sprintf("Vector %d", i)}
+		for _, f := range v.has {
+			switch f {
+			case "mark":
+				row.Mark, row.MarkType = files[f], LogoPNG
+			case "markDark":
+				row.MarkDark, row.MarkDarkType = files[f], LogoPNG
+			case "icon":
+				row.Icon = files[f]
+			case "logo":
+				row.Logo, row.LogoType = files[f], LogoPNG
+			case "logoDark":
+				row.LogoDark, row.LogoDarkType = files[f], LogoPNG
+			}
+		}
+		id := create(t, s, row, nil, nil, nil)
+		listed, ok := s.Listed(id)
+		if !ok {
+			t.Fatalf("vector %d: brand not listed", i)
+		}
+		b := listed.Brand
+		served := func(url string) string {
+			if url == "" {
+				return ""
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://mail.example.com"+url, nil))
+			if rec.Code != http.StatusOK {
+				t.Errorf("vector %d: %s = %d", i, url, rec.Code)
+			}
+			for name, data := range files {
+				if rec.Body.String() == string(data) {
+					return name
+				}
+			}
+			return "?"
+		}
+		ownLight, ownDark := b.OwnMarkURLs()
+		got := [4]string{served(b.MarkURL), served(b.MarkDarkURL), served(ownLight), served(ownDark)}
+		if want := [4]string{v.light, v.dark, v.ownLight, v.ownD}; got != want {
+			t.Errorf("vector %d %v: light, dark, own light, own dark = %v, want %v", i, v.has, got, want)
+		}
+	}
+}

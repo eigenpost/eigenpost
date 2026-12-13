@@ -80,6 +80,8 @@ brand wins is pinned by the [brand choice vectors](#test-vectors-brand-choice).
   "logoDarkUrl": "/brand/logo/9b1e07",
   "iconUrl": "/brand/icon/3c8d11",
   "faviconUrl": "/brand/favicon/7d20aa",
+  "markUrl": "/brand/logo/51c0de",
+  "markDarkUrl": "/brand/logo/a83f42",
   "light": { "brand": "#0a66c2", "foreground": "#ffffff", "text": "#0a66c2" },
   "dark": null,
   "radius": "0.375rem",
@@ -90,7 +92,7 @@ brand wins is pinned by the [brand choice vectors](#test-vectors-brand-choice).
 }
 ```
 
-- `logoUrl`, `logoDarkUrl`, `iconUrl`, `faviconUrl`, `radius`, `logoHeight`, `language`, `surfaces` and `surfacesLight` are absent when
+- `logoUrl`, `logoDarkUrl`, `iconUrl`, `faviconUrl`, `markUrl`, `markDarkUrl`, `radius`, `logoHeight`, `language`, `surfaces` and `surfacesLight` are absent when
   not set, and so is any key of either surfaces object.
 - `surfaces` are the dark mode colours (as before); `surfacesLight`, the same keys, are light mode's. Besides the colours
   above, either may set `logoBackground`: a plate drawn behind the logo and the app's compact mark (padding and the
@@ -100,8 +102,13 @@ brand wins is pinned by the [brand choice vectors](#test-vectors-brand-choice).
   when set, instead of `#ffffff`.
 - `logoHeight` is the logo's height in CSS pixels where the full logo shows (sidebar, sign-in page), 16 to
   64; the logo keeps its proportions and is never wider than 240. Default 24.
-- In dark mode the app shows `logoDarkUrl`, else `logoUrl`; in light mode always `logoUrl`. Where there is no room
-  for a logo (a collapsed sidebar, a phone's top bar) it shows `iconUrl`, else the logo, else the name's first letter.
+- In dark mode the app shows `logoDarkUrl`, else `logoUrl`; in light mode always `logoUrl`. That is the full logo.
+- `markUrl` and `markDarkUrl` are the small square mark the sidebar shows, light and dark, collapsed or expanded,
+  and wherever there is no room for the full logo (a phone's top bar). The server resolves the fallbacks: the
+  brand's own mark, else `iconUrl`, else the full logo; in dark mode the dark mark, else the light mark, else
+  `iconUrl`, else `logoDarkUrl`, else `logoUrl` ([vectors](#test-vectors-mark)). Both are absent only when the brand
+  has none of these; then the app shows the name's first letter. The mark files are served under
+  `/brand/logo/{hash}`.
 - The browser tab's icon is `faviconUrl`, else `iconUrl`, else Eigenpost's; never the wide logo. `/brand/favicon/{hash}`
   is served like `/brand/logo/{hash}` (its type, the same sandboxing policy, immutable).
 - `dark` comes from the brand's dark accent when it has one, else from its accent, by the same reading rule.
@@ -121,6 +128,22 @@ brand wins is pinned by the [brand choice vectors](#test-vectors-brand-choice).
 | `#001f3f` | `#ffffff` | used | default |
 | `#ffd500` | `#000000` | default | used |
 | `#000000` | `#ffffff` | used | default |
+
+### Test vectors: mark
+
+What a brand has → `markUrl` and `markDarkUrl` in the brand object, and `markUrl` and `markDarkUrl` in the admin
+app's brand ([administration.md](administration.md)), which are only the brand's own mark files. "—" is absent in the
+brand object and `null` in the admin app.
+
+| Mark | Dark mark | Icon | Logo | Dark logo | `markUrl` | `markDarkUrl` | Admin `markUrl` | Admin `markDarkUrl` |
+|---|---|---|---|---|---|---|---|---|
+| yes | yes | yes | yes | yes | mark | dark mark | mark | dark mark |
+| yes | — | yes | yes | yes | mark | mark | mark | — |
+| — | yes | — | yes | — | logo | dark mark | — | dark mark |
+| — | — | yes | yes | yes | icon | icon | — | — |
+| — | — | — | yes | yes | logo | dark logo | — | — |
+| — | — | — | yes | — | logo | logo | — | — |
+| — | — | — | — | — | — | — | — | — |
 
 ### Test vectors: brand choice
 

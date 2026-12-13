@@ -78,13 +78,15 @@ func NewBrandAdminHandlers(d BrandAdmin) http.Handler {
 // brandJSON is a brand as the contract shows it: unset fields are null.
 func brandJSON(l brand.Listed) map[string]any {
 	b := l.Brand
+	// The editor shows the brand's own mark files, not what stands in for them.
+	markURL, markDarkURL := b.OwnMarkURLs()
 	out := map[string]any{
 		"id": l.ID, "name": b.Name, "language": nullable(b.Language),
 		"accent": nullable(b.BrandAccent()), "accentDark": nullable(b.BrandAccentDark()), "radius": nullable(b.Radius),
 		"logoHeight": nil, "surfaces": nil, "surfacesLight": nil,
 		"logoUrl": nullable(b.LogoURL), "logoDarkUrl": nullable(b.LogoDarkURL), "iconUrl": nullable(b.IconURL()),
-		"faviconUrl": nullable(b.FaviconURL),
-		"hosts":      nonNil(l.Hosts), "domains": nonNil(l.Domains), "users": nonNil(l.Users),
+		"faviconUrl": nullable(b.FaviconURL), "markUrl": nullable(markURL), "markDarkUrl": nullable(markDarkURL),
+		"hosts": nonNil(l.Hosts), "domains": nonNil(l.Domains), "users": nonNil(l.Users),
 	}
 	if b.LogoHeight != 0 {
 		out["logoHeight"] = b.LogoHeight
@@ -130,7 +132,7 @@ func (d BrandAdmin) answerBrand(w http.ResponseWriter, r *http.Request, status i
 }
 
 // maxBrandForm is every file a brand takes and room for the other fields.
-const maxBrandForm = 2*brand.MaxLogo + config.MaxBrandIcon + brand.MaxFavicon + 16<<10
+const maxBrandForm = 4*brand.MaxLogo + config.MaxBrandIcon + brand.MaxFavicon + 16<<10
 
 // brandFile is one file field of the brand form.
 type brandFile struct {
@@ -267,6 +269,8 @@ func brandForm(w http.ResponseWriter, r *http.Request, keep brand.Row) (brand.Ro
 	for _, f := range []brandFile{
 		{field: "logo", remove: "removeLogo", what: "logo", max: brand.MaxLogo, check: brand.CheckLogo, data: &row.Logo, dataType: &row.LogoType},
 		{field: "logoDark", remove: "removeLogoDark", what: "logo", max: brand.MaxLogo, check: brand.CheckLogo, data: &row.LogoDark, dataType: &row.LogoDarkType},
+		{field: "mark", remove: "removeMark", what: "mark", max: brand.MaxLogo, check: brand.CheckLogo, data: &row.Mark, dataType: &row.MarkType},
+		{field: "markDark", remove: "removeMarkDark", what: "mark", max: brand.MaxLogo, check: brand.CheckLogo, data: &row.MarkDark, dataType: &row.MarkDarkType},
 		{field: "icon", remove: "removeIcon", what: "icon", max: config.MaxBrandIcon, check: checkIcon, data: &row.Icon},
 		{field: "favicon", remove: "removeFavicon", what: "favicon", max: brand.MaxFavicon, check: brand.CheckFavicon, data: &row.Favicon, dataType: &row.FaviconType},
 	} {

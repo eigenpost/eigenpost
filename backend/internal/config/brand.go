@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -48,11 +49,15 @@ type Brand struct {
 	// IconHref is where the brand's square app icon is served, "" without one.
 	IconHref string `json:"iconUrl,omitempty"`
 	// FaviconURL is the browser tab's mark, "" for none.
-	FaviconURL string         `json:"faviconUrl,omitempty"`
-	Light      *BrandPair     `json:"light"`
-	Dark       *BrandPair     `json:"dark"`
-	Radius     string         `json:"radius,omitempty"`
-	Surfaces   *BrandSurfaces `json:"surfaces,omitempty"`
+	FaviconURL string `json:"faviconUrl,omitempty"`
+	// MarkURL and MarkDarkURL are the small square mark the sidebar shows in light and dark
+	// mode: the brand's own mark, else its app icon, else its full logo; "" with none of them.
+	MarkURL     string         `json:"markUrl,omitempty"`
+	MarkDarkURL string         `json:"markDarkUrl,omitempty"`
+	Light       *BrandPair     `json:"light"`
+	Dark        *BrandPair     `json:"dark"`
+	Radius      string         `json:"radius,omitempty"`
+	Surfaces    *BrandSurfaces `json:"surfaces,omitempty"`
 	// SurfacesLight are light mode's colours; only dashboard brands set them.
 	SurfacesLight *BrandSurfaces `json:"surfacesLight,omitempty"`
 	// LogoHeight is the logo's height in CSS pixels, 0 for the default.
@@ -62,6 +67,8 @@ type Brand struct {
 	Language string `json:"language,omitempty"`
 	logo     *brandLogo
 	icon     *brandIcon
+	// ownMark and ownMarkDark are the mark files the brand itself has, "" for none.
+	ownMark, ownMarkDark string
 	// accent and accentDark are the colours the brand was given, before any
 	// was found not to read; "" for none.
 	accent, accentDark string
@@ -73,6 +80,23 @@ func (b *Brand) IconURL() string {
 		return ""
 	}
 	return b.IconHref
+}
+
+// OwnMarkURLs are where the brand's own mark files are served, light and dark, "" for
+// none, without MarkURL's fallbacks.
+func (b *Brand) OwnMarkURLs() (light, dark string) {
+	if b == nil {
+		return "", ""
+	}
+	return b.ownMark, b.ownMarkDark
+}
+
+// setMark keeps the brand's own mark files and sets MarkURL and MarkDarkURL to the first
+// of mark, icon, full logo that it has; dark mode takes the dark mark or logo over the light.
+func (b *Brand) setMark(mark, markDark string) {
+	b.ownMark, b.ownMarkDark = mark, markDark
+	b.MarkURL = cmp.Or(mark, b.IconHref, b.LogoURL)
+	b.MarkDarkURL = cmp.Or(markDark, mark, b.IconHref, b.LogoDarkURL, b.LogoURL)
 }
 
 // BrandPair is an accent and the text colour that reads on it. A nil pair means the
@@ -357,6 +381,8 @@ func (c *Config) loadBrandFiles(dir string) error {
 			b.IconHref = b.icon.url
 			c.brandIcons[hash] = b.icon
 		}
+		// The operator file sets no mark; the icon or logo stands in.
+		b.setMark("", "")
 	}
 	return nil
 }
@@ -562,6 +588,7 @@ func (c *Config) BrandIcon(hash string) ([]byte, bool) {
 type DashboardFields struct {
 	Name, Accent, AccentDark, Radius          string
 	LogoURL, LogoDarkURL, IconURL, FaviconURL string
+	MarkURL, MarkDarkURL                      string
 	// Surfaces and SurfacesLight are dark and light mode's colours, nil for
 	// the defaults; LogoHeight is 0 for the default.
 	Surfaces, SurfacesLight *BrandSurfaces
@@ -697,6 +724,7 @@ func DashboardBrand(label string, f DashboardFields) (*Brand, error) {
 		b.setDark(label, b.accentDark)
 	}
 	b.LogoURL, b.LogoDarkURL, b.IconHref, b.FaviconURL = f.LogoURL, f.LogoDarkURL, f.IconURL, f.FaviconURL
+	b.setMark(f.MarkURL, f.MarkDarkURL)
 	return b, nil
 }
 

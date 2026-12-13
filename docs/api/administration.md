@@ -25,7 +25,7 @@ administrator_required` otherwise). Without a `bundled` block, the mail routes a
 | `POST mailboxes/{address}/addresses` | `{address}` → 201; `DELETE mailboxes/{address}/addresses/{extra}` → 204 |
 | `GET aliases?domain=` | `[{address, members[], public}]` |
 | `POST aliases` | `{address, members[], public}` → 201; `PUT aliases/{address}` same body; `DELETE aliases/{address}` |
-| `GET brands` | `[{id, name, accent, accentDark, radius, logoHeight, surfaces, surfacesLight, logoUrl, logoDarkUrl, iconUrl, faviconUrl, language, hosts[], domains[], users[]}]` |
+| `GET brands` | `[{id, name, accent, accentDark, radius, logoHeight, surfaces, surfacesLight, logoUrl, logoDarkUrl, markUrl, markDarkUrl, iconUrl, faviconUrl, language, hosts[], domains[], users[]}]` |
 | `POST brands` | multipart: fields + optional `logo` → 201 with the brand |
 | `PUT brands/{id}` | multipart, same fields → 200; `DELETE brands/{id}` → 204 |
 | `PUT brands/{id}/assignments` | `{hosts[], domains[], users[]}` → 200 with the brand |
@@ -63,18 +63,23 @@ Answers in detail:
 - Brands are named designs given to web addresses (`hosts`), mail domains (`domains`) and people (`users`,
   their sign-in addresses). Which one is shown is in [pages-and-branding.md](pages-and-branding.md#branding).
   `POST brands` and `PUT brands/{id}` take multipart fields `name` (required, 1–64 characters, unique, else
-  `409 brand_name_taken`), `accent`, `accentDark`, `radius`, `language` (optional) and files `logo`, `logoDark`, `icon` and `favicon`
-  (each optional; `removeLogo`, `removeLogoDark`, `removeIcon`, `removeFavicon` set to `true` drop one). `favicon`
+  `409 brand_name_taken`), `accent`, `accentDark`, `radius`, `language` (optional) and files `logo`, `logoDark`, `mark`, `markDark`, `icon` and `favicon`
+  (each optional; `removeLogo`, `removeLogoDark`, `removeMark`, `removeMarkDark`, `removeIcon`, `removeFavicon` set to
+  `true` drop one). `favicon`
   is an SVG or a square PNG of at least 32×32, at most 100 KB (`400 invalid_request`, `field: "favicon"`,
   otherwise): a simpler mark for the browser tab. `logoHeight` (integer 16–64) and
   `surfaces`, `surfacesLight` (JSON objects with the brand object's surface keys, each a `#rrggbb` colour) are optional
   fields too; a surfaces object whose `foreground` doesn't read at 4.5:1 on its `background` (or on the mode's default
   background) answers `400 invalid_request` with `field` naming it, e.g. `surfacesLight.foreground`. `accentDark` is the accent
   for dark mode; without it dark mode uses `accent` where it reads, as before. `logoDark` is the logo shown in dark
-  mode; without it the `logo` shows in both. `icon` follows the operator file's rules for `icon` (square PNG,
+  mode; without it the `logo` shows in both. `mark` and `markDark` are the small square mark the sidebar shows,
+  light and dark, taken like `logo` (PNG or SVG, at most 256 KB; `400 invalid_request`, `field: "mark"` or
+  `"markDark"`, otherwise); without them the page falls back as the [mark vectors](pages-and-branding.md#test-vectors-mark)
+  say. `icon` follows the operator file's rules for `icon` (square PNG,
   at least 512×512, at most 512 KB; `400 invalid_request`, `field: "icon"`, otherwise) and is the app icon,
-  favicon and the mark where there is no room for the logo.
-  `radius` is a CSS length string; `logoUrl`, `logoDarkUrl`, `iconUrl` and `faviconUrl` are strings or `null`; `accent` and `radius` are `null` when
+  favicon, and the mark where the brand has no `mark`.
+  `radius` is a CSS length string; `logoUrl`, `logoDarkUrl`, `markUrl`, `markDarkUrl`, `iconUrl` and `faviconUrl` are strings or `null` (`markUrl` and
+  `markDarkUrl` only the brand's own mark files, without the page's fallbacks); `accent` and `radius` are `null` when
   unset. The `id` is opaque.
 - `PUT brands/{id}/assignments` replaces the brand's lists. A host, domain or user is given to one brand at a
   time: giving it here takes it from another brand. Hosts and domains are lower-cased names; users are
