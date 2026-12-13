@@ -59,8 +59,11 @@ services:
       # Through mox's own control socket, so it holds whatever its listeners are: plain HTTP on 1080 as
       # installed, or HTTPS where the operator gave the internal listener a certificate.
       test: ["CMD", "mox", "config", "account", "list"]
-      interval: 5s
-      retries: 30
+      # mox logs every control command, so check rarely once it runs, and often only while it starts.
+      interval: 30s
+      start_period: 2m
+      start_interval: 2s
+      retries: 3
     restart: unless-stopped
 
   # Brings the database up to the webmail's version, then exits; the webmail starts only after it.
