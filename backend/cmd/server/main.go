@@ -16,6 +16,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/brand"
 	"github.com/eigenpost/webmail/backend/internal/calendar"
 	"github.com/eigenpost/webmail/backend/internal/config"
+	"github.com/eigenpost/webmail/backend/internal/datamove"
 	"github.com/eigenpost/webmail/backend/internal/devicesetup"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
 	"github.com/eigenpost/webmail/backend/internal/imap"
@@ -200,8 +201,18 @@ func main() {
 		logger.Error("could not set up the bundled mail server's identity service", "error", err)
 		os.Exit(1)
 	}
+	// dataMove moves the data the webmail kept for the people on the bundled
+	// mox to it; set below, before the server starts, when there is one.
+	var dataMove *datamove.Job
 	if idTokens != nil {
-		authOpts = append(authOpts, auth.WithIdentity(idTokens), auth.WithSecondFactorRequired(bundled.secondFactorRequired()))
+		authOpts = append(authOpts, auth.WithIdentity(idTokens), auth.WithSecondFactorRequired(bundled.secondFactorRequired()),
+			// A person skipped for tokens that couldn't be renewed is moved
+			// with the ones their sign-in just gave.
+			auth.WithSignedIn(func(userID string) {
+				if dataMove != nil {
+					dataMove.SignedIn(userID)
+				}
+			}))
 	}
 	// The bootstrap address becomes an administrator as it signs in, so a
 	// fresh install needs no restart; it is also promoted at start below.
@@ -536,7 +547,10 @@ func main() {
 		// Per signed-in User, not per mail account, so RequireAccessToken
 		// alone: the Store methods are scoped to the token's User. On the
 		// bundled server they live with the primary account (METADATA).
-		trustedSenders := api.NewMailServerTrustedSenders(store, trustedSendersOnServer(store, creds, openUserMail))
+		// A list still in the database is copied to mox before it is first
+		// read there, so it never shows empty for not having moved yet.
+		dataMoves := datamove.NewStore(dbPool)
+		trustedSenders := api.NewMailServerTrustedSenders(store, trustedSendersOnServer(store, creds, openUserMail), dataMoves)
 		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(trustedSenders))
 		mux.Handle("GET /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("POST /api/v1/trusted-senders", trustedSendersHandler)
@@ -853,6 +867,19 @@ func main() {
 			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel", scheduledHandler)
 		} else {
 			logger.Info("scheduled send off: it needs the IMAP connection pool")
+		}
+
+		// --- Data moved to the bundled mox ---
+		//
+		// Waiting scheduled messages and trusted senders kept here before mox
+		// could keep them are handed to it, for everyone, in the background.
+		if idTokens != nil {
+			var held datamove.Scheduled
+			if scheduler != nil {
+				held = scheduler
+			}
+			dataMove = datamove.New(dataMoves, held, trustedSenders, logger)
+			go dataMove.Run(jobs)
 		}
 
 		resolveSieveConfig := sieveConfigResolver(creds, dialFor, sieveSources{

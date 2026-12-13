@@ -190,6 +190,9 @@ func (s *service) signedIn(ctx context.Context, user User) (LoginResult, error) 
 	if err != nil {
 		return LoginResult{}, fmt.Errorf("auth: login: issue session: %w", err)
 	}
+	if s.onSignedIn != nil {
+		s.onSignedIn(user.ID)
+	}
 
 	user.SecondFactorSetup = s.secondFactorSetup(ctx, user)
 	accessToken, accessTokenExpiresAt, err := s.mintAccessToken(user)

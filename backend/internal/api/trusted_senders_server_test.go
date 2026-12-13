@@ -77,7 +77,7 @@ func TestMailServerTrustedSenders_OnServer(t *testing.T) {
 		TrustedSendersEntry: []byte("Carol@Example.org\r\nbob@example.com\r\ncarol@example.org\r\n"),
 	}}
 	db := newMemTrustedSenders()
-	enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(db, onMailServer(md)), AccessCheck{})
+	enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(db, onMailServer(md), nil), AccessCheck{})
 	token := accessTokenFor(t, enc, "user-1", "alice@example.com")
 
 	rec := do(token, http.MethodGet, "/api/v1/trusted-senders", "")
@@ -114,7 +114,7 @@ func TestMailServerTrustedSenders_OnServer(t *testing.T) {
 func TestMailServerTrustedSenders_ReadOnceThenCached(t *testing.T) {
 	t.Parallel()
 	md := &fakeAccountMetadata{available: true, entries: map[string][]byte{TrustedSendersEntry: []byte("bob@example.com")}}
-	s := NewMailServerTrustedSenders(newMemTrustedSenders(), onMailServer(md))
+	s := NewMailServerTrustedSenders(newMemTrustedSenders(), onMailServer(md), nil)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	ctx := context.Background()
@@ -162,7 +162,7 @@ func TestMailServerTrustedSenders_TooMany(t *testing.T) {
 		full[i] = fmt.Sprintf("user%04d@example.com", i)
 	}
 	md := &fakeAccountMetadata{available: true, entries: map[string][]byte{TrustedSendersEntry: []byte(strings.Join(full, "\n"))}}
-	enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(newMemTrustedSenders(), onMailServer(md)), AccessCheck{})
+	enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(newMemTrustedSenders(), onMailServer(md), nil), AccessCheck{})
 	token := accessTokenFor(t, enc, "user-1", "alice@example.com")
 
 	rec := do(token, http.MethodPost, "/api/v1/trusted-senders", `{"address":"bob@example.org"}`)
@@ -193,7 +193,7 @@ func TestMailServerTrustedSenders_ElsewhereInStore(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			db := newMemTrustedSenders()
-			enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(db, open), AccessCheck{})
+			enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(db, open, nil), AccessCheck{})
 			token := accessTokenFor(t, enc, "user-2", "bob@example.org")
 			wantStatus(t, do(token, http.MethodPost, "/api/v1/trusted-senders", `{"address":"alice@example.com"}`), http.StatusNoContent)
 			if got := listTrusted(t, do, token); strings.Join(got, ",") != "alice@example.com" {
@@ -213,10 +213,86 @@ func TestMailServerTrustedSenders_OpenFails(t *testing.T) {
 	t.Parallel()
 	db := newMemTrustedSenders()
 	open := func(context.Context, string) (AccountMetadata, error) { return nil, errors.New("imap down") }
-	enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(db, open), AccessCheck{})
+	enc, do := trustedSendersServer(t, NewMailServerTrustedSenders(db, open, nil), AccessCheck{})
 	token := accessTokenFor(t, enc, "user-1", "alice@example.com")
 	wantStatus(t, do(token, http.MethodPost, "/api/v1/trusted-senders", `{"address":"bob@example.org"}`), http.StatusInternalServerError)
 	if got, _ := db.ListTrustedSenders(context.Background(), "user-1"); len(got) != 0 {
 		t.Fatalf("store holds %v", got)
+	}
+}
+
+// fakeDataMoves is data_moves in memory.
+type fakeDataMoves struct {
+	mu    sync.Mutex
+	moves map[string]int // by user and kind
+}
+
+func (f *fakeDataMoves) Moved(_ context.Context, userID, kind string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, ok := f.moves[userID+"/"+kind]
+	return ok, nil
+}
+
+func (f *fakeDataMoves) RecordMove(_ context.Context, userID, kind string, count int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.moves[userID+"/"+kind]; !ok {
+		f.moves[userID+"/"+kind] = count
+	}
+	return nil
+}
+
+func TestMailServerTrustedSenders_MovesStoreListFirst(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	md := &fakeAccountMetadata{available: true, entries: map[string][]byte{
+		TrustedSendersEntry: []byte("bob@example.com"),
+	}}
+	db := newMemTrustedSenders()
+	for _, a := range []string{"carol@example.org", "bob@example.com"} {
+		if err := db.AddTrustedSender(ctx, "user-1", a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moves := &fakeDataMoves{moves: map[string]int{}}
+	s := NewMailServerTrustedSenders(db, onMailServer(md), moves)
+
+	// The first read finds the store's list on the mail server.
+	list, err := s.ListTrustedSenders(ctx, "user-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(list); got != "[{bob@example.com 0001-01-01 00:00:00 +0000 UTC} {carol@example.org 0001-01-01 00:00:00 +0000 UTC}]" {
+		t.Fatalf("list = %s", got)
+	}
+	if got := md.entry(); got != "bob@example.com\ncarol@example.org" {
+		t.Fatalf("entry = %q", got)
+	}
+	if moves.moves["user-1/"+TrustedSendersMoved] != 2 {
+		t.Fatalf("moves = %v, want a count of 2", moves.moves)
+	}
+
+	// Moved once: a removal stays removed, and the store keeps its rows.
+	if err := s.RemoveTrustedSender(ctx, "user-1", "carol@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if count, moved, err := s.MoveTrustedSenders(ctx, "user-1"); err != nil || moved || count != 0 {
+		t.Fatalf("MoveTrustedSenders = %d, %v, %v; want nothing moved", count, moved, err)
+	}
+	fresh := NewMailServerTrustedSenders(db, onMailServer(md), moves)
+	if count, moved, err := fresh.MoveTrustedSenders(ctx, "user-1"); err != nil || moved || count != 0 {
+		t.Fatalf("a new instance's MoveTrustedSenders = %d, %v, %v; want nothing moved", count, moved, err)
+	}
+	if got := md.entry(); got != "bob@example.com" {
+		t.Fatalf("entry = %q after removing carol", got)
+	}
+	if stored, _ := db.ListTrustedSenders(ctx, "user-1"); len(stored) != 2 {
+		t.Fatalf("store holds %d, want its 2 rows kept", len(stored))
+	}
+
+	// A User whose list isn't on a mail server is never moved.
+	if _, moved, err := s.MoveTrustedSenders(ctx, "user-2"); err != nil || moved {
+		t.Fatalf("user-2 moved = %v, %v", moved, err)
 	}
 }

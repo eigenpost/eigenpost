@@ -187,6 +187,24 @@ func (f *fakeRows) MarkHeldSent(ctx context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeRows) ClaimToHold(ctx context.Context, accountID string, dueAfter, now time.Time) ([]Scheduled, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Scheduled
+	for _, r := range f.rows {
+		if r.AccountID == accountID && r.State == StateWaiting && r.NextAttemptAt.After(dueAfter) {
+			r.State, r.ClaimedAt = StateSending, now
+			out = append(out, *r)
+		}
+	}
+	slices.SortFunc(out, bySendAt)
+	return out, nil
+}
+
+func (f *fakeRows) MarkHeld(ctx context.Context, id string, queueID int64) error {
+	return f.change(id, true, func(r *Scheduled) { r.State, r.ClaimedAt, r.QueueID = StateHeld, time.Time{}, queueID })
+}
+
 func (f *fakeRows) Release(ctx context.Context, id string, now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

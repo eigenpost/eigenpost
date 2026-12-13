@@ -58,6 +58,8 @@ type Rows interface {
 	DueHeld(ctx context.Context, now time.Time, limit int) ([]Scheduled, error)
 	MarkHeldSent(ctx context.Context, id string) error
 	Release(ctx context.Context, id string, now time.Time) error
+	ClaimToHold(ctx context.Context, accountID string, dueAfter, now time.Time) ([]Scheduled, error)
+	MarkHeld(ctx context.Context, id string, queueID int64) error
 }
 
 // Mailbox is what sending needs from a session on the account's mail

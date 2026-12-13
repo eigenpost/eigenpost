@@ -58,7 +58,7 @@ func TestTrustedSenders_MoxMetadata_Integration(t *testing.T) {
 
 	// The table is the fallback; nothing may land there for a mox account.
 	table := newMemTrustedSenders()
-	s := NewMailServerTrustedSenders(table, open)
+	s := NewMailServerTrustedSenders(table, open, nil)
 	for _, a := range []string{"carol@example.org", "bob@example.com"} {
 		if err := s.AddTrustedSender(ctx, "user-1", a); err != nil {
 			t.Fatalf("add %s: %v", a, err)
@@ -73,7 +73,7 @@ func TestTrustedSenders_MoxMetadata_Integration(t *testing.T) {
 		t.Fatalf("table = %v, want nothing kept outside mox", l)
 	}
 
-	second := NewMailServerTrustedSenders(table, open)
+	second := NewMailServerTrustedSenders(table, open, nil)
 	if err := second.RemoveTrustedSender(ctx, "user-1", "bob@example.com"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}

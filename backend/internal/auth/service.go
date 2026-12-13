@@ -634,6 +634,15 @@ type service struct {
 	// sieve fills in missing Sieve settings at sign-in and add-account.
 	// nil finds none.
 	sieve *SieveFinder
+	// onSignedIn is told of each completed sign-in; nil tells nobody.
+	onSignedIn func(userID string)
+}
+
+// WithSignedIn tells signedIn the User of each completed sign-in, such as to
+// move their data to the mail server with the tokens just renewed. It must
+// return at once.
+func WithSignedIn(signedIn func(userID string)) ServiceOption {
+	return func(s *service) { s.onSignedIn = signedIn }
 }
 
 // WithSieveFinder makes sign-in and add-account fill in an account's
