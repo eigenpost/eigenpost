@@ -498,11 +498,46 @@ func main() {
 		mux.Handle("POST /api/v1/admin/invitations/{id}/resend", invitationsHandler)
 		mux.Handle("DELETE /api/v1/admin/invitations/{id}", invitationsHandler)
 
+		// openUserMail opens a mail session for a user named outright, with no signed-in
+		// request's ownership check, the same way resolveIMAPEngine opens one.
+		openUserMail := func(ctx context.Context, userID, accountID string) (userMail, error) {
+			account, err := store.GetMailAccount(ctx, userID, accountID)
+			if err != nil {
+				return nil, err
+			}
+			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
+				return nil, errStoredPasswordRefused
+			}
+			cfg, err := imapSessionConfig(creds, dialFor, account)
+			if err != nil {
+				return nil, err
+			}
+			if imapPool != nil {
+				return imapPool.Lease(ctx, userID, cfg)
+			}
+			statuses.seed(accountID, account.CredentialStatus)
+			done, err := statuses.start(userID, cfg)
+			if err != nil {
+				return nil, err
+			}
+			sess := &imap.Session{Logger: logger}
+			err = sess.Connect(ctx, cfg)
+			if err == nil || ctx.Err() == nil {
+				done(err)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return sess, nil
+		}
+
 		// --- Trusted senders ---
 		//
 		// Per signed-in User, not per mail account, so RequireAccessToken
-		// alone: the Store methods are scoped to the token's User.
-		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(store))
+		// alone: the Store methods are scoped to the token's User. On the
+		// bundled server they live with the primary account (METADATA).
+		trustedSenders := api.NewMailServerTrustedSenders(store, trustedSendersOnServer(store, creds, openUserMail))
+		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(trustedSenders))
 		mux.Handle("GET /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("POST /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("DELETE /api/v1/trusted-senders/{address}", trustedSendersHandler)
@@ -918,36 +953,9 @@ func main() {
 		}
 
 		// An assistant's call carries no signed-in request, so its mail session is opened for the
-		// connection's user named outright, the same way resolveIMAPEngine opens one.
+		// connection's user named outright, as for trusted senders.
 		resolveForAssistant := func(ctx context.Context, userID, accountID string) (mcp.MailReader, error) {
-			account, err := store.GetMailAccount(ctx, userID, accountID)
-			if err != nil {
-				return nil, err
-			}
-			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return nil, errStoredPasswordRefused
-			}
-			cfg, err := imapSessionConfig(creds, dialFor, account)
-			if err != nil {
-				return nil, err
-			}
-			if imapPool != nil {
-				return imapPool.Lease(ctx, userID, cfg)
-			}
-			statuses.seed(accountID, account.CredentialStatus)
-			done, err := statuses.start(userID, cfg)
-			if err != nil {
-				return nil, err
-			}
-			sess := &imap.Session{Logger: logger}
-			err = sess.Connect(ctx, cfg)
-			if err == nil || ctx.Err() == nil {
-				done(err)
-			}
-			if err != nil {
-				return nil, err
-			}
-			return sess, nil
+			return openUserMail(ctx, userID, accountID)
 		}
 		if err := mountAssistants(assistantDeps{
 			brandFor:     brands.BrandForPerson,

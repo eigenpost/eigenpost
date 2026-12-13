@@ -379,10 +379,15 @@ UIDs no longer in the folder are skipped.
 
 Senders whose remote images always load. They belong to the signed-in Eigenpost user, not to one mail account.
 
+On Eigenpost's own mail server (mox) they live with the user's primary account, as the private IMAP METADATA
+entry `/private/vendor/eigenpost/trusted-senders` on mailbox `""`, one lower-case address per line, so every
+install and app on that server sees the same list. There the list holds at most 1000 addresses and carries no
+`createdAt`. Every other server keeps them in the webmail, as before.
+
 | Route | Request | Answer |
 |---|---|---|
-| `GET /api/v1/trusted-senders` | | `200 {"senders": [{"address": "alice@example.com", "createdAt": "..."}]}` |
-| `POST /api/v1/trusted-senders` | `{"address": "alice@example.com"}` | `204`; idempotent; the address is lower-cased; an invalid one is `400 invalid_request` |
+| `GET /api/v1/trusted-senders` | | `200 {"senders": [{"address": "alice@example.com", "createdAt": "..."}]}`, sorted by address; `createdAt` absent for a list on the mail server |
+| `POST /api/v1/trusted-senders` | `{"address": "alice@example.com"}` | `204`; idempotent; the address is lower-cased; an invalid one is `400 invalid_request`; a new one beyond 1000 on the mail server is `400 too_many` |
 | `DELETE /api/v1/trusted-senders/{address}` | | `204`, also when it wasn't there |
 
 ## Test vectors: message identity
