@@ -956,7 +956,8 @@ export interface MessageStructure {
 export interface TrustedSender {
   /** Lower-cased. */
   address: string
-  createdAt: string
+  /** When it was added; absent where the list lives with the account on the mail server. */
+  createdAt?: string
 }
 
 /** `GET`/`PATCH /api/v1/preferences`'s `200` body. The
