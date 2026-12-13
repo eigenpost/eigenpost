@@ -35,8 +35,12 @@ type Row struct {
 	Accent     string // "" for none
 	AccentDark string // "" to derive dark mode's from Accent
 	Radius     string // "" for none
-	Logo       []byte // nil for none
+	Logo       []byte // nil for none, the full logo
 	LogoType   string
+	// Mark and MarkDark are the small square mark for light and dark mode,
+	// each nil for none; the icon or logo stands in where there is none.
+	Mark, MarkDark         []byte
+	MarkType, MarkDarkType string
 	// LogoDark is the logo for dark mode, nil to show Logo there too.
 	LogoDark     []byte
 	LogoDarkType string
@@ -112,8 +116,8 @@ type Store struct {
 	hosts   map[string]string        // host to brand id
 	domains map[string]string        // domain to brand id
 	users   map[string]string        // sign-in address to brand id
-	// The dashboard's files by content hash: logos (light and dark), app
-	// icons and favicons.
+	// The dashboard's files by content hash: logos and marks (light and
+	// dark), app icons and favicons.
 	logos    map[string]servedFile
 	icons    map[string][]byte
 	favicons map[string]servedFile
@@ -167,6 +171,16 @@ func (s *Store) reload(ctx context.Context) error {
 			hash := logoHash(row.LogoDark)
 			fields.LogoDarkURL = "/brand/logo/" + hash
 			logos[hash] = servedFile{row.LogoDark, row.LogoDarkType}
+		}
+		if len(row.Mark) > 0 {
+			hash := logoHash(row.Mark)
+			fields.MarkURL = "/brand/logo/" + hash
+			logos[hash] = servedFile{row.Mark, row.MarkType}
+		}
+		if len(row.MarkDark) > 0 {
+			hash := logoHash(row.MarkDark)
+			fields.MarkDarkURL = "/brand/logo/" + hash
+			logos[hash] = servedFile{row.MarkDark, row.MarkDarkType}
 		}
 		if len(row.Icon) > 0 {
 			hash := logoHash(row.Icon)

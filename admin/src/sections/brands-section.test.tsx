@@ -10,7 +10,7 @@ import { BrandEditor } from '@/sections/brands-section'
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 
 function brand(rest: Partial<AdminBrand> = {}): AdminBrand {
-  return { id: 'b1', name: 'Example', accent: '#0a66c2', accentDark: null, radius: null, logoUrl: null, logoDarkUrl: null, iconUrl: null, faviconUrl: null, language: null, hosts: [], domains: ['example.org'], users: [], ...rest }
+  return { id: 'b1', name: 'Example', accent: '#0a66c2', accentDark: null, radius: null, logoUrl: null, logoDarkUrl: null, iconUrl: null, markUrl: null, markDarkUrl: null, faviconUrl: null, language: null, hosts: [], domains: ['example.org'], users: [], ...rest }
 }
 
 const setup = () => userEvent.setup({ pointerEventsCheck: 0 })

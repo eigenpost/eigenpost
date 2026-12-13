@@ -660,3 +660,67 @@ func TestBrandAdminVariants(t *testing.T) {
 		}
 	}
 }
+
+// The mark is uploaded and removed like the logo, light and dark. The admin
+// app sees only the brand's own mark files; the page's brand object shows the
+// app icon in their place.
+func TestBrandAdminMark(t *testing.T) {
+	t.Parallel()
+	store := brand.NewStore(mustParseConfig(t, ""))
+	if err := store.Open(context.Background(), newMemoryBrandRows()); err != nil {
+		t.Fatal(err)
+	}
+	h := NewBrandAdminHandlers(BrandAdmin{Auth: &mailAdminAuth{}, Brands: store})
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle r="8"/></svg>`)
+
+	status, body, _ := serveAs(t, h, adminID, brandFiles(t, map[string]string{"name": "Mark Co"},
+		map[string][]byte{"mark": adminPNG, "markDark": svg, "icon": pngOf(512, 512)}))
+	markURL, _ := body["markUrl"].(string)
+	markDarkURL, _ := body["markDarkUrl"].(string)
+	if status != http.StatusCreated || !strings.HasPrefix(markURL, "/brand/logo/") || !strings.HasPrefix(markDarkURL, "/brand/logo/") {
+		t.Fatalf("brand with a mark = %d %v", status, body)
+	}
+	for url, want := range map[string]struct {
+		data        []byte
+		contentType string
+	}{markURL: {adminPNG, "image/png"}, markDarkURL: {svg, "image/svg+xml"}} {
+		data, contentType, ok := store.BrandLogo(strings.TrimPrefix(url, "/brand/logo/"))
+		if !ok || !bytes.Equal(data, want.data) || contentType != want.contentType {
+			t.Errorf("%s served = %v %q, want %q", url, ok, contentType, want.contentType)
+		}
+	}
+	id := body["id"].(string)
+
+	put := func(fields map[string]string, files map[string][]byte) (int, map[string]any) {
+		post := brandFiles(t, fields, files)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/brands/"+id, post.Body)
+		req.Header.Set("Content-Type", post.Header.Get("Content-Type"))
+		status, body, _ := serveAs(t, h, adminID, req)
+		return status, body
+	}
+	// Left out, the files stay; removed, the light one goes and the icon stands in on the page.
+	if status, body := put(map[string]string{"name": "Mark Co"}, nil); status != http.StatusOK || body["markUrl"] != markURL || body["markDarkUrl"] != markDarkURL {
+		t.Fatalf("edit without files = %d %v", status, body)
+	}
+	status, body = put(map[string]string{"name": "Mark Co", "removeMark": "true"}, nil)
+	if status != http.StatusOK || body["markUrl"] != nil || body["markDarkUrl"] != markDarkURL {
+		t.Fatalf("remove mark = %d %v", status, body)
+	}
+	listed, ok := store.Listed(id)
+	if !ok || listed.Brand.MarkURL != body["iconUrl"] || listed.Brand.MarkDarkURL != markDarkURL {
+		t.Errorf("page's brand after removing the mark = %+v, want the icon in light mode", listed.Brand)
+	}
+	if status, body = put(map[string]string{"name": "Mark Co", "removeMarkDark": "true"}, nil); status != http.StatusOK || body["markDarkUrl"] != nil {
+		t.Fatalf("remove dark mark = %d %v", status, body)
+	}
+
+	for field, data := range map[string][]byte{
+		"mark":     []byte("not an image"),
+		"markDark": append(bytes.Repeat([]byte(" "), brand.MaxLogo), svg...),
+	} {
+		status, body := put(map[string]string{"name": "Mark Co"}, map[string][]byte{field: data})
+		if status != http.StatusBadRequest || body["field"] != field {
+			t.Errorf("bad %s = %d %v, want 400 on %s", field, status, body, field)
+		}
+	}
+}

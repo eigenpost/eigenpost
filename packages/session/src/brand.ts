@@ -40,8 +40,12 @@ export const brand = {
   get logoHeight(): number {
     return currentBrand()?.logoHeight ?? 24
   },
-  get iconUrl(): string | undefined {
-    return currentBrand()?.iconUrl
+  /** The sidebar's mark, light mode; the server has already applied the fallbacks. */
+  get markUrl(): string | undefined {
+    return currentBrand()?.markUrl
+  },
+  get markDarkUrl(): string | undefined {
+    return currentBrand()?.markDarkUrl
   },
   /** The browser tab's icon as `/brand.js` sets it: the favicon, else the icon, else Eigenpost's. */
   get tabIconUrl(): string {
