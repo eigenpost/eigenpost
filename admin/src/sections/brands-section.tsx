@@ -585,11 +585,12 @@ function BrandForm({
     }
   }
 
-  const tile = (key: FileKey, props: { kind: BrandFileKind; caption: string; file: TranslationKey; mode: BrandMode; notes?: string[] }) => (
+  const tile = (key: FileKey, props: { kind: BrandFileKind; caption: string; captionHidden?: boolean; file: TranslationKey; mode: BrandMode; notes?: string[] }) => (
     <FileTile
       id={`${id}-${key}`}
       kind={props.kind}
       caption={props.caption}
+      captionHidden={props.captionHidden}
       fileName={t(props.file)}
       storedUrl={stored[key]}
       choice={files[key]}
@@ -791,7 +792,8 @@ function BrandForm({
                   <FileRow id={`${id}-dark-logo`} title={t('admin.brand.darkLogo')} rule={t('admin.brand.logoHint')}>
                     {tile('logoDark', {
                       kind: 'logo',
-                      caption: darkLabel,
+                      caption: t('admin.brand.darkLogo'),
+                      captionHidden: true,
                       file: 'admin.brand.file.logoDark',
                       mode: 'dark',
                       notes: [...cropped(logoDarkSize), ...(logoDarkUrl !== null && logoUrl === null ? [t('admin.brand.noLightLogo')] : [])],
@@ -851,7 +853,7 @@ function BrandForm({
                   </FileRow>
 
                   <FileRow id={`${id}-tab`} title={t('admin.brand.tabIcon')} rule={t('admin.brand.faviconRule')}>
-                    {tile('favicon', { kind: 'favicon', caption: t('admin.brand.browserTab'), file: 'admin.brand.file.favicon', mode: 'light' })}
+                    {tile('favicon', { kind: 'favicon', caption: t('admin.brand.tabIcon'), captionHidden: true, file: 'admin.brand.file.favicon', mode: 'light' })}
                   </FileRow>
 
                   <div className="flex max-w-sm flex-col gap-1.5">
@@ -1016,7 +1018,7 @@ function BrandForm({
       />
       <ConfirmDialog
         open={replacingWith !== null}
-        title={t('admin.brand.replaceColoursTitle', { count: setCount(light) + setCount(dark) })}
+        title={t('admin.brand.replaceColoursTitle', { count: setCount(light) + setCount(dark) - (light.highlight.trim() ? 1 : 0) - (dark.highlight.trim() ? 1 : 0) })}
         confirm={t('admin.brand.replaceColours')}
         failed="admin.brand.saveFailed"
         onConfirm={async () => {

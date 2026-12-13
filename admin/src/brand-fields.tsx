@@ -89,6 +89,7 @@ export function FileTile({
   id,
   kind,
   caption,
+  captionHidden = false,
   fileName,
   storedUrl,
   choice,
@@ -105,6 +106,8 @@ export function FileTile({
   kind: BrandFileKind
   /** The tile's visible caption: "Light", "Home screen". */
   caption: string
+  /** Alone in its row, the row's title says it: the caption is read but not shown. */
+  captionHidden?: boolean
   /** The file's full name for the buttons' names: "dark logo". */
   fileName: string
   storedUrl: string | null
@@ -179,7 +182,7 @@ export function FileTile({
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
     >
-      <span id={`${id}-caption`} className="text-xs font-medium text-muted-foreground">
+      <span id={`${id}-caption`} className={captionHidden ? 'sr-only' : 'text-xs font-medium text-muted-foreground'}>
         {caption}
       </span>
       <input ref={input} type="file" tabIndex={-1} aria-hidden="true" accept={ACCEPT[kind]} className="sr-only" onChange={(event) => void take(event.target.files?.[0])} />
