@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -33,7 +34,7 @@ func NewTrustedSendersHandlers(store TrustedSenderStore) http.Handler {
 
 type trustedSenderJSON struct {
 	Address   string    `json:"address"`
-	CreatedAt time.Time `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt,omitzero"` // absent for a list kept on the mail server
 }
 
 type trustedSenderRequestBody struct {
@@ -83,7 +84,15 @@ func handleAddTrustedSender(store TrustedSenderStore) http.HandlerFunc {
 			return
 		}
 
-		if err := store.AddTrustedSender(r.Context(), user.ID, address); err != nil {
+		err = store.AddTrustedSender(r.Context(), user.ID, address)
+		if errors.Is(err, ErrTooManyTrustedSenders) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error":   "too_many",
+				"message": "at most 1000 trusted senders",
+			})
+			return
+		}
+		if err != nil {
 			writeTrustedSendersError(w, r, "add", err)
 			return
 		}
