@@ -40,4 +40,4 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 )
 
-replace github.com/emersion/go-smtp => github.com/eigenpost/go-smtp v0.24.1-0.20261213221517-d52f41b4704b
+replace github.com/emersion/go-smtp => github.com/eigenpost/go-smtp v0.26.1-0.20261213222414-9e47019446b9

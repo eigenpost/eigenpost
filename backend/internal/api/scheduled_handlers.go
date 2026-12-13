@@ -155,6 +155,12 @@ func handleScheduleMessage(store ScheduleStore, sender ScheduleSender, resolveCo
 			switch {
 			case errors.Is(err, schedule.ErrNotHeld):
 				// The webmail sends it at its time, as on any server.
+			case errors.Is(err, schedule.ErrNotQueued):
+				// mox holds it and sends it at its time, so it is kept as
+				// scheduled; without its id it can't be taken back, and is
+				// tidied up as sent once due.
+				slog.Default().Error("api: schedule: mox holds the message, but its queue id wasn't found", "accountID", accountID, "uid", uid, "error", err)
+				row.State = schedule.StateHeld
 			case err != nil:
 				removeCopy()
 				writeSmtpError(w, r, err)

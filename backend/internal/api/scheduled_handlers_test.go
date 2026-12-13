@@ -379,6 +379,19 @@ func TestScheduleMessage_HeldByMox(t *testing.T) {
 	}
 }
 
+func TestScheduleMessage_HeldButNotListedStaysScheduled(t *testing.T) {
+	t.Parallel()
+	f := newScheduledFixture()
+	f.sender.holdErr = schedule.ErrNotQueued
+	got := f.do(t, http.MethodPost, scheduledPath, scheduleBody(inAnHour(), ""))
+	if got["status"] != float64(http.StatusCreated) {
+		t.Fatalf("response %v, want 201: mox sends it at its time", got)
+	}
+	if len(f.store.rows) != 1 || f.store.rows[0].State != schedule.StateHeld || f.store.rows[0].QueueID != 0 {
+		t.Errorf("rows %+v, want one held without a queue id", f.store.rows)
+	}
+}
+
 func TestScheduleMessage_HoldRefusedRemovesTheCopy(t *testing.T) {
 	t.Parallel()
 	f := newScheduledFixture()
