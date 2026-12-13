@@ -80,4 +80,21 @@ describe('ProtectedRoute', () => {
     expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
     expect(screen.getByText(/loading/i)).toBeInTheDocument()
   })
+
+  it('links to the webmail to set up a second factor, and only when its address is known', () => {
+    const setup = { status: 'authenticated', userId: 'user-1', isAdministrator: true, twoFactorEnabled: false, setupRequired: true } as const
+    stubSession({ ...setup, webmailUrl: 'https://mail.example.com/' })
+    const { unmount } = renderAtPath('/', <ProtectedRoute>Protected content</ProtectedRoute>)
+
+    expect(screen.getByRole('link', { name: 'Open the webmail' })).toHaveAttribute(
+      'href',
+      'https://mail.example.com/settings/security#setting-secondFactors',
+    )
+    unmount()
+
+    stubSession(setup)
+    renderAtPath('/', <ProtectedRoute>Protected content</ProtectedRoute>)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
 })

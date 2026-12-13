@@ -102,6 +102,9 @@ on page load and whenever a request answers `401`.
 `brand` is the brand object for the primary account's domain, or `null`
 ([pages-and-branding.md](pages-and-branding.md#brand-object)).
 
+`webmailUrl` is the configured webmail address (config `webmail:`), present only while a second factor must be set up
+and one is configured; the admin app links there to set one up.
+
 **Errors**: `401 unauthenticated` without a valid session.
 
 ### Sign out

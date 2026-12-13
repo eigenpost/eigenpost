@@ -308,7 +308,7 @@ func main() {
 
 		// The client IP the limits count comes from X-Forwarded-For only on
 		// connections from a trustProxy range.
-		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithTrustedProxies(operatorConfig.TrustedProxies()), api.WithBrands(brands.BrandForPerson),
+		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithTrustedProxies(operatorConfig.TrustedProxies()), api.WithBrands(brands.BrandForPerson), api.WithWebmail(operatorConfig.Webmail),
 			// Sign-in on the admin app's host admits administrators only.
 			api.WithAdminHost(operatorConfig.IsAdminHost), api.WithHumanCheck(humanCheckVerifier)))
 

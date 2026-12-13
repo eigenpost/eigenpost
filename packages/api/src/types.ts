@@ -578,6 +578,8 @@ export interface SessionResponse {
   accessTokenExpiresAt: string
   /** The primary account's domain's brand, `null` for none. */
   brand?: Brand | null
+  /** The webmail's address, only while a second factor must be set up and one is configured. */
+  webmailUrl?: string
 }
 
 /**

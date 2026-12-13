@@ -33,6 +33,8 @@ export type SessionState =
       /** The domain requires a second factor and this person has none yet: nothing else works
        * until one is set up. */
       setupRequired?: true
+      /** The webmail's address, where the admin app sends someone to set up a second factor. */
+      webmailUrl?: string
     })
 
 /** What a second step of sign-in offers, from the first step's answer. */
@@ -46,7 +48,7 @@ export interface SessionContextValue {
   session: SessionState
   /** Transitions `session` to `authenticated` (login success, or 2FA completion). `setupRequired`
    * when the sign-in answered so; calling it again without it ends the setup. */
-  setAuthenticated: (userId: string, isAdministrator: boolean, twoFactorEnabled: boolean, setupRequired?: boolean) => void
+  setAuthenticated: (userId: string, isAdministrator: boolean, twoFactorEnabled: boolean, setupRequired?: boolean, webmailUrl?: string) => void
   /** Transitions `session` to `two-factor-pending` (login's first step returned
    * `status: 'two_factor_required'`). */
   setTwoFactorPending: (pendingLoginToken: string, challenge?: TwoFactorChallengeOptions) => void

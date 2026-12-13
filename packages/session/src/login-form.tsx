@@ -116,7 +116,7 @@ export function LoginForm({
   async function signedIn(setupRequired: boolean) {
     const session = await getSession()
     setAccessToken(session.accessToken)
-    setAuthenticated(session.userId, session.isAdministrator, session.twoFactorEnabled, setupRequired)
+    setAuthenticated(session.userId, session.isAdministrator, session.twoFactorEnabled, setupRequired, session.webmailUrl)
     navigate(safeReturnTo(searchParams.get('returnTo')), { replace: true })
   }
 
