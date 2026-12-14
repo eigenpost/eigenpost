@@ -2,6 +2,7 @@ package dnspub
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -69,5 +70,22 @@ func TestZone(t *testing.T) {
 		if got, err := p.Zone(t.Context(), name); err != nil || got != want {
 			t.Errorf("Zone(%q) = %q, %v; want %q", name, got, err, want)
 		}
+	}
+}
+
+func TestZoneOnALaterPage(t *testing.T) {
+	t.Parallel()
+	zones := make([]string, zonesPerPage+10)
+	for i := range zones {
+		zones[i] = fmt.Sprintf("z%03d.example", i)
+	}
+	cf := cftest.New(t, zones...)
+	p, err := New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", cf.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := zones[len(zones)-1]
+	if got, err := p.Zone(t.Context(), "_dmarc."+last); err != nil || got != last {
+		t.Errorf("Zone = %q, %v; want %q", got, err, last)
 	}
 }
