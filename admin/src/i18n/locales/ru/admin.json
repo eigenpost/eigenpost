@@ -809,7 +809,6 @@
   "admin.brand.faviconRule": "SVG или квадратный PNG не менее 32×32, до 100 КБ",
   "admin.brand.logoHeight": "Высота логотипа",
   "admin.brand.pixels": "{{count}} px",
-  "admin.brand.accentUsed": "Используемый акцент",
   "admin.brand.accentFaint": "Слишком бледный · акцент по умолчанию",
   "admin.brand.mode": "Тема",
   "admin.brand.page.webmail": "Веб-почта",

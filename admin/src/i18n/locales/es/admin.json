@@ -821,7 +821,6 @@
   "admin.brand.faviconRule": "SVG, o PNG cuadrado de al menos 32×32 y hasta 100 KB",
   "admin.brand.logoHeight": "Altura del logotipo",
   "admin.brand.pixels": "{{count}} px",
-  "admin.brand.accentUsed": "Acento usado",
   "admin.brand.accentFaint": "Demasiado tenue · acento predeterminado",
   "admin.brand.mode": "Modo",
   "admin.brand.page.webmail": "Webmail",

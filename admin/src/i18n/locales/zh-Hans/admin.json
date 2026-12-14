@@ -749,7 +749,6 @@
   "admin.brand.faviconRule": "SVG，或至少 32×32 的方形 PNG，最大 100 KB",
   "admin.brand.logoHeight": "徽标高度",
   "admin.brand.pixels": "{{count}} 像素",
-  "admin.brand.accentUsed": "使用的强调色",
   "admin.brand.accentFaint": "太淡 · 默认强调色",
   "admin.brand.mode": "模式",
   "admin.brand.page.webmail": "网页邮箱",

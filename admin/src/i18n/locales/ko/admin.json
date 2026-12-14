@@ -749,7 +749,6 @@
   "admin.brand.faviconRule": "SVG 또는 32×32 이상의 정사각형 PNG, 100KB 이하",
   "admin.brand.logoHeight": "로고 높이",
   "admin.brand.pixels": "{{count}}px",
-  "admin.brand.accentUsed": "사용 중인 강조 색상",
   "admin.brand.accentFaint": "너무 흐림 · 기본 강조 색상",
   "admin.brand.mode": "모드",
   "admin.brand.page.webmail": "웹메일",

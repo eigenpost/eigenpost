@@ -749,7 +749,6 @@
   "admin.brand.faviconRule": "SVG、または32×32以上の正方形のPNG、100 KBまで",
   "admin.brand.logoHeight": "ロゴの高さ",
   "admin.brand.pixels": "{{count}} px",
-  "admin.brand.accentUsed": "使用中のアクセントカラー",
   "admin.brand.accentFaint": "薄すぎます · 既定のアクセントカラー",
   "admin.brand.mode": "モード",
   "admin.brand.page.webmail": "Webメール",

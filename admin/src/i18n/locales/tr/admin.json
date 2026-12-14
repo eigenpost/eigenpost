@@ -798,7 +798,6 @@
   "admin.brand.faviconRule": "SVG veya en az 32×32 kare PNG, en fazla 100 KB",
   "admin.brand.logoHeight": "Logo yüksekliği",
   "admin.brand.pixels": "{{count}} px",
-  "admin.brand.accentUsed": "Kullanılan vurgu",
   "admin.brand.accentFaint": "Fazla soluk · varsayılan vurgu",
   "admin.brand.mode": "Mod",
   "admin.brand.page.webmail": "Web postası",

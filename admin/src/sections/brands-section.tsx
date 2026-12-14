@@ -221,6 +221,14 @@ function derivedDarkAccent(accent: string, surfaces: BrandSurfaces | null | unde
 /** How many of a mode's colours are set. */
 const setCount = (typed: Typed) => COLOURS.filter(({ key }) => typed[key].trim() !== '').length
 
+/** The dark selection colour worked out from the light one: itself where it stands out on the dark page, else its nearest shade that does. */
+function derivedDarkHighlight(lightHighlight: string, darkSurfaces: BrandSurfaces | null | undefined): string | null {
+  const value = lightHighlight.trim().toLowerCase()
+  if (!HEX.test(value)) return null
+  const page = paletteFor('dark', darkSurfaces ?? {}).background
+  return accentReads(value, page) === false ? readableShade(value, page) : value
+}
+
 const anySet = (typed: Typed) => COLOURS.some(({ key }) => typed[key].trim() !== '')
 
 /** The page and text colours the server judges an unset one by, per mode. */
@@ -344,7 +352,11 @@ function BrandForm({
   const [accentDark, setAccentDark] = useState(() => (base === null || base.accentDark === derivedDarkAccent(base.accent ?? '', base.surfaces) ? '' : (base.accentDark ?? '')))
   const [language, setLanguage] = useState(base?.language ?? NO_LANGUAGE)
   const [light, setLight] = useState<Typed>(() => typedFrom(base?.surfacesLight))
-  const [dark, setDark] = useState<Typed>(() => typedFrom(base?.surfaces))
+  // A stored dark selection colour that is the one worked out from the light one shows as automatic.
+  const [dark, setDark] = useState<Typed>(() => {
+    const typed = typedFrom(base?.surfaces)
+    return typed.highlight !== '' && typed.highlight === derivedDarkHighlight(base?.surfacesLight?.highlight ?? '', base?.surfaces) ? { ...typed, highlight: '' } : typed
+  })
   const [logoBackground, setLogoBackground] = useState(base?.surfacesLight?.logoBackground ?? '')
   const [logoBackgroundDark, setLogoBackgroundDark] = useState(base?.surfaces?.logoBackground ?? '')
   const [logoHeight, setLogoHeight] = useState(base === null ? NEW_LOGO_HEIGHT : (base.logoHeight ?? LOGO_HEIGHT.stored))
@@ -356,6 +368,8 @@ function BrandForm({
   // A new brand made by a Save whose assignments then failed: the next Save changes it rather than making another.
   const [madeId, setMadeId] = useState<string | null>(null)
   const [more, setMore] = useState({ logo: false, colours: false, applies: false })
+  // Custom chosen on a brand that has none yet: its colours show under Background, ready for the first.
+  const [customShown, setCustomShown] = useState(false)
   const [previewMode, setPreviewMode] = useState<BrandMode>('light')
   const [previewPage, setPreviewPage] = useState<PreviewPage>('webmail')
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -438,6 +452,9 @@ function BrandForm({
 
   const lightPage = paletteFor('light', surfacesFrom(light)).background
   const darkPage = paletteFor('dark', surfacesFrom(dark)).background
+  const autoDarkHighlight = dark.highlight.trim() === '' ? derivedDarkHighlight(light.highlight, surfacesFrom(dark)) : null
+  /** The dark colours as saved and drawn: the selection colour worked out when none is typed. */
+  const darkSurfaces = (logo = '') => ({ ...surfacesFrom(dark, logo), ...(autoDarkHighlight === null ? {} : { highlight: autoDarkHighlight }) })
   const lightAccentReads = accentReads(accent, lightPage)
   const lightPlate = plateColour(logoBackground)
   const darkPlate = plateColour(logoBackgroundDark.trim() || logoBackground)
@@ -449,10 +466,11 @@ function BrandForm({
   // Only a dark accent typed here can be too faint: the automatic one never is.
   const darkAccentFaint = accentDark.trim() !== '' && accentReads(accentDark, darkPage) === false
 
-  const coloursMoreSet = (accentDark.trim() === '' ? 0 : 1) + (look === null ? setCount(light) + setCount(dark) : 0)
+  const coloursMoreSet = [accentDark, light.highlight, dark.highlight].filter((value) => value.trim() !== '').length
 
   /** The colours of a look, keeping each mode's highlight as the admin set it. */
   function applyLook(next: BackgroundLook, forAccent = accent) {
+    setCustomShown(false)
     const typed = (mode: BrandMode, previous: Typed): Typed => ({ ...NO_COLOURS, ...lookColours(next, mode, forAccent), highlight: previous.highlight })
     setLight((previous) => typed('light', previous))
     setDark((previous) => typed('dark', previous))
@@ -475,8 +493,9 @@ function BrandForm({
 
   /** Opens the fold a field is in and puts the focus there, once it is drawn. */
   function reveal(field: string) {
-    const section = field === 'language' ? 'applies' : ['logoDark', 'mark', 'markDark', 'favicon', 'logoHeight'].includes(field) || field.endsWith('.logoBackground') ? 'logo' : field === 'accentDark' || field.startsWith('surfaces') ? 'colours' : null
+    const section = field === 'language' ? 'applies' : ['logoDark', 'mark', 'markDark', 'favicon', 'logoHeight'].includes(field) || field.endsWith('.logoBackground') ? 'logo' : field === 'accentDark' || field.endsWith('.highlight') ? 'colours' : null
     if (section !== null) setMore((previous) => ({ ...previous, [section]: true }))
+    else if (field.startsWith('surfaces')) setCustomShown(true)
     const target: Record<string, string> = {
       name: `${id}-name`,
       accent: `${id}-accent`,
@@ -535,7 +554,7 @@ function BrandForm({
       radius: base?.radius ?? undefined,
       language: language === NO_LANGUAGE ? '' : language,
       logoHeight,
-      surfaces: surfacesFrom(dark, logoBackgroundDark),
+      surfaces: darkSurfaces(logoBackgroundDark),
       surfacesLight: surfacesFrom(light, logoBackground),
       removeLogo: dropped('logo'),
       removeLogoDark: dropped('logoDark'),
@@ -637,7 +656,7 @@ function BrandForm({
       logoBackground={previewMode === 'dark' ? darkPlate : lightPlate}
       radius={base?.radius ?? DEFAULT_RADIUS}
       accent={previewMode === 'dark' ? darkAccent : accent}
-      surfaces={surfacesFrom(previewMode === 'dark' ? dark : light)}
+      surfaces={previewMode === 'dark' ? darkSurfaces() : surfacesFrom(light)}
       problem={previewMode === 'dark' ? darkProblem : lightProblem}
     />
   )
@@ -714,6 +733,16 @@ function BrandForm({
                   {tile('logo', { kind: 'logo', caption: t('admin.brand.logo'), file: 'admin.brand.file.logo', mode: 'light', notes: cropped(logoSize), ruleShown: true })}
                   {tile('icon', { kind: 'icon', caption: t('admin.brand.icon'), file: 'admin.brand.file.icon', mode: 'light', ruleShown: true })}
                 </FileRow>
+                  <LogoHeight
+                    disabled={logoUrl === null && logoDarkUrl === null}
+                    id={`${id}-logo-height`}
+                    value={logoHeight}
+                    error={fieldError('logoHeight')}
+                    onChange={(value) => {
+                      setLogoHeight(value)
+                      clearError('logoHeight')
+                    }}
+                  />
                 <MoreOptions id={`${id}-logo-more`} open={more.logo} onOpenChange={(open) => setMore((previous) => ({ ...previous, logo: open }))} count={logoMoreSet}>
                   <FileRow id={`${id}-dark-logo`} title={t('admin.brand.darkLogo')} rule={t('admin.brand.logoHint')}>
                     {tile('logoDark', {
@@ -725,18 +754,6 @@ function BrandForm({
                       notes: [...cropped(logoDarkSize), ...(logoDarkUrl !== null && logoUrl === null ? [t('admin.brand.noLightLogo')] : [])],
                     })}
                   </FileRow>
-                  {(
-                    <LogoHeight
-                      disabled={logoUrl === null && logoDarkUrl === null}
-                      id={`${id}-logo-height`}
-                      value={logoHeight}
-                      error={fieldError('logoHeight')}
-                      onChange={(value) => {
-                        setLogoHeight(value)
-                        clearError('logoHeight')
-                      }}
-                    />
-                  )}
                   {pair(
                     `${id}-plate`,
                     t('admin.brand.logoBackground'),
@@ -815,13 +832,68 @@ function BrandForm({
                         { value: 'custom', label: t('admin.brand.look.custom') },
                       ]}
                       onChange={(value) => {
-                        // Custom opens the colours; it changes nothing until one is edited.
-                        if (value === 'custom') setMore((previous) => ({ ...previous, colours: true }))
+                        // Custom shows the colours; it changes nothing until one is edited.
+                        if (value === 'custom') setCustomShown(true)
                         else chooseLook(value)
                       }}
                     />
                   </div>
                 </div>
+                {(look === null || customShown) && (
+                <div role="group" aria-labelledby={`${id}-colours-title`} className="flex flex-col gap-3">
+                  <h3 id={`${id}-colours-title`} className="text-sm font-medium">
+                    {t('admin.brands.customColours')}
+                  </h3>
+                <div role="table" aria-label={t('admin.brands.customColours')} className="flex flex-col gap-3">
+                  <div role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-end gap-3">
+                    <span role="columnheader">
+                      <span className="sr-only">{t('admin.brand.colour')}</span>
+                    </span>
+                    {(['light', 'dark'] as const).map((mode) => (
+                      <span key={mode} role="columnheader" className="flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
+                        {mode === 'light' ? lightLabel : darkLabel}
+                        <Button type="button" variant="ghost" size="xs" disabled={setCount(mode === 'light' ? light : dark) === 0} onClick={() => setResetting(mode)}>
+                          {t(mode === 'light' ? 'admin.brand.resetLight' : 'admin.brand.resetDark')}
+                        </Button>
+                      </span>
+                    ))}
+                  </div>
+                  {COLOURS.filter(({ key }) => key !== 'highlight').map(({ key, label }) => {
+                    const colour = t(label)
+                    return (
+                      <div key={key} role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-3">
+                        <span role="rowheader" className="pt-1.5 text-sm">
+                          {colour}
+                        </span>
+                        {(['light', 'dark'] as const).map((mode) => {
+                          const typed = mode === 'light' ? light : dark
+                          const problem = mode === 'light' ? lightProblem : darkProblem
+                          return (
+                            <div key={mode} role="cell" className="min-w-0">
+                              <ColourField
+                                id={`${id}-${mode}-${key}`}
+                                label={t(mode === 'light' ? 'admin.brand.colourLight' : 'admin.brand.colourDark', { colour })}
+                                labelHidden
+                                pickerLabel={t(mode === 'light' ? 'admin.brand.colourPickerLight' : 'admin.brand.colourPickerDark', { colour })}
+                                resetLabel={t('admin.brand.resetColour', { colour })}
+                                value={typed[key]}
+                                fallback={DEFAULT_SURFACES[mode][key]}
+                                error={problem?.key === key ? problem.text : null}
+                                onChange={(value) => {
+                                  ;(mode === 'light' ? setLight : setDark)((previous) => ({ ...previous, [key]: value }))
+                                  clearError(mode === 'light' ? 'surfacesLight' : 'surfaces')
+                                  editing(mode)
+                                }}
+                              />
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+                </div>
+                </div>
+                )}
                 <MoreOptions id={`${id}-colours-more`} open={more.colours} onOpenChange={(open) => setMore((previous) => ({ ...previous, colours: open }))} count={coloursMoreSet}>
                   <div className="flex max-w-sm flex-col gap-1.5">
                     <Label htmlFor={`${id}-accent-dark`}>{t('admin.brand.accentDark')}</Label>
@@ -865,7 +937,8 @@ function BrandForm({
                         pickerLabel={t(mode === 'light' ? 'admin.brand.colourPickerLight' : 'admin.brand.colourPickerDark', { colour: t('admin.brand.colour.highlight') })}
                         resetLabel={t('admin.brand.resetColour', { colour: t('admin.brand.colour.highlight') })}
                         value={(mode === 'light' ? light : dark).highlight}
-                        fallback={DEFAULT_SURFACES[mode].highlight}
+                        fallback={mode === 'dark' ? (autoDarkHighlight ?? DEFAULT_SURFACES.dark.highlight) : DEFAULT_SURFACES.light.highlight}
+                        placeholder={mode === 'dark' && autoDarkHighlight !== null ? t('admin.brand.automatic') : undefined}
                         error={(mode === 'light' ? lightProblem : darkProblem)?.key === 'highlight' ? ((mode === 'light' ? lightProblem : darkProblem)?.text ?? null) : null}
                         onChange={(value) => {
                           ;(mode === 'light' ? setLight : setDark)((previous) => ({ ...previous, highlight: value }))
@@ -875,59 +948,6 @@ function BrandForm({
                       />
                     )) as [ReactNode, ReactNode],
                   )}
-                  <div role="group" aria-labelledby={`${id}-colours-title`} className="flex flex-col gap-3">
-                    <h3 id={`${id}-colours-title`} className="text-sm font-medium">
-                      {t('admin.brands.customColours')}
-                    </h3>
-                  <div role="table" aria-label={t('admin.brands.customColours')} className="flex flex-col gap-3">
-                    <div role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-end gap-3">
-                      <span role="columnheader">
-                        <span className="sr-only">{t('admin.brand.colour')}</span>
-                      </span>
-                      {(['light', 'dark'] as const).map((mode) => (
-                        <span key={mode} role="columnheader" className="flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
-                          {mode === 'light' ? lightLabel : darkLabel}
-                          <Button type="button" variant="ghost" size="xs" disabled={setCount(mode === 'light' ? light : dark) === 0} onClick={() => setResetting(mode)}>
-                            {t(mode === 'light' ? 'admin.brand.resetLight' : 'admin.brand.resetDark')}
-                          </Button>
-                        </span>
-                      ))}
-                    </div>
-                    {COLOURS.filter(({ key }) => key !== 'highlight').map(({ key, label }) => {
-                      const colour = t(label)
-                      return (
-                        <div key={key} role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-3">
-                          <span role="rowheader" className="pt-1.5 text-sm">
-                            {colour}
-                          </span>
-                          {(['light', 'dark'] as const).map((mode) => {
-                            const typed = mode === 'light' ? light : dark
-                            const problem = mode === 'light' ? lightProblem : darkProblem
-                            return (
-                              <div key={mode} role="cell" className="min-w-0">
-                                <ColourField
-                                  id={`${id}-${mode}-${key}`}
-                                  label={t(mode === 'light' ? 'admin.brand.colourLight' : 'admin.brand.colourDark', { colour })}
-                                  labelHidden
-                                  pickerLabel={t(mode === 'light' ? 'admin.brand.colourPickerLight' : 'admin.brand.colourPickerDark', { colour })}
-                                  resetLabel={t('admin.brand.resetColour', { colour })}
-                                  value={typed[key]}
-                                  fallback={DEFAULT_SURFACES[mode][key]}
-                                  error={problem?.key === key ? problem.text : null}
-                                  onChange={(value) => {
-                                    ;(mode === 'light' ? setLight : setDark)((previous) => ({ ...previous, [key]: value }))
-                                    clearError(mode === 'light' ? 'surfacesLight' : 'surfaces')
-                                    editing(mode)
-                                  }}
-                                />
-                              </div>
-                            )
-                          })}
-                        </div>
-                      )
-                    })}
-                  </div>
-                  </div>
                 </MoreOptions>
               </BrandCard>
 
@@ -1198,9 +1218,9 @@ function BrandPreviewPanel({
         accent={reads === true ? accent.trim().toLowerCase() : null}
         surfaces={surfaces}
       />
-      {(reads !== null || problem !== null) && (
+      {(reads === false || problem !== null) && (
         <ul className="flex flex-col gap-1 text-xs">
-          {reads !== null && <li className={reads ? 'text-muted-foreground' : 'text-destructive'}>{reads ? t('admin.brand.accentUsed') : t('admin.brand.accentFaint')}</li>}
+          {reads === false && <li className="text-destructive">{t('admin.brand.accentFaint')}</li>}
           {problem !== null && problemLabel !== undefined && (
             <li className="text-destructive">{t('admin.brand.problemOn', { colour: t(problemLabel), problem: problem.text })}</li>
           )}

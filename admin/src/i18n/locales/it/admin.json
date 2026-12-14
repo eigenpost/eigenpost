@@ -821,7 +821,6 @@
   "admin.brand.faviconRule": "SVG, o PNG quadrato di almeno 32×32, fino a 100 KB",
   "admin.brand.logoHeight": "Altezza del logo",
   "admin.brand.pixels": "{{count}} px",
-  "admin.brand.accentUsed": "Colore principale usato",
   "admin.brand.accentFaint": "Troppo tenue · colore principale predefinito",
   "admin.brand.mode": "Modalità",
   "admin.brand.page.webmail": "Webmail",

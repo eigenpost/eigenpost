@@ -372,7 +372,7 @@ function ShellFrame() {
           <TopBar />
           {/* A size container: the pages' tables turn into stacked rows by the room they have, which the
               sidebar's width changes as much as the screen's. */}
-          <div id="content" tabIndex={-1} className="@container min-h-0 min-w-0 flex-1 overflow-y-auto p-4 outline-none sm:p-6">
+          <div id="content" tabIndex={-1} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto p-4 outline-none sm:p-6">
             <Outlet />
           </div>
         </SidebarInset>

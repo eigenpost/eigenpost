@@ -841,7 +841,6 @@
   "admin.brand.faviconRule": "SVG، أو PNG مربعة بحجم 32×32 على الأقل، حتى 100 KB",
   "admin.brand.logoHeight": "ارتفاع الشعار",
   "admin.brand.pixels": "{{count}} px",
-  "admin.brand.accentUsed": "لون التمييز المستخدم",
   "admin.brand.accentFaint": "باهت جدًا · لون التمييز الافتراضي",
   "admin.brand.mode": "الوضع",
   "admin.brand.page.webmail": "البريد على الويب",
