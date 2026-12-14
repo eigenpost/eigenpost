@@ -369,32 +369,10 @@ function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns
     }
   }
 
-  const replaced = confirming === null ? [] : (confirming === 'all' ? fixable : [confirming]).filter((record) => record.state === 'wrong')
-
-  return (
-    <section className="flex flex-col gap-3" aria-labelledby="domain-records">
-      <SectionHeading
-        id="domain-records"
-        title={t('admin.records.title')}
-        count={records.length > 0 ? t('admin.dns.publishedOf', { published: formatCount(published), total: formatCount(records.length) }) : undefined}
-      >
-        {fixable.length > 0 && (
-          <UnavailableIf reason={offlineReason}>
-            <Button type="button" variant="outline" size="sm" disabled={fixing !== null} onClick={() => setConfirming('all')}>
-              {t('admin.dns.fixAll')}
-            </Button>
-          </UnavailableIf>
-        )}
-      </SectionHeading>
-      <div className="flex flex-col gap-1">
-        <div aria-hidden="true" className={cn('hidden gap-x-3 px-2.5 text-xs font-medium text-muted-foreground @3xl:grid', PROVIDER_COLUMNS)}>
-          <span>{t('admin.records.type')}</span>
-          <span>{t('admin.records.name')}</span>
-          <span>{t('admin.records.value')}</span>
-          <span>{t('admin.dns.state')}</span>
-        </div>
-        <ul className="flex flex-col gap-1">
-          {records.map((record) => {
+  // What needs doing first; the published ones fold away, as passed checks do.
+  const attention = records.filter((record) => record.state !== 'published')
+  const done = records.filter((record) => record.state === 'published')
+  const row = (record: DnsRecord) => {
             const badge = STATE_BADGE[record.state]
             const key = keyOf(record)
             return (
@@ -433,8 +411,38 @@ function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns
                 )}
               </li>
             )
-          })}
-        </ul>
+  }
+
+  const replaced = confirming === null ? [] : (confirming === 'all' ? fixable : [confirming]).filter((record) => record.state === 'wrong')
+
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="domain-records">
+      <SectionHeading
+        id="domain-records"
+        title={t('admin.records.title')}
+        count={records.length > 0 ? t('admin.dns.publishedOf', { published: formatCount(published), total: formatCount(records.length) }) : undefined}
+      >
+        {fixable.length > 0 && (
+          <UnavailableIf reason={offlineReason}>
+            <Button type="button" variant="outline" size="sm" disabled={fixing !== null} onClick={() => setConfirming('all')}>
+              {t('admin.dns.fixAll')}
+            </Button>
+          </UnavailableIf>
+        )}
+      </SectionHeading>
+      <div className="flex flex-col gap-1">
+        <div aria-hidden="true" className={cn('hidden gap-x-3 px-2.5 text-xs font-medium text-muted-foreground @3xl:grid', PROVIDER_COLUMNS)}>
+          <span>{t('admin.records.type')}</span>
+          <span>{t('admin.records.name')}</span>
+          <span>{t('admin.records.value')}</span>
+          <span>{t('admin.dns.state')}</span>
+        </div>
+        {attention.length > 0 && <ul className="flex flex-col gap-1">{attention.map(row)}</ul>}
+        {done.length > 0 && (
+          <Disclosure label={t('admin.dns.publishedCount', { count: done.length })} defaultOpen={attention.length === 0}>
+            <ul className="flex flex-col gap-1">{done.map(row)}</ul>
+          </Disclosure>
+        )}
       </div>
       <ConfirmDialog
         open={confirming !== null}
