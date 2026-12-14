@@ -75,6 +75,8 @@ func NewSender(logger *slog.Logger) *Sender {
 	return &Sender{
 		client: &http.Client{
 			Timeout: sendTimeout,
+			// Its own pool: closing any test server, or anything else, empties the shared default one.
+			Transport: http.DefaultTransport.(*http.Transport).Clone(),
 			// A push service answers directly. Following a redirect would
 			// let an endpoint that passed the host check send us anywhere.
 			CheckRedirect: func(*http.Request, []*http.Request) error {

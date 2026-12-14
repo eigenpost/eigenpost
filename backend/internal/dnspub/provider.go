@@ -51,7 +51,6 @@ func New(d config.DNS, token string, client *http.Client) (Provider, error) {
 		return &cloudflareProvider{
 			Provider: &cloudflare.Provider{APIToken: token, HTTPClient: client},
 			cf:       cfClient{token: token, client: client},
-			zones:    map[string]string{},
 		}, nil
 	case config.DNSHetzner:
 		return newSOAProvider(hetzner.New(token), ""), nil
@@ -72,28 +71,32 @@ func New(d config.DNS, token string, client *http.Client) (Provider, error) {
 	return nil, fmt.Errorf("dnspub: unknown provider %q", d.Provider)
 }
 
-// cloudflareProvider finds zones by name, never by listing them all, and
-// keeps each answer for its life: one request or one order.
+// cloudflareProvider lists the token's zones once and keeps them for its
+// life: one request or one order.
 type cloudflareProvider struct {
 	*cloudflare.Provider
 	cf    cfClient
 	mu    sync.Mutex
-	zones map[string]string // name → its zone, "" for none
+	zones []cfZone // nil until listed
 }
 
 func (p *cloudflareProvider) Zone(ctx context.Context, name string) (string, error) {
-	name = normalName(name)
+	z, err := p.zoneOf(ctx, name)
+	return z.Name, err
+}
+
+// zoneOf is the zone that holds name, its zero value for none.
+func (p *cloudflareProvider) zoneOf(ctx context.Context, name string) (cfZone, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if zone, ok := p.zones[name]; ok {
-		return zone, nil
+	if p.zones == nil {
+		zones, err := p.cf.zones(ctx)
+		if err != nil {
+			return cfZone{}, err
+		}
+		p.zones = append([]cfZone{}, zones...)
 	}
-	z, err := p.cf.zoneOf(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	p.zones[name] = z.Name
-	return z.Name, nil
+	return zoneIn(p.zones, name), nil
 }
 
 // AppendRecords adds TLSA records as Cloudflare takes them, in data fields
@@ -110,7 +113,7 @@ func (p *cloudflareProvider) AppendRecords(ctx context.Context, zone string, rec
 		if err != nil {
 			return done, err
 		}
-		z, err := p.cf.zoneOf(ctx, normalName(zone))
+		z, err := p.zoneOf(ctx, zone)
 		if err != nil {
 			return done, err
 		}
@@ -137,7 +140,7 @@ func (p *cloudflareProvider) DeleteRecords(ctx context.Context, zone string, rec
 			rest = append(rest, rec)
 			continue
 		}
-		z, err := p.cf.zoneOf(ctx, normalName(zone))
+		z, err := p.zoneOf(ctx, zone)
 		if err != nil {
 			return done, err
 		}

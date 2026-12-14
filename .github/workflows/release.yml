@@ -1,5 +1,6 @@
 # A version tag publishes ghcr.io/eigenpost/webmail, which carries its own database migrations, for x86
-# and ARM, tagged with the version and latest. The tag goes on main, after the checks passed there.
+# and ARM, tagged with the version and latest, then its release page from .github/releases/<version>.md.
+# The tag goes on main, after the checks passed there.
 name: release
 
 on:
@@ -74,3 +75,27 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
+
+  # The release page, from the notes written for this version; a tag without them fails here, after the
+  # image, so the missing page shows.
+  page:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Release page
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          notes=".github/releases/${TAG#v}.md"
+          [ -f "$notes" ] || { echo "No $notes: write the release notes, then run this workflow again for $TAG."; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$notes"
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes"
+          fi
