@@ -285,6 +285,8 @@ export {
   getDomainDns,
   dnsZoneFileUrl,
   listDnsZones,
+  checkDns,
+  getDnsSummary,
   fixDomainDns,
   listCertificates,
   addCertificate,

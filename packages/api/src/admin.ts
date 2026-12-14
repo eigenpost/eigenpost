@@ -27,6 +27,9 @@ import type {
   DeliverabilityReports,
   DkimKey,
   DnsCertificate,
+  DnsCheck,
+  DnsSettingUpdate,
+  DnsSummary,
   DnsZone,
   DomainDns,
   DmarcReport,
@@ -620,6 +623,18 @@ export async function fixDomainDns(
 export async function listDnsZones(baseUrl: string = DEFAULT_BASE_URL): Promise<DnsZone[]> {
   const response = await call('/dns/zones', { method: 'GET' }, baseUrl)
   return ((await response.json()) as DnsZone[] | null) ?? []
+}
+
+/** POST /api/v1/admin/dns/check: checks a provider's settings, as `PUT settings/dns` takes them, saving nothing. */
+export async function checkDns(body: DnsSettingUpdate, baseUrl: string = DEFAULT_BASE_URL): Promise<DnsCheck> {
+  const response = await call('/dns/check', json('POST', body), baseUrl)
+  return (await response.json()) as DnsCheck
+}
+
+/** GET /api/v1/admin/dns/summary: each zone's records in place and the certificates, with or without a provider. */
+export async function getDnsSummary(baseUrl: string = DEFAULT_BASE_URL): Promise<DnsSummary> {
+  const response = await call('/dns/summary', { method: 'GET' }, baseUrl)
+  return (await response.json()) as DnsSummary
 }
 
 /** GET /api/v1/admin/dns/zones/{zone}/file: the zone's records as a BIND zone file, with or without a

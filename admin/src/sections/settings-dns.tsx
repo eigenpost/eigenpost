@@ -1,36 +1,41 @@
 /**
- * The DNS provider Eigenpost publishes its records with: the provider, its plain fields, its one secret (sealed,
- * never shown again), what saving it found, and Disconnect. Saving checks the provider first. Manual, the
- * first choice, has no provider: it lists the zones to download as zone files, and saving it disconnects.
+ * Settings → DNS: how this server's DNS stands, as a page. The header says which provider publishes the
+ * records (or Manual) with Connect or Change provider, and Disconnect in its ⋯; a band sums the records in
+ * place, the zones and the certificates; then every zone with its zone file, and the certificates. The connect
+ * dialog checks a provider's settings (saving nothing) before they can be saved.
  */
-import { useId, useState } from 'react'
-import { FileTextIcon } from 'lucide-react'
-import { ApiError, getSettings, listDnsZones, resetSetting } from '@eigenpost/api'
-import type { DnsFields, DnsProvider, DnsSetting, DnsTokenProblem, DnsWarning, Setting } from '@eigenpost/api/types'
+import { useEffect, useId, useState } from 'react'
+import { Link, useLocation } from 'react-router'
+import { AlertTriangleIcon, CheckIcon, GlobeIcon, XIcon, type LucideIcon } from 'lucide-react'
+import { ApiError, checkDns, getDnsSummary, getSettings, resetSetting } from '@eigenpost/api'
+import type { DnsCheck, DnsFields, DnsProvider, DnsSetting, DnsSettingUpdate, DnsTokenProblem, DnsWarning } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
+import { DropdownMenuItem } from '@eigenpost/ui/components/dropdown-menu'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@eigenpost/ui/components/select'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
-import { AdminListSkeleton, AdminLoadError, ConfirmDialog, Facts } from '@/sections/admin-shared'
+import { cn } from '@eigenpost/ui/lib/utils'
+import { formatCount } from '@eigenpost/i18n/format-number'
+import { AdminListSkeleton, AdminLoadError, CancelButton, ConfirmDialog, Page, PageHeader, SectionHeading, StatusBadge } from '@/sections/admin-shared'
 import { ZoneFileButton } from '@/sections/domain-health'
+import { CertificatesCard } from '@/sections/settings-certificates'
+import { StatusBand, StatusFact } from '@/sections/page-parts'
 import { MoreOptions } from '@/brand-fields'
-import { SaveButton, SettingCard } from '@/sections/settings-card'
 import { useSettingSave } from '@/sections/settings-save'
-import { EntryList, EntryName, LeaveGuard } from '@/sections/access-rows'
+import { EntryList, EntryName } from '@/sections/access-rows'
+import { RowMenu, UnavailableItem } from '@/data-table'
+import { domainPath, useDomains } from '@/domains-state'
 import { useOfflineReason } from '@/offline'
+import { formatDay } from '@/format'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { useT, type TranslationKey } from '@/i18n'
 
-const NO_DNS: Setting<DnsSetting> = {
-  value: { provider: '', fields: {}, tokenSet: false, zones: [], warnings: [] },
-  source: 'default',
-  fileSet: false,
-}
+const NO_DNS: DnsSetting = { provider: '', fields: {}, tokenSet: false, zones: [], warnings: [] }
 
 type Provider = Exclude<DnsProvider, ''>
-type Choice = Provider | 'manual'
 
 const KEY_ALGORITHMS = ['hmac-sha256', 'hmac-sha512', 'hmac-sha384', 'hmac-sha224', 'hmac-sha1'].map((value) => ({ value, label: value }))
 
@@ -61,15 +66,14 @@ const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string
   },
 }
 
-const CHOICE_ORDER: Choice[] = ['manual', ...(Object.keys(PROVIDERS) as Provider[])]
+const PROVIDER_ORDER = Object.keys(PROVIDERS) as Provider[]
 
 function isProvider(value: unknown): value is Provider {
   return typeof value === 'string' && Object.hasOwn(PROVIDERS, value)
 }
 
-/** A provider's fields: the stored ones for the stored provider, else its defaults. Manual has none. */
-function fieldsFor(provider: Choice, stored: DnsSetting): DnsFields {
-  if (provider === 'manual') return {}
+/** A provider's fields: the stored ones for the stored provider, else its defaults. */
+function fieldsFor(provider: Provider, stored: DnsSetting): DnsFields {
   return Object.fromEntries(
     PROVIDERS[provider].fields.map((field) => [field.name, (provider === stored.provider ? stored.fields[field.name] : undefined) ?? field.initial]),
   )
@@ -86,39 +90,279 @@ const WARNING_TEXT = {
   more_than_dns: 'admin.dns.warning.moreThanDns',
 } as const satisfies Record<DnsWarning, TranslationKey>
 
-/** `setting` is absent where the server answers no `dns` key: shown as not connected. */
-export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setting<DnsSetting>; onSaved: (setting: Setting<DnsSetting>) => void }) {
+/** A provider's name: its brand, or "RFC 2136" for any other (the long label is the picker's). */
+function useProviderName(): (provider: Provider) => string {
+  const t = useT()
+  return (provider) => PROVIDERS[provider].brand ?? t('admin.dns.provider.rfc2136Short')
+}
+
+export function DnsSettingsSection() {
+  const t = useT()
+  const providerName = useProviderName()
+  const offlineReason = useOfflineReason()
+  const domains = useDomains()
+  const settings = useAdminLoad(getSettings)
+  const summary = useAdminLoad(getDnsSummary)
+  const [connecting, setConnecting] = useState(0)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [disconnecting, setDisconnecting] = useState(false)
+  const { hash, key } = useLocation()
+  const stored = settings.data === null ? null : (settings.data.dns?.value ?? NO_DNS)
+  const provider = stored !== null && isProvider(stored.provider) ? stored.provider : null
+  const zones = summary.data?.zones ?? []
+  const summaryProvider = summary.data !== null && isProvider(summary.data.provider) ? summary.data.provider : null
+  const reloadSettings = settings.reload
+  const reloadSummary = summary.reload
+  const reload = () => {
+    reloadSettings()
+    reloadSummary()
+  }
+
+  // A fact on the band links to its section here; the router doesn't scroll to it.
+  const loaded = summary.data !== null
+  useEffect(() => {
+    if (hash !== '') document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
+  }, [hash, key, loaded])
+
+  const handled = (zone: string) => provider !== null && (stored?.zones ?? []).includes(zone)
+  const records = zones.reduce((sum, zone) => sum + zone.records, 0)
+  const inPlace = zones.reduce((sum, zone) => sum + zone.inPlace, 0)
+  const certificates = summary.data?.certificates
+  const summaryFailed = summary.error !== null && summary.data === null
+
+  return (
+    <Page width="form">
+      <PageHeader
+        title={t('admin.dns.page')}
+        lead={t('admin.dns.lead')}
+        badges={
+          stored === null ? undefined : provider === null ? (
+            <StatusBadge tone="neutral">{t('admin.dns.provider.manual')}</StatusBadge>
+          ) : (
+            <StatusBadge tone="good">{providerName(provider)}</StatusBadge>
+          )
+        }
+        tools={
+          provider === null ? undefined : (
+            <RowMenu header label={t('admin.actionsFor', { name: t('admin.dns.page') })}>
+              {offlineReason !== undefined ? (
+                <UnavailableItem reason={offlineReason}>{t('admin.dns.disconnectEllipsis')}</UnavailableItem>
+              ) : (
+                <DropdownMenuItem variant="destructive" onClick={() => setDisconnecting(true)}>
+                  {t('admin.dns.disconnectEllipsis')}
+                </DropdownMenuItem>
+              )}
+            </RowMenu>
+          )
+        }
+      >
+        <Button
+          type="button"
+          disabled={stored === null}
+          onClick={() => {
+            setConnecting((round) => round + 1)
+            setDialogOpen(true)
+          }}
+        >
+          {provider === null ? t('admin.dns.connect') : t('admin.dns.change')}
+        </Button>
+      </PageHeader>
+
+      {settings.error !== null && <AdminLoadError error={settings.error} fallback="admin.settings.loadFailed" onRetry={reloadSettings} />}
+
+      {summaryFailed ? (
+        <AdminLoadError error={summary.error} fallback="admin.dns.zonesLoadFailed" onRetry={reloadSummary} />
+      ) : (
+        <StatusBand label={t('admin.dns.statusLabel')} className="@sm:grid-cols-3 @3xl:grid-cols-3">
+          <StatusFact
+            label={t('admin.dns.recordsInPlace')}
+            to="#zones"
+            loading={!loaded}
+            value={t('admin.dns.inPlaceOf', { inPlace: formatCount(inPlace), records: formatCount(records) })}
+          />
+          <StatusFact
+            label={t('admin.dns.zones')}
+            to="#zones"
+            loading={!loaded}
+            value={formatCount(zones.length)}
+            detail={
+              summaryProvider === null
+                ? undefined
+                : t('admin.dns.zonesThrough', { count: zones.filter((zone) => handled(zone.zone)).length, provider: providerName(summaryProvider) })
+            }
+          />
+          <StatusFact
+            label={t('admin.certificates.title')}
+            to="#certificates"
+            loading={!loaded}
+            value={summaryProvider === null ? '—' : formatCount(certificates?.count ?? 0)}
+            detail={
+              summaryProvider === null
+                ? t('admin.certificates.needsProvider')
+                : certificates?.nextExpiry
+                  ? t('admin.dns.nextExpiry', { date: formatDay(certificates.nextExpiry) })
+                  : undefined
+            }
+          />
+        </StatusBand>
+      )}
+
+      {!summaryFailed && (
+        <section aria-labelledby="zones" className="flex flex-col gap-3">
+          <SectionHeading id="zones" title={t('admin.dns.zones')} count={loaded ? formatCount(zones.length) : undefined} />
+          {!loaded || stored === null ? (
+            <AdminListSkeleton rows={2} />
+          ) : (
+            <EntryList
+              title={t('admin.dns.zones')}
+              labelledBy="zones"
+              entries={zones.map((zone) => {
+                const detail = t('admin.dns.inPlaceDetail', { inPlace: formatCount(zone.inPlace), records: formatCount(zone.records) })
+                return {
+                  key: zone.zone,
+                  label: zone.zone,
+                  name: domains.data?.some((item) => item.domain === zone.zone) ? (
+                    <Link
+                      to={domainPath(zone.zone, 'checks')}
+                      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <EntryName match={zone.zone} />
+                    </Link>
+                  ) : (
+                    <EntryName match={zone.zone} />
+                  ),
+                  detail: zone.inPlace < zone.records ? <StatusBadge tone="warning">{detail}</StatusBadge> : <span className="tabular-nums">{detail}</span>,
+                  icon: GlobeIcon,
+                  fixed: (
+                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                      {provider !== null && handled(zone.zone) ? (
+                        <StatusBadge tone="good">{providerName(provider)}</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="neutral">{t('admin.dns.provider.manual')}</StatusBadge>
+                      )}
+                      <ZoneFileButton zone={zone.zone} label={t('admin.dns.zoneFileFor', { zone: zone.zone })} />
+                    </span>
+                  ),
+                }
+              })}
+              empty={t('admin.dns.noZones')}
+              disabled={false}
+              // Every row's action is its download; nothing on it is removed.
+              onRemove={() => undefined}
+            />
+          )}
+        </section>
+      )}
+
+      {stored !== null && <CertificatesCard connected={provider !== null} />}
+
+      {stored !== null && (
+        <ConnectDialog
+          key={connecting}
+          open={dialogOpen}
+          stored={stored}
+          onClose={() => setDialogOpen(false)}
+          onSaved={() => {
+            setDialogOpen(false)
+            reload()
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={disconnecting}
+        title={t('admin.dns.disconnectTitle', { provider: provider === null ? '' : providerName(provider) })}
+        body={t('admin.dns.disconnectBody')}
+        confirm={t('admin.dns.disconnect')}
+        failed="admin.dns.disconnectFailed"
+        onConfirm={async () => {
+          await resetSetting('dns')
+          reload()
+        }}
+        onClose={() => setDisconnecting(false)}
+      />
+    </Page>
+  )
+}
+
+/** One line of a check's result: its mark in its tone, and the words. */
+function ResultLine({ tone, children }: { tone: 'good' | 'bad' | 'warning'; children: string }) {
+  const Icon: LucideIcon = tone === 'good' ? CheckIcon : tone === 'bad' ? XIcon : AlertTriangleIcon
+  return (
+    <li className="flex items-start gap-2">
+      <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone === 'good' ? 'text-success' : tone === 'bad' ? 'text-destructive' : 'text-warning')} />
+      <span className="min-w-0 break-words">{children}</span>
+    </li>
+  )
+}
+
+/**
+ * Connecting a provider, or changing it: the provider, its fields and secret, Check (which saves nothing), then
+ * the save, which waits for a check of exactly what is in the fields. For the stored provider the secret may
+ * stay empty, keeping the stored one.
+ */
+function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stored: DnsSetting; onClose: () => void; onSaved: () => void }) {
   const t = useT()
   const id = useId()
+  const providerName = useProviderName()
   const offlineReason = useOfflineReason()
-  const stored = setting.value
-  const connected = stored.provider !== ''
-  // Not connected, the picker starts on Manual; that alone is no change.
-  const initial: Choice = stored.provider === '' ? 'manual' : stored.provider
-  const [provider, setProvider] = useState<Choice>(initial)
+  const connected = isProvider(stored.provider)
+  const [provider, setProvider] = useState<Provider>(isProvider(stored.provider) ? stored.provider : 'cloudflare')
   const [fields, setFields] = useState<DnsFields>(() => fieldsFor(provider, stored))
   const [token, setToken] = useState('')
-  const [replacing, setReplacing] = useState(!stored.tokenSet)
-  const label = (choice: Choice) => (choice === 'manual' ? t('admin.dns.provider.manual') : (PROVIDERS[choice].brand ?? t('admin.dns.provider.rfc2136')))
-  const providerItems = CHOICE_ORDER.map((value) => ({ value, label: label(value) }))
-  const kind = provider === 'manual' ? null : PROVIDERS[provider]
-  const zones = useAdminLoad(provider === 'manual' ? listDnsZones : null)
-  const [disconnecting, setDisconnecting] = useState(false)
-  const [switching, setSwitching] = useState(false)
+  const [check, setCheck] = useState<DnsCheck | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
+  const [field, setField] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
-  const title = t('admin.dns.title')
-  const { save, busy, error, field } = useSettingSave('dns', title, onSaved, (err) =>
-    err instanceof ApiError && err.code === 'dns_token_failed' && (err.problem === 'token' || err.problem === 'unreachable' || err.problem === 'no_zone')
+
+  /** A refusal in words, and the field it names marked. */
+  const refusal = (err: unknown, fallback: TranslationKey) => {
+    setField(err instanceof ApiError ? (err.field ?? null) : null)
+    return err instanceof ApiError && err.code === 'dns_token_failed' && (err.problem === 'token' || err.problem === 'unreachable' || err.problem === 'no_zone')
       ? t(PROBLEM_TEXT[err.problem])
-      : adminErrorText(err, 'admin.settings.saveFailed'),
-  )
-  const trimmed = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()]))
-  const dirty = provider !== initial || token.trim() !== '' || JSON.stringify(trimmed) !== JSON.stringify(fieldsFor(provider, stored))
-  const update = (to: Provider) => save({ provider: to, fields: trimmed, ...(token.trim() === '' ? {} : { token: token.trim() }) })
-  const moreFields = kind?.fields.filter((spec) => spec.more) ?? []
+      : adminErrorText(err, fallback)
+  }
+  const { save, busy: saving, error: saveError, clearError } = useSettingSave('dns', t('admin.dns.title'), onSaved, (err) => refusal(err, 'admin.settings.saveFailed'))
+  const busy = checking || saving
+  const error = checkError ?? saveError
+
+  // A refused field takes the focus once it is marked.
+  useEffect(() => {
+    if (field !== null) document.getElementById(`${id}-${field}`)?.focus()
+  }, [field, id])
+
+  const kind = PROVIDERS[provider]
+  const keeps = provider === stored.provider && stored.tokenSet
+  const body: DnsSettingUpdate = {
+    provider,
+    fields: Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()])),
+    ...(token.trim() === '' ? {} : { token: token.trim() }),
+  }
+  const moreFields = kind.fields.filter((spec) => spec.more)
   const moreSet = moreFields.filter((spec) => (fields[spec.name] ?? spec.initial) !== spec.initial).length
   // A refused field under More options opens it.
   const moreShown = moreOpen || moreFields.some((spec) => field === `fields.${spec.name}`)
+  const reason = offlineReason ?? (check === null ? t('admin.dns.checkFirst') : check.canWrite ? undefined : t('admin.dns.result.cantWrite'))
+
+  /** Any edit makes the last check stale. */
+  function edited() {
+    setCheck(null)
+    setCheckError(null)
+    setField(null)
+    clearError()
+  }
+
+  async function runCheck() {
+    edited()
+    setChecking(true)
+    try {
+      setCheck(await checkDns(body))
+    } catch (err) {
+      setCheckError(refusal(err, 'admin.dns.checkFailed'))
+    } finally {
+      setChecking(false)
+    }
+  }
 
   const fieldInput = (spec: (typeof PROVIDERS)[Provider]['fields'][number]) => (
     <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
@@ -129,7 +373,9 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
           items={KEY_ALGORITHMS}
           disabled={busy}
           onValueChange={(next) => {
-            if (typeof next === 'string') setFields((current) => ({ ...current, [spec.name]: next }))
+            if (typeof next !== 'string') return
+            setFields((current) => ({ ...current, [spec.name]: next }))
+            edited()
           }}
         >
           <SelectTrigger id={`${id}-fields.${spec.name}`} className="w-full" aria-invalid={field === `fields.${spec.name}`}>
@@ -155,49 +401,39 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
           onChange={(event) => {
             const value = event.target.value
             setFields((current) => ({ ...current, [spec.name]: value }))
+            edited()
           }}
         />
       )}
     </div>
   )
 
+  const providerItems = PROVIDER_ORDER.map((value) => ({ value, label: PROVIDERS[value].brand ?? t('admin.dns.provider.rfc2136') }))
+  const primary = !connected ? t('admin.dns.connectAction') : provider !== stored.provider ? t('admin.dns.switchTo', { provider: providerName(provider) }) : t('admin.save')
+
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!dirty) return
-        // Manual over a connected provider is disconnecting it, and another provider moves the records and
-        // certificates there: both asked first.
-        if (provider === 'manual') setDisconnecting(true)
-        else if (connected && provider !== stored.provider) setSwitching(true)
-        else void update(provider)
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose()
       }}
     >
-      <LeaveGuard dirty={dirty && !busy} />
-      <SettingCard
-        id={id}
-        anchor="dns"
-        title={title}
-        description={t('admin.dns.description')}
-        unset={!connected && provider !== 'manual'}
-        error={error}
-        errorField={field}
-        fieldId={(name) => (name === 'token' || name.startsWith('fields.') ? `${id}-${name}` : undefined)}
-        footer={
-          <>
-            <SaveButton busy={busy} dirty={dirty} />
-            {connected && (
-              <UnavailableIf reason={offlineReason}>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => setDisconnecting(true)}>
-                  {t('admin.dns.disconnect')}
-                </Button>
-              </UnavailableIf>
-            )}
-          </>
-        }
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{connected ? t('admin.dns.change') : t('admin.dns.connect')}</DialogTitle>
+        </DialogHeader>
+        <form
+          id={`${id}-form`}
+          noValidate
+          className="flex max-h-[65dvh] flex-col gap-4 overflow-y-auto px-0.5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (busy) return
+            // Enter checks until a check allows the save.
+            if (reason === undefined) void save(body)
+            else if (offlineReason === undefined) void runCheck()
+          }}
+        >
           <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={`${id}-provider`}>{t('admin.dns.provider')}</Label>
             <Select
@@ -205,12 +441,11 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
               items={providerItems}
               disabled={busy}
               onValueChange={(next) => {
-                if (!(next === 'manual' || isProvider(next)) || next === provider) return
+                if (!isProvider(next) || next === provider) return
                 setProvider(next)
                 setFields(fieldsFor(next, stored))
                 setToken('')
-                // Another provider needs its own secret; back on the stored one, the stored secret stands.
-                setReplacing(next !== stored.provider || !stored.tokenSet)
+                edited()
               }}
             >
               <SelectTrigger id={`${id}-provider`} className="w-full">
@@ -225,123 +460,83 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
               </SelectContent>
             </Select>
           </div>
-        </div>
-        {kind === null && (
-          <>
-            {zones.error !== null && <AdminLoadError error={zones.error} fallback="admin.dns.zonesLoadFailed" onRetry={zones.reload} />}
-            {zones.data === null && zones.error === null && <AdminListSkeleton rows={1} />}
-            {zones.data !== null && (
-              <EntryList
-                title={t('admin.dns.zones')}
-                entries={zones.data.map(({ zone, records }) => ({
-                  key: zone,
-                  name: <EntryName match={zone} />,
-                  label: zone,
-                  detail: t('admin.dns.zoneRecords', { count: records }),
-                  icon: FileTextIcon,
-                  fixed: <ZoneFileButton zone={zone} label={t('admin.dns.zoneFileFor', { zone })} />,
-                }))}
-                empty={t('admin.dns.noZones')}
-                disabled={busy}
-                // Every row's action is its download; nothing on it is removed.
-                onRemove={() => undefined}
-              />
-            )}
-          </>
-        )}
-        {kind !== null && (
           <div className="grid gap-4 sm:grid-cols-2">
             {kind.fields.filter((spec) => !spec.more).map(fieldInput)}
             <div className="flex min-w-0 flex-col gap-1.5">
-              <Label id={`${id}-token-label`} htmlFor={replacing ? `${id}-token` : undefined}>
-                {t(kind.secret)}
-              </Label>
-              {replacing ? (
-                <div className="flex gap-2">
-                  <Input
-                    id={`${id}-token`}
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="min-w-0 flex-1"
-                    value={token}
-                    disabled={busy}
-                    aria-invalid={field === 'token'}
-                    onChange={(event) => setToken(event.target.value)}
-                  />
-                  {stored.tokenSet && provider === stored.provider && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        setReplacing(false)
-                        setToken('')
-                      }}
-                    >
-                      {t('common.cancel')}
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div className="flex h-8 items-center gap-3 pointer-coarse:h-11">
-                  <span id={`${id}-token`} className="flex-1 text-sm text-muted-foreground">
-                    {t(kind.secretSet)}
-                  </span>
-                  <Button
-                    id={`${id}-token-replace`}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-labelledby={`${id}-token-replace ${id}-token-label`}
-                    disabled={busy}
-                    onClick={() => setReplacing(true)}
-                  >
-                    {t('admin.providers.replace')}
-                  </Button>
-                </div>
+              <Label htmlFor={`${id}-token`}>{t(kind.secret)}</Label>
+              <Input
+                id={`${id}-token`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={token}
+                disabled={busy}
+                aria-invalid={field === 'token'}
+                aria-describedby={keeps ? `${id}-token-set` : undefined}
+                onChange={(event) => {
+                  setToken(event.target.value)
+                  edited()
+                }}
+              />
+              {keeps && (
+                <p id={`${id}-token-set`} className="text-xs text-muted-foreground">
+                  {t(kind.secretSet)}
+                </p>
               )}
             </div>
           </div>
-        )}
-        {moreFields.length > 0 && (
-          <MoreOptions id={`${id}-more`} open={moreShown} onOpenChange={setMoreOpen} count={moreSet}>
-            <div className="grid gap-4 sm:grid-cols-2">{moreFields.map(fieldInput)}</div>
-          </MoreOptions>
-        )}
-        {kind !== null && connected && stored.zones.length > 0 && (
-          <Facts items={[{ label: t('admin.dns.zones'), value: <span dir="ltr">{stored.zones.join(', ')}</span> }]} />
-        )}
-        {kind !== null && stored.warnings.map((warning) => (
-          <Notice key={warning} tone="warning">
-            {t(WARNING_TEXT[warning])}
-          </Notice>
-        ))}
-      </SettingCard>
-      <ConfirmDialog
-        open={disconnecting}
-        title={t('admin.dns.disconnectTitle', { provider: isProvider(stored.provider) ? label(stored.provider) : stored.provider })}
-        body={t('admin.dns.disconnectBody')}
-        confirm={t('admin.dns.disconnect')}
-        failed="admin.dns.disconnectFailed"
-        onConfirm={async () => {
-          await resetSetting('dns')
-          // What is in force now comes from the server.
-          onSaved((await getSettings()).dns ?? NO_DNS)
-        }}
-        onClose={() => setDisconnecting(false)}
-      />
-      <ConfirmDialog
-        open={switching}
-        title={t('admin.dns.switchTitle', { from: isProvider(stored.provider) ? label(stored.provider) : stored.provider, to: label(provider) })}
-        confirm={t('admin.dns.switch')}
-        destructive={false}
-        failed="admin.settings.saveFailed"
-        onConfirm={async () => {
-          if (provider !== 'manual') await update(provider)
-        }}
-        onClose={() => setSwitching(false)}
-      />
-    </form>
+          {moreFields.length > 0 && (
+            <MoreOptions id={`${id}-more`} open={moreShown} onOpenChange={setMoreOpen} count={moreSet}>
+              <div className="grid gap-4 sm:grid-cols-2">{moreFields.map(fieldInput)}</div>
+            </MoreOptions>
+          )}
+          <div role="status">
+            {check !== null && (
+              <ul className="flex flex-col gap-1.5 text-sm">
+                <ResultLine tone="good">{t('admin.dns.result.tokenWorks')}</ResultLine>
+                {check.zones.flatMap((zone) =>
+                  zone.domains.map((domain) => (
+                    <ResultLine key={`reaches-${domain}`} tone="good">
+                      {t('admin.dns.result.reaches', { domain })}
+                    </ResultLine>
+                  )),
+                )}
+                {check.missing.map((domain) => (
+                  <ResultLine key={`missing-${domain}`} tone="warning">
+                    {t('admin.dns.result.noZone', { domain })}
+                  </ResultLine>
+                ))}
+                {check.canWrite ? (
+                  <ResultLine tone="good">{t('admin.dns.result.canWrite')}</ResultLine>
+                ) : (
+                  <ResultLine tone="bad">
+                    {check.writeProblem ? t('admin.dns.result.cantWriteBecause', { problem: check.writeProblem }) : t('admin.dns.result.cantWrite')}
+                  </ResultLine>
+                )}
+                {check.warnings.map((warning) => (
+                  <ResultLine key={warning} tone="warning">
+                    {t(WARNING_TEXT[warning])}
+                  </ResultLine>
+                ))}
+              </ul>
+            )}
+          </div>
+          {error !== null && <Notice tone="danger">{error}</Notice>}
+        </form>
+        <DialogFooter>
+          <CancelButton disabled={busy} />
+          <UnavailableIf reason={offlineReason}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void runCheck()}>
+              {checking ? t('admin.providers.checking') : t('admin.dns.check')}
+            </Button>
+          </UnavailableIf>
+          <UnavailableIf reason={reason}>
+            <Button type="submit" form={`${id}-form`} disabled={busy}>
+              {saving ? t('admin.saving') : primary}
+            </Button>
+          </UnavailableIf>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
