@@ -1458,5 +1458,16 @@
   "admin.certificates.description": "Ordered through the DNS provider, wildcards included, and renewed automatically.",
   "admin.dns.description": "Publishes and checks this server's DNS records.",
   "admin.dns.publishedCount_one": "{{count}} published",
-  "admin.dns.publishedCount_other": "{{count}} published"
+  "admin.dns.publishedCount_other": "{{count}} published",
+  "admin.dns.provider.rfc2136": "Your own DNS server (RFC 2136)",
+  "admin.dns.field.accessKeyId": "Access key ID",
+  "admin.dns.field.region": "Region",
+  "admin.dns.field.server": "Server",
+  "admin.dns.field.keyName": "Key name",
+  "admin.dns.field.keyAlgorithm": "Key algorithm",
+  "admin.dns.secretAccessKey": "Secret access key",
+  "admin.dns.tsigKey": "TSIG key",
+  "admin.dns.keySet": "Key set",
+  "admin.dns.zoneFile": "Download zone file",
+  "admin.dns.zoneFileFailed": "Could not download the zone file."
 }
