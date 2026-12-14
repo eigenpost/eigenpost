@@ -121,9 +121,9 @@ jobs:
       # The test mail server is Eigenpost's mox build (Sieve, ManageSieve, SORT, CalDAV, system mailboxes and send
       # keys, localserve's -hostname and -shorttimers, the client's address from a trusted proxy, the identity
       # service, device profiles, the scheduled queue, two-factor lookup, relaxed DKIM, handed-in certificates), at
-      # the fork's eigenpost head; it is tagged v0.0.15.5 before 0.15 ships. A release checks that the commit here
-      # carries a release tag, so the webmail is always tested against a mox operators can get.
-      MOX_REF: 692fbe7747c7736fc2cf1f9c93846cd979a699f3
+      # the fork's tag v0.0.15.5. A release checks that the commit here carries a release tag, so the webmail is
+      # always tested against a mox operators can get.
+      MOX_REF: 1d0fabd0f78e770c3a6dcfa608dc14be93868363
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # mox is built once per commit and kept: building it took most of a minute on every run.

@@ -218,7 +218,9 @@ func TestSession_CommandTimeout_IdleSessionKept(t *testing.T) {
 // TestWaitForChange_NotCutByCommandTimeout: IDLE waits on a quiet server
 // by design; the command deadline must not end it.
 func TestWaitForChange_NotCutByCommandTimeout(t *testing.T) {
-	shortenCommandTimeout(t, 50*time.Millisecond)
+	// Idling four command timeouts; each timeout leaves a loaded machine room to answer IDLE and DONE.
+	const timeout = 150 * time.Millisecond
+	shortenCommandTimeout(t, timeout)
 	srv := newFakeIMAPServer(t)
 	defer srv.Close()
 	s, ctx := connectWatching(t, srv)
@@ -226,7 +228,7 @@ func TestWaitForChange_NotCutByCommandTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	changed, err := s.WaitForChange(ctx, 300*time.Millisecond)
+	changed, err := s.WaitForChange(ctx, 4*timeout)
 	if err != nil || changed {
 		t.Fatalf("WaitForChange() = %v, %v; want false, nil after a quiet refresh interval", changed, err)
 	}

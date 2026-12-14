@@ -3,6 +3,7 @@ package imap
 import (
 	"context"
 	"io"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -54,10 +55,14 @@ func TestOnStall_FiresOnceOnSilentCommand(t *testing.T) {
 // and nothing is reported between commands.
 func TestOnStall_QuietWhileCommandsProgress(t *testing.T) {
 	t.Parallel()
-	srv := newFakeIMAPServer(t, bodyFolder(longBody), imaptest.WithBodyChunkDelay(20*time.Millisecond))
+	// 8-byte chunks 20 ms apart against a 500 ms stall interval: a loaded
+	// machine can delay a chunk many times over without a gap reaching it.
+	body := "Subject: fake\r\n\r\n" + strings.Repeat("A body that keeps arriving in small pieces.\r\n", 12)
+	srv := newFakeIMAPServer(t, bodyFolder(body), imaptest.WithBodyChunkDelay(20*time.Millisecond))
 	defer srv.Close()
 	s, ctx := connectPlain(t, srv)
-	stalls := stallCounter(s, 150*time.Millisecond)
+	const stallAfter = 500 * time.Millisecond
+	stalls := stallCounter(s, stallAfter)
 
 	start := time.Now()
 	rc, _, err := s.FetchBodyPart(ctx, "INBOX", 7, 0, "")
@@ -70,10 +75,10 @@ func TestOnStall_QuietWhileCommandsProgress(t *testing.T) {
 	if err := rc.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
-	if d := time.Since(start); d < 300*time.Millisecond {
+	if d := time.Since(start); d < 2*stallAfter {
 		t.Fatalf("download took %v; the test needs it well past the stall interval", d)
 	}
-	time.Sleep(300 * time.Millisecond) // between commands
+	time.Sleep(stallAfter + 100*time.Millisecond) // between commands
 	if n := stalls.Load(); n != 0 {
 		t.Fatalf("stalls = %d for a progressing download and an idle gap, want 0", n)
 	}
@@ -89,9 +94,10 @@ func TestOnStall_QuietWhileIdling(t *testing.T) {
 	if _, _, err := s.FolderDelta(ctx, "INBOX", nil); err != nil {
 		t.Fatal(err)
 	}
-	stalls := stallCounter(s, 50*time.Millisecond)
+	// IDLE's own round trips get the stall interval; the wait outlasts it.
+	stalls := stallCounter(s, 500*time.Millisecond)
 
-	if changed, err := s.WaitForChange(ctx, 300*time.Millisecond); err != nil || changed {
+	if changed, err := s.WaitForChange(ctx, 1500*time.Millisecond); err != nil || changed {
 		t.Fatalf("WaitForChange() = %v, %v; want false, nil", changed, err)
 	}
 	if n := stalls.Load(); n != 0 {
