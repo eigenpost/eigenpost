@@ -4,13 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -527,4 +530,42 @@ func cmdFilterDelivery(args []string) {
 	}
 	fmt.Printf("%s arrived in the inbox with a new mail event %.1fs after it was sent, its delivery included: %s\n",
 		strconv.Quote(plain), took, jsonText(e.data))
+}
+
+func cmdOrderCertificate(args []string) {
+	if len(args) < 3 {
+		fail("order-certificate TOKEN HOST NAME...")
+	}
+	token, host, names := args[0], args[1], args[2:]
+	require("POST certificates", api("POST", "/api/v1/admin/certificates", token, map[string]any{"names": names}), 202, "")
+	deadline := time.Now().Add(waitSeconds * time.Second)
+	for {
+		list, _ := require("GET certificates", api("GET", "/api/v1/admin/certificates", token, nil), 200, "").body.([]any)
+		for _, c := range list {
+			if fmt.Sprint(get(c, "names")) == fmt.Sprint(names) && truthy(get(c, "lastError")) {
+				fail("certificate for %v: %v", names, get(c, "lastError"))
+			}
+		}
+		served, err := servedNames(host)
+		if err == nil && !slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(served, n) }) {
+			fmt.Printf("https://%s serves the certificate for %s\n", host, strings.Join(served, ", "))
+			return
+		}
+		if past(deadline) {
+			fail("https://%s does not serve a certificate for %v: it serves %v (%v)", host, names, served, err)
+		}
+		time.Sleep(poll)
+	}
+}
+
+// servedNames is the names of the certificate host serves on 443, once it verifies against the test CA.
+func servedNames(host string) ([]string, error) {
+	config := tlsConfig("")
+	config.ServerName = host
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", net.JoinHostPort(host, "443"), config)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	return conn.ConnectionState().PeerCertificates[0].DNSNames, nil
 }

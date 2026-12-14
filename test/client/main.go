@@ -63,6 +63,12 @@ const usage = `
                                                      wait for the message over IMAP (993); with
                                                      FROM_DOMAIN, require DKIM, SPF and DMARC to pass
     client lookup NAME ADDR                          succeed when ADDR is among NAME's IPv4 addresses
+    client order-certificate TOKEN HOST NAME...      order a certificate for the names through the admin
+                                                     API and wait until HOST serves it on 443
+    client cloudflare DIR ZONE...                    a fake of Cloudflare's DNS API on 443 for the zones,
+                                                     whose records are DIR/<zone>.records, served from
+                                                     DIR/db.<zone>; it takes the token in $TOKEN and
+                                                     writes its own certificate to $CA_OUT
     client serve-site PORT                           serve the page of the site that was on the server
                                                      before, on the loopback interface
 `
@@ -104,6 +110,8 @@ var commands = map[string]func([]string){
 	"filter-delivery":   cmdFilterDelivery,
 	"count":             cmdCount,
 	"lookup":            cmdLookup,
+	"order-certificate": cmdOrderCertificate,
+	"cloudflare":        cmdCloudflare,
 	"serve-site":        cmdServeSite,
 }
 

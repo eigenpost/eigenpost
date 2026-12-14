@@ -9,6 +9,9 @@
 # At the end it prints the DNS records and a one-time setup link; the browser does the rest (the first
 # administrator, who may sign in, the admin app's addresses).
 #
+# With a DNS provider's API token, the records are published instead of printed:
+#   EIGENPOST_DNS_TOKEN=... sh install.sh --dns cloudflare --domain example.com
+#
 # An unattended install names the administrator and the admin app's hosts outright and skips the
 # browser setup:
 #   sh install.sh --yes --domain example.com --admin alice@example.com [--admin-host admin.example.com]...
@@ -24,7 +27,7 @@
 #
 # For tests, these environment variables replace the real internet:
 #   EIGENPOST_ACME_DIRECTORY   the certificate authority's ACME directory (default Let's Encrypt)
-#   EIGENPOST_EXTRA_CA         a PEM file of extra certificate authorities mox trusts
+#   EIGENPOST_EXTRA_CA         a PEM file of extra certificate authorities mox and the webmail trust
 #   EIGENPOST_WEBMAIL_IMAGE    the webmail image to run instead of the pinned one
 #   EIGENPOST_MOX_IMAGE        the mox image to run instead of the pinned one
 #   EIGENPOST_PORT25_CHECK     host[:port] the outbound port 25 check connects to
@@ -70,6 +73,11 @@ IPS=
 PUBLIC_IP=
 ASSUME_YES=
 ROLLBACK=
+DNS_PROVIDER=
+# The DNS provider's API token, taken from the environment only, so it is never in a process's
+# arguments; compose then reads it from .env alone.
+DNS_TOKEN=${EIGENPOST_DNS_TOKEN:-}
+unset EIGENPOST_DNS_TOKEN
 FAILED_BECAUSE=
 
 T=$(printf '\t')
@@ -88,6 +96,7 @@ Usage: install.sh [--domain example.com] [--mail-host mail.example.com] [--dir /
                   [--ip ADDRESS[,ADDRESS]] [--public-ip ADDRESS] [--yes]
                   [--admin alice@example.com] [--admin-host admin.example.com]...
                   [--forward host=http://127.0.0.1:PORT]... [--redirect host=https://other.example/]...
+                  [--dns PROVIDER]
        install.sh --rollback [--dir /opt/eigenpost] [--yes]
 
   --domain      the first mail domain
@@ -114,6 +123,21 @@ certificate through mox and its DNS record printed at the end):
   --redirect    host=URL: redirect the host's requests. https://other.example/ keeps the path
                 (/a?b goes to https://other.example/a?b); a URL with a path sends every request
                 there. Repeat for more
+
+The DNS records are printed at the end to set at your DNS provider, or published through its API:
+
+  --dns         cloudflare, hetzner, route53, digitalocean, desec or rfc2136: publish every missing
+                record through the provider. Its secret goes in the environment as EIGENPOST_DNS_TOKEN:
+                an API token limited to DNS, Route 53's secret access key, or rfc2136's TSIG key
+                (base64). Its settings too: route53 takes EIGENPOST_DNS_ACCESS_KEY_ID and
+                EIGENPOST_DNS_REGION (default us-east-1); rfc2136 takes EIGENPOST_DNS_SERVER
+                (host:port), EIGENPOST_DNS_KEY_NAME and EIGENPOST_DNS_KEY_ALGORITHM (default
+                hmac-sha256). Records already there with another value are listed and left alone; fix
+                them in the admin app's domain health. A re-run keeps it, and publishes what a new
+                admin host or site needs
+
+Without --dns, the records are also written as zone files in the install folder's dns/, to import at
+your DNS host.
 
 Sites are kept in sites.conf in the install folder. A re-run keeps them, adds the ones it is given,
 and changes a host given again. The mail host and the admin app's hosts can't be sites.
@@ -151,6 +175,7 @@ while [ $# -gt 0 ]; do
 	--public-ip) PUBLIC_IP=${2:-}; shift 2 ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--rollback) ROLLBACK=1; shift ;;
+	--dns) DNS_PROVIDER=${2:-}; shift 2 ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; die "unknown option: $1" ;;
 	esac
@@ -611,7 +636,7 @@ rollback() {
 }
 
 if [ -n "$ROLLBACK" ]; then
-	if [ -n "$DOMAIN$MAIL_HOST$ADMIN$ADMIN_HOSTS$NEW_SITES$IPS$PUBLIC_IP" ]; then
+	if [ -n "$DOMAIN$MAIL_HOST$ADMIN$ADMIN_HOSTS$NEW_SITES$IPS$PUBLIC_IP$DNS_PROVIDER" ]; then
 		die "--rollback takes only --dir and --yes"
 	fi
 	rollback
@@ -621,6 +646,50 @@ fi
 # The administrator is named only by --admin, on a new install; a re-run reads the one named then.
 if [ -n "$ADMIN" ] && [ -f "$DIR/.env" ] && [ -z "$(env_value EIGENPOST_BOOTSTRAP_ADMIN_EMAIL)" ]; then
 	die "--admin names the administrator of a new install; add administrators in the admin app"
+fi
+
+# The value of field $1 in the install's dns block, without quotes.
+dns_value() {
+	[ -f "$DIR/config/eigenpost.yaml" ] || return 0
+	sed -n "/^dns:\$/,/^[^ ]/ s/^  $1: \"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "$DIR/config/eigenpost.yaml"
+}
+
+# --dns needs its settings and token before anything changes: from the environment, or kept from an
+# earlier run with the same provider. DNS_YAML is the operator file's dns block for them.
+if [ -n "$DNS_PROVIDER" ]; then
+	# Each field as "yamlName:ENVIRONMENT_NAME", ? after an optional one.
+	case $DNS_PROVIDER in
+	cloudflare | hetzner | digitalocean | desec) dns_fields= ;;
+	route53) dns_fields="accessKeyId:ACCESS_KEY_ID region:REGION?" ;;
+	rfc2136) dns_fields="server:SERVER keyName:KEY_NAME keyAlgorithm:KEY_ALGORITHM?" ;;
+	*) die "--dns takes cloudflare, hetzner, route53, digitalocean, desec or rfc2136" ;;
+	esac
+	same_provider=
+	[ "$(dns_value provider)" != "$DNS_PROVIDER" ] || same_provider=1
+	DNS_YAML="dns:
+  provider: $DNS_PROVIDER"
+	for field in $dns_fields; do
+		key=${field%%:*}
+		var=${field#*:}
+		var=EIGENPOST_DNS_${var%\?}
+		value=$(printenv "$var" || :)
+		[ -n "$value" ] || [ -z "$same_provider" ] || value=$(dns_value "$key")
+		if [ -z "$value" ]; then
+			case $field in *\?) continue ;; esac
+			die "--dns $DNS_PROVIDER needs $var"
+		fi
+		case $value in
+		*[!][A-Za-z0-9._:-]*) die "$var holds characters no $key has" ;;
+		esac
+		DNS_YAML="$DNS_YAML
+  $key: \"$value\""
+	done
+	[ -n "$DNS_TOKEN" ] || DNS_TOKEN=$(env_value EIGENPOST_DNS_TOKEN)
+	[ -n "$DNS_TOKEN" ] || die "--dns $DNS_PROVIDER needs the provider's secret in EIGENPOST_DNS_TOKEN"
+	# Base64 for a TSIG key or an AWS secret; nothing .env or compose would read differently.
+	case $DNS_TOKEN in
+	*[!A-Za-z0-9._+/=-]*) die "EIGENPOST_DNS_TOKEN holds characters no API token or key has" ;;
+	esac
 fi
 
 [ -n "$DOMAIN" ] || DOMAIN=$(env_value EIGENPOST_DOMAIN)
@@ -914,6 +983,10 @@ EOF
 		printf '\n# The first administrator, named by --admin; the browser setup is skipped.\nEIGENPOST_BOOTSTRAP_ADMIN_EMAIL=%s\n' "$ADMIN" >>"$DIR/.env"
 	fi
 	say "$DIR/.env written"
+fi
+if [ -n "$DNS_PROVIDER" ] && [ "$(env_value EIGENPOST_DNS_TOKEN)" != "$DNS_TOKEN" ]; then
+	set_env_value EIGENPOST_DNS_TOKEN "$DNS_TOKEN" "The DNS provider's API token (--dns); eigenpost.yaml's dns names the provider."
+	say "$DIR/.env: DNS provider's token set"
 fi
 
 # The install's database and its user, as .env names them.
@@ -1391,6 +1464,45 @@ else
 	chmod 400 "$DIR/config/eigenpost.yaml"
 	say "eigenpost.yaml written"
 fi
+# --dns: the provider, and where certificates proved through DNS come from. A re-run without the flag
+# keeps both; given again, it sets the provider and its settings as given.
+if [ -n "$DNS_PROVIDER" ]; then
+	yaml=$DIR/config/eigenpost.yaml
+	# The dns block in place of the one there, else at the end.
+	if grep -q '^dns:' "$yaml"; then
+		DNS_YAML=$DNS_YAML awk '/^dns:/ { print ENVIRON["DNS_YAML"]; skip = 1; next }
+			skip && /^  / { next }
+			{ skip = 0; print }' "$yaml" >"$yaml.new"
+	else
+		{
+			cat "$yaml"
+			printf '\n# The DNS provider the records are published through; its secret is in .env.\n%s\n' "$DNS_YAML"
+		} >"$yaml.new"
+	fi
+	if cmp -s "$yaml" "$yaml.new"; then
+		rm "$yaml.new"
+	else
+		mv "$yaml.new" "$yaml"
+		config_changed=1
+	fi
+	if ! sed -n '/^bundled:$/,/^[^ ]/p' "$yaml" | grep -q '^  acmeDirectory:'; then
+		sed -i "/^bundled:\$/,/^[^ ]/ s|^\(  adminPasswordFile: .*\)\$|\1\n  acmeDirectory: \"$ACME_DIRECTORY\"|" "$yaml"
+		config_changed=1
+	fi
+	grep -q '^  acmeDirectory:' "$yaml" || die "could not set bundled.acmeDirectory in $yaml"
+	chown 65532:65532 "$yaml"
+	chmod 400 "$yaml"
+	say "eigenpost.yaml: DNS records published through $DNS_PROVIDER"
+fi
+# The extra certificate authorities a test gives mox, for the webmail too: its DNS provider and ACME
+# directory are then the test's.
+if [ -n "$EXTRA_CA" ] && ! [ -f "$DIR/config/extra-ca.pem" ]; then
+	cp "$EXTRA_CA" "$DIR/config/extra-ca.pem"
+	chown 65532:65532 "$DIR/config/extra-ca.pem"
+fi
+if [ -f "$DIR/config/extra-ca.pem" ] && [ -z "$(env_value EIGENPOST_WEBMAIL_CA)" ]; then
+	set_env_value EIGENPOST_WEBMAIL_CA /etc/eigenpost/extra-ca.pem "Extra certificate authorities the webmail trusts beside the system's."
+fi
 
 # --- Start ----------------------------------------------------------------------------------------
 
@@ -1510,21 +1622,53 @@ WEB_ADMIN_HOSTS=$(sed -n 's/^[[:space:]]*LogName: eigenpost-admin-//p' "$MOXCONF
 # --- What to do next ------------------------------------------------------------------------------
 
 step "DNS records"
-say "Set these at your DNS provider. Reverse DNS (PTR) of each address must be $MAIL_HOST; your server"
-say "provider sets that, not your DNS provider."
+say "Reverse DNS (PTR) of each address must be $MAIL_HOST; your server provider sets that, not your DNS"
+say "provider."
 say ""
-say "BEGIN DNS RECORDS"
-for host in "$MAIL_HOST" $WEB_ADMIN_HOSTS $SITE_HOSTS; do
-	for ip in ${PUBLIC_IP:-$DNS_IPS}; do
-		case $ip in
-		*:*) say "$host.                    AAAA $ip" ;;
-		*) say "$host.                    A $ip" ;;
-		esac
+if grep -q '^dns:' "$yaml"; then
+	# Published through the provider: each record and its state; a wrong one is only listed.
+	dns_failed=
+	dns_states=$(compose exec -T backend /eigenpost dns publish) || dns_failed=1
+	say "$dns_states"
+	say ""
+	if printf '%s\n' "$dns_states" | grep -q '^wrong '; then
+		say "Records marked wrong were left as they are; fix them in the admin app's domain health."
+	fi
+	if printf '%s\n' "$dns_states" | grep -q '^manual '; then
+		say "Records marked manual are in no zone the token reaches; set them at your DNS provider."
+	fi
+	if [ -n "$dns_failed" ]; then
+		say "Some records could not be published (above); run install.sh again, or fix them in the admin"
+		say "app's domain health."
+	fi
+else
+	say "Set these at your DNS provider."
+	say ""
+	say "BEGIN DNS RECORDS"
+	for host in "$MAIL_HOST" $WEB_ADMIN_HOSTS $SITE_HOSTS; do
+		for ip in ${PUBLIC_IP:-$DNS_IPS}; do
+			case $ip in
+			*:*) say "$host.                    AAAA $ip" ;;
+			*) say "$host.                    A $ip" ;;
+			esac
+		done
 	done
-done
-compose exec -T mox mox config dnsrecords "$DOMAIN" ||
-	say "; mox could not print the records now; run: $ENGINE compose -f $DIR/compose.yaml exec mox mox config dnsrecords $DOMAIN"
-say "END DNS RECORDS"
+	compose exec -T mox mox config dnsrecords "$DOMAIN" ||
+		say "; mox could not print the records now; run: $ENGINE compose -f $DIR/compose.yaml exec mox mox config dnsrecords $DOMAIN"
+	say "END DNS RECORDS"
+	# The same records as zone files, one per zone, written by the webmail into dns/ on this machine.
+	say ""
+	mkdir -p "$DIR/dns"
+	rm -f "$DIR/dns/"*.zone
+	chown 65532:65532 "$DIR/dns"
+	if compose run --rm --no-deps -T -v "$DIR/dns:/dns" backend dns export -o /dns </dev/null >/dev/null &&
+		ls "$DIR/dns/"*.zone >/dev/null 2>&1; then
+		say "Or import these zone files at your DNS host, each into its zone:"
+		for f in "$DIR/dns/"*.zone; do say "  $f"; done
+	else
+		say "The zone files could not be written now; run install.sh again for them in $DIR/dns."
+	fi
+fi
 
 step "Done"
 # The upgrade went through; a later failure here would only be in what is printed.

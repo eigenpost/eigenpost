@@ -33,7 +33,8 @@ Use a release, not `main`: a release has passed the full install test with the i
 The install asks for the mail domain and the mail host (default `mail.<domain>`) and installs into
 `/opt/eigenpost`. When it finishes, it prints:
 
-1. **DNS records.** Add them at your DNS provider.
+1. **DNS records.** Add them at your DNS provider, import the zone files it writes in `<install>/dns/`, or
+   let the install publish them with `--dns` (below).
 2. **A setup link,** `https://<mail host>/setup?code=…`. Open it once the records are live. Setup in the
    browser creates the first administrator, chooses who may sign in, sets the admin app's addresses and
    the brand.
@@ -64,6 +65,7 @@ If a firewall sits in front of the server, open:
 | `--admin alice@example.com` | unattended: makes this mailbox the first administrator, prints its password once, skips browser setup |
 | `--admin-host` | a host for the admin app (default with `--admin`: `admin.<domain>`); repeat for more |
 | `--forward`, `--redirect` | keep other web sites working (below) |
+| `--dns PROVIDER` | publish the DNS records through `cloudflare`, `hetzner`, `route53`, `digitalocean`, `desec` or `rfc2136` instead of printing them. Its secret goes in `EIGENPOST_DNS_TOKEN` (an API token limited to DNS, Route 53's secret access key, or the TSIG key); `route53` also takes `EIGENPOST_DNS_ACCESS_KEY_ID` and `EIGENPOST_DNS_REGION`, `rfc2136` `EIGENPOST_DNS_SERVER`, `EIGENPOST_DNS_KEY_NAME` and `EIGENPOST_DNS_KEY_ALGORITHM`. Records already there with another value are listed, to fix in the admin app's domain health |
 
 `sh install.sh --help` lists them all.
 
