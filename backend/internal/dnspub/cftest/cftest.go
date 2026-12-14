@@ -45,6 +45,9 @@ type Server struct {
 	// ReadsSettings makes zone settings readable, as for a token that can do
 	// more than DNS.
 	ReadsSettings bool
+	// Changed, when set, hears of each record added or deleted through the
+	// API, as a test DNS server would serve them.
+	Changed func(r Record, added bool)
 
 	mu      sync.Mutex
 	zones   map[string]string // name → id
@@ -292,6 +295,9 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, zone string) {
 		rec.Content = fmt.Sprintf("%d %d %d %s", rec.Usage, rec.Selector, rec.MatchingType, rec.Certificate)
 	}
 	s.records[zone] = append(s.records[zone], rec)
+	if s.Changed != nil {
+		s.Changed(rec, true)
+	}
 	ok(w, answer(rec), 1)
 }
 
@@ -308,6 +314,9 @@ func (s *Server) delete(w http.ResponseWriter, zone, id string) {
 	}
 	rec := list[i]
 	s.records[zone] = slices.Delete(list, i, i+1)
+	if s.Changed != nil {
+		s.Changed(rec, false)
+	}
 	ok(w, answer(rec), 1)
 }
 
