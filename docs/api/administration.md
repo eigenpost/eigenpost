@@ -215,7 +215,7 @@ at start and when a mailbox is created, so history begins then.
 |---|---|
 | `GET deliverability/blocklists` | `[{ip, list, listed, detail}]`; `[]` when the server checks none |
 | `GET deliverability/reports?domain=&days=30` | `{dmarc: [{reporter, messages, passed, failed}], tls: [{reporter, succeeded, failed}]}` |
-| `GET deliverability/reports/{kind}?domain=&days=30` | `kind` `dmarc` or `tls`: `[{id, domain, reporter, start, end, passed, failed}]`, newest first; `days` 1–90 |
+| `GET deliverability/reports/{kind}?domain=&days=30` | `kind` `dmarc` or `tls`: `[{id, domain, reporter, start, end, passed, failed, dkimFailed}]`, newest first; `days` 1–90. `dkimFailed`: DMARC messages whose DKIM didn't pass, even when SPF passed DMARC; 0 for TLS |
 | `GET deliverability/reports/{kind}/{domain}/{id}` | one report, below |
 | `GET domains/{domain}/report-addresses` | `{dmarc: {address, mailbox}, tls: {address, mailbox}}`; `address` receives the domain's reports, `mailbox` holds them; both `""` when the domain gets none |
 | `PUT domains/{domain}/report-addresses` | the same body → 204; `address` is on the domain, `mailbox` a mailbox address on this server (`400 invalid_request` with `field`: `dmarc.address` or `tls.address` for an address that isn't one or isn't on the domain, `dmarc.mailbox` or `tls.mailbox` for an unknown mailbox); both `""` turns that kind off |

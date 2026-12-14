@@ -283,6 +283,7 @@
   "admin.deliverability.passed": "Geçti",
   "admin.deliverability.succeeded": "Başarılı",
   "admin.deliverability.failed": "Başarısız",
+  "admin.deliverability.dkimFailed": "DKIM başarısız: {{n}}",
   "admin.activity.loadFailed": "Etkinlik yüklenemedi.",
   "admin.activity.person": "Kim",
   "admin.activity.everyone": "Herkes",

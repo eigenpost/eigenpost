@@ -332,6 +332,7 @@
   "admin.deliverability.passed": "Zaliczone",
   "admin.deliverability.succeeded": "Udane",
   "admin.deliverability.failed": "Nieudane",
+  "admin.deliverability.dkimFailed": "DKIM nieudane: {{n}}",
   "admin.deliverability.period": "Okres",
   "admin.reports.dmarc": "Raport DMARC",
   "admin.reports.tls": "Raport TLS",

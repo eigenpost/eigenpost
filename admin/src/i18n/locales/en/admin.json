@@ -321,6 +321,7 @@
   "admin.deliverability.passed": "Passed",
   "admin.deliverability.succeeded": "Succeeded",
   "admin.deliverability.failed": "Failed",
+  "admin.deliverability.dkimFailed": "DKIM failed: {{n}}",
   "admin.deliverability.period": "Period",
   "admin.reports.dmarc": "DMARC report",
   "admin.reports.tls": "TLS report",

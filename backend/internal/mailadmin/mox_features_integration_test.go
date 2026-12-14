@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -235,6 +236,26 @@ func TestMoxDKIMRotate_Real(t *testing.T) {
 	}
 	if _, err := m.DomainConfig(ctx, "unknown.example.com"); !errors.Is(err, mailadmin.ErrNotFound) {
 		t.Errorf("config of an unknown domain: %v", err)
+	}
+}
+
+// Keys mox made in simple mode sign relaxed after one pass, and a second pass
+// finds nothing; which keys sign stays.
+func TestMoxRelaxDKIM_Real(t *testing.T) {
+	_, m := realMox(t)
+	ctx := context.Background()
+	mb := newMoxMailbox(t, m)
+	before := dkimKeys(t, m, mb.domain)
+
+	_, err := m.RelaxDKIMEverywhere(ctx)
+	must(t, "relax", err)
+	changed, err := m.RelaxDKIMEverywhere(ctx)
+	must(t, "relax again", err)
+	if slices.Contains(changed, mb.domain) {
+		t.Errorf("%s changed twice", mb.domain)
+	}
+	if after := dkimKeys(t, m, mb.domain); !maps.Equal(after, before) {
+		t.Errorf("keys = %v, want %v as before", after, before)
 	}
 }
 

@@ -315,6 +315,7 @@
   "admin.deliverability.passed": "合格",
   "admin.deliverability.succeeded": "成功",
   "admin.deliverability.failed": "失敗",
+  "admin.deliverability.dkimFailed": "DKIM 失敗: {{n}}",
   "admin.deliverability.period": "期間",
   "admin.reports.dmarc": "DMARCレポート",
   "admin.reports.tls": "TLSレポート",

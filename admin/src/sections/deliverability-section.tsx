@@ -189,7 +189,10 @@ function ReportTable({
                   <span className="tabular-nums">{formatPeriod(row.start, row.end)}</span>
                 </DataCell>
                 <DataCell label={passedHead}>
-                  <span className="tabular-nums">{formatCount(row.passed)}</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="tabular-nums">{formatCount(row.passed)}</span>
+                    {row.dkimFailed > 0 && <StatusBadge tone="warning">{t('admin.deliverability.dkimFailed', { n: formatCount(row.dkimFailed) })}</StatusBadge>}
+                  </span>
                 </DataCell>
                 <DataCell label={t('admin.deliverability.failed')}>
                   {row.failed > 0 ? (

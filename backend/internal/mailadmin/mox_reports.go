@@ -24,6 +24,9 @@ type MoxReport struct {
 	// a TLS one.
 	Passed int64
 	Failed int64
+	// DKIMFailed counts a DMARC report's messages whose DKIM didn't pass,
+	// whether or not SPF carried them through DMARC; 0 for a TLS report.
+	DKIMFailed int64
 }
 
 // MoxDMARCReport is one DMARC report in full.
@@ -140,6 +143,17 @@ func (r moxDMARCReport) counts() (passed, failed int64) {
 	return passed, failed
 }
 
+// dkimFailed is how many messages' DKIM didn't pass, as the receiver judged it
+// for DMARC.
+func (r moxDMARCReport) dkimFailed() (n int64) {
+	for _, record := range r.Records {
+		if record.Row.PolicyEvaluated.DKIM != "pass" {
+			n += record.Row.Count
+		}
+	}
+	return n
+}
+
 // moxTLSReport is a TLS report as mox stores it.
 type moxTLSReport struct {
 	ID     int64
@@ -201,7 +215,7 @@ func (m *Mox) DMARCReportList(ctx context.Context, domain string, start, end tim
 		out = append(out, MoxReport{
 			ID: r.ID, Domain: r.Domain, Reporter: r.ReportMetadata.OrgName,
 			Start: time.Unix(r.ReportMetadata.DateRange.Begin, 0).UTC(), End: time.Unix(r.ReportMetadata.DateRange.End, 0).UTC(),
-			Passed: passed, Failed: failed,
+			Passed: passed, Failed: failed, DKIMFailed: r.dkimFailed(),
 		})
 	}
 	newestFirst(out)

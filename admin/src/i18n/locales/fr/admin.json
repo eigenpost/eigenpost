@@ -283,6 +283,7 @@
   "admin.deliverability.passed": "Réussis",
   "admin.deliverability.succeeded": "Réussies",
   "admin.deliverability.failed": "Échecs",
+  "admin.deliverability.dkimFailed": "DKIM en échec : {{n}}",
   "admin.activity.loadFailed": "Impossible de charger l’activité.",
   "admin.activity.person": "Qui",
   "admin.activity.everyone": "Tout le monde",

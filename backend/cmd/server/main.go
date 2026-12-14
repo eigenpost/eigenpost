@@ -176,6 +176,7 @@ func main() {
 	// Delivery history shows only what the bundled server keeps, which is
 	// nothing for a mailbox until this sets it.
 	go bundled.keepHistory(jobs, logger)
+	go bundled.relaxDKIM(jobs, logger)
 	authOpts := []auth.ServiceOption{
 		auth.WithServerResolver(resolver), auth.WithDialPolicy(dialFor), auth.WithAccess(rules),
 		// Failed sign-ins and wrong two-factor codes are slowed per address

@@ -1392,6 +1392,8 @@ export interface ReportSummary {
   end: string
   passed: number
   failed: number
+  /** DMARC: messages whose DKIM didn't pass, even when SPF passed DMARC. Always 0 for TLS. */
+  dkimFailed: number
 }
 
 /** A DMARC report, `GET .../deliverability/reports/dmarc/{domain}/{id}`. Result words are the report's own. */
