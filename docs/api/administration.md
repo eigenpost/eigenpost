@@ -240,6 +240,48 @@ report's own (`pass`, `fail`, `none`, …).
   the same.
 - Removing the signing key is `409 signing_key`.
 
+## DNS and certificates
+
+Bundled only (without `bundled` every route is `404`), and only with a DNS provider connected (the `dns` setting
+in [setup-and-settings.md](setup-and-settings.md)); without one these routes answer `409 no_dns_provider` and
+domain health, signing keys and the records to copy are exactly as before.
+
+| Method and path | Body / answer |
+|---|---|
+| `GET domains/{domain}/dns` | `{zone, records: [{name, type, value, state, found: [value]}]}`: every record the domain needs, `state` one of `published`, `wrong`, `missing`, `manual`; `found` holds the values of Eigenpost's kind seen at that name (for `wrong`) |
+| `POST domains/{domain}/dns` | `{name?, type?}`: both given fix that one record, none fixes every `wrong` and `missing` one → 200 with the records. `400 invalid_request`, `field: "name"`, for a record the domain doesn't need |
+| `GET certificates` | `[{names: [name], notAfter, lastError}]`: certificates ordered by DNS proof and served by mox |
+| `POST certificates` | `{names: [name]}` (wildcards one label deep, `*.example.com`) → 202; ordered in the background, and it shows in `GET` once mox serves it, or with `lastError`. `400 name_not_in_zone` with `field: "names"` for a name in no zone the token reaches |
+| `DELETE certificates/{name}` | → 204, also when it wasn't there; mox goes back to its own certificate for those names |
+
+- **What Eigenpost owns.** At each name it needs, only records of its own kind: the MX at the domain; the TXT that
+  starts `v=spf1`, `v=DMARC1`, `v=STSv1` or `v=TLSRPTv1`; the DKIM TXT at its selectors; the SRV records it lists;
+  A and AAAA at its own hosts; and every record at a name it puts a CNAME on (`autoconfig.`, `mta-sts.`). CAA is
+  only ever added. Nothing else in the zone is read as Eigenpost's, changed or deleted.
+- **States.** `published`: a record of its kind with the needed value is there. `wrong`: one of its kind is
+  there with another value (listed in `found`). `missing`: none of its kind. `manual`: the name is in no zone the
+  token reaches; copy it by hand as before.
+- **When it publishes.** Missing records go out by themselves when a domain is added, the admin hosts or the
+  `dns` setting are saved, and a new spare signing key is made; a removed signing key's TXT is deleted with it.
+  A failure there never fails that request; it shows here. `wrong` records change only through `POST`, which
+  deletes exactly the wrong values and adds the needed one. Removing a domain removes no records.
+- **Certificates** are ordered with a DNS proof (`_acme-challenge` TXT, deleted after), handed to mox, and
+  renewed by the daily pass with a third of their life left; mail between servers keeps mox's own certificates.
+- Activity: `dns.publish`, `dns.fix`, `dns.certificate`.
+
+### Ownership vectors
+
+Zone records at a name, the record needed there, and the state; the backend keeps them as table tests.
+
+| At the name | Needed | State |
+|---|---|---|
+| `TXT "v=spf1 mx -all"`, `TXT "google-site-verification=x"` | `TXT "v=spf1 mx -all"` | `published`; the other TXT is never touched |
+| `TXT "google-site-verification=x"` | `TXT "v=spf1 mx -all"` | `missing`; Fix adds, deletes nothing |
+| `MX 10 old.example.net.` | `MX 10 mail.example.com.` | `wrong`, `found: ["10 old.example.net."]` |
+| `MX 10 mail.example.com.`, `MX 20 backup.example.net.` | `MX 10 mail.example.com.` | `wrong`, `found: ["20 backup.example.net."]` |
+| `A 192.0.2.1` at `autoconfig.example.com` | `CNAME mail.example.com.` | `wrong`, `found: ["A 192.0.2.1"]` |
+| nothing; the name is in no zone the token reaches | any | `manual` |
+
 ## Suppressed addresses
 
 | Method and path | Body / answer |
