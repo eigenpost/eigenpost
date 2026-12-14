@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
+	"github.com/eigenpost/webmail/backend/internal/dnscert"
 	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
 )
@@ -59,6 +60,9 @@ type MailAdmin struct {
 	// DNS publishes the records through the DNS provider in force; nil, or
 	// one with none connected, leaves records to the administrator.
 	DNS *dnspub.Publisher
+	// Certificates orders certificates by DNS proof and hands them to the
+	// bundled server; nil leaves them to it.
+	Certificates *dnscert.Manager
 }
 
 // DomainCheckStore keeps each domain's last DNS check past a restart;
@@ -172,6 +176,9 @@ var mailAdminRoutes = []struct {
 	{"DELETE /api/v1/admin/domains/{domain}/dkim/{selector}", func(h *mailAdminHandlers) adminHandlerFunc { return h.removeDKIM }},
 	{"GET /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.domainDNS }},
 	{"POST /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.fixDNS }},
+	{"GET /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.listCertificates }},
+	{"POST /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.addCertificate }},
+	{"DELETE /api/v1/admin/certificates/{name}", func(h *mailAdminHandlers) adminHandlerFunc { return h.removeCertificate }},
 	{"GET /api/v1/admin/mailboxes", func(h *mailAdminHandlers) adminHandlerFunc { return h.listMailboxes }},
 	{"GET /api/v1/admin/mailboxes/{address}", func(h *mailAdminHandlers) adminHandlerFunc { return h.getMailbox }},
 	{"PATCH /api/v1/admin/mailboxes/{address}", func(h *mailAdminHandlers) adminHandlerFunc { return h.setMailboxLimits }},

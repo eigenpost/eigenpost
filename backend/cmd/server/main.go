@@ -19,6 +19,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/datamove"
 	"github.com/eigenpost/webmail/backend/internal/devicesetup"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
+	"github.com/eigenpost/webmail/backend/internal/dnscert"
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/imap/pool"
 	"github.com/eigenpost/webmail/backend/internal/live"
@@ -446,10 +447,19 @@ func main() {
 		// DKIM keys that stopped signing go a week later, with the daily prune.
 		dkimKeys := &mailadmin.PostgresDKIM{Pool: dbPool}
 		var dkimRetirement dkimRemover
+		// Certificates proved through DNS, renewed with the daily prune.
+		var certs *dnscert.Manager
+		var certRenewal certRenewer
 		if server := bundled.server(); server != nil {
 			dkimRetirement = api.DKIMRetirement{Server: server, Store: dkimKeys, DNS: dns}
+			b, _ := operatorConfig.Bundled()
+			certs = &dnscert.Manager{
+				Directory: b.ACMEDirectory, Accounts: &dnscert.PostgresAccounts{Pool: dbPool}, Keys: keyring,
+				Connect: dns.Connect, Server: server, Background: jobs,
+			}
+			certRenewal = certs
 		}
-		go pruneDaily(jobs, activity, store, dkimRetirement, logger)
+		go pruneDaily(jobs, activity, store, dkimRetirement, certRenewal, logger)
 		adminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAdminHandlers(authService, activity))
 		mux.Handle("POST /api/v1/admin/users/{userID}/2fa/disable", adminHandler)
 		mux.Handle("GET /api/v1/admin/recovery-actions", adminHandler)
@@ -461,7 +471,7 @@ func main() {
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewMailAdminHandlers(api.MailAdmin{
 			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activity, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
-			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns,
+			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
 		}))
 		for _, pattern := range api.MailAdminRoutes() {
 			mux.Handle(pattern, mailAdminHandler)
