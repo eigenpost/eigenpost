@@ -180,6 +180,8 @@ type Config struct {
 	bundled *Bundled
 	// adminHosts are the admin app's hosts, none for no admin app.
 	adminHosts []string
+	// dnsProvider is the DNS provider, "" for none.
+	dnsProvider string
 	// turnstileSiteKey is the human check's site key, "" for no check.
 	turnstileSiteKey string
 	warnings         []string
@@ -652,6 +654,7 @@ type rawConfig struct {
 	Bundled    *rawBundled          `yaml:"bundled"`
 	Admin      *rawAdmin            `yaml:"admin"`
 	Turnstile  *rawTurnstile        `yaml:"turnstile"`
+	DNS        *rawDNS              `yaml:"dns"`
 }
 
 type rawAssistants struct {
@@ -818,6 +821,9 @@ func (r rawConfig) build() (*Config, error) {
 	if c.turnstileSiteKey, err = buildTurnstile(r.Turnstile); err != nil {
 		return nil, err
 	}
+	if c.dnsProvider, err = buildDNS(r.DNS, c.bundled != nil); err != nil {
+		return nil, err
+	}
 
 	c.olderAccess = r.SignIn != nil || r.AddAccount != nil || r.External != nil
 	c.fileKeys = map[string]bool{
@@ -826,6 +832,7 @@ func (r rawConfig) build() (*Config, error) {
 		KeyWebmail:     r.Webmail.set,
 		KeySystemMail:  r.SystemMail != nil,
 		KeyAdminHosts:  r.Admin != nil,
+		KeyDNS:         r.DNS != nil,
 	}
 	if !c.limits.SignIn.Enabled() {
 		c.warnings = append(c.warnings, "limits.signin is off (attempts: 0): failed sign-ins are not slowed down")

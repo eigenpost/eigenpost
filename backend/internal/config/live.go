@@ -25,6 +25,8 @@ type Overrides struct {
 	Webmail     *string
 	SystemMail  *SystemMail
 	AdminHosts  *[]string
+	// DNS is the DNS provider, "" for none even when the file names one.
+	DNS *string
 	// Each service ExternalAccounts names wins over the file's for it.
 	ExternalAccounts ExternalAccounts
 	// Access is the stored rules, which alone decide who may sign in and be

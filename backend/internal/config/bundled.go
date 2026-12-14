@@ -32,7 +32,14 @@ type Bundled struct {
 	// Identity is its identity service, nil without one: mailboxes on it then
 	// keep their stored password.
 	Identity *Identity
+	// ACMEDirectory is where certificates proved through DNS are ordered:
+	// the file's `acmeDirectory`, else Let's Encrypt.
+	ACMEDirectory string
 }
+
+// LetsEncryptDirectory is the ACME directory certificates are ordered from
+// unless the file names another.
+const LetsEncryptDirectory = "https://acme-v02.api.letsencrypt.org/directory"
 
 // Identity is the bundled server's identity service, where Eigenpost trades a
 // mailbox's password for tokens as the client ClientID. Its secret comes from
@@ -72,6 +79,7 @@ type rawBundled struct {
 	AdminPasswordFile yString      `yaml:"adminPasswordFile"`
 	Calendars         yString      `yaml:"calendars"`
 	Identity          *rawIdentity `yaml:"identity"`
+	ACMEDirectory     yString      `yaml:"acmeDirectory"`
 }
 
 type rawIdentity struct {
@@ -123,7 +131,14 @@ func buildBundled(r *rawBundled) (*Bundled, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Bundled{IMAP: imap, SMTP: smtp, Sieve: sieve, AdminURL: admin, AdminPasswordFile: file, CalendarsURL: calendars, Identity: identity}, nil
+	directory := LetsEncryptDirectory
+	if r.ACMEDirectory.set {
+		directory = strings.TrimSpace(r.ACMEDirectory.val)
+		if u, err := url.Parse(directory); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
+			return nil, fieldErr("bundled.acmeDirectory", r.ACMEDirectory.line, "%q must be an https address like %s", directory, LetsEncryptDirectory)
+		}
+	}
+	return &Bundled{IMAP: imap, SMTP: smtp, Sieve: sieve, AdminURL: admin, AdminPasswordFile: file, CalendarsURL: calendars, Identity: identity, ACMEDirectory: directory}, nil
 }
 
 // buildIdentity checks the identity service's address as the administration

@@ -153,6 +153,27 @@ type AdminHosts struct {
 	Hosts []string `json:"hosts"`
 }
 
+// DNS is the DNS provider Eigenpost publishes its records through. Its token
+// is never shown, only whether one is set; Zones and Warnings are what the
+// token's check found when it was saved.
+type DNS struct {
+	Provider string   `json:"provider"`
+	TokenSet bool     `json:"tokenSet"`
+	Zones    []string `json:"zones"`
+	Warnings []string `json:"warnings"`
+}
+
+// dnsPut is what PUT takes: the provider and, when it changes, the token,
+// with the zones and warnings the token's check found. tokenSet is ignored,
+// so the value read can be sent back.
+type dnsPut struct {
+	Provider string   `json:"provider"`
+	Token    *string  `json:"token"`
+	TokenSet *bool    `json:"tokenSet"`
+	Zones    []string `json:"zones"`
+	Warnings []string `json:"warnings"`
+}
+
 // decodeStrict reads body into dst, refusing fields dst doesn't have and
 // anything after the value.
 func decodeStrict(key string, body []byte, dst any) error {
@@ -347,6 +368,21 @@ func (s *Store) parse(key string, body []byte, stored bool) (parsed, error) {
 			return parsed{}, err
 		}
 		return parsed{value: AdminHosts{Hosts: hosts}, apply: func(o *config.Overrides) { o.AdminHosts = &hosts }}, nil
+	case config.KeyDNS:
+		var v dnsPut
+		if err := decodeStrict(key, body, &v); err != nil {
+			return parsed{}, err
+		}
+		provider := v.Provider
+		// Only a disconnect over the file's provider keeps none.
+		if !stored || provider != "" {
+			var err error
+			if provider, err = config.NewDNSProvider(v.Provider); err != nil {
+				return parsed{}, err
+			}
+		}
+		value := DNS{Provider: provider, Zones: v.Zones, Warnings: v.Warnings}
+		return parsed{value: value, apply: func(o *config.Overrides) { o.DNS = &provider }}, nil
 	case config.KeyExternalAccounts:
 		return parseExternalAccounts(body)
 	}
