@@ -68,7 +68,9 @@ type Server struct {
 	refusals map[string]string
 	// upstream makes the calls only Eigenpost's build of mox has unknown, as
 	// an upstream mox answers them.
-	upstream        bool
+	upstream bool
+	// certs are the certificates handed in, by first name.
+	certs           map[string]handedCert
 	lastSendKey     int64
 	lastAppPassword int64
 	lastFactor      int64
