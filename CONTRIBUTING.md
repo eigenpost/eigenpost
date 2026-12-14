@@ -13,7 +13,8 @@ how commits are written, and the conventions the code keeps.
 
 Work ships in releases. Each release has its own branch, `release/X.Y`, cut from `main`; the specs and
 fixes it holds go into it by pull request, and it goes into `main` when it ships. Pull requests target the
-open release branch, never `main`.
+open release branch, never `main`; a pull request into `main` from any other branch fails its `target`
+check.
 
 ```sh
 git switch release/0.15 && git pull
@@ -138,4 +139,5 @@ Versions follow [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor
 changes.
 
 Hotfixes branch from `main` as `hotfix/<name>`, go into `main` by pull request as a patch release, and `main`
-is then merged into the open release branch.
+is then merged into the open release branch. Dependabot's security updates are the one other way into `main`:
+GitHub opens them there whatever `dependabot.yml` says, and merging one is a patch release too.
