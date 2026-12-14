@@ -135,7 +135,7 @@ export function DnsSettingsSection() {
   const recordsTo = short.length === 1 && short[0] !== undefined && isDomain(short[0].zone) ? domainPath(short[0].zone, 'checks') : '#zones'
 
   return (
-    <Page width="form">
+    <Page width="wide">
       <PageHeader
         title={t('admin.dns.page')}
         lead={t('admin.dns.lead')}
