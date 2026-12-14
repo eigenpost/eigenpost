@@ -33,7 +33,7 @@ Use a release, not `main`: a release has passed the full install test with the i
 The install asks for the mail domain and the mail host (default `mail.<domain>`) and installs into
 `/opt/eigenpost`. When it finishes, it prints:
 
-1. **DNS records.** Add them at your DNS provider.
+1. **DNS records.** Add them at your DNS provider, or let the install publish them with `--dns` (below).
 2. **A setup link,** `https://<mail host>/setup?code=…`. Open it once the records are live. Setup in the
    browser creates the first administrator, chooses who may sign in, sets the admin app's addresses and
    the brand.
@@ -64,6 +64,7 @@ If a firewall sits in front of the server, open:
 | `--admin alice@example.com` | unattended: makes this mailbox the first administrator, prints its password once, skips browser setup |
 | `--admin-host` | a host for the admin app (default with `--admin`: `admin.<domain>`); repeat for more |
 | `--forward`, `--redirect` | keep other web sites working (below) |
+| `--dns cloudflare` | publish the DNS records through Cloudflare instead of printing them, with an API token limited to DNS in `EIGENPOST_DNS_TOKEN`; records already there with another value are listed, to fix in the admin app's domain health |
 
 `sh install.sh --help` lists them all.
 

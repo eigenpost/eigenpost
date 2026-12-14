@@ -11,8 +11,9 @@ unattended with `--admin`.
 
 It checks, in order:
 
-- **Install:** both installs finish; the printed records go into DNS; every host gets a certificate and
-  serves the right app.
+- **Install:** both installs finish; one's printed records go into DNS, the other publishes its own through
+  a fake Cloudflare (`--dns cloudflare`) and leaves the zone's other records alone; every host gets a
+  certificate and serves the right app.
 - **Sites:** a web server already on the server's loopback keeps working through `--forward` (right
   `Host`, the visitor's address in `X-Forwarded-For`) and a `--redirect` keeps the path. Sites on the mail
   host, an admin host or a port the mail server uses, and non-HTTP URLs, are refused before anything is written.
@@ -26,8 +27,11 @@ It checks, in order:
 - **Upgrade:** a re-run keeps every generated file and the people and mail.
 - **Rollback:** an upgrade whose webmail breaks the database and never starts undoes itself; an upgrade
   that went through comes back with `--rollback`.
-- **Re-runs:** the unattended server adds an admin host and changes its sites; its person stays signed in.
-- **Secrets:** neither the mail server's admin password nor the webmail's secret shows in a log.
+- **Certificates by DNS:** the unattended server's administrator orders `*.example.org`; it is proved
+  through the fake Cloudflare and mox serves it.
+- **Re-runs:** the unattended server adds an admin host and changes its sites, keeping its DNS provider and
+  publishing the new records; its person stays signed in.
+- **Secrets:** neither the mail server's admin password, the webmail's secret nor the DNS token shows in a log.
 
 It needs the webmail image built from the webmail's current branch (`make webmail-image
 WEBMAIL_SRC=../webmail`) and Eigenpost's mox (`make mox-image MOX_SRC=../mox`).
