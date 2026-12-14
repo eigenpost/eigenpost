@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"net"
 	"net/http/httptest"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/miekg/dns"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
@@ -105,6 +109,56 @@ func TestMailAdminDNS(t *testing.T) {
 	}
 	f.expect("POST", "/api/v1/admin/domains/example.org/dns", nil, 200, "")
 	f.expect("GET", "/api/v1/admin/domains/example.com/dns", nil, 404, "not_found")
+}
+
+// soaServer answers the SOA of each of zones, and nothing else, until the
+// test ends; it is the address.
+func soaServer(t *testing.T, zones ...string) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(r)
+		if q := r.Question[0]; q.Qtype == dns.TypeSOA && slices.Contains(zones, strings.TrimSuffix(q.Name, ".")) {
+			m.Answer = []dns.RR{&dns.SOA{Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 60},
+				Ns: "ns.example.net.", Mbox: "hostmaster.example.net.", Serial: 1, Refresh: 60, Retry: 60, Expire: 60, Minttl: 60}}
+		}
+		if err := w.WriteMsg(m); err != nil {
+			t.Errorf("SOA server: %v", err)
+		}
+	})}
+	done := make(chan error, 1)
+	go func() { done <- srv.ActivateAndServe() }()
+	t.Cleanup(func() {
+		if err := srv.Shutdown(); err != nil {
+			t.Errorf("SOA server shutdown: %v", err)
+		}
+		if err := <-done; err != nil {
+			t.Errorf("SOA server: %v", err)
+		}
+	})
+	return pc.LocalAddr().String()
+}
+
+// Without a provider each zone holding the server's records is listed with
+// how many: example.org's own five (MX, SPF, DMARC, two DKIM), and
+// example.net's five plus the mail host's A and two TLSA, which both domains
+// need once.
+func TestMailAdminZones(t *testing.T) {
+	t.Parallel()
+	f, _ := newDNSMailFixture(t, false)
+	f.h.DNS.Resolver = soaServer(t, "example.org", "example.net")
+	for _, d := range []string{"example.org", "example.net"} {
+		f.expect("POST", "/api/v1/admin/domains", map[string]string{"domain": d}, 201, "")
+	}
+	_, _, list := f.do(adminID, "GET", "/api/v1/admin/dns/zones", nil)
+	want := []any{map[string]any{"zone": "example.net", "records": 8.0}, map[string]any{"zone": "example.org", "records": 5.0}}
+	if !reflect.DeepEqual(list, want) {
+		t.Errorf("zones = %v, want %v", list, want)
+	}
 }
 
 // A zone's file holds the records whose names are in it, the mail host's in

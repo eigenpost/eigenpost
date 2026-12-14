@@ -176,6 +176,7 @@ var mailAdminRoutes = []struct {
 	{"DELETE /api/v1/admin/domains/{domain}/dkim/{selector}", func(h *mailAdminHandlers) adminHandlerFunc { return h.removeDKIM }},
 	{"GET /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.domainDNS }},
 	{"POST /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.fixDNS }},
+	{"GET /api/v1/admin/dns/zones", func(h *mailAdminHandlers) adminHandlerFunc { return h.dnsZones }},
 	{"GET /api/v1/admin/dns/zones/{zone}/file", func(h *mailAdminHandlers) adminHandlerFunc { return h.zoneFile }},
 	{"GET /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.listCertificates }},
 	{"POST /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.addCertificate }},

@@ -23,6 +23,9 @@ type Publisher struct {
 	Server  *mailadmin.Mox
 	// Addresses are the server's public addresses; nil for none.
 	Addresses func(ctx context.Context) publicaddr.Addresses
+	// Resolver is the DNS server (host:port) asked for the SOA of a name no
+	// provider reaches; "" for the system's.
+	Resolver string
 }
 
 // ErrNotNeeded is a record named for a fix that the domain doesn't need.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -69,10 +70,45 @@ func quoteTXT(s string) string {
 }
 
 // ZoneFiles is the zone file of each zone that holds a record the server
-// needs, by zone: across domains, the mail host, admin hosts and sites. A
-// name's zone is the provider's when one is connected and reaches it, else
-// the one its SOA names, else its domain.
+// needs, by zone, as byZone groups them.
 func (p *Publisher) ZoneFiles(ctx context.Context, made time.Time) (map[string][]byte, error) {
+	byZone, err := p.byZone(ctx)
+	if err != nil {
+		return nil, err
+	}
+	files := make(map[string][]byte, len(byZone))
+	for z, recs := range byZone {
+		files[z] = ZoneFile(z, recs, made)
+	}
+	return files, nil
+}
+
+// ZoneCount is a zone and how many of the records the server needs are in
+// it.
+type ZoneCount struct {
+	Zone    string `json:"zone"`
+	Records int    `json:"records"`
+}
+
+// Zones is each zone that holds a record the server needs, sorted, as
+// byZone groups them: the same zones ZoneFiles has files for.
+func (p *Publisher) Zones(ctx context.Context) ([]ZoneCount, error) {
+	byZone, err := p.byZone(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ZoneCount, 0, len(byZone))
+	for _, z := range slices.Sorted(maps.Keys(byZone)) {
+		out = append(out, ZoneCount{Zone: z, Records: len(byZone[z])})
+	}
+	return out, nil
+}
+
+// byZone is every record the server needs by the zone it is in: across
+// domains, the mail host, admin hosts and sites. A name's zone is the
+// provider's when one is connected and reaches it, else the one its SOA
+// names (asking p.Resolver), else its domain.
+func (p *Publisher) byZone(ctx context.Context) (map[string][]Record, error) {
 	prov, err := p.connect(ctx)
 	if err != nil && !errors.Is(err, ErrNoProvider) {
 		return nil, err
@@ -111,7 +147,7 @@ func (p *Publisher) ZoneFiles(ctx context.Context, made time.Time) (map[string][
 	for _, o := range all {
 		z, ok := zoneOf[o.rec.Name]
 		if !ok {
-			if z, err = zoneOfName(ctx, prov, o.rec.Name); err != nil {
+			if z, err = zoneOfName(ctx, prov, p.Resolver, o.rec.Name); err != nil {
 				return nil, err
 			}
 			z = cmp.Or(z, o.domain)
@@ -121,21 +157,17 @@ func (p *Publisher) ZoneFiles(ctx context.Context, made time.Time) (map[string][
 			byZone[z] = append(byZone[z], o.rec)
 		}
 	}
-	files := make(map[string][]byte, len(byZone))
-	for z, recs := range byZone {
-		files[z] = ZoneFile(z, recs, made)
-	}
-	return files, nil
+	return byZone, nil
 }
 
 // zoneOfName is name's zone from prov when it reaches one, else by its SOA
-// through the system resolver; "" for neither.
-func zoneOfName(ctx context.Context, prov Provider, name string) (string, error) {
+// at resolver (host:port, "" for the system's); "" for neither.
+func zoneOfName(ctx context.Context, prov Provider, resolver, name string) (string, error) {
 	if prov != nil {
 		zone, err := prov.Zone(ctx, name)
 		if err != nil || zone != "" {
 			return zone, err
 		}
 	}
-	return soaZone(ctx, "", name)
+	return soaZone(ctx, resolver, name)
 }

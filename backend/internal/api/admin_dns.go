@@ -159,6 +159,17 @@ func (h *mailAdminHandlers) domainDNS(w http.ResponseWriter, r *http.Request, _ 
 	writeJSON(w, http.StatusOK, status)
 }
 
+// dnsZones answers each zone holding a record the server needs and how many,
+// the zones zoneFile has files for, with or without a provider.
+func (h *mailAdminHandlers) dnsZones(w http.ResponseWriter, r *http.Request, _ string) {
+	zones, err := h.DNS.Zones(r.Context())
+	if err != nil {
+		writeDNSError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, zones)
+}
+
 // zoneFile answers a zone's records as a BIND zone file, with or without a
 // provider.
 func (h *mailAdminHandlers) zoneFile(w http.ResponseWriter, r *http.Request, _ string) {
