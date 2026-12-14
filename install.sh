@@ -1123,8 +1123,21 @@ sieve_listener() {
 	[ "$1" = public ] || say "${T}${T}${T}NoRequireSTARTTLS: true"
 }
 
+# The webmail reaches mox on loopback for all its people at once: without this, mox's per-IP limits on
+# connections, requests and failed sign-ins count them as one client and refuse it, and so everyone. Only
+# programs on this machine come from loopback: mox runs on the host network, behind no proxy.
+loopback_unlimited() {
+	say "# The webmail connects from loopback for all its people; it limits sign-in attempts itself."
+	say "LoopbackUnlimited: true"
+}
 if [ -f "$MOXCONF/mox.conf" ]; then
 	say "mox.conf kept"
+	# Older installs lack it; one the operator set either way stays as it is.
+	if ! grep -q '^LoopbackUnlimited:' "$MOXCONF/mox.conf"; then
+		loopback_unlimited >>"$MOXCONF/mox.conf"
+		LOOPBACK_ADDED=1
+		say "mox.conf: loopback exempt from the per-IP limits"
+	fi
 else
 	{
 		say "# Written once by install.sh. mox reads it at start; edit, then restart mox."
@@ -1201,6 +1214,7 @@ else
 		say "${T}Account: $POSTMASTER"
 		say "${T}Mailbox: TLSRPT"
 		say "${T}Localpart: tlsreports"
+		loopback_unlimited
 	} >"$MOXCONF/mox.conf"
 	say "mox.conf written"
 fi
@@ -1548,6 +1562,8 @@ restart_mox() {
 	compose restart mox >/dev/null
 	await "mox" compose exec -T mox mox config account list
 }
+# mox reads mox.conf only at start, and compose doesn't restart a mox whose image is the same.
+[ -z "${LOOPBACK_ADDED:-}" ] || restart_mox
 yaml=$DIR/config/eigenpost.yaml
 # A run interrupted below left its copy of mox.conf: that is the file as it was.
 [ ! -f "$MOXCONF/mox.conf.identity" ] || mv "$MOXCONF/mox.conf.identity" "$MOXCONF/mox.conf"

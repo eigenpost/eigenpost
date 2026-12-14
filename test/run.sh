@@ -372,6 +372,7 @@ set -e
 cd "$1"
 grep -q '^EIGENPOST_IDENTITY_CLIENT_SECRET=epcs_' .env
 [ "$(grep -c '^Identity:$' mox/config/mox.conf)" = 1 ]
+[ "$(grep -cx 'LoopbackUnlimited: true' mox/config/mox.conf)" = 1 ]
 [ "$(grep -c '^		eigenpost-webmail:$' mox/config/mox.conf)" = 1 ]
 [ "$(grep -cxF "  identity: {url: \"http://$2:1080/identity/\", clientId: \"eigenpost-webmail\"}" config/eigenpost.yaml)" = 1 ]
 ! test -e mox/config/mox.conf.identity
@@ -641,9 +642,15 @@ outside_rerun() {
 	refused outside "console.example.org is an admin host" --admin-host console.example.org --redirect console.example.org=https://example.net/
 	pass "a site on an admin host refused, given before or with the host"
 
+	# As an install from before loopback was exempt: the re-run adds it, once, and mox starts with it.
+	sim exec -T outside sed -i '/^LoopbackUnlimited:/d; /webmail connects from loopback/d' /opt/eigenpost/mox/config/mox.conf
 	log "Running the unattended install again with one more admin host and sites"
 	install outside 2 "$SIM_NET.10" --admin-host console.example.org \
 		--redirect www.example.org=https://example.net/welcome --redirect old.example.org=https://example.org/
+	grep -q '^mox.conf: loopback exempt from the per-IP limits$' "$WORK/outside-2.log" ||
+		die "the re-run did not exempt loopback in an older mox.conf"
+	[ "$(sim exec -T outside grep -cx 'LoopbackUnlimited: true' /opt/eigenpost/mox/config/mox.conf)" = 1 ] ||
+		die "the re-run's mox.conf does not exempt loopback once"
 	sim exec -T outside grep -qF '"console.example.org"' /opt/eigenpost/config/eigenpost.yaml ||
 		die "the new admin host is not in eigenpost.yaml"
 	grep -q '^Password: *unchanged' "$WORK/outside-2.log" || die "adding an admin host changed the password"
