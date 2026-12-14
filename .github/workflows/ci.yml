@@ -1,11 +1,11 @@
-# The checks every push to main or development, and every pull request, must pass: the same as the
+# The checks every push to main or a release branch, and every pull request, must pass: the same as the
 # pre-push hook (make check-refs, make test, make test-integration), split so a failure names its part,
 # and the production image starting (make test-image).
 name: checks
 
 on:
   push:
-    branches: [main, development]
+    branches: [main, 'release/**']
   pull_request:
 
 permissions:

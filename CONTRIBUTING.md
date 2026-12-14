@@ -11,28 +11,30 @@ how commits are written, and the conventions the code keeps.
   rewriting it.
 - **Security problems** never go in a public issue. See [SECURITY.md](SECURITY.md).
 
-Pull requests go into `development`. `main` takes releases only.
+Work ships in releases. Each release has its own branch, `release/X.Y`, cut from `main`; the specs and
+fixes it holds go into it by pull request, and it goes into `main` when it ships. Pull requests target the
+open release branch, never `main`.
 
 ```sh
-git switch development && git pull
+git switch release/0.15 && git pull
 git switch -c feat/my-change
 # ...commit...
 git push -u origin feat/my-change
-# open a pull request into development
+# open a pull request into release/0.15
 ```
 
-Keep a branch to one change and short-lived. Rebase it on `development` rather than merging `development`
-into it.
+Keep a branch to one change and short-lived. Rebase it on its release branch rather than merging the release
+branch into it.
 
 ### Branches
 
 | Branch | Purpose | Merges from |
 |---|---|---|
-| `main` | Released code only. Every commit on `main` is a tagged release. | `development`, `hotfix/*` |
-| `development` | Integration branch and the target for pull requests. Always builds and passes the checks. | `feat/*`, `fix/*`, `docs/*`, `chore/*`, `refactor/*`, `test/*` |
-| `feat/<short-name>` | New features. | branched from `development` |
-| `fix/<short-name>` | Bug fixes for unreleased code. | branched from `development` |
-| `hotfix/<short-name>` | Urgent fixes to a released version. | branched from `main`, merged into `main` **and** `development` |
+| `main` | Released code only. Every commit on `main` is a tagged release. | `release/*`, `hotfix/*` |
+| `release/X.Y` | One release: the specs and fixes it ships. Always builds and passes the checks. | `feat/*`, `fix/*`, `docs/*`, `chore/*`, `refactor/*`, `test/*` |
+| `feat/<short-name>` | New features. | branched from the release branch |
+| `fix/<short-name>` | Bug fixes for unreleased code. | branched from the release branch |
+| `hotfix/<short-name>` | Urgent fixes to a released version. | branched from `main`, merged into `main` **and** the open release branch |
 
 ## Running it
 
@@ -111,9 +113,12 @@ Adding or correcting a language touches only that language's files. See
 
 For maintainers.
 
-1. Open a pull request from `development` into `main` titled `release: vX.Y.Z`.
-2. Merge it with a merge commit (not squash), so `main` and `development` share history.
-3. Tag the merge commit on `main`: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
+1. Open a pull request from `release/X.Y` into `main` titled `release: vX.Y.0`. In it, point Dependabot's
+   `target-branch` (`.github/dependabot.yml`) at the next release branch, since Dependabot reads its
+   settings from `main`.
+2. Merge it with a merge commit (not squash), so the release's history stays whole on `main`.
+3. Tag the merge commit on `main`: `git tag -a vX.Y.0 -m "vX.Y.0" && git push origin vX.Y.0`, then delete the
+   release branch and cut the next one from `main`.
 4. Once the release workflow has published the image, rebuild the site so its docs follow:
    `gh workflow run pages --repo eigenpost/eigenpost.github.io`.
 
@@ -133,4 +138,4 @@ Versions follow [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor
 changes.
 
 Hotfixes branch from `main` as `hotfix/<name>`, go into `main` by pull request as a patch release, and `main`
-is then merged back into `development`.
+is then merged into the open release branch.
