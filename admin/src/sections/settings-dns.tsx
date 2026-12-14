@@ -30,7 +30,7 @@ type Provider = Exclude<DnsProvider, ''>
 const KEY_ALGORITHMS = ['hmac-sha256', 'hmac-sha512', 'hmac-sha384', 'hmac-sha224', 'hmac-sha1'].map((value) => ({ value, label: value }))
 
 /** Each provider's brand, plain fields with their defaults, and what its one secret is called. The one
- * without a brand is your own server (RFC 2136). */
+ * without a brand is any other provider that takes RFC 2136 updates. */
 const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string; label: TranslationKey; initial: string; afterSecret?: true }>; secret: TranslationKey; secretSet: TranslationKey }> = {
   cloudflare: { brand: 'Cloudflare', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
   hetzner: { brand: 'Hetzner Cloud', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },

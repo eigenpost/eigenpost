@@ -1459,7 +1459,7 @@
   "admin.dns.description": "Publishes and checks this server's DNS records.",
   "admin.dns.publishedCount_one": "{{count}} published",
   "admin.dns.publishedCount_other": "{{count}} published",
-  "admin.dns.provider.rfc2136": "Your own DNS server (RFC 2136)",
+  "admin.dns.provider.rfc2136": "Other DNS providers (RFC 2136)",
   "admin.dns.field.accessKeyId": "Access key ID",
   "admin.dns.field.region": "Region",
   "admin.dns.field.server": "Server",
