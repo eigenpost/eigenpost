@@ -1,11 +1,16 @@
 # Eigenpost webmail
 
-A self-hosted webmail for the mail accounts people already have, on any IMAP server. One install serves
-several domains, each with its own name, logo and colours. AI assistants can read your mail and draft
-replies; you send. Free software under the AGPL.
+A self-hosted webmail for the mail accounts people already have, on any IMAP server, Gmail and Outlook
+included. One install serves several domains, each with its own name, logo and colours. AI assistants can read
+your mail and draft replies; you send. Free software under the AGPL.
+
+With [Eigenpost's mox](https://github.com/eigenpost/mox) it becomes a mail system of your own: an admin app
+for domains, mailboxes and who may sign in, scheduled mail that goes out with the webmail stopped, and DNS
+records and certificates kept up through your DNS provider. [The installer](https://github.com/eigenpost/server)
+sets up all of it on one server.
 
 <p>
-  <img src="docs/images/desktop-light.png" alt="The inbox with a conversation open, light theme" width="100%">
+  <img src="docs/images/desktop-light.png" alt="The inbox with a conversation open, a second message and a reply tiled beside it" width="100%">
 </p>
 
 **[eigenpost.github.io](https://eigenpost.github.io)** · [Documentation](https://eigenpost.github.io/docs/) ·
@@ -21,7 +26,8 @@ make up      # database, mail, backend and frontend, with hot reload
 make seed    # sample folders and mail
 ```
 
-Open http://localhost:8080. [Contributing](CONTRIBUTING.md) has the checks and conventions, and the
+Open http://localhost:8080. Work ships in releases: open pull requests into the current `release/X.Y`
+branch, not `main`. [Contributing](CONTRIBUTING.md) has the branches, checks and conventions, and the
 [architecture notes](docs/architecture.md) say how each part works.
 
 ## Security
