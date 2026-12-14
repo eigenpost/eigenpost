@@ -334,7 +334,8 @@ func TestFetchBodyPart_StalledBodyTimesOut(t *testing.T) {
 // silent server times out.
 func TestSetupConn_UploadCountsAsProgress(t *testing.T) {
 	t.Parallel()
-	const idle = 100 * time.Millisecond
+	// A chunk every tenth of the deadline: slack for a loaded machine running the suite in parallel.
+	const idle = 250 * time.Millisecond
 	client, server := net.Pipe()
 	defer func() {
 		if err := server.Close(); err != nil {
@@ -366,7 +367,7 @@ func TestSetupConn_UploadCountsAsProgress(t *testing.T) {
 		readDone <- err
 	}()
 
-	// Upload for four deadlines' worth of time, a chunk every 40ms.
+	// Upload for four deadlines' worth of time.
 	for time.Since(start) < 4*idle {
 		if _, err := conn.Write([]byte("0123456789")); err != nil {
 			t.Fatalf("Write() during upload: %v", err)
@@ -374,7 +375,7 @@ func TestSetupConn_UploadCountsAsProgress(t *testing.T) {
 		select {
 		case err := <-readDone:
 			t.Fatalf("read ended after %v during a progressing upload: %v", time.Since(start), err)
-		case <-time.After(40 * time.Millisecond):
+		case <-time.After(idle / 10):
 		}
 	}
 
