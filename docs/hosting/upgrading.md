@@ -95,8 +95,11 @@ go out even with the webmail stopped, and moves their trusted senders to their m
 run out is moved when they next sign in. A restart picks up where it stopped.
 The webmail's database keeps its copies, so going back to 0.14 still works.
 
-To have Eigenpost publish the DNS records and order certificates, connect Cloudflare in the admin app under
-Settings, DNS, or run the install script with `--dns cloudflare`.
+The admin app's DNS page, under Settings, shows how many of your records are in place. Without a DNS provider it
+gives each zone as a zone file to import at your DNS host. To have Eigenpost publish the records and order
+certificates (wildcards included), choose **Connect a provider**: Cloudflare, Hetzner Cloud, Route 53,
+DigitalOcean, deSEC, or your own DNS server over RFC 2136. **Check** tries the key before anything is saved. The
+install script takes the same with `--dns <provider>`; see [Configuration](configuration.md#dns).
 
 ## Going back
 
