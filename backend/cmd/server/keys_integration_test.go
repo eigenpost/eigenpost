@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
+	"github.com/eigenpost/webmail/backend/internal/dnscert"
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/importer"
 	"github.com/eigenpost/webmail/backend/internal/provider"
@@ -177,6 +178,10 @@ func storeLegacyData(t *testing.T, pool *pgxpool.Pool, keyring *secrets.Keyring,
 		seal("system-mail-secret"), seal("invitation-mail-secret")); err != nil {
 		t.Fatalf("operator settings: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO acme_accounts (directory, key_sealed) VALUES ('https://acme.example.org/directory', $1)`,
+		seal("acme-account-key")); err != nil {
+		t.Fatalf("acme account: %v", err)
+	}
 	if _, err := pool.Exec(ctx, `INSERT INTO calendar_links (id, user_id, address, url, username, password_encrypted)
 		VALUES ($1, $2, 'alice@example.net', 'https://dav.example.net/', 'alice@example.net', $3)`,
 		calendarLinkID, d.userID, seal("calendar-link-password")); err != nil {
@@ -325,6 +330,11 @@ func allOpen(t *testing.T, pool *pgxpool.Pool, keyring *secrets.Keyring, d legac
 		t.Fatal(err)
 	}
 	check("invitation mail password", invitationMail, settings.InvitationsSealedColumn.AD("systemMail"), "invitation-mail-secret")
+	var acmeKey []byte
+	if err := pool.QueryRow(ctx, `SELECT key_sealed FROM acme_accounts WHERE directory = 'https://acme.example.org/directory'`).Scan(&acmeKey); err != nil {
+		t.Fatal(err)
+	}
+	check("acme account key", acmeKey, dnscert.AccountKeyColumn.AD("https://acme.example.org/directory"), "acme-account-key")
 	var linkPassword []byte
 	if err := pool.QueryRow(ctx, `SELECT password_encrypted FROM calendar_links WHERE id = $1`, calendarLinkID).Scan(&linkPassword); err != nil {
 		t.Fatal(err)
