@@ -2,18 +2,22 @@
  * A domain's DNS health as a list of things to fix: each failing area in one plain line, the records
  * that fix it right under it, ready to copy, and the mail server's own text folded behind Details.
  * What passed folds into one line; every record the domain needs is under All records, each marked by
- * how its area's check went.
+ * how its area's check went. With a DNS provider connected, the records come from its zone instead, each
+ * published, wrong, missing or manual, with Fix and Fix all.
  */
-import { useCallback, type ReactNode } from 'react'
-import { getDomainRecords } from '@eigenpost/api'
-import type { DomainCheck } from '@eigenpost/api/types'
-import { REQUIRED, failing, type CheckState } from '@/sections/domain-checks'
+import { useCallback, useState, type ReactNode } from 'react'
+import { fixDomainDns, getDomainDns, getDomainRecords } from '@eigenpost/api'
+import type { DnsRecord, DnsRecordState, DomainCheck, DomainDns } from '@eigenpost/api/types'
+import { REQUIRED, failing, noDnsProvider, type CheckState } from '@/sections/domain-checks'
 import { Button } from '@eigenpost/ui/components/button'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
+import { useNotify } from '@eigenpost/ui/lib/notify'
 import { cn } from '@eigenpost/ui/lib/utils'
-import { CopyButton, Disclosure, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
-import { parseRecordLine, type RecordLine } from '@/dns-record'
+import { ConfirmDialog, CopyButton, Disclosure, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
+import { parseRecordLine, withoutTrailingDot, type RecordLine } from '@/dns-record'
+import { useOfflineReason } from '@/offline'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT, type Translate, type TranslationKey } from '@/i18n'
@@ -86,6 +90,10 @@ export function DomainHealth({ domain, state, status }: { domain: string; state:
   const t = useT()
   const load = useCallback(() => getDomainRecords(domain), [domain])
   const records = useAdminLoad(load)
+  const loadDns = useCallback(() => getDomainDns(domain), [domain])
+  const dns = useAdminLoad(loadDns)
+  // Until the provider's answer is in, it isn't known which list shows.
+  const dnsSettled = dns.data !== null || dns.error !== null
   const lines = (records.data?.records ?? []).map((line) => parseRecordLine(line, domain)).filter((line) => line !== null)
   const checks = state.data?.checks ?? []
   const checking = state.checking
@@ -134,27 +142,42 @@ export function DomainHealth({ domain, state, status }: { domain: string; state:
         )}
       </section>
 
-      <section className="flex flex-col gap-3" aria-labelledby="domain-records">
-        <SectionHeading id="domain-records" title={t('admin.records.title')} />
-        {records.error !== null && (
-          <Notice
-            tone="danger"
-            action={
-              <Button type="button" variant="outline" size="sm" onClick={records.reload}>
-                {t('admin.retry')}
-              </Button>
-            }
-          >
-            {adminErrorText(records.error, 'admin.records.loadFailed')}
-          </Notice>
-        )}
-        {records.data === null && records.error === null && <PanelSkeleton rows={1} />}
-        {records.data !== null && (
-          <Disclosure label={t('admin.records.all', { count: lines.filter((line) => line.kind === 'record').length })}>
-            <RecordTable lines={lines} checks={checks} />
-          </Disclosure>
-        )}
-      </section>
+      {dns.data !== null && <ProviderRecords key={`${domain}-${dns.loadedAt?.getTime()}`} domain={domain} loaded={dns.data} />}
+      {dns.data === null && (
+        <section className="flex flex-col gap-3" aria-labelledby="domain-records">
+          <SectionHeading id="domain-records" title={t('admin.records.title')} />
+          {dns.error !== null && !noDnsProvider(dns.error) && (
+            <Notice
+              tone="danger"
+              action={
+                <Button type="button" variant="outline" size="sm" onClick={dns.reload}>
+                  {t('admin.retry')}
+                </Button>
+              }
+            >
+              {adminErrorText(dns.error, 'admin.dns.loadFailed')}
+            </Notice>
+          )}
+          {records.error !== null && (
+            <Notice
+              tone="danger"
+              action={
+                <Button type="button" variant="outline" size="sm" onClick={records.reload}>
+                  {t('admin.retry')}
+                </Button>
+              }
+            >
+              {adminErrorText(records.error, 'admin.records.loadFailed')}
+            </Notice>
+          )}
+          {(!dnsSettled || (records.data === null && records.error === null)) && <PanelSkeleton rows={1} />}
+          {dnsSettled && records.data !== null && (
+            <Disclosure label={t('admin.records.all', { count: lines.filter((line) => line.kind === 'record').length })}>
+              <RecordTable lines={lines} checks={checks} />
+            </Disclosure>
+          )}
+        </section>
+      )}
     </>
   )
 }
@@ -294,5 +317,143 @@ function RecordTable({ lines, checks }: { lines: RecordLine[]; checks: DomainChe
         })}
       </ul>
     </div>
+  )
+}
+
+const STATE_BADGE = {
+  published: { tone: 'good', word: 'admin.dns.state.published' },
+  wrong: { tone: 'bad', word: 'admin.dns.state.wrong' },
+  missing: { tone: 'warning', word: 'admin.records.missing' },
+  manual: { tone: 'neutral', word: 'admin.dns.state.manual' },
+} as const satisfies Record<DnsRecordState, { tone: StatusTone; word: TranslationKey }>
+
+const PROVIDER_COLUMNS = '@3xl:grid-cols-[3.5rem_minmax(0,2fr)_minmax(0,3fr)_6rem_4rem]'
+
+/** `TXT _dmarc.example.com: v=DMARC1; p=none` for each value a fix deletes. */
+function replacedText(records: readonly DnsRecord[]): string {
+  return records.flatMap((record) => record.found.map((value) => `${record.type} ${withoutTrailingDot(record.name)}: ${value}`)).join(', ')
+}
+
+/**
+ * The records from the provider's zone. Fix adds a missing record at once; a wrong one, and Fix all, are
+ * confirmed first, naming each value they delete.
+ */
+function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns }) {
+  const t = useT()
+  const notify = useNotify()
+  const offlineReason = useOfflineReason()
+  // A fix's answer shows at once; a fresh load mounts this anew.
+  const [answer, setAnswer] = useState<DomainDns>(loaded)
+  const [fixing, setFixing] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<DnsRecord | 'all' | null>(null)
+  const records = answer.records
+  const fixable = records.filter((record) => record.state === 'wrong' || record.state === 'missing')
+  const published = records.filter((record) => record.state === 'published').length
+  const keyOf = (record: DnsRecord) => `${record.type} ${record.name} ${record.value}`
+
+  async function fix(record: DnsRecord | null) {
+    const next = await fixDomainDns(domain, record === null ? null : { name: record.name, type: record.type })
+    setAnswer(next)
+  }
+
+  async function fixMissing(record: DnsRecord) {
+    const startedAt = Date.now()
+    setFixing(keyOf(record))
+    try {
+      await fix(record)
+      notify({ tone: 'success', text: t('admin.dns.fixed'), startedAt })
+    } catch (err) {
+      notify({ tone: 'danger', text: adminErrorText(err, 'admin.dns.fixFailed'), startedAt })
+    } finally {
+      setFixing(null)
+    }
+  }
+
+  const replaced = confirming === null ? [] : (confirming === 'all' ? fixable : [confirming]).filter((record) => record.state === 'wrong')
+
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="domain-records">
+      <SectionHeading
+        id="domain-records"
+        title={t('admin.records.title')}
+        count={records.length > 0 ? t('admin.dns.publishedOf', { published: formatCount(published), total: formatCount(records.length) }) : undefined}
+      >
+        {fixable.length > 0 && (
+          <UnavailableIf reason={offlineReason}>
+            <Button type="button" variant="outline" size="sm" disabled={fixing !== null} onClick={() => setConfirming('all')}>
+              {t('admin.dns.fixAll')}
+            </Button>
+          </UnavailableIf>
+        )}
+      </SectionHeading>
+      <div className="flex flex-col gap-1">
+        <div aria-hidden="true" className={cn('hidden gap-x-3 px-2.5 text-xs font-medium text-muted-foreground @3xl:grid', PROVIDER_COLUMNS)}>
+          <span>{t('admin.records.type')}</span>
+          <span>{t('admin.records.name')}</span>
+          <span>{t('admin.records.value')}</span>
+          <span>{t('admin.dns.state')}</span>
+        </div>
+        <ul className="flex flex-col gap-1">
+          {records.map((record) => {
+            const badge = STATE_BADGE[record.state]
+            const key = keyOf(record)
+            return (
+              <li key={key} className={cn('grid gap-x-3 gap-y-1 rounded-md bg-muted/50 py-1.5 ps-2.5 pe-1 @3xl:items-start', PROVIDER_COLUMNS)}>
+                <RecordFields line={{ kind: 'record', name: withoutTrailingDot(record.name), type: record.type, value: record.value, area: null }} />
+                <RecordField label={t('admin.dns.state')}>
+                  <span className="py-0.5">
+                    <StatusBadge tone={badge.tone}>{t(badge.word)}</StatusBadge>
+                  </span>
+                </RecordField>
+                <div className="flex items-start">
+                  {(record.state === 'wrong' || record.state === 'missing') && (
+                    <UnavailableIf reason={offlineReason}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={fixing !== null}
+                        aria-label={t('admin.dns.fixRecord', { type: record.type, name: withoutTrailingDot(record.name) })}
+                        onClick={() => (record.state === 'wrong' ? setConfirming(record) : void fixMissing(record))}
+                      >
+                        {fixing === key ? t('admin.dns.fixing') : t('admin.dns.fix')}
+                      </Button>
+                    </UnavailableIf>
+                  )}
+                </div>
+                {record.state === 'wrong' && record.found.length > 0 && (
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 @3xl:col-span-full">
+                    <span className="text-xs text-muted-foreground">{t('admin.dns.found')}</span>
+                    {record.found.map((value) => (
+                      <code key={value} dir="ltr" className="min-w-0 font-mono text-xs break-all">
+                        {value}
+                      </code>
+                    ))}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      <ConfirmDialog
+        open={confirming !== null}
+        title={
+          confirming === 'all' || confirming === null
+            ? t('admin.dns.fixAllTitle')
+            : t('admin.dns.fixTitle', { type: confirming.type, name: withoutTrailingDot(confirming.name) })
+        }
+        body={replaced.length > 0 ? t('admin.dns.replaces', { records: replacedText(replaced) }) : undefined}
+        confirm={confirming === 'all' ? t('admin.dns.fixAll') : t('admin.dns.fix')}
+        destructive={replaced.length > 0}
+        failed="admin.dns.fixFailed"
+        onConfirm={async () => {
+          if (confirming === null) return
+          await fix(confirming === 'all' ? null : confirming)
+          notify({ tone: 'success', text: t('admin.dns.fixed') })
+        }}
+        onClose={() => setConfirming(null)}
+      />
+    </section>
   )
 }

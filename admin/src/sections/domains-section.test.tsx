@@ -3,9 +3,11 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  ApiError,
   addDomain,
   getClientSettings,
   getDomainChecks,
+  getDomainDns,
   getDomainRecords,
   listDomains,
   listMailboxes,
@@ -36,6 +38,8 @@ const CHECKS: DomainChecks = {
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
+  // No DNS provider: the records to copy by hand, as before.
+  vi.mocked(getDomainDns).mockRejectedValue(new ApiError({ status: 409, code: 'no_dns_provider', message: 'no DNS provider' }))
   vi.mocked(getDomainRecords).mockResolvedValue({
     records: ['example.org. MX 10 mail.example.org.', 'example.org. TXT "v=spf1 mx -all"'],
   })
