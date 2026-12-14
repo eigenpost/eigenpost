@@ -275,6 +275,7 @@ func TestFetchBodyPart_FullReadKeepsSession(t *testing.T) {
 		if err != nil {
 			t.Fatalf("FetchBodyPart() #%d error = %v", i+1, err)
 		}
+		defer rc.Close() // a failed read must not leave the session locked for s.Close
 		got, err := io.ReadAll(rc)
 		if err != nil {
 			t.Fatalf("ReadAll() #%d error = %v", i+1, err)

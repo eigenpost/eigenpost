@@ -69,6 +69,7 @@ func TestOnStall_QuietWhileCommandsProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchBodyPart() error = %v", err)
 	}
+	defer rc.Close() // a failed read must not leave the session locked for s.Close
 	if _, err := io.ReadAll(rc); err != nil {
 		t.Fatalf("ReadAll() error = %v", err)
 	}
