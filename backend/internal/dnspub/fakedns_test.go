@@ -83,6 +83,17 @@ func (f *fakeDNS) soa(zone string) *dns.SOA {
 		Ns: "ns1." + zone, Mbox: "hostmaster." + zone, Serial: 1, Refresh: 3600, Retry: 600, Expire: 86400, Minttl: 300}
 }
 
+// add puts the record rr, a zone file line, into zone.
+func (f *fakeDNS) add(zone, rr string) {
+	r, err := dns.NewRR(rr)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.recs[dns.Fqdn(zone)] = append(f.recs[dns.Fqdn(zone)], r)
+}
+
 // at is the zone's records of typ at name, as zone file lines.
 func (f *fakeDNS) at(name, typ string) []string {
 	f.mu.Lock()
@@ -145,6 +156,16 @@ func (f *fakeDNS) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 		m.Rcode = dns.RcodeRefused
 	case q.Qtype == dns.TypeSOA && ok:
 		m.Answer = []dns.RR{f.soa(zone)}
+	default:
+		// An ordinary lookup: the records at the name, of its type or a CNAME.
+		for _, list := range f.recs {
+			for _, rr := range list {
+				h := rr.Header()
+				if strings.EqualFold(h.Name, q.Name) && (h.Rrtype == q.Qtype || h.Rrtype == dns.TypeCNAME) {
+					m.Answer = append(m.Answer, rr)
+				}
+			}
+		}
 	}
 	if err := w.WriteMsg(m); err != nil {
 		f.t.Errorf("fake DNS answer: %v", err)

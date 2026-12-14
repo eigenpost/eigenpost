@@ -204,28 +204,35 @@ func (m *Mox) AdminHosts(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// WebHosts lists every host mox's web server answers for: each site's, the
-// admin app's among them, and each whole-domain redirect's, in lower case.
-func (m *Mox) WebHosts(ctx context.Context) ([]string, error) {
+// WebHosts lists every host mox's web server answers for, in lower case: the
+// webmail's and the admin app's, and the sites, the operator's own web sites
+// and whole-domain redirects, which are also listed alone.
+func (m *Mox) WebHosts(ctx context.Context) (hosts, sites []string, err error) {
 	var conf struct {
 		WebHandlers           []webHandler
 		WebDNSDomainRedirects [][2]dnsDomain
 	}
 	if err := m.call(ctx, "WebserverConfig", nil, &conf); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := []string{}
-	add := func(host string) {
+	hosts, sites = []string{}, []string{}
+	add := func(host string, site bool) {
 		host = strings.ToLower(host)
-		if host != "" && !slices.Contains(out, host) {
-			out = append(out, host)
+		if host == "" {
+			return
+		}
+		if !slices.Contains(hosts, host) {
+			hosts = append(hosts, host)
+		}
+		if site && !slices.Contains(sites, host) {
+			sites = append(sites, host)
 		}
 	}
 	for _, h := range conf.WebHandlers {
-		add(cmp.Or(h.DNSDomain.ASCII, h.Domain))
+		add(cmp.Or(h.DNSDomain.ASCII, h.Domain), !h.ours())
 	}
 	for _, r := range conf.WebDNSDomainRedirects {
-		add(r[0].ASCII)
+		add(r[0].ASCII, true)
 	}
-	return out, nil
+	return hosts, sites, nil
 }
