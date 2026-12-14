@@ -31,14 +31,14 @@ const KEY_ALGORITHMS = ['hmac-sha256', 'hmac-sha512', 'hmac-sha384', 'hmac-sha22
 
 /** Each provider's brand, plain fields with their defaults, and what its one secret is called. The one
  * without a brand is your own server (RFC 2136). */
-const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string; label: TranslationKey; initial: string }>; secret: TranslationKey; secretSet: TranslationKey }> = {
+const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string; label: TranslationKey; initial: string; afterSecret?: true }>; secret: TranslationKey; secretSet: TranslationKey }> = {
   cloudflare: { brand: 'Cloudflare', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
-  hetzner: { brand: 'Hetzner', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
+  hetzner: { brand: 'Hetzner Cloud', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
   route53: {
     brand: 'Amazon Route 53',
     fields: [
       { name: 'accessKeyId', label: 'admin.dns.field.accessKeyId', initial: '' },
-      { name: 'region', label: 'admin.dns.field.region', initial: 'us-east-1' },
+      { name: 'region', label: 'admin.dns.field.region', initial: 'us-east-1', afterSecret: true },
     ],
     secret: 'admin.dns.secretAccessKey',
     secretSet: 'admin.dns.keySet',
@@ -106,6 +106,47 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
   const trimmed = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()]))
   const dirty = provider !== initial || token.trim() !== '' || JSON.stringify(trimmed) !== JSON.stringify(fieldsFor(provider, stored))
 
+  const fieldInput = (spec: (typeof kind.fields)[number]) => (
+    <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={`${id}-fields.${spec.name}`}>{t(spec.label)}</Label>
+      {spec.name === 'keyAlgorithm' ? (
+        <Select
+          value={fields[spec.name] ?? spec.initial}
+          items={KEY_ALGORITHMS}
+          disabled={busy}
+          onValueChange={(next) => {
+            if (typeof next === 'string') setFields((current) => ({ ...current, [spec.name]: next }))
+          }}
+        >
+          <SelectTrigger id={`${id}-fields.${spec.name}`} className="w-full" aria-invalid={field === `fields.${spec.name}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {KEY_ALGORITHMS.map((choice) => (
+              <SelectItem key={choice.value} value={choice.value}>
+                {choice.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <Input
+          id={`${id}-fields.${spec.name}`}
+          dir="ltr"
+          autoComplete="off"
+          spellCheck={false}
+          value={fields[spec.name] ?? ''}
+          disabled={busy}
+          aria-invalid={field === `fields.${spec.name}`}
+          onChange={(event) => {
+            const value = event.target.value
+            setFields((current) => ({ ...current, [spec.name]: value }))
+          }}
+        />
+      )}
+    </div>
+  )
+
   return (
     <form
       noValidate
@@ -165,46 +206,9 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
               </SelectContent>
             </Select>
           </div>
-          {kind.fields.map((spec) => (
-            <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
-              <Label htmlFor={`${id}-fields.${spec.name}`}>{t(spec.label)}</Label>
-              {spec.name === 'keyAlgorithm' ? (
-                <Select
-                  value={fields[spec.name] ?? spec.initial}
-                  items={KEY_ALGORITHMS}
-                  disabled={busy}
-                  onValueChange={(next) => {
-                    if (typeof next === 'string') setFields((current) => ({ ...current, [spec.name]: next }))
-                  }}
-                >
-                  <SelectTrigger id={`${id}-fields.${spec.name}`} className="w-full" aria-invalid={field === `fields.${spec.name}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {KEY_ALGORITHMS.map((choice) => (
-                      <SelectItem key={choice.value} value={choice.value}>
-                        {choice.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  id={`${id}-fields.${spec.name}`}
-                  dir="ltr"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={fields[spec.name] ?? ''}
-                  disabled={busy}
-                  aria-invalid={field === `fields.${spec.name}`}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    setFields((current) => ({ ...current, [spec.name]: value }))
-                  }}
-                />
-              )}
-            </div>
-          ))}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {kind.fields.filter((spec) => !spec.afterSecret).map(fieldInput)}
           <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={`${id}-token`}>{t(kind.secret)}</Label>
             {replacing ? (
@@ -245,6 +249,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
               </div>
             )}
           </div>
+          {kind.fields.filter((spec) => spec.afterSecret).map(fieldInput)}
         </div>
         {connected && stored.zones.length > 0 && (
           <Facts items={[{ label: t('admin.dns.zones'), value: <span dir="ltr">{stored.zones.join(', ')}</span> }]} />
