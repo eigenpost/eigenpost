@@ -17,7 +17,6 @@ import (
 
 	"github.com/libdns/cloudflare"
 	"github.com/libdns/desec"
-	"github.com/libdns/digitalocean"
 	"github.com/libdns/hetzner/v2"
 	"github.com/libdns/libdns"
 	"github.com/libdns/rfc2136"
@@ -40,7 +39,8 @@ type Provider interface {
 var ErrNoProvider = errors.New("dnspub: no DNS provider connected")
 
 // New is the provider d names, reached with token, its one secret. Only
-// Cloudflare goes through client: the other modules take none.
+// Cloudflare and DigitalOcean go through client: the other modules take
+// none.
 func New(d config.DNS, token string, client *http.Client) (Provider, error) {
 	if token == "" {
 		return nil, fmt.Errorf("dnspub: no token for %s", d.Provider)
@@ -56,9 +56,13 @@ func New(d config.DNS, token string, client *http.Client) (Provider, error) {
 	case config.DNSHetzner:
 		return newSOAProvider(hetzner.New(token), ""), nil
 	case config.DNSRoute53:
-		return newSOAProvider(&route53.Provider{AccessKeyId: f["accessKeyId"], SecretAccessKey: token, Region: f["region"]}, ""), nil
+		return newSOAProvider(&route53Provider{Provider: &route53.Provider{AccessKeyId: f["accessKeyId"], SecretAccessKey: token, Region: f["region"]}}, ""), nil
 	case config.DNSDigitalOcean:
-		return newSOAProvider(&digitalocean.Provider{APIToken: token}, ""), nil
+		p, err := newDigitalOcean(token, client)
+		if err != nil {
+			return nil, err
+		}
+		return newSOAProvider(p, ""), nil
 	case config.DNSDeSEC:
 		return newSOAProvider(&desec.Provider{Token: token}, ""), nil
 	case config.DNSRFC2136:

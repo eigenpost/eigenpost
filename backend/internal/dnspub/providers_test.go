@@ -9,11 +9,9 @@ import (
 	"testing"
 
 	"github.com/libdns/desec"
-	"github.com/libdns/digitalocean"
 	"github.com/libdns/hetzner/v2"
 	"github.com/libdns/libdns"
 	"github.com/libdns/rfc2136"
-	"github.com/libdns/route53"
 
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
@@ -36,6 +34,13 @@ var simulatedProviders = map[string]func(t *testing.T) (simulated, config.DNS){
 		dns := newFakeDNS(t, "example.com", "example.net")
 		d := config.DNS{Provider: config.DNSRFC2136, Fields: map[string]string{"server": dns.addr, "keyName": tsigName, "keyAlgorithm": "hmac-sha256"}}
 		return simulated{prov: mustNew(t, d, tsigSecret), at: dns.at}, d
+	},
+	config.DNSDigitalOcean: func(t *testing.T) (simulated, config.DNS) {
+		do := newFakeDigitalOcean(t, "example.com", "example.net")
+		useResolver(t, newFakeDNS(t, "example.com", "example.net"))
+		useDigitalOcean(t, do)
+		d := config.DNS{Provider: config.DNSDigitalOcean, Fields: map[string]string{}}
+		return simulated{prov: mustNew(t, d, do.Token), at: do.at}, d
 	},
 	config.DNSRoute53: func(t *testing.T) (simulated, config.DNS) {
 		r53 := newFakeRoute53(t, "example.com", "example.net")
@@ -187,8 +192,11 @@ func TestProviderCheckToken(t *testing.T) {
 }
 
 func tokenFor(d config.DNS) string {
-	if d.Provider == config.DNSRFC2136 {
+	switch d.Provider {
+	case config.DNSRFC2136:
 		return tsigSecret
+	case config.DNSDigitalOcean:
+		return "do-token"
 	}
 	return "secret"
 }
@@ -204,7 +212,7 @@ func TestRFC2136Unreachable(t *testing.T) {
 	}
 }
 
-// Hetzner, DigitalOcean and deSEC are construction and field checks only:
+// Hetzner and deSEC are construction and field checks only:
 // their modules reach only the real APIs, with no client or address to
 // point elsewhere. Each provider gets its fields and secret.
 func TestNewProviders(t *testing.T) {
@@ -224,13 +232,10 @@ func TestNewProviders(t *testing.T) {
 	if p, ok := mk(config.DNSHetzner, nil).(*hetzner.Provider); !ok || p.APIToken != "tok" {
 		t.Errorf("hetzner = %#v", p)
 	}
-	if p, ok := mk(config.DNSDigitalOcean, nil).(*digitalocean.Provider); !ok || p.APIToken != "tok" {
-		t.Errorf("digitalocean = %#v", p)
-	}
 	if p, ok := mk(config.DNSDeSEC, nil).(*desec.Provider); !ok || p.Token != "tok" {
 		t.Errorf("desec = %#v", p)
 	}
-	if p, ok := mk(config.DNSRoute53, map[string]string{"accessKeyId": "AKIAEXAMPLE00000"}).(*route53.Provider); !ok ||
+	if p, ok := mk(config.DNSRoute53, map[string]string{"accessKeyId": "AKIAEXAMPLE00000"}).(*route53Provider); !ok ||
 		p.AccessKeyId != "AKIAEXAMPLE00000" || p.SecretAccessKey != "tok" || p.Region != "us-east-1" {
 		t.Errorf("route53 = %#v", p)
 	}
@@ -243,5 +248,61 @@ func TestNewProviders(t *testing.T) {
 	}
 	if _, err := New(config.DNS{Provider: "other"}, "tok", nil); err == nil {
 		t.Error("an unknown provider was taken")
+	}
+}
+
+// An AWS configuration that doesn't load is an error from the provider, not
+// the end of the process as libdns/route53 makes it.
+func TestRoute53BadConfiguration(t *testing.T) {
+	useRoute53(t, newFakeRoute53(t, "example.com"))
+	t.Setenv("AWS_PROFILE", "missing")
+	d, err := config.NewDNS(config.DNSRoute53, map[string]string{"accessKeyId": "AKIAEXAMPLE00000"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mustNew(t, d, "secret").GetRecords(t.Context(), "example.com"); err == nil || !strings.Contains(err.Error(), "AWS configuration") {
+		t.Errorf("GetRecords = %v, want the configuration's error", err)
+	}
+}
+
+// DigitalOcean keeps an MX's priority, an SRV's priority, weight and port,
+// and a CAA's flags and tag in fields of their own; each goes there and
+// comes back.
+func TestDigitalOceanFields(t *testing.T) {
+	s, _ := simulatedProviders[config.DNSDigitalOcean](t)
+	want := []Record{
+		{"example.com", "MX", "10 mail.example.com."},
+		{"_imaps._tcp.example.com", "SRV", "0 1 993 mail.example.com."},
+		{"example.com", "CAA", `128 issue "letsencrypt.org"`},
+	}
+	var recs []libdns.Record
+	for _, r := range want {
+		rec, err := toZone(r, "example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		recs = append(recs, rec)
+	}
+	if _, err := s.prov.AppendRecords(t.Context(), "example.com", recs); err != nil {
+		t.Fatal(err)
+	}
+	for key, line := range map[string]string{"example.com MX": "10 0 0 0  mail.example.com.", "_imaps._tcp.example.com SRV": "0 1 993 0  mail.example.com.", "example.com CAA": "0 0 0 128 issue letsencrypt.org"} {
+		name, typ, _ := strings.Cut(key, " ")
+		if got := s.at(name, typ); !slices.Equal(got, []string{line}) {
+			t.Errorf("%s = %q, want %q", key, got, line)
+		}
+	}
+	list, err := s.prov.GetRecords(t.Context(), "example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Record
+	for _, rec := range list {
+		got = append(got, fromZone(rec, "example.com"))
+	}
+	for _, r := range want {
+		if !slices.Contains(got, r) {
+			t.Errorf("read back %v, want %v among them", got, r)
+		}
 	}
 }
