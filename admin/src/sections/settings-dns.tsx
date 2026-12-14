@@ -4,7 +4,7 @@
  * place, the zones and the certificates; then every zone with its zone file, and the certificates. The connect
  * dialog checks a provider's settings (saving nothing) before they can be saved.
  */
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { AlertTriangleIcon, CheckIcon, GlobeIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { ApiError, checkDns, getDnsSummary, getSettings, resetSetting } from '@eigenpost/api'
@@ -129,6 +129,10 @@ export function DnsSettingsSection() {
   const inPlace = zones.reduce((sum, zone) => sum + zone.inPlace, 0)
   const certificates = summary.data?.certificates
   const summaryFailed = summary.error !== null && summary.data === null
+  const isDomain = (zone: string) => domains.data?.some((item) => item.domain === zone) === true
+  // One zone short of records: the facts about records go straight to that domain's checks.
+  const short = zones.filter((zone) => zone.inPlace < zone.records)
+  const recordsTo = short.length === 1 && short[0] !== undefined && isDomain(short[0].zone) ? domainPath(short[0].zone, 'checks') : '#zones'
 
   return (
     <Page width="form">
@@ -143,17 +147,15 @@ export function DnsSettingsSection() {
           )
         }
         tools={
-          provider === null ? undefined : (
-            <RowMenu header label={t('admin.actionsFor', { name: t('admin.dns.page') })}>
-              {offlineReason !== undefined ? (
-                <UnavailableItem reason={offlineReason}>{t('admin.dns.disconnectEllipsis')}</UnavailableItem>
-              ) : (
-                <DropdownMenuItem variant="destructive" onClick={() => setDisconnecting(true)}>
-                  {t('admin.dns.disconnectEllipsis')}
-                </DropdownMenuItem>
-              )}
-            </RowMenu>
-          )
+          <RowMenu header label={t('admin.actionsFor', { name: t('admin.dns.page') })}>
+            {provider === null || offlineReason !== undefined ? (
+              <UnavailableItem reason={offlineReason ?? t('admin.dns.nothingConnected')}>{t('admin.dns.disconnectEllipsis')}</UnavailableItem>
+            ) : (
+              <DropdownMenuItem variant="destructive" onClick={() => setDisconnecting(true)}>
+                {t('admin.dns.disconnectEllipsis')}
+              </DropdownMenuItem>
+            )}
+          </RowMenu>
         }
       >
         <Button
@@ -176,13 +178,19 @@ export function DnsSettingsSection() {
         <StatusBand label={t('admin.dns.statusLabel')} className="@sm:grid-cols-3 @3xl:grid-cols-3">
           <StatusFact
             label={t('admin.dns.recordsInPlace')}
-            to="#zones"
+            to={recordsTo}
             loading={!loaded}
-            value={t('admin.dns.inPlaceOf', { inPlace: formatCount(inPlace), records: formatCount(records) })}
+            value={
+              inPlace < records ? (
+                <StatusBadge tone="warning">{t('admin.dns.inPlaceOf', { inPlace: formatCount(inPlace), records: formatCount(records) })}</StatusBadge>
+              ) : (
+                t('admin.dns.inPlaceOf', { inPlace: formatCount(inPlace), records: formatCount(records) })
+              )
+            }
           />
           <StatusFact
             label={t('admin.dns.zones')}
-            to="#zones"
+            to={recordsTo}
             loading={!loaded}
             value={formatCount(zones.length)}
             detail={
@@ -221,10 +229,10 @@ export function DnsSettingsSection() {
                 return {
                   key: zone.zone,
                   label: zone.zone,
-                  name: domains.data?.some((item) => item.domain === zone.zone) ? (
+                  name: isDomain(zone.zone) ? (
                     <Link
                       to={domainPath(zone.zone, 'checks')}
-                      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <EntryName match={zone.zone} />
                     </Link>
@@ -295,6 +303,13 @@ function ResultLine({ tone, children }: { tone: 'good' | 'bad' | 'warning'; chil
   )
 }
 
+/** A refused check or save: in words, the field it names, and whether it is the provider's answer (a result line). */
+interface Refusal {
+  text: string
+  field: string | null
+  problem: boolean
+}
+
 /**
  * Connecting a provider, or changing it: the provider, its fields and secret, Check (which saves nothing), then
  * the save, which waits for a check of exactly what is in the fields. For the stored provider the secret may
@@ -311,20 +326,23 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
   const [token, setToken] = useState('')
   const [check, setCheck] = useState<DnsCheck | null>(null)
   const [checking, setChecking] = useState(false)
-  const [checkError, setCheckError] = useState<string | null>(null)
-  const [field, setField] = useState<string | null>(null)
+  const [refused, setRefused] = useState<Refusal | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
+  // Each edit is a new round: a check answered for an earlier one is dropped.
+  const round = useRef(0)
 
-  /** A refusal in words, and the field it names marked. */
   const refusal = (err: unknown, fallback: TranslationKey) => {
-    setField(err instanceof ApiError ? (err.field ?? null) : null)
-    return err instanceof ApiError && err.code === 'dns_token_failed' && (err.problem === 'token' || err.problem === 'unreachable' || err.problem === 'no_zone')
-      ? t(PROBLEM_TEXT[err.problem])
-      : adminErrorText(err, fallback)
+    const problem: DnsTokenProblem | null =
+      err instanceof ApiError && err.code === 'dns_token_failed' && (err.problem === 'token' || err.problem === 'unreachable' || err.problem === 'no_zone')
+        ? err.problem
+        : null
+    const text = problem === null ? adminErrorText(err, fallback) : t(PROBLEM_TEXT[problem])
+    setRefused({ text, field: err instanceof ApiError ? (err.field ?? null) : null, problem: problem !== null })
+    return text
   }
-  const { save, busy: saving, error: saveError, clearError } = useSettingSave('dns', t('admin.dns.title'), onSaved, (err) => refusal(err, 'admin.settings.saveFailed'))
+  const { save, busy: saving } = useSettingSave('dns', t('admin.dns.title'), onSaved, (err) => refusal(err, 'admin.settings.saveFailed'))
   const busy = checking || saving
-  const error = checkError ?? saveError
+  const field = refused?.field ?? null
 
   // A refused field takes the focus once it is marked.
   useEffect(() => {
@@ -338,31 +356,44 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
     fields: Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()])),
     ...(token.trim() === '' ? {} : { token: token.trim() }),
   }
+  const plainFields = kind.fields.filter((spec) => !spec.more)
   const moreFields = kind.fields.filter((spec) => spec.more)
   const moreSet = moreFields.filter((spec) => (fields[spec.name] ?? spec.initial) !== spec.initial).length
   // A refused field under More options opens it.
   const moreShown = moreOpen || moreFields.some((spec) => field === `fields.${spec.name}`)
-  const reason = offlineReason ?? (check === null ? t('admin.dns.checkFirst') : check.canWrite ? undefined : t('admin.dns.result.cantWrite'))
+  // A refusal naming one of the inputs is said under it; any other one under the fields.
+  const fieldShown = field !== null && (field === 'token' || kind.fields.some((spec) => field === `fields.${spec.name}`))
+  const reason = offlineReason ?? refused?.text ?? (check === null ? t('admin.dns.checkFirst') : check.canWrite ? undefined : t('admin.dns.result.cantWrite'))
 
   /** Any edit makes the last check stale. */
   function edited() {
+    round.current += 1
     setCheck(null)
-    setCheckError(null)
-    setField(null)
-    clearError()
+    setRefused(null)
   }
 
   async function runCheck() {
     edited()
+    const asked = round.current
     setChecking(true)
     try {
-      setCheck(await checkDns(body))
+      const result = await checkDns(body)
+      if (round.current === asked) setCheck(result)
     } catch (err) {
-      setCheckError(refusal(err, 'admin.dns.checkFailed'))
+      if (round.current === asked) refusal(err, 'admin.dns.checkFailed')
     } finally {
       setChecking(false)
     }
   }
+
+  /** The refusal under the input it names, tied to it. */
+  const fieldError = (name: string) =>
+    field === name && refused !== null ? (
+      <p id={`${id}-error`} className="text-sm text-destructive">
+        {refused.text}
+      </p>
+    ) : null
+  const describedBy = (name: string, ...ids: string[]) => [...(field === name ? [`${id}-error`] : []), ...ids].join(' ') || undefined
 
   const fieldInput = (spec: (typeof PROVIDERS)[Provider]['fields'][number]) => (
     <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
@@ -371,14 +402,19 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
         <Select
           value={fields[spec.name] ?? spec.initial}
           items={KEY_ALGORITHMS}
-          disabled={busy}
+          disabled={saving}
           onValueChange={(next) => {
             if (typeof next !== 'string') return
             setFields((current) => ({ ...current, [spec.name]: next }))
             edited()
           }}
         >
-          <SelectTrigger id={`${id}-fields.${spec.name}`} className="w-full" aria-invalid={field === `fields.${spec.name}`}>
+          <SelectTrigger
+            id={`${id}-fields.${spec.name}`}
+            className="w-full"
+            aria-invalid={field === `fields.${spec.name}`}
+            aria-describedby={describedBy(`fields.${spec.name}`)}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -396,8 +432,9 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
           autoComplete="off"
           spellCheck={false}
           value={fields[spec.name] ?? ''}
-          disabled={busy}
+          disabled={saving}
           aria-invalid={field === `fields.${spec.name}`}
+          aria-describedby={describedBy(`fields.${spec.name}`)}
           onChange={(event) => {
             const value = event.target.value
             setFields((current) => ({ ...current, [spec.name]: value }))
@@ -405,6 +442,7 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
           }}
         />
       )}
+      {fieldError(`fields.${spec.name}`)}
     </div>
   )
 
@@ -418,7 +456,8 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
         if (!next && !busy) onClose()
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      {/* Anchored to the top: the dialog's height changes with the provider, and it shouldn't jump. */}
+      <DialogContent aria-modal="true" className="top-[10dvh] translate-y-0 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{connected ? t('admin.dns.change') : t('admin.dns.connect')}</DialogTitle>
         </DialogHeader>
@@ -439,7 +478,7 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
             <Select
               value={provider}
               items={providerItems}
-              disabled={busy}
+              disabled={saving}
               onValueChange={(next) => {
                 if (!isProvider(next) || next === provider) return
                 setProvider(next)
@@ -461,8 +500,8 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
             </Select>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {kind.fields.filter((spec) => !spec.more).map(fieldInput)}
-            <div className="flex min-w-0 flex-col gap-1.5">
+            {plainFields.map(fieldInput)}
+            <div className={cn('flex min-w-0 flex-col gap-1.5', plainFields.length === 0 && 'sm:col-span-2')}>
               <Label htmlFor={`${id}-token`}>{t(kind.secret)}</Label>
               <Input
                 id={`${id}-token`}
@@ -470,14 +509,15 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
                 autoComplete="off"
                 spellCheck={false}
                 value={token}
-                disabled={busy}
+                disabled={saving}
                 aria-invalid={field === 'token'}
-                aria-describedby={keeps ? `${id}-token-set` : undefined}
+                aria-describedby={describedBy('token', ...(keeps ? [`${id}-token-set`] : []))}
                 onChange={(event) => {
                   setToken(event.target.value)
                   edited()
                 }}
               />
+              {fieldError('token')}
               {keeps && (
                 <p id={`${id}-token-set`} className="text-xs text-muted-foreground">
                   {t(kind.secretSet)}
@@ -491,47 +531,61 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
             </MoreOptions>
           )}
           <div role="status">
-            {check !== null && (
+            {(check !== null || refused?.problem === true) && (
               <ul className="flex flex-col gap-1.5 text-sm">
-                <ResultLine tone="good">{t('admin.dns.result.tokenWorks')}</ResultLine>
-                {check.zones.flatMap((zone) =>
-                  zone.domains.map((domain) => (
-                    <ResultLine key={`reaches-${domain}`} tone="good">
-                      {t('admin.dns.result.reaches', { domain })}
-                    </ResultLine>
-                  )),
+                {refused?.problem === true && <ResultLine tone="bad">{refused.text}</ResultLine>}
+                {check !== null && (
+                  <>
+                    <ResultLine tone="good">{t('admin.dns.result.tokenWorks')}</ResultLine>
+                    {check.zones.flatMap((zone) =>
+                      zone.domains.map((domain) => (
+                        <ResultLine key={`reaches-${domain}`} tone="good">
+                          {t('admin.dns.result.reaches', { domain })}
+                        </ResultLine>
+                      )),
+                    )}
+                    {check.missing.map((domain) => (
+                      <ResultLine key={`missing-${domain}`} tone="warning">
+                        {t('admin.dns.result.noZone', { domain })}
+                      </ResultLine>
+                    ))}
+                    {check.canWrite ? (
+                      <ResultLine tone="good">{t('admin.dns.result.canWrite')}</ResultLine>
+                    ) : (
+                      <ResultLine tone="bad">
+                        {check.writeProblem ? t('admin.dns.result.cantWriteBecause', { problem: check.writeProblem }) : t('admin.dns.result.cantWrite')}
+                      </ResultLine>
+                    )}
+                    {check.warnings.map((warning) => (
+                      <ResultLine key={warning} tone="warning">
+                        {t(WARNING_TEXT[warning])}
+                      </ResultLine>
+                    ))}
+                  </>
                 )}
-                {check.missing.map((domain) => (
-                  <ResultLine key={`missing-${domain}`} tone="warning">
-                    {t('admin.dns.result.noZone', { domain })}
-                  </ResultLine>
-                ))}
-                {check.canWrite ? (
-                  <ResultLine tone="good">{t('admin.dns.result.canWrite')}</ResultLine>
-                ) : (
-                  <ResultLine tone="bad">
-                    {check.writeProblem ? t('admin.dns.result.cantWriteBecause', { problem: check.writeProblem }) : t('admin.dns.result.cantWrite')}
-                  </ResultLine>
-                )}
-                {check.warnings.map((warning) => (
-                  <ResultLine key={warning} tone="warning">
-                    {t(WARNING_TEXT[warning])}
-                  </ResultLine>
-                ))}
               </ul>
             )}
           </div>
-          {error !== null && <Notice tone="danger">{error}</Notice>}
+          {refused !== null && !refused.problem && !fieldShown && <Notice tone="danger">{refused.text}</Notice>}
         </form>
         <DialogFooter>
           <CancelButton disabled={busy} />
           <UnavailableIf reason={offlineReason}>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => void runCheck()}>
+            {/* Not disabled while checking: the focus stays on it through the check. */}
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={busy || undefined}
+              aria-busy={checking || undefined}
+              onClick={() => {
+                if (!busy) void runCheck()
+              }}
+            >
               {checking ? t('admin.providers.checking') : t('admin.dns.check')}
             </Button>
           </UnavailableIf>
           <UnavailableIf reason={reason}>
-            <Button type="submit" form={`${id}-form`} disabled={busy}>
+            <Button type="submit" form={`${id}-form`} aria-disabled={busy || undefined} aria-busy={saving || undefined}>
               {saving ? t('admin.saving') : primary}
             </Button>
           </UnavailableIf>
