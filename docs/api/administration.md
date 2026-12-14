@@ -253,6 +253,7 @@ connected (the `dns` setting in [setup-and-settings.md](setup-and-settings.md));
 | `GET certificates` | `[{names: [name], notAfter, lastError}]`: certificates ordered by DNS proof and served by mox; `notAfter` RFC 3339 or `null` before the first order is served; `lastError` a plain line or `null` |
 | `POST certificates` | `{names: [name]}` (wildcards one label deep, `*.example.com`) → 202; ordered in the background, and it shows in `GET` once mox serves it, or with `lastError`. `400 name_not_in_zone` with `field: "names"` for a name in no zone the token reaches |
 | `DELETE certificates/{name}` | → 204, also when it wasn't there; mox goes back to its own certificate for those names |
+| `GET dns/zones` | With or without a provider. → `[{zone, records}]`: every zone that holds a record Eigenpost needs, the server's domains, mail host, admin hosts and sites across them, with how many records fall in it; sorted by zone. Found as below |
 | `GET dns/zones/{zone}/file` | With or without a provider. → 200 `text/dns`, `Content-Disposition: attachment; filename="<zone>.zone"`: a BIND zone file (RFC 1035) of every record Eigenpost needs whose name falls in `zone`, across domains, the mail host, admin hosts and sites. `404 not_found` for a zone that holds none of them |
 
 - **What Eigenpost owns.** At each name it needs, only records of its own kind: the MX at the domain; the TXT that
