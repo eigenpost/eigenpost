@@ -11,7 +11,7 @@
  */
 import * as React from 'react'
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, PenSquareIcon } from 'lucide-react'
-import { BrandLogo } from '@eigenpost/session/brand-logo'
+import { SidebarBrand } from '@eigenpost/session/brand-logo'
 import { FolderList, type FolderListProps } from '@/components/folder-list'
 import { NavUser } from '@/components/nav-user'
 import { Unavailable } from '@eigenpost/ui/components/unavailable'
@@ -68,13 +68,12 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="icon" {...props}>
-      {/* As tall as the pane bars, so the logo sits level with the folder's name; taller only for a
-          logo the brand sets taller. */}
+      {/* As tall as the pane bars, so the brand sits level with the folder's name. */}
       <SidebarHeader className="min-h-(--pane-bar) shrink-0 justify-center py-0">
-        {/* Not a button: the logo does nothing, so it takes no tab stop. The page's banner, so
+        {/* Not a button: the brand does nothing, so it takes no tab stop. The page's banner, so
             it sits in a landmark like everything else on the page. */}
         <header className={cn(RAIL_BUTTON, 'flex h-auto min-h-9 items-center px-1.5 pointer-coarse:h-auto pointer-coarse:min-h-11')}>
-          <BrandLogo compact={iconOnly} />
+          <SidebarBrand collapsed={iconOnly} />
         </header>
       </SidebarHeader>
 

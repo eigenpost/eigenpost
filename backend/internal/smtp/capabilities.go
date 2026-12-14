@@ -18,6 +18,7 @@ var knownExtensions = []string{
 	"DSN",
 	"CHUNKING",
 	"REQUIRETLS",
+	"FUTURERELEASE",
 }
 
 // capabilities connects to cfg (mirroring connect()'s error taxonomy —

@@ -112,6 +112,22 @@ func PrepareSentCopy(raw []byte, now time.Time) ([]byte, error) {
 	return rewriteHeader(raw, now, false)
 }
 
+// MessageID returns a stored message's Message-ID, without its <>.
+func MessageID(raw []byte) (string, error) {
+	h, err := readHeader(raw)
+	if err != nil {
+		return "", err
+	}
+	id, err := h.MessageID()
+	if err != nil {
+		return "", fmt.Errorf("schedule: read Message-ID: %w", err)
+	}
+	if id == "" {
+		return "", errors.New("schedule: the message has no Message-ID")
+	}
+	return id, nil
+}
+
 // EnvelopeFrom returns the address in a stored message's From field, the
 // envelope sender it goes out from.
 func EnvelopeFrom(raw []byte) (string, error) {

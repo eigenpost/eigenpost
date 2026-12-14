@@ -72,7 +72,7 @@ func (c *Client) Send(ctx context.Context, cfg SMTPConfig, msg OutgoingMessage) 
 		return SendResult{}, err
 	}
 
-	accepted, rejected, err := c.deliver(ctx, cfg, msg.From, recipients, body)
+	accepted, rejected, err := c.deliver(ctx, cfg, msg.From, recipients, body, time.Time{})
 	if err != nil {
 		return SendResult{}, err
 	}
@@ -90,8 +90,8 @@ func (c *Client) Send(ctx context.Context, cfg SMTPConfig, msg OutgoingMessage) 
 // rejected; only when none is accepted, or MAIL FROM or DATA is refused, is
 // the result a *SendRejected error. Connect failures keep their
 // *ErrUnavailable / *ErrReauthRequired types and a cancellation stays a ctx
-// error.
-func (c *Client) deliver(ctx context.Context, cfg SMTPConfig, from string, rcpts []string, body io.Reader) (accepted []string, rejected map[string]string, err error) {
+// error. A non-zero holdUntil is sent as MAIL FROM's HOLDUNTIL.
+func (c *Client) deliver(ctx context.Context, cfg SMTPConfig, from string, rcpts []string, body io.Reader, holdUntil time.Time) (accepted []string, rejected map[string]string, err error) {
 	conn, err := connect(ctx, cfg)
 	if err != nil {
 		c.logger().Error("smtp: send: connect failed", "accountID", cfg.AccountID, "host", cfg.Host, "port", cfg.Port, "error", err)
@@ -99,8 +99,15 @@ func (c *Client) deliver(ctx context.Context, cfg SMTPConfig, from string, rcpts
 	}
 	defer closeClient(conn)
 
+	var mailOpts *gosmtp.MailOptions
+	if !holdUntil.IsZero() {
+		if ok, _ := conn.Extension("FUTURERELEASE"); !ok {
+			return nil, nil, ErrHoldUnsupported
+		}
+		mailOpts = &gosmtp.MailOptions{HoldUntil: holdUntil}
+	}
 	if err := awaitCancelable(ctx, conn, func(cl *gosmtp.Client) error {
-		return cl.Mail(from, nil)
+		return cl.Mail(from, mailOpts)
 	}); err != nil {
 		if isCtxErr(err) {
 			c.logger().Info("smtp: send: MAIL FROM canceled", "accountID", cfg.AccountID, "error", err)

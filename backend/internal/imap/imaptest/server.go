@@ -66,6 +66,8 @@ type Server struct {
 	rejectAuthzID bool
 	// appendFails makes APPEND respond NO (WithAppendFailure).
 	appendFails bool
+	// metadata holds the server's entries on mailbox "" (metadata.go).
+	metadata map[string][]byte
 	// copyFails makes COPY/UID COPY respond NO (WithCopyFailure).
 	copyFails bool
 	// copyUIDSets makes COPYUID cover multi-message moves (WithCopyUIDSets).
@@ -537,6 +539,14 @@ func (s *Server) handleConn(conn net.Conn) {
 
 		case "CREATE":
 			s.handleCreate(w, tag, rest)
+
+		case "GETMETADATA":
+			s.handleGetMetadata(w, tag, rest)
+
+		case "SETMETADATA":
+			if !s.handleSetMetadata(r, w, tag, rest) {
+				return
+			}
 
 		case "APPEND":
 			if !s.handleAppend(cs, r, w, tag, rest) {

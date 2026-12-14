@@ -786,3 +786,36 @@ func (l *Lease) NewArrivals(ctx context.Context, folder string, uidValidity, fro
 	l.check(err)
 	return v, err
 }
+
+func (l *Lease) MetadataAvailable(ctx context.Context) (bool, error) {
+	c, err := l.begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	// Answered from what the session already knows: no server outcome.
+	defer c.cancel(nil)
+	defer c.stop()
+	return c.s.MetadataAvailable(c.ctx)
+}
+
+func (l *Lease) GetMetadata(ctx context.Context, entry string) ([]byte, bool, error) {
+	c, err := l.begin(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	v, ok, err := c.s.GetMetadata(c.ctx, entry)
+	err = c.end(err)
+	l.check(err)
+	return v, ok, err
+}
+
+func (l *Lease) SetMetadata(ctx context.Context, entry string, value []byte) error {
+	c, err := l.begin(ctx)
+	if err != nil {
+		return err
+	}
+	err = c.s.SetMetadata(c.ctx, entry, value)
+	err = c.end(err)
+	l.check(err)
+	return err
+}

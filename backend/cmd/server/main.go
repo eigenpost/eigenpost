@@ -16,6 +16,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/brand"
 	"github.com/eigenpost/webmail/backend/internal/calendar"
 	"github.com/eigenpost/webmail/backend/internal/config"
+	"github.com/eigenpost/webmail/backend/internal/datamove"
 	"github.com/eigenpost/webmail/backend/internal/devicesetup"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
 	"github.com/eigenpost/webmail/backend/internal/imap"
@@ -200,8 +201,18 @@ func main() {
 		logger.Error("could not set up the bundled mail server's identity service", "error", err)
 		os.Exit(1)
 	}
+	// dataMove moves the data the webmail kept for the people on the bundled
+	// mox to it; set below, before the server starts, when there is one.
+	var dataMove *datamove.Job
 	if idTokens != nil {
-		authOpts = append(authOpts, auth.WithIdentity(idTokens), auth.WithSecondFactorRequired(bundled.secondFactorRequired()))
+		authOpts = append(authOpts, auth.WithIdentity(idTokens), auth.WithSecondFactorRequired(bundled.secondFactorRequired()),
+			// A person skipped for tokens that couldn't be renewed is moved
+			// with the ones their sign-in just gave.
+			auth.WithSignedIn(func(userID string) {
+				if dataMove != nil {
+					dataMove.SignedIn(userID)
+				}
+			}))
 	}
 	// The bootstrap address becomes an administrator as it signs in, so a
 	// fresh install needs no restart; it is also promoted at start below.
@@ -498,11 +509,49 @@ func main() {
 		mux.Handle("POST /api/v1/admin/invitations/{id}/resend", invitationsHandler)
 		mux.Handle("DELETE /api/v1/admin/invitations/{id}", invitationsHandler)
 
+		// openUserMail opens a mail session for a user named outright, with no signed-in
+		// request's ownership check, the same way resolveIMAPEngine opens one.
+		openUserMail := func(ctx context.Context, userID, accountID string) (userMail, error) {
+			account, err := store.GetMailAccount(ctx, userID, accountID)
+			if err != nil {
+				return nil, err
+			}
+			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
+				return nil, errStoredPasswordRefused
+			}
+			cfg, err := imapSessionConfig(creds, dialFor, account)
+			if err != nil {
+				return nil, err
+			}
+			if imapPool != nil {
+				return imapPool.Lease(ctx, userID, cfg)
+			}
+			statuses.seed(accountID, account.CredentialStatus)
+			done, err := statuses.start(userID, cfg)
+			if err != nil {
+				return nil, err
+			}
+			sess := &imap.Session{Logger: logger}
+			err = sess.Connect(ctx, cfg)
+			if err == nil || ctx.Err() == nil {
+				done(err)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return sess, nil
+		}
+
 		// --- Trusted senders ---
 		//
 		// Per signed-in User, not per mail account, so RequireAccessToken
-		// alone: the Store methods are scoped to the token's User.
-		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(store))
+		// alone: the Store methods are scoped to the token's User. On the
+		// bundled server they live with the primary account (METADATA).
+		// A list still in the database is copied to mox before it is first
+		// read there, so it never shows empty for not having moved yet.
+		dataMoves := datamove.NewStore(dbPool)
+		trustedSenders := api.NewMailServerTrustedSenders(store, trustedSendersOnServer(store, creds, openUserMail), dataMoves)
+		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(trustedSenders))
 		mux.Handle("GET /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("POST /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("DELETE /api/v1/trusted-senders/{address}", trustedSendersHandler)
@@ -798,7 +847,18 @@ func main() {
 			}
 			scheduleStore := schedule.NewStore(dbPool)
 			accounts := scheduleAccounts{getAccount: store.GetMailAccount, creds: creds, dialFor: dialFor, pool: imapPool}
-			scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger)
+			var scheduleOpts []schedule.Option
+			if idTokens != nil {
+				// Mailboxes on the bundled mox: mox holds their scheduled mail.
+				scheduleOpts = append(scheduleOpts, schedule.WithHold(idTokens, func(ctx context.Context, userID, accountID string) (bool, error) {
+					account, err := store.GetMailAccount(ctx, userID, accountID)
+					if err != nil {
+						return false, err
+					}
+					return creds.signsInWithTokens(account), nil
+				}))
+			}
+			scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger, scheduleOpts...)
 			scheduler.Start(context.Background())
 			scheduledHandler := requireAuth(api.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
 			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
@@ -807,6 +867,19 @@ func main() {
 			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel", scheduledHandler)
 		} else {
 			logger.Info("scheduled send off: it needs the IMAP connection pool")
+		}
+
+		// --- Data moved to the bundled mox ---
+		//
+		// Waiting scheduled messages and trusted senders kept here before mox
+		// could keep them are handed to it, for everyone, in the background.
+		if idTokens != nil {
+			var held datamove.Scheduled
+			if scheduler != nil {
+				held = scheduler
+			}
+			dataMove = datamove.New(dataMoves, held, trustedSenders, logger)
+			go dataMove.Run(jobs)
 		}
 
 		resolveSieveConfig := sieveConfigResolver(creds, dialFor, sieveSources{
@@ -907,36 +980,9 @@ func main() {
 		}
 
 		// An assistant's call carries no signed-in request, so its mail session is opened for the
-		// connection's user named outright, the same way resolveIMAPEngine opens one.
+		// connection's user named outright, as for trusted senders.
 		resolveForAssistant := func(ctx context.Context, userID, accountID string) (mcp.MailReader, error) {
-			account, err := store.GetMailAccount(ctx, userID, accountID)
-			if err != nil {
-				return nil, err
-			}
-			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return nil, errStoredPasswordRefused
-			}
-			cfg, err := imapSessionConfig(creds, dialFor, account)
-			if err != nil {
-				return nil, err
-			}
-			if imapPool != nil {
-				return imapPool.Lease(ctx, userID, cfg)
-			}
-			statuses.seed(accountID, account.CredentialStatus)
-			done, err := statuses.start(userID, cfg)
-			if err != nil {
-				return nil, err
-			}
-			sess := &imap.Session{Logger: logger}
-			err = sess.Connect(ctx, cfg)
-			if err == nil || ctx.Err() == nil {
-				done(err)
-			}
-			if err != nil {
-				return nil, err
-			}
-			return sess, nil
+			return openUserMail(ctx, userID, accountID)
 		}
 		if err := mountAssistants(assistantDeps{
 			brandFor:     brands.BrandForPerson,

@@ -956,7 +956,8 @@ export interface MessageStructure {
 export interface TrustedSender {
   /** Lower-cased. */
   address: string
-  createdAt: string
+  /** When it was added; absent where the list lives with the account on the mail server. */
+  createdAt?: string
 }
 
 /** `GET`/`PATCH /api/v1/preferences`'s `200` body. The
@@ -1552,6 +1553,10 @@ export interface AdminBrand {
   logoUrl: string | null
   /** The logo in dark mode; `null` shows `logoUrl` in both. */
   logoDarkUrl: string | null
+  /** The brand's own square mark (PNG or SVG); `null` when none, without the page's fallbacks. */
+  markUrl: string | null
+  /** The mark in dark mode; `null` when none. */
+  markDarkUrl: string | null
   /** The square icon (PNG, at least 512×512); `null` when none. */
   iconUrl: string | null
   /** The browser tab's icon (SVG, or a square PNG of at least 32×32); `null` when none. */
@@ -1584,6 +1589,8 @@ export interface AdminBrandFields {
   /** Drops the stored logo. */
   removeLogo?: boolean
   removeLogoDark?: boolean
+  removeMark?: boolean
+  removeMarkDark?: boolean
   removeIcon?: boolean
   removeFavicon?: boolean
 }
@@ -1592,6 +1599,8 @@ export interface AdminBrandFields {
 export interface AdminBrandFiles {
   logo?: File
   logoDark?: File
+  mark?: File
+  markDark?: File
   icon?: File
   favicon?: File
 }
@@ -1649,8 +1658,12 @@ export interface Brand {
   logoUrl?: string
   /** The logo in dark mode; without it `logoUrl` shows in both. */
   logoDarkUrl?: string
-  /** The square mark: app icon, and where there is no room for the logo. */
+  /** The app icon (home screen, install dialog). */
   iconUrl?: string
+  /** The sidebar's square mark: the brand's mark, else `iconUrl`, else `logoUrl`. Absent with none of them. */
+  markUrl?: string
+  /** The mark in dark mode: the dark mark, else the mark, else `iconUrl`, else `logoDarkUrl`, else `logoUrl`. */
+  markDarkUrl?: string
   /** The browser tab's icon; without it the icon, else Eigenpost's. */
   faviconUrl?: string
   light: BrandPair | null

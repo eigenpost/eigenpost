@@ -33,7 +33,7 @@ func TestSendRaw_DeliversBytesUnchanged(t *testing.T) {
 	defer cancel()
 
 	rcpts := []string{"bob@example.com", "carol@example.org", "hidden@example.net"}
-	if err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), "alice@example.com", rcpts, rawFixture); err != nil {
+	if err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), "alice@example.com", rcpts, rawFixture, time.Time{}); err != nil {
 		t.Fatalf("SendRaw() error = %v, want nil", err)
 	}
 
@@ -57,7 +57,7 @@ func TestSendRaw_PartialRejectionIsDelivered(t *testing.T) {
 	defer cancel()
 
 	err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), "alice@example.com",
-		[]string{"bob@example.com", "gone@example.org"}, rawFixture)
+		[]string{"bob@example.com", "gone@example.org"}, rawFixture, time.Time{})
 	if err != nil {
 		t.Fatalf("SendRaw() error = %v, want nil", err)
 	}
@@ -130,7 +130,7 @@ func TestSendRaw_Errors(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 
-			err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), tt.from, tt.rcpts, tt.raw)
+			err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), tt.from, tt.rcpts, tt.raw, time.Time{})
 			if err == nil || !tt.check(err) {
 				t.Fatalf("SendRaw() error = %v (%T), wrong type", err, err)
 			}
@@ -148,8 +148,25 @@ func TestSendRaw_Canceled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 
-	err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), "alice@example.com", []string{"bob@example.com"}, rawFixture)
+	err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), "alice@example.com", []string{"bob@example.com"}, rawFixture, time.Time{})
 	if !isCtxErr(err) {
 		t.Fatalf("SendRaw() error = %v, want a context error", err)
+	}
+}
+
+func TestSendRaw_HoldUntilNeedsFutureRelease(t *testing.T) {
+	srv := newFakeSMTPServer(t)
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), "alice@example.com",
+		[]string{"bob@example.com"}, rawFixture, time.Now().Add(time.Hour))
+	if !errors.Is(err, ErrHoldUnsupported) {
+		t.Fatalf("SendRaw() error = %v, want ErrHoldUnsupported", err)
+	}
+	if srv.mailCount() != 0 {
+		t.Errorf("MAIL FROM was sent %d times, want none", srv.mailCount())
 	}
 }

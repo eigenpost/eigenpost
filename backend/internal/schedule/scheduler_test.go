@@ -152,6 +152,70 @@ func (f *fakeRows) RecoverStale(ctx context.Context, claimedBefore time.Time) ([
 	return out, nil
 }
 
+func (f *fakeRows) GetByUID(ctx context.Context, accountID string, uid uint32) (Scheduled, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.AccountID == accountID && r.UID == uid {
+			return *r, nil
+		}
+	}
+	return Scheduled{}, ErrNotFound
+}
+
+func (f *fakeRows) DueHeld(ctx context.Context, now time.Time, limit int) ([]Scheduled, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Scheduled
+	for _, r := range f.rows {
+		if r.State == StateHeld && !r.NextAttemptAt.After(now) {
+			out = append(out, *r)
+		}
+	}
+	slices.SortFunc(out, bySendAt)
+	return out[:min(limit, len(out))], nil
+}
+
+func (f *fakeRows) MarkHeldSent(ctx context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[id]
+	if !ok || r.State != StateHeld {
+		return ErrNotFound
+	}
+	r.State = StateSent
+	return nil
+}
+
+func (f *fakeRows) ClaimToHold(ctx context.Context, accountID string, dueAfter, now time.Time) ([]Scheduled, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Scheduled
+	for _, r := range f.rows {
+		if r.AccountID == accountID && r.State == StateWaiting && r.NextAttemptAt.After(dueAfter) {
+			r.State, r.ClaimedAt = StateSending, now
+			out = append(out, *r)
+		}
+	}
+	slices.SortFunc(out, bySendAt)
+	return out, nil
+}
+
+func (f *fakeRows) MarkHeld(ctx context.Context, id string, queueID int64) error {
+	return f.change(id, true, func(r *Scheduled) { r.State, r.ClaimedAt, r.QueueID = StateHeld, time.Time{}, queueID })
+}
+
+func (f *fakeRows) Release(ctx context.Context, id string, now time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[id]
+	if !ok || r.State != StateHeld {
+		return ErrNotFound
+	}
+	r.NextAttemptAt = now
+	return nil
+}
+
 // fakeServer is the mail server of every account: the stored messages by
 // folder and UID, and what was done to them.
 type fakeServer struct {
@@ -259,9 +323,10 @@ func (a *fakeAccounts) Outgoing(ctx context.Context, userID, accountID string) (
 }
 
 type relayed struct {
-	from  string
-	rcpts []string
-	raw   []byte
+	from      string
+	rcpts     []string
+	raw       []byte
+	holdUntil time.Time
 }
 
 type fakeRelay struct {
@@ -271,7 +336,7 @@ type fakeRelay struct {
 	block chan struct{} // when set, a send waits for it or ctx
 }
 
-func (r *fakeRelay) SendRaw(ctx context.Context, cfg smtp.SMTPConfig, from string, rcpts []string, raw []byte) error {
+func (r *fakeRelay) SendRaw(ctx context.Context, cfg smtp.SMTPConfig, from string, rcpts []string, raw []byte, holdUntil time.Time) error {
 	if r.block != nil {
 		select {
 		case <-r.block:
@@ -284,7 +349,7 @@ func (r *fakeRelay) SendRaw(ctx context.Context, cfg smtp.SMTPConfig, from strin
 	if r.err != nil {
 		return r.err
 	}
-	r.sent = append(r.sent, relayed{from: from, rcpts: rcpts, raw: raw})
+	r.sent = append(r.sent, relayed{from: from, rcpts: rcpts, raw: raw, holdUntil: holdUntil})
 	return nil
 }
 

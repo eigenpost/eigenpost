@@ -10,6 +10,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/compose"
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/schedule"
+	"github.com/eigenpost/webmail/backend/internal/smtp"
 )
 
 // scheduledFolder is the folder scheduled messages wait in, found by name:
@@ -32,10 +33,14 @@ type ScheduleStore interface {
 }
 
 // ScheduleSender sends a scheduled message now; *schedule.Scheduler is the
-// real one. It returns once the send has started, with schedule.ErrNotFound
-// or schedule.ErrBusy.
+// real one. SendNow returns once the send has started, with
+// schedule.ErrNotFound or schedule.ErrBusy. On the bundled mox, Hold hands a
+// message to mox to hold until its time (schedule.ErrNotHeld elsewhere) and
+// TakeBack takes a held one back (schedule.ErrAlreadySending once mox can't).
 type ScheduleSender interface {
 	SendNow(ctx context.Context, accountID string, uid uint32) error
+	Hold(ctx context.Context, userID, accountID string, cfg smtp.SMTPConfig, raw []byte, sendAt time.Time) (int64, error)
+	TakeBack(ctx context.Context, row schedule.Scheduled) error
 }
 
 // NewScheduledHandlers serves scheduling a message, listing the account's
@@ -44,10 +49,10 @@ type ScheduleSender interface {
 // draft as sending does.
 func NewScheduledHandlers(store ScheduleStore, sender ScheduleSender, resolveConfig SmtpConfigResolver, resolveIMAP ImapResolver, locks *AccountLocks) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/v1/accounts/{accountID}/scheduled", handleScheduleMessage(store, resolveConfig, resolveIMAP, locks))
+	mux.HandleFunc("POST /api/v1/accounts/{accountID}/scheduled", handleScheduleMessage(store, sender, resolveConfig, resolveIMAP, locks))
 	mux.HandleFunc("GET /api/v1/accounts/{accountID}/scheduled", handleListScheduled(store, resolveIMAP))
 	mux.HandleFunc("POST /api/v1/accounts/{accountID}/scheduled/{uid}/send", handleSendScheduledNow(sender))
-	mux.HandleFunc("POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel", handleCancelScheduled(store, resolveIMAP))
+	mux.HandleFunc("POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel", handleCancelScheduled(store, sender, resolveIMAP))
 	return mux
 }
 
@@ -83,8 +88,9 @@ type cancelScheduledResponse struct {
 
 // handleScheduleMessage composes the message as Send would, stores it in
 // Scheduled and records when to send it. The message's content lives only
-// on the mail server.
-func handleScheduleMessage(store ScheduleStore, resolveConfig SmtpConfigResolver, resolveIMAP ImapResolver, locks *AccountLocks) http.HandlerFunc {
+// on the mail server. On the bundled mox it is handed to mox at once, which
+// sends it at its time, Eigenpost running or not.
+func handleScheduleMessage(store ScheduleStore, sender ScheduleSender, resolveConfig SmtpConfigResolver, resolveIMAP ImapResolver, locks *AccountLocks) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		accountID := r.PathValue("accountID")
 		user, ok := UserFromContext(r.Context())
@@ -104,7 +110,8 @@ func handleScheduleMessage(store ScheduleStore, resolveConfig SmtpConfigResolver
 		}
 		// It's sent with the account's outgoing server later; one that
 		// has none would only fail then.
-		if _, ok := resolveSendConfig(w, r, resolveConfig, accountID); !ok {
+		cfg, ok := resolveSendConfig(w, r, resolveConfig, accountID)
+		if !ok {
 			return
 		}
 
@@ -136,16 +143,43 @@ func handleScheduleMessage(store ScheduleStore, resolveConfig SmtpConfigResolver
 			if o := req.Origin; o != nil {
 				row.Origin = &schedule.Origin{Folder: o.Folder, UID: o.UID, UIDValidity: o.UIDValidity, Kind: o.Action}
 			}
-			row, err = store.Insert(r.Context(), row)
-			if err != nil {
-				// Without its row the stored copy would never be sent; take
-				// it out again so it isn't mistaken for a scheduled one.
+			// Without its row, or refused by mox, the stored copy would never
+			// be sent; it is taken out again so it isn't mistaken for a
+			// scheduled one.
+			removeCopy := func() {
 				if delErr := engine.DeleteUID(r.Context(), folder, uid, uidValidity); delErr != nil {
-					slog.Default().Warn("api: schedule: not recorded, and the stored copy wasn't removed", "accountID", accountID, "uid", uid, "error", delErr)
+					slog.Default().Warn("api: schedule: not scheduled, and the stored copy wasn't removed", "accountID", accountID, "uid", uid, "error", delErr)
 				}
+			}
+			queueID, err := sender.Hold(r.Context(), user.ID, accountID, cfg, raw, sendAt)
+			switch {
+			case errors.Is(err, schedule.ErrNotHeld):
+				// The webmail sends it at its time, as on any server.
+			case errors.Is(err, schedule.ErrNotQueued):
+				// mox holds it and sends it at its time, so it is kept as
+				// scheduled; without its id it can't be taken back, and is
+				// tidied up as sent once due.
+				slog.Default().Error("api: schedule: mox holds the message, but its queue id wasn't found", "accountID", accountID, "uid", uid, "error", err)
+				row.State = schedule.StateHeld
+			case err != nil:
+				removeCopy()
+				writeSmtpError(w, r, err)
+				return
+			default:
+				row.State, row.QueueID = schedule.StateHeld, queueID
+			}
+			stored, err := store.Insert(r.Context(), row)
+			if err != nil {
+				if row.State == schedule.StateHeld {
+					if tbErr := sender.TakeBack(context.WithoutCancel(r.Context()), row); tbErr != nil {
+						slog.Default().Error("api: schedule: not recorded, and mox still holds it", "accountID", accountID, "uid", uid, "error", tbErr)
+					}
+				}
+				removeCopy()
 				writeInternalError(w, r, err)
 				return
 			}
+			row = stored
 
 			resp := scheduledMessageResponse{UID: row.UID, UIDValidity: row.UIDValidity, SendAt: formatSendAt(row.SendAt)}
 			if req.DraftUID != nil {
@@ -253,6 +287,10 @@ func handleListScheduled(store ScheduleStore, resolveIMAP ImapResolver) http.Han
 					SendAt:      formatSendAt(row.SendAt),
 					State:       string(row.State),
 				}
+				if row.State == schedule.StateHeld {
+					// Mox holds it; to the person it's waiting as any other.
+					item.State = string(schedule.StateWaiting)
+				}
 				if row.Failure != "" {
 					failure := string(row.Failure)
 					item.Failure = &failure
@@ -279,8 +317,9 @@ func handleSendScheduledNow(sender ScheduleSender) http.HandlerFunc {
 }
 
 // handleCancelScheduled ends a schedule and moves its message back to
-// Drafts, so Edit is cancel, then open the draft.
-func handleCancelScheduled(store ScheduleStore, resolveIMAP ImapResolver) http.HandlerFunc {
+// Drafts, so Edit is cancel, then open the draft. One mox holds is taken
+// back from mox first.
+func handleCancelScheduled(store ScheduleStore, sender ScheduleSender, resolveIMAP ImapResolver) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		accountID := r.PathValue("accountID")
 		uid, ok := parseDraftUID(w, r)
@@ -290,10 +329,21 @@ func handleCancelScheduled(store ScheduleStore, resolveIMAP ImapResolver) http.H
 		// The session comes first: with the server unreachable the schedule
 		// stays as it was.
 		withEngine(w, r, resolveIMAP, writeImapError, func(engine imap.Engine) {
+			// The row goes first, so the scheduler never takes a message
+			// taken back from mox for one mox sent.
 			row, err := store.DeleteByUID(r.Context(), accountID, uid)
 			if err != nil {
 				writeScheduleError(w, r, err)
 				return
+			}
+			if row.State == schedule.StateHeld {
+				if err := sender.TakeBack(r.Context(), row); err != nil {
+					if _, insErr := store.Insert(context.WithoutCancel(r.Context()), row); insErr != nil {
+						slog.Default().Error("api: cancel schedule: mox still holds it, and the schedule couldn't be restored", "accountID", accountID, "uid", uid, "error", insErr)
+					}
+					writeScheduleError(w, r, err)
+					return
+				}
 			}
 			draftUID, err := engine.MoveToDrafts(r.Context(), row.Folder, row.UID, row.UIDValidity)
 			if err != nil {
@@ -307,7 +357,8 @@ func handleCancelScheduled(store ScheduleStore, resolveIMAP ImapResolver) http.H
 }
 
 // restoreSchedule puts back a waiting schedule whose message couldn't be
-// moved to Drafts, so it still goes out as planned. A failed one stays
+// moved to Drafts, so it still goes out as planned; one mox held was taken
+// back, so it comes back waiting, for the webmail to send. A failed one stays
 // cancelled: put back, it would be sent at once, and a send that may
 // already have happened would happen twice. A message that's gone needs
 // no schedule.
@@ -315,6 +366,9 @@ func restoreSchedule(ctx context.Context, store ScheduleStore, row schedule.Sche
 	log := slog.Default().With("accountID", row.AccountID, "uid", row.UID)
 	var notFound *imap.ErrNotFound
 	var changed *imap.ErrUIDValidityChanged
+	if row.State == schedule.StateHeld {
+		row.State, row.QueueID = schedule.StateWaiting, 0
+	}
 	if row.State != schedule.StateWaiting || errors.As(moveErr, &notFound) || errors.As(moveErr, &changed) {
 		log.Warn("api: cancel schedule: message not moved to Drafts; schedule ended", "error", moveErr)
 		return
@@ -331,6 +385,11 @@ func writeScheduleError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
 			"error":   "not_found",
 			"message": msgNotFound,
+		})
+	case errors.Is(err, schedule.ErrAlreadySending):
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":   "already_sending",
+			"message": "It's already being sent",
 		})
 	case errors.Is(err, schedule.ErrBusy):
 		writeJSON(w, http.StatusConflict, map[string]any{

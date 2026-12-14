@@ -31,6 +31,22 @@ const imap4rev2Capability = "IMAP4rev2"
 // fetchOptionsFor branch on CONDSTORE below.
 const sortCapability = "SORT"
 
+// metadataCapability is the IMAP capability token (RFC 5464) that gates
+// GetMetadata/SetMetadata (metadata.go).
+const metadataCapability = "METADATA"
+
+// MetadataAvailable reports whether the connected server keeps entries with
+// the account (RFC 5464 METADATA). Unlike the checks below, a failed lookup
+// is an error, not "unavailable": callers pick where data lives by it, and
+// a passing failure must not send it elsewhere.
+func (s *Session) MetadataAvailable(ctx context.Context) (bool, error) {
+	caps, err := s.Capabilities(ctx)
+	if err != nil {
+		return false, err
+	}
+	return hasCapability(caps, metadataCapability), nil
+}
+
 // sortAvailable reports whether the connected server advertised the SORT
 // extension (RFC 5256) during capability discovery. Same "unavailable" ==
 // "capability lookup failed" treatment as condstoreAvailable below.

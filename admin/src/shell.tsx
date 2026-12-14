@@ -18,7 +18,7 @@ import {
 import { listAccounts, logout } from '@eigenpost/api'
 import { AuthShell } from '@eigenpost/session/auth-shell'
 import { brand, useBrand } from '@eigenpost/session/brand'
-import { BrandLogo } from '@eigenpost/session/brand-logo'
+import { SidebarBrand } from '@eigenpost/session/brand-logo'
 import { useSession } from '@eigenpost/session/use-session'
 import { Avatar, AvatarFallback } from '@eigenpost/ui/components/avatar'
 import { Button } from '@eigenpost/ui/components/button'
@@ -243,8 +243,7 @@ function Navigation() {
     <nav aria-label={t('admin.title')} className="flex min-h-0 flex-1 flex-col">
       <SidebarHeader className="min-h-(--pane-bar) flex-row items-center border-b px-3 group-data-[collapsible=icon]:px-2">
         <Link to="/" aria-label={t('admin.section.overview')} className="flex min-w-0 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <BrandLogo className="text-sm group-data-[collapsible=icon]:hidden" />
-          <BrandLogo compact className="hidden group-data-[collapsible=icon]:flex" />
+          <SidebarBrand collapsed={iconOnly} />
         </Link>
       </SidebarHeader>
       <SidebarContent>
@@ -373,7 +372,7 @@ function ShellFrame() {
           <TopBar />
           {/* A size container: the pages' tables turn into stacked rows by the room they have, which the
               sidebar's width changes as much as the screen's. */}
-          <div id="content" tabIndex={-1} className="@container min-h-0 min-w-0 flex-1 overflow-y-auto p-4 outline-none sm:p-6">
+          <div id="content" tabIndex={-1} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto p-4 outline-none sm:p-6">
             <Outlet />
           </div>
         </SidebarInset>
