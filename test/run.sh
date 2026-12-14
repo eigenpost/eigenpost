@@ -56,8 +56,8 @@ MOX_IMAGE=${MOX_IMAGE:-eigenpost-mox:sieve}
 
 POSTGRES_IMAGE=$(pin postgres)
 # The client's image, built from test/client, also runs the web site that was on the server before the
-# install.
-CLIENT_IMAGE=$(sed -n 's/^    image: \(eigenpost-test-client:.*\)$/\1/p' "$TEST/compose.yaml")
+# install, and the fake Cloudflare, which names it too.
+CLIENT_IMAGE=$(sed -n 's/^    image: \(eigenpost-test-client:.*\)$/\1/p' "$TEST/compose.yaml" | sort -u)
 
 START=$(date +%s)
 SUMMARY=
