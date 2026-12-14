@@ -8,6 +8,6 @@
 # of the webmail is made for this mox.
 FROM ghcr.io/eigenpost/mox:v0.0.15.6 AS mox
 # 0.7.0 was the first under the name Eigenpost, the first to read EIGENPOST_ names.
-FROM ghcr.io/eigenpost/webmail:0.15.1 AS webmail
+FROM ghcr.io/eigenpost/webmail:0.15.2 AS webmail
 # Only minor versions move: a new major version of Postgres can't open the data of the old one.
 FROM postgres:16.15-alpine AS postgres
