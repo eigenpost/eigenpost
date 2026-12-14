@@ -291,3 +291,72 @@ func TestTidyHeld_QueueUnreachableWaits(t *testing.T) {
 		t.Errorf("row = %+v, want still held", r)
 	}
 }
+
+func TestHoldWaiting_HandsOverFutureRows(t *testing.T) {
+	h := newHarness()
+	later, far := t0.Add(time.Hour), t0.Add(200*24*time.Hour)
+	a := h.schedule(1, later, nil)
+	b := h.schedule(2, far, nil)
+	soon := h.schedule(3, t0.Add(time.Minute), nil)
+	q := &fakeQueue{lists: [][]identity.Queued{
+		nil,
+		{{ID: 50, MessageID: "<m1@example.com>"}},
+		{{ID: 50, MessageID: "<m1@example.com>"}},
+		{{ID: 50, MessageID: "<m1@example.com>"}, {ID: 51, MessageID: "<m2@example.com>"}},
+	}}
+	s := h.heldScheduler(t, q, true)
+
+	n, err := s.HoldWaiting(context.Background(), "alice", "acct-1")
+	if err != nil || n != 2 {
+		t.Fatalf("HoldWaiting = %d, %v; want 2", n, err)
+	}
+	for _, tc := range []struct {
+		row   Scheduled
+		state State
+		qid   int64
+	}{{a, StateHeld, 50}, {b, StateHeld, 51}, {soon, StateWaiting, 0}} {
+		got, _ := h.rows.get(tc.row.ID)
+		if got.State != tc.state || got.QueueID != tc.qid {
+			t.Errorf("uid %d: %s/%d, want %s/%d", got.UID, got.State, got.QueueID, tc.state, tc.qid)
+		}
+	}
+	sent := h.relay.all()
+	if len(sent) != 2 || !sent[0].holdUntil.Equal(later) || !sent[1].holdUntil.Equal(far) {
+		t.Fatalf("relayed %+v", sent)
+	}
+
+	// A second pass finds nothing left to hand over.
+	if n, err := s.HoldWaiting(context.Background(), "alice", "acct-1"); err != nil || n != 0 {
+		t.Fatalf("second HoldWaiting = %d, %v; want 0", n, err)
+	}
+}
+
+func TestHoldWaiting_NotHeldStaysWaiting(t *testing.T) {
+	h := newHarness()
+	row := h.schedule(1, t0.Add(time.Hour), nil)
+	s := h.heldScheduler(t, &fakeQueue{listErr: identity.ErrUnavailable}, true)
+
+	n, err := s.HoldWaiting(context.Background(), "alice", "acct-1")
+	if !errors.Is(err, ErrNotHeld) || n != 0 {
+		t.Fatalf("HoldWaiting = %d, %v; want ErrNotHeld", n, err)
+	}
+	got, _ := h.rows.get(row.ID)
+	if got.State != StateWaiting || !got.NextAttemptAt.Equal(row.NextAttemptAt) {
+		t.Fatalf("row %s due %v, want waiting due %v", got.State, got.NextAttemptAt, row.NextAttemptAt)
+	}
+	if n := len(h.relay.all()); n != 0 {
+		t.Fatalf("relayed %d", n)
+	}
+}
+
+func TestHoldWaiting_NotOnMox(t *testing.T) {
+	h := newHarness()
+	row := h.schedule(1, t0.Add(time.Hour), nil)
+	s := h.heldScheduler(t, &fakeQueue{}, false)
+	if n, err := s.HoldWaiting(context.Background(), "alice", "acct-1"); err != nil || n != 0 {
+		t.Fatalf("HoldWaiting = %d, %v; want 0, nil", n, err)
+	}
+	if got, _ := h.rows.get(row.ID); got.State != StateWaiting {
+		t.Fatalf("row %s, want waiting", got.State)
+	}
+}

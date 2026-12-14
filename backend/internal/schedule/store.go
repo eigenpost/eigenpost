@@ -413,3 +413,38 @@ func (st *Store) Release(ctx context.Context, id string, now time.Time) error {
 		UPDATE scheduled_sends SET next_attempt_at = $2
 		WHERE id = $1 AND state = 'held'`, id, now)
 }
+
+// ClaimToHold takes accountID's waiting rows due after dueAfter, to hand
+// them to mox, and marks them sending as a claim to send does, so no
+// scheduler sends them meanwhile.
+func (st *Store) ClaimToHold(ctx context.Context, accountID string, dueAfter, now time.Time) ([]Scheduled, error) {
+	rows, err := st.pool.Query(ctx, `
+		UPDATE scheduled_sends SET state = 'sending', claimed_at = $3
+		WHERE id IN (
+			SELECT id FROM scheduled_sends
+			WHERE account_id = $1 AND state = 'waiting' AND next_attempt_at > $2
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING `+columns, accountID, dueAfter, now)
+	if err != nil {
+		return nil, fmt.Errorf("schedule: claim to hold: %w", err)
+	}
+	claimed, err := collect(rows)
+	if err != nil {
+		return nil, fmt.Errorf("schedule: claim to hold: %w", err)
+	}
+	slices.SortFunc(claimed, bySendAt)
+	return claimed, nil
+}
+
+// MarkHeld records that mox holds a claimed row's message, with mox's id
+// of it (0 when it couldn't be learned).
+func (st *Store) MarkHeld(ctx context.Context, id string, queueID int64) error {
+	var qid *int64
+	if queueID != 0 {
+		qid = &queueID
+	}
+	return st.update(ctx, "mark held", `
+		UPDATE scheduled_sends SET state = 'held', claimed_at = NULL, queue_id = $2
+		WHERE id = $1 AND state = 'sending'`, id, qid)
+}

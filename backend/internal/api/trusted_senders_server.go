@@ -42,16 +42,36 @@ type AccountMetadata interface {
 // server); nil and no error for every other account.
 type OpenAccountMetadata func(ctx context.Context, userID string) (AccountMetadata, error)
 
+// TrustedSendersMoved is the data_moves kind of a User's trusted senders
+// copied from the store to their mail server.
+const TrustedSendersMoved = "trusted_senders"
+
+// DataMoves records whose data of a kind lives on their mail server since
+// it was copied there; *datamove.Store is the real one.
+type DataMoves interface {
+	Moved(ctx context.Context, userID, kind string) (bool, error)
+	RecordMove(ctx context.Context, userID, kind string, count int) error
+}
+
 // MailServerTrustedSenders keeps a User's trusted senders on their primary
 // account's mail server when it is Eigenpost's own and offers METADATA,
 // and in store for everyone else, exactly as before.
 type MailServerTrustedSenders struct {
 	store TrustedSenderStore
 	open  OpenAccountMetadata
+	moves DataMoves
 	now   func() time.Time
 
 	mu    sync.Mutex
 	known map[string]keptTrustedSenders // by User ID; only lists on a mail server
+	// moved holds, by User ID, a lock for copying their list to the mail
+	// server and whether it is done.
+	moved map[string]*moveState
+}
+
+type moveState struct {
+	sync.Mutex
+	done bool
 }
 
 type keptTrustedSenders struct {
@@ -62,9 +82,25 @@ type keptTrustedSenders struct {
 var _ TrustedSenderStore = (*MailServerTrustedSenders)(nil)
 
 // NewMailServerTrustedSenders picks, per User, between their mail server
-// (through open) and store.
-func NewMailServerTrustedSenders(store TrustedSenderStore, open OpenAccountMetadata) *MailServerTrustedSenders {
-	return &MailServerTrustedSenders{store: store, open: open, now: time.Now, known: map[string]keptTrustedSenders{}}
+// (through open) and store. With moves, a list still in store is copied to
+// the mail server before the list there is first read or changed; nil
+// copies nothing.
+func NewMailServerTrustedSenders(store TrustedSenderStore, open OpenAccountMetadata, moves DataMoves) *MailServerTrustedSenders {
+	return &MailServerTrustedSenders{store: store, open: open, moves: moves, now: time.Now,
+		known: map[string]keptTrustedSenders{}, moved: map[string]*moveState{}}
+}
+
+// MoveTrustedSenders copies the User's list from the store into the one on
+// their mail server, when it keeps theirs and it wasn't copied yet, and
+// returns how many addresses the store held; moved is false when nothing
+// was copied now. The store keeps its rows.
+func (m *MailServerTrustedSenders) MoveTrustedSenders(ctx context.Context, userID string) (count int, moved bool, err error) {
+	_, err = m.onServer(ctx, userID, func(md AccountMetadata) error {
+		var err error
+		count, moved, err = m.moveIn(ctx, userID, md)
+		return err
+	})
+	return count, moved, err
 }
 
 // ListTrustedSenders lists the User's trusted senders, sorted. Those on a
@@ -75,6 +111,9 @@ func (m *MailServerTrustedSenders) ListTrustedSenders(ctx context.Context, userI
 	}
 	var addresses []string
 	onServer, err := m.onServer(ctx, userID, func(md AccountMetadata) error {
+		if _, _, err := m.moveIn(ctx, userID, md); err != nil {
+			return err
+		}
 		var err error
 		addresses, err = readTrustedSenders(ctx, md)
 		if err == nil {
@@ -118,6 +157,9 @@ func (m *MailServerTrustedSenders) RemoveTrustedSender(ctx context.Context, user
 // the change in the store for a User whose list isn't on one.
 func (m *MailServerTrustedSenders) change(ctx context.Context, userID string, edit func([]string) ([]string, error), inStore func(context.Context, string, string) error, address string) error {
 	onServer, err := m.onServer(ctx, userID, func(md AccountMetadata) error {
+		if _, _, err := m.moveIn(ctx, userID, md); err != nil {
+			return err
+		}
 		list, err := readTrustedSenders(ctx, md)
 		if err != nil {
 			return err
@@ -126,23 +168,87 @@ func (m *MailServerTrustedSenders) change(ctx context.Context, userID string, ed
 		if err != nil {
 			return err
 		}
-		if !slices.Equal(next, list) {
-			var value []byte // nil removes the entry when the list is empty
-			if len(next) > 0 {
-				value = []byte(strings.Join(next, "\n"))
-			}
-			if err := md.SetMetadata(ctx, TrustedSendersEntry, value); err != nil {
-				m.forget(userID)
-				return err
-			}
-		}
-		m.keep(userID, next)
-		return nil
+		return m.write(ctx, userID, md, list, next)
 	})
 	if err != nil || onServer {
 		return err
 	}
 	return inStore(ctx, userID, address)
+}
+
+// write writes next as the list on the mail server when it differs from
+// list, as read from it.
+func (m *MailServerTrustedSenders) write(ctx context.Context, userID string, md AccountMetadata, list, next []string) error {
+	if !slices.Equal(next, list) {
+		var value []byte // nil removes the entry when the list is empty
+		if len(next) > 0 {
+			value = []byte(strings.Join(next, "\n"))
+		}
+		if err := md.SetMetadata(ctx, TrustedSendersEntry, value); err != nil {
+			m.forget(userID)
+			return err
+		}
+	}
+	m.keep(userID, next)
+	return nil
+}
+
+// moveIn copies the User's list in the store into the one on md, unless
+// it already was, so a list never shows empty for not having been copied.
+// The copy is held under the User's lock, so a change made meanwhile here
+// waits for it and isn't undone by it.
+func (m *MailServerTrustedSenders) moveIn(ctx context.Context, userID string, md AccountMetadata) (count int, moved bool, err error) {
+	if m.moves == nil {
+		return 0, false, nil
+	}
+	state := m.moveStateOf(userID)
+	state.Lock()
+	defer state.Unlock()
+	if state.done {
+		return 0, false, nil
+	}
+	done, err := m.moves.Moved(ctx, userID, TrustedSendersMoved)
+	if err != nil {
+		return 0, false, err
+	}
+	if done {
+		state.done = true
+		return 0, false, nil
+	}
+	stored, err := m.store.ListTrustedSenders(ctx, userID)
+	if err != nil {
+		return 0, false, err
+	}
+	list, err := readTrustedSenders(ctx, md)
+	if err != nil {
+		return 0, false, err
+	}
+	next := slices.Clone(list)
+	for _, s := range stored {
+		next = append(next, strings.ToLower(s.Address))
+	}
+	slices.Sort(next)
+	next = slices.Compact(next)
+	// shortcut: the union may pass MaxTrustedSenders, which only refuses adding more; trim it if mox ever limits the entry's size.
+	if err := m.write(ctx, userID, md, list, next); err != nil {
+		return 0, false, err
+	}
+	if err := m.moves.RecordMove(ctx, userID, TrustedSendersMoved, len(stored)); err != nil {
+		return 0, false, err
+	}
+	state.done = true
+	return len(stored), true, nil
+}
+
+func (m *MailServerTrustedSenders) moveStateOf(userID string) *moveState {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state, ok := m.moved[userID]
+	if !ok {
+		state = &moveState{}
+		m.moved[userID] = state
+	}
+	return state
 }
 
 // onServer runs fn on a session to the User's primary account when its

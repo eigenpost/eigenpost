@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -241,4 +242,87 @@ func (s *Scheduler) tidy(ctx context.Context, row Scheduled) {
 	}
 	// Mox sent it with the Date it was handed with, its send time.
 	s.afterSend(ctx, log, row, mailbox, raw, row.SendAt)
+}
+
+// holdAhead is how soon a waiting message may be due and still be handed to
+// mox by HoldWaiting; one due sooner is left to the scheduler's next pass.
+const holdAhead = 2 * time.Minute
+
+// HoldWaiting hands accountID's waiting messages, scheduled before mox could
+// hold them, to mox as Hold does, and turns their rows held. It returns how
+// many mox now holds. A message it can't hand over stays waiting, with the
+// rest after it, for the scheduler to send at its time and a later call to
+// try again (ErrNotHeld when mox won't hold it). Nothing changes for an
+// account that isn't on the bundled mox.
+func (s *Scheduler) HoldWaiting(ctx context.Context, userID, accountID string) (int, error) {
+	if s.queue == nil {
+		return 0, nil
+	}
+	onMox, err := s.onMox(ctx, userID, accountID)
+	if err != nil || !onMox {
+		return 0, err
+	}
+	now := s.now()
+	rows, err := s.rows.ClaimToHold(ctx, accountID, now.Add(holdAhead), now)
+	if err != nil || len(rows) == 0 {
+		return 0, err
+	}
+	log := s.logger.With("accountId", accountID)
+	cfg, err := s.accounts.Outgoing(ctx, userID, accountID)
+	if err != nil {
+		s.unclaim(log, rows...)
+		return 0, err
+	}
+	mailbox, err := s.accounts.Mailbox(ctx, userID, accountID)
+	if err != nil {
+		s.unclaim(log, rows...)
+		return 0, err
+	}
+	defer closeMailbox(ctx, log, mailbox)
+	held := 0
+	for i, row := range rows {
+		if err := s.holdClaimed(ctx, log, mailbox, cfg, row); err != nil {
+			// The account's server failing one message fails the rest.
+			s.unclaim(log, rows[i:]...)
+			return held, err
+		}
+		held++
+	}
+	return held, nil
+}
+
+// holdClaimed hands one claimed row's message to mox and records it held.
+// On error the row is still claimed.
+func (s *Scheduler) holdClaimed(ctx context.Context, log *slog.Logger, mailbox Mailbox, cfg smtp.SMTPConfig, row Scheduled) error {
+	raw, err := mailbox.FetchRaw(ctx, row.Folder, row.UID, row.UIDValidity)
+	if err != nil {
+		return err
+	}
+	queueID, err := s.Hold(ctx, row.UserID, row.AccountID, cfg, raw, row.SendAt)
+	if err != nil && !errors.Is(err, ErrNotQueued) {
+		return err
+	}
+	// Without its id (ErrNotQueued) mox still holds it: it is tidied up as
+	// sent once due, as when scheduled.
+	storeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+	defer cancel()
+	if err := s.rows.MarkHeld(storeCtx, row.ID, queueID); err != nil {
+		row.QueueID = queueID
+		if tbErr := s.TakeBack(storeCtx, row); tbErr != nil {
+			log.Error("schedule: held by mox, but not recorded; it may go twice", "scheduleId", row.ID, "error", tbErr)
+		}
+		return err
+	}
+	return nil
+}
+
+// unclaim puts rows claimed to hold back to waiting, due as before.
+func (s *Scheduler) unclaim(log *slog.Logger, rows ...Scheduled) {
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	for _, row := range rows {
+		if err := s.rows.Retry(ctx, row.ID, row.NextAttemptAt, row.Attempts); err != nil {
+			log.Error("schedule: putting back a message not handed to mox failed; it will show as interrupted", "scheduleId", row.ID, "error", err)
+		}
+	}
 }
