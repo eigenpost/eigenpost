@@ -87,8 +87,8 @@ Going back: restore the backup's mox config and database, and the previous image
 
 ## To 0.15: scheduled mail and trusted senders on mox
 
-0.15 goes with [Eigenpost's mox](https://github.com/eigenpost/mox) `v0.0.15.5`. Upgrade them together; if the
-[install script](server.md) set your server up, run the 0.15 script again instead.
+0.15.0 goes with [Eigenpost's mox](https://github.com/eigenpost/mox) `v0.0.15.5`, 0.15.1 with `v0.0.15.6`. Upgrade
+them together; if the [install script](server.md) set your server up, run the 0.15 script again instead.
 
 When 0.15 starts, it hands the waiting scheduled messages of everyone on the bundled mox to mox's queue, so they
 go out even with the webmail stopped, and moves their trusted senders to their mailbox. Someone whose sign-in has
