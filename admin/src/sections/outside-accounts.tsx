@@ -38,7 +38,6 @@ import {
 } from '@eigenpost/api'
 import type {
   AdminProvider,
-  ProviderProblem,
   ProviderSettings,
   SignInProvider,
 } from '@eigenpost/api/types'
@@ -297,7 +296,7 @@ export function ProviderCard({
     setFailed(false)
   }
 
-  function showProblem(next: ProviderProblem | null | undefined) {
+  function showProblem(next: ApiError['problem'] | null) {
     setFailed(true)
     if (next === 'client_id' || next === 'secret') setProblem(next)
     else if (next === 'unreachable') setFormError(t('admin.providers.unreachable', { provider: name }))
