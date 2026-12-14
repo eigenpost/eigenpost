@@ -13,7 +13,7 @@ import { useT } from '@/i18n'
 export function useSettingSave<K extends OperatorSettingKey>(
   key: K,
   title: string,
-  onSaved: (setting: OperatorSettings[K]) => void,
+  onSaved: (setting: NonNullable<OperatorSettings[K]>) => void,
   errorText?: (err: unknown, sent: OperatorSettingUpdates[K]) => string,
 ): {
   save: (value: OperatorSettingUpdates[K]) => Promise<boolean>

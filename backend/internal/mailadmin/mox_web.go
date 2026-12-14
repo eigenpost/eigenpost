@@ -1,6 +1,7 @@
 package mailadmin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -199,6 +200,32 @@ func (m *Mox) AdminHosts(ctx context.Context) ([]string, error) {
 		if host, ok := strings.CutPrefix(h.LogName, adminHandlerPrefix); ok {
 			out = append(out, host)
 		}
+	}
+	return out, nil
+}
+
+// WebHosts lists every host mox's web server answers for: each site's, the
+// admin app's among them, and each whole-domain redirect's, in lower case.
+func (m *Mox) WebHosts(ctx context.Context) ([]string, error) {
+	var conf struct {
+		WebHandlers           []webHandler
+		WebDNSDomainRedirects [][2]dnsDomain
+	}
+	if err := m.call(ctx, "WebserverConfig", nil, &conf); err != nil {
+		return nil, err
+	}
+	out := []string{}
+	add := func(host string) {
+		host = strings.ToLower(host)
+		if host != "" && !slices.Contains(out, host) {
+			out = append(out, host)
+		}
+	}
+	for _, h := range conf.WebHandlers {
+		add(cmp.Or(h.DNSDomain.ASCII, h.Domain))
+	}
+	for _, r := range conf.WebDNSDomainRedirects {
+		add(r[0].ASCII)
 	}
 	return out, nil
 }

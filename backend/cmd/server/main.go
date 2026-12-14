@@ -19,6 +19,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/datamove"
 	"github.com/eigenpost/webmail/backend/internal/devicesetup"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
+	"github.com/eigenpost/webmail/backend/internal/dnscert"
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/imap/pool"
 	"github.com/eigenpost/webmail/backend/internal/live"
@@ -57,6 +58,10 @@ func main() {
 	}
 	// `eigenpost import ...` copies another server's mailboxes into the bundled
 	// one, for a maintenance window, and exits.
+	// `eigenpost dns publish` publishes the records through the DNS provider, as the installer's last step.
+	if len(os.Args) > 1 && os.Args[1] == "dns" {
+		os.Exit(runDNSCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "import" {
 		os.Exit(runImportCommand(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
@@ -435,13 +440,27 @@ func main() {
 		// What administrators change in the admin app, kept 90 days; the
 		// people's sign-ins, kept 30.
 		activity := auth.NewAdminActivityLog(dbPool)
+		// The server's public addresses, for the records the admin hosts
+		// need; found at first ask and kept a while.
+		publicAddresses := publicaddr.New(bundled.listening(), logger)
+		// The records published through the DNS provider in force, if any.
+		dns := dnsPublisher(operatorConfig, operatorSettings, bundled.server(), publicAddresses.Get)
 		// DKIM keys that stopped signing go a week later, with the daily prune.
 		dkimKeys := &mailadmin.PostgresDKIM{Pool: dbPool}
 		var dkimRetirement dkimRemover
+		// Certificates proved through DNS, renewed with the daily prune.
+		var certs *dnscert.Manager
+		var certRenewal certRenewer
 		if server := bundled.server(); server != nil {
-			dkimRetirement = api.DKIMRetirement{Server: server, Store: dkimKeys}
+			dkimRetirement = api.DKIMRetirement{Server: server, Store: dkimKeys, DNS: dns}
+			b, _ := operatorConfig.Bundled()
+			certs = &dnscert.Manager{
+				Directory: b.ACMEDirectory, Accounts: &dnscert.PostgresAccounts{Pool: dbPool}, Keys: keyring,
+				Connect: dns.Connect, Server: server, Background: jobs,
+			}
+			certRenewal = certs
 		}
-		go pruneDaily(jobs, activity, store, dkimRetirement, logger)
+		go pruneDaily(jobs, activity, store, dkimRetirement, certRenewal, logger)
 		adminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAdminHandlers(authService, activity))
 		mux.Handle("POST /api/v1/admin/users/{userID}/2fa/disable", adminHandler)
 		mux.Handle("GET /api/v1/admin/recovery-actions", adminHandler)
@@ -453,7 +472,7 @@ func main() {
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewMailAdminHandlers(api.MailAdmin{
 			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activity, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
-			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem,
+			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
 		}))
 		for _, pattern := range api.MailAdminRoutes() {
 			mux.Handle(pattern, mailAdminHandler)
@@ -466,9 +485,6 @@ func main() {
 		for _, pattern := range api.ImportAdminRoutes {
 			mux.Handle(pattern, importHandler)
 		}
-		// The server's public addresses, for the records the admin hosts
-		// need; found at first ask and kept a while.
-		publicAddresses := publicaddr.New(bundled.listening(), logger)
 		// Administrators, the activity log and the admin app's own settings,
 		// which need no mail server.
 		peopleAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewPeopleAdminHandlers(api.PeopleAdmin{
@@ -501,7 +517,7 @@ func main() {
 		mountSetup(mux, setupDeps{
 			cfg: operatorConfig, state: setupState, service: authService, settings: operatorSettings, bundled: bundled,
 			resolver: resolver, access: rules, activity: activity, keys: keys, logger: logger, publicAddresses: publicAddresses,
-			dialFor: dialFor, brandFor: brands.BrandForPerson,
+			dialFor: dialFor, brandFor: brands.BrandForPerson, dns: dns,
 			requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(tokens, accessCheck)(h) },
 		})
 		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver), activity))

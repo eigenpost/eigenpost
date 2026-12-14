@@ -27,17 +27,22 @@ type dkimRemover interface {
 	RemoveDueKeys(ctx context.Context, now time.Time) (int64, error)
 }
 
-// pruneDaily keeps the admin app's activity log to its 90 days and the
-// people's sign-ins to their 30, and removes DKIM keys a week after they
-// stopped signing (dkim nil without a bundled server): once at start, then
-// daily, until ctx ends.
-func pruneDaily(ctx context.Context, activity activityPruner, signIns signInPruner, dkim dkimRemover, logger *slog.Logger) {
-	ticker := time.NewTicker(pruneDailyEvery)
-	defer ticker.Stop()
-	pruneDailyLoop(ctx, activity, signIns, dkim, logger, ticker.C, time.Now)
+// certRenewer orders again the certificates due by now and says how many.
+type certRenewer interface {
+	RenewDue(ctx context.Context, now time.Time) (int64, error)
 }
 
-func pruneDailyLoop(ctx context.Context, activity activityPruner, signIns signInPruner, dkim dkimRemover, logger *slog.Logger, tick <-chan time.Time, now func() time.Time) {
+// pruneDaily keeps the admin app's activity log to its 90 days and the
+// people's sign-ins to their 30, removes DKIM keys a week after they
+// stopped signing and renews certificates proved through DNS (dkim and certs
+// nil without a bundled server): once at start, then daily, until ctx ends.
+func pruneDaily(ctx context.Context, activity activityPruner, signIns signInPruner, dkim dkimRemover, certs certRenewer, logger *slog.Logger) {
+	ticker := time.NewTicker(pruneDailyEvery)
+	defer ticker.Stop()
+	pruneDailyLoop(ctx, activity, signIns, dkim, certs, logger, ticker.C, time.Now)
+}
+
+func pruneDailyLoop(ctx context.Context, activity activityPruner, signIns signInPruner, dkim dkimRemover, certs certRenewer, logger *slog.Logger, tick <-chan time.Time, now func() time.Time) {
 	for {
 		prune(ctx, logger, "the admin activity log", func() (int64, error) {
 			return activity.PruneActivity(ctx, auth.AdminActivityKeep)
@@ -48,6 +53,11 @@ func pruneDailyLoop(ctx context.Context, activity activityPruner, signIns signIn
 		if dkim != nil {
 			prune(ctx, logger, "the retired DKIM keys", func() (int64, error) {
 				return dkim.RemoveDueKeys(ctx, now())
+			})
+		}
+		if certs != nil {
+			prune(ctx, logger, "the certificates due for renewal", func() (int64, error) {
+				return certs.RenewDue(ctx, now())
 			})
 		}
 		select {

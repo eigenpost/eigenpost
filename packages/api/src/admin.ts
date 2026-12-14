@@ -26,6 +26,8 @@ import type {
   ClientSettings,
   DeliverabilityReports,
   DkimKey,
+  DnsCertificate,
+  DomainDns,
   DmarcReport,
   DomainChecks,
   DomainRecords,
@@ -589,6 +591,49 @@ export async function removeDkimKey(domain: string, selector: string, baseUrl: s
   await call(`/domains/${part(domain)}/dkim/${part(selector)}`, { method: 'DELETE' }, baseUrl)
 }
 
+/**
+ * GET /api/v1/admin/domains/{domain}/dns: every record the domain needs, against the DNS provider's zone.
+ * `409 no_dns_provider` without one.
+ */
+export async function getDomainDns(domain: string, baseUrl: string = DEFAULT_BASE_URL): Promise<DomainDns> {
+  const response = await call(`/domains/${part(domain)}/dns`, { method: 'GET' }, baseUrl)
+  const body = (await response.json()) as DomainDns
+  return { zone: body.zone, records: (body.records ?? []).map((record) => ({ ...record, found: record.found ?? [] })) }
+}
+
+/**
+ * POST /api/v1/admin/domains/{domain}/dns: fixes one record (`name` and `type`), or every `wrong` and
+ * `missing` one without them; answers the records.
+ */
+export async function fixDomainDns(
+  domain: string,
+  record: { name: string; type: string } | null = null,
+  baseUrl: string = DEFAULT_BASE_URL,
+): Promise<DomainDns> {
+  const response = await call(`/domains/${part(domain)}/dns`, json('POST', record ?? {}), baseUrl)
+  const body = (await response.json()) as DomainDns
+  return { zone: body.zone, records: (body.records ?? []).map((record) => ({ ...record, found: record.found ?? [] })) }
+}
+
+/** GET /api/v1/admin/certificates: the certificates ordered by DNS proof; `409 no_dns_provider` without one. */
+export async function listCertificates(baseUrl: string = DEFAULT_BASE_URL): Promise<DnsCertificate[]> {
+  const response = await call('/certificates', { method: 'GET' }, baseUrl)
+  return ((await response.json()) as DnsCertificate[] | null) ?? []
+}
+
+/**
+ * POST /api/v1/admin/certificates: orders one for `names` in the background (wildcards one label deep).
+ * `400 name_not_in_zone` for a name no zone the token reaches holds.
+ */
+export async function addCertificate(names: readonly string[], baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
+  await call('/certificates', json('POST', { names }), baseUrl)
+}
+
+/** DELETE /api/v1/admin/certificates/{name}: mox goes back to its own certificate for those names. */
+export async function removeCertificate(name: string, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
+  await call(`/certificates/${part(name)}`, { method: 'DELETE' }, baseUrl)
+}
+
 /** GET /api/v1/admin/overview: what needs attention, the counts and the mail server's version. */
 export async function getOverview(baseUrl: string = DEFAULT_BASE_URL): Promise<AdminOverview> {
   const response = await call('/overview', { method: 'GET' }, baseUrl)
@@ -655,9 +700,9 @@ export async function putSetting<K extends OperatorSettingKey>(
   key: K,
   value: OperatorSettingUpdates[K],
   baseUrl: string = DEFAULT_BASE_URL,
-): Promise<OperatorSettings[K]> {
+): Promise<NonNullable<OperatorSettings[K]>> {
   const response = await call(`/settings/${part(key)}`, json('PUT', value), baseUrl)
-  return (await response.json()) as OperatorSettings[K]
+  return (await response.json()) as NonNullable<OperatorSettings[K]>
 }
 
 /** DELETE /api/v1/admin/settings/{key}: back to the operator file's value, or the default. */

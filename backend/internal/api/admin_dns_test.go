@@ -1,0 +1,249 @@
+package api
+
+import (
+	"context"
+	"net/netip"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/eigenpost/webmail/backend/internal/config"
+	"github.com/eigenpost/webmail/backend/internal/dnspub"
+	"github.com/eigenpost/webmail/backend/internal/dnspub/cftest"
+	"github.com/eigenpost/webmail/backend/internal/mailadmin"
+	"github.com/eigenpost/webmail/backend/internal/mailadmin/moxtest"
+	"github.com/eigenpost/webmail/backend/internal/publicaddr"
+)
+
+const bundledSettings = `
+webmail: "https://mail.example.com"
+bundled:
+  imap: {host: "mox", port: 1143, tls: "none"}
+  smtp: {host: "mox", port: 1587, tls: "none"}
+  admin: "http://mox:1080/admin/"
+  adminPasswordFile: mox-admin
+`
+
+// testPublisher publishes through cf for server; connected says whether a
+// provider is connected.
+func testPublisher(server *mailadmin.Mox, cf *cftest.Server, connected func() bool) *dnspub.Publisher {
+	return &dnspub.Publisher{
+		Connect: func(context.Context) (dnspub.Provider, error) {
+			if !connected() {
+				return nil, nil
+			}
+			return dnspub.New(config.DNSCloudflare, "cf-token", cf.Client())
+		},
+		Server: server,
+		Addresses: func(context.Context) publicaddr.Addresses {
+			return publicaddr.Addresses{IPv4: netip.MustParseAddr("192.0.2.1")}
+		},
+	}
+}
+
+// newDNSMailFixture is the mail admin routes with example.org on the fake
+// mox, and a fake Cloudflare holding the zones example.org and example.net.
+func newDNSMailFixture(t *testing.T, connected bool) (*mailAdminFixture, *cftest.Server) {
+	t.Helper()
+	f := newMailAdminFixture(t)
+	cf := cftest.New(t, "example.org", "example.net")
+	f.h, f.handler = newMailAdminHandlers(MailAdmin{
+		Auth: f.auth, Server: f.h.Server, Activity: f.activity, Background: t.Context(),
+		DNS: testPublisher(f.h.Server, cf, func() bool { return connected }),
+	}, time.Now)
+	return f, cf
+}
+
+func recordState(t *testing.T, answer map[string]any, name, typ string) map[string]any {
+	t.Helper()
+	records, _ := answer["records"].([]any)
+	for _, r := range records {
+		if m := r.(map[string]any); m["name"] == name && m["type"] == typ {
+			return m
+		}
+	}
+	t.Fatalf("no %s %s in %v", typ, name, answer)
+	return nil
+}
+
+// Adding a domain publishes its records; a wrong MX is listed, changed only
+// by Fix, which names the record or fixes all.
+func TestMailAdminDNS(t *testing.T) {
+	t.Parallel()
+	f, cf := newDNSMailFixture(t, true)
+	cf.Add("example.org", cftest.Record{Type: "MX", Name: "example.org", Content: "old.example.net", Priority: 10})
+	f.expect("POST", "/api/v1/admin/domains", map[string]string{"domain": "example.org"}, 201, "")
+	if !slices.Contains(f.activity.lines(), adminID+" dns.publish example.org") {
+		t.Errorf("activity = %v", f.activity.lines())
+	}
+
+	got := f.expect("GET", "/api/v1/admin/domains/example.org/dns", nil, 200, "")
+	if got["zone"] != "example.org" || recordState(t, got, "_dmarc.example.org", "TXT")["state"] != "published" {
+		t.Errorf("GET = %v", got)
+	}
+	mx := recordState(t, got, "example.org", "MX")
+	if mx["state"] != "wrong" || !slices.Equal(mx["found"].([]any), []any{"10 old.example.net."}) || mx["value"] != "10 mail.example.net." {
+		t.Errorf("MX = %v", mx)
+	}
+	// The mail host is in another zone, and not the domain's.
+	if records := got["records"].([]any); slices.ContainsFunc(records, func(r any) bool { return r.(map[string]any)["name"] == "mail.example.net" }) {
+		t.Errorf("records = %v", records)
+	}
+
+	f.expect("POST", "/api/v1/admin/domains/example.org/dns", map[string]string{"name": "example.org"}, 400, "invalid_request")
+	out := f.expect("POST", "/api/v1/admin/domains/example.org/dns", map[string]string{"name": "www.example.org", "type": "A"}, 400, "invalid_request")
+	if out["field"] != "name" {
+		t.Errorf("not needed = %v", out)
+	}
+	fixed := f.expect("POST", "/api/v1/admin/domains/example.org/dns", map[string]string{"name": "example.org", "type": "MX"}, 200, "")
+	if recordState(t, fixed, "example.org", "MX")["state"] != "published" {
+		t.Errorf("after the fix = %v", fixed)
+	}
+	f.expect("POST", "/api/v1/admin/domains/example.org/dns", nil, 200, "")
+	f.expect("GET", "/api/v1/admin/domains/example.com/dns", nil, 404, "not_found")
+}
+
+// Without a provider the routes answer 409 and adding a domain publishes
+// nothing; without a bundled server, 404.
+func TestMailAdminDNSWithoutProvider(t *testing.T) {
+	t.Parallel()
+	f, cf := newDNSMailFixture(t, false)
+	f.expect("POST", "/api/v1/admin/domains", map[string]string{"domain": "example.org"}, 201, "")
+	if len(cf.Records("example.org")) != 0 {
+		t.Errorf("published without a provider: %v", cf.Records("example.org"))
+	}
+	f.expect("GET", "/api/v1/admin/domains/example.org/dns", nil, 409, "no_dns_provider")
+	f.expect("POST", "/api/v1/admin/domains/example.org/dns", nil, 409, "no_dns_provider")
+	// The records to copy are as before.
+	if records := f.expect("GET", "/api/v1/admin/domains/example.org/records", nil, 200, "")["records"].([]any); len(records) == 0 {
+		t.Error("no records to copy")
+	}
+
+	none := newMailAdminFixture(t)
+	none.h, none.handler = newMailAdminHandlers(MailAdmin{Auth: none.auth, Background: t.Context()}, time.Now)
+	none.expect("GET", "/api/v1/admin/domains/example.org/dns", nil, 404, "not_found")
+	none.expect("POST", "/api/v1/admin/domains/example.org/dns", nil, 404, "not_found")
+}
+
+// Removing a signing key that is no longer needed deletes its TXT record, by
+// hand and when its week is over.
+func TestMailAdminDNSRemovedDKIM(t *testing.T) {
+	t.Parallel()
+	f, cf := newDNSMailFixture(t, true)
+	f.expect("POST", "/api/v1/admin/domains", map[string]string{"domain": "example.org"}, 201, "")
+	year := strconv.Itoa(time.Now().Year())
+	spare := year + "b._domainkey.example.org"
+	if len(cf.At(spare, "TXT")) != 1 {
+		t.Fatalf("the spare's record wasn't published: %v", cf.Records("example.org"))
+	}
+	f.expect("DELETE", "/api/v1/admin/domains/example.org/dkim/"+year+"b", nil, 204, "")
+	if len(cf.At(spare, "TXT")) != 0 || len(cf.At(year+"a._domainkey.example.org", "TXT")) != 1 {
+		t.Errorf("records = %v", cf.Records("example.org"))
+	}
+
+	// The daily pass removes a retired key and its record.
+	cf.Add("example.org", cftest.Record{Type: "TXT", Name: spare, Content: `"v=DKIM1;p=old"`})
+	if err := f.h.Server.DKIMAdd(t.Context(), "example.org", year+"b"); err != nil {
+		t.Fatal(err)
+	}
+	store := &memoryDKIMKeys{}
+	ref := mailadmin.DKIMKeyRef{Domain: "example.org", Selector: year + "b"}
+	if err := store.SaveDKIMKeyDates(t.Context(), ref, mailadmin.DKIMKeyDates{RemoveAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	retire := DKIMRetirement{Server: f.h.Server, Store: store, DNS: f.h.DNS}
+	if n, err := retire.RemoveDueKeys(t.Context(), time.Now()); err != nil || n != 1 {
+		t.Fatalf("RemoveDueKeys = %d, %v", n, err)
+	}
+	if len(cf.At(spare, "TXT")) != 0 {
+		t.Errorf("the retired key's record is still there: %v", cf.At(spare, "TXT"))
+	}
+}
+
+// newDNSSettingsFixture is the settings routes beside a bundled server with
+// example.com, and a fake Cloudflare.
+func newDNSSettingsFixture(t *testing.T, zones ...string) (*settingsFixture, *cftest.Server) {
+	t.Helper()
+	f := &settingsFixture{t: t, activity: &memActivity{}, fake: moxtest.New(t)}
+	f.cfg, f.store, f.rows = newSettingsStore(t, bundledSettings)
+	mox, err := mailadmin.NewMox(f.fake.URL, moxtest.Password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mox.DomainAdd(t.Context(), "example.com", "postmaster@example.com", "postmaster"); err != nil {
+		t.Fatal(err)
+	}
+	f.fake.SetWebserver(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[{"LogName":"eigenpost","Domain":"mail.example.com","PathRegexp":"^/","WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8090/","ResponseHeaders":null}}]}`)
+	cf := cftest.New(t, zones...)
+	cf.Token = "cf-token"
+	f.handler = NewSettingsAdminHandlers(SettingsAdmin{
+		Auth: &mailAdminAuth{}, Settings: f.store, Activity: f.activity, AdminHosts: mox.SetAdminHosts,
+		DNSCheck: func(ctx context.Context, provider, token string) ([]string, []string, error) {
+			return dnspub.CheckToken(ctx, provider, token, cf.Client(), []string{"example.com"})
+		},
+		DNS: testPublisher(mox, cf, func() bool { return f.cfg.DNSProvider() != "" }),
+	})
+	return f, cf
+}
+
+// Saving the token checks it first; it is sealed, never answered, and the
+// records go out at once.
+func TestSettingsAdminDNS(t *testing.T) {
+	t.Parallel()
+	f, cf := newDNSSettingsFixture(t, "example.com", "example.net")
+	all := f.expect("GET", "/api/v1/admin/settings", "", 200, "")
+	if v := all["dns"].(map[string]any)["value"].(map[string]any); v["provider"] != "" || v["tokenSet"] != false {
+		t.Errorf("dns before = %v", v)
+	}
+	out := f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare","token":"wrong"}`, 422, "dns_token_failed")
+	if out["problem"] != "token" {
+		t.Errorf("refused = %v", out)
+	}
+	f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare"}`, 400, "invalid_request")
+	f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"other","token":"cf-token"}`, 400, "invalid_request")
+	if len(cf.Records("example.com")) != 0 {
+		t.Fatal("published before a token was saved")
+	}
+
+	out = f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare","token":"cf-token"}`, 200, "")
+	v := out["value"].(map[string]any)
+	if v["provider"] != "cloudflare" || v["tokenSet"] != true || !slices.Equal(v["zones"].([]any), []any{"example.com"}) ||
+		!slices.Equal(v["warnings"].([]any), []any{"more_zones"}) || v["token"] != nil {
+		t.Errorf("saved = %v", v)
+	}
+	if len(cf.At("_dmarc.example.com", "TXT")) != 1 || len(cf.At("mail.example.com", "A")) != 1 {
+		t.Errorf("records = %v", cf.Records("example.com"))
+	}
+	// A new admin host gets its address.
+	f.expect("PUT", "/api/v1/admin/settings/adminHosts", `{"hosts":["admin.example.com"]}`, 200, "")
+	if a := cf.At("admin.example.com", "A"); len(a) != 1 || a[0].Content != "192.0.2.1" {
+		t.Errorf("admin host A = %v", a)
+	}
+	// The kept token is checked again when none is sent.
+	f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare","tokenSet":true}`, 200, "")
+	f.expect("DELETE", "/api/v1/admin/settings/dns", "", 200, "")
+	if f.cfg.DNSProvider() != "" || len(cf.At("_dmarc.example.com", "TXT")) != 1 {
+		t.Error("disconnecting didn't disconnect, or removed records")
+	}
+	lines := f.activity.lines()
+	if !slices.Contains(lines, adminID+" dns.publish example.com") || !slices.Contains(lines, adminID+" settings.dns ") {
+		t.Errorf("activity = %v", lines)
+	}
+
+	none := newSettingsFixture(t)
+	none.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare","token":"cf-token"}`, 404, "not_found")
+	if _, ok := none.expect("GET", "/api/v1/admin/settings", "", 200, "")["dns"]; ok {
+		t.Error("dns listed without a bundled server")
+	}
+}
+
+// A token reaching none of the server's domains isn't saved.
+func TestSettingsAdminDNSNoZone(t *testing.T) {
+	t.Parallel()
+	f, _ := newDNSSettingsFixture(t, "example.net")
+	out := f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare","token":"cf-token"}`, 422, "dns_token_failed")
+	if out["problem"] != "no_zone" || f.cfg.DNSProvider() != "" {
+		t.Errorf("no zone = %v", out)
+	}
+}

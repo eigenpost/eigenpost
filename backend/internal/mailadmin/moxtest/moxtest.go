@@ -68,7 +68,9 @@ type Server struct {
 	refusals map[string]string
 	// upstream makes the calls only Eigenpost's build of mox has unknown, as
 	// an upstream mox answers them.
-	upstream        bool
+	upstream bool
+	// certs are the certificates handed in, by first name.
+	certs           map[string]handedCert
 	lastSendKey     int64
 	lastAppPassword int64
 	lastFactor      int64
@@ -967,6 +969,9 @@ func (s *Server) domainRecords(p params) (any, *refusal) {
 		name + ".                    MX 10 mail.example.net.",
 		name + ".                    TXT \"v=spf1 mx ~all\"",
 		"_dmarc." + name + ".             TXT \"v=DMARC1;p=reject\"",
+		"; DANE, for the mail host's two keys.",
+		"_25._tcp.mail.example.net.      TLSA 3 1 1 " + strings.Repeat("ab", 32),
+		"_25._tcp.mail.example.net.      TLSA 3 1 1 " + strings.Repeat("cd", 32),
 	}, d.dkimRecords(name)...), nil
 }
 

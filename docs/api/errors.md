@@ -216,3 +216,6 @@ The sign-in callback redirects with `error=<code>` (to `/login` or `/settings/ac
 | `provider_account` | 400 | A password or connection-settings change on an account that signs in through Google or Microsoft |
 | `no_password` | 400 | A password change, reset or recovery-address route for a user who signs in through Google or Microsoft |
 | `system_mail_failed` | 422 | A test of Eigenpost's sender didn't go through; `stage` says where: `connect`, `tls`, `auth` or `send`. |
+| `dns_token_failed` | 422 | Saving a DNS provider token that doesn't work; `problem` says why: `token`, `unreachable` or `no_zone` |
+| `no_dns_provider` | 409 | A DNS or certificate route with no DNS provider connected |
+| `name_not_in_zone` | 400 | A certificate for a name in no zone the DNS token reaches; carries `field` |

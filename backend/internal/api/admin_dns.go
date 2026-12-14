@@ -1,0 +1,223 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/eigenpost/webmail/backend/internal/config"
+	"github.com/eigenpost/webmail/backend/internal/dnspub"
+	"github.com/eigenpost/webmail/backend/internal/mailadmin"
+)
+
+// DNSTokenCheck checks a DNS provider's token before it is saved: the zones
+// it reaches that hold the server's domains, and what to warn about. A token
+// that can't be saved is a *dnspub.TokenError.
+type DNSTokenCheck func(ctx context.Context, provider, token string) (zones, warnings []string, err error)
+
+// publishTimeout bounds publishing after a change: the change is made
+// already, and what didn't go out shows in domain health.
+const publishTimeout = time.Minute
+
+// putDNS checks the token, sent or kept, before the provider is saved, then
+// publishes what is missing.
+func (d SettingsAdmin) putDNS(w http.ResponseWriter, r *http.Request, adminID string, body []byte) {
+	var sent struct {
+		Provider string  `json:"provider"`
+		Token    *string `json:"token"`
+	}
+	if err := json.Unmarshal(body, &sent); err != nil {
+		writeInvalid(w, config.KeyDNS, "not a valid value")
+		return
+	}
+	if _, err := config.NewDNSProvider(sent.Provider); err != nil {
+		writeSettingError(w, r, err)
+		return
+	}
+	token := ""
+	if sent.Token != nil {
+		token = *sent.Token
+	} else {
+		kept, err := d.Settings.DNSToken()
+		if err != nil {
+			writeInternalError(w, r, err)
+			return
+		}
+		token = kept
+	}
+	if token == "" {
+		writeInvalid(w, "token", "required")
+		return
+	}
+	if d.DNSCheck == nil {
+		writeInternalError(w, r, errors.New("api: no DNS token check"))
+		return
+	}
+	zones, warnings, err := d.DNSCheck(r.Context(), sent.Provider, token)
+	var failed *dnspub.TokenError
+	switch {
+	case errors.As(err, &failed):
+		slog.Default().InfoContext(r.Context(), "admin: a DNS token didn't pass its check", "problem", failed.Problem, "error", err)
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"error": "dns_token_failed", "problem": failed.Problem, "message": dnsTokenMessages[failed.Problem],
+		})
+		return
+	case err != nil:
+		writeInternalError(w, r, err)
+		return
+	}
+	kept := map[string]any{"provider": sent.Provider, "zones": zones, "warnings": warnings}
+	if sent.Token != nil {
+		kept["token"] = token
+	}
+	value, err := json.Marshal(kept)
+	if err != nil {
+		writeInternalError(w, r, err)
+		return
+	}
+	entry, err := d.Settings.Put(r.Context(), config.KeyDNS, value, adminID)
+	if err != nil {
+		writeSettingError(w, r, err)
+		return
+	}
+	audit(r, d.Activity, adminID, "settings."+config.KeyDNS, "")
+	publishAll(r, d.Activity, adminID, d.DNS)
+	writeJSON(w, http.StatusOK, entry)
+}
+
+var dnsTokenMessages = map[string]string{
+	dnspub.ProblemToken:       "The DNS provider refused the token.",
+	dnspub.ProblemUnreachable: "The DNS provider didn't answer.",
+	dnspub.ProblemNoZone:      "The token reaches none of the server's domains.",
+}
+
+// publishAll publishes every missing record after a change that needs new
+// ones. A failure never fails the change: it is logged, and shows in domain
+// health.
+func publishAll(r *http.Request, activity ActivityLog, adminID string, pub *dnspub.Publisher) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), publishTimeout)
+	defer cancel()
+	if !pub.Connected(ctx) {
+		return
+	}
+	groups, err := pub.PublishAll(ctx)
+	if err != nil {
+		slog.Default().WarnContext(ctx, "admin: publishing the DNS records failed", "error", err)
+	}
+	for _, g := range groups {
+		if g.Err != nil {
+			slog.Default().WarnContext(ctx, "admin: publishing a domain's DNS records failed", "domain", g.Name, "error", g.Err)
+		}
+		if g.Published > 0 {
+			audit(r, activity, adminID, "dns.publish", g.Name, "records", g.Published)
+		}
+	}
+}
+
+// writeNoDNSProvider answers a DNS or certificate route with no provider
+// connected.
+func writeNoDNSProvider(w http.ResponseWriter) {
+	writeJSON(w, http.StatusConflict, map[string]any{"error": "no_dns_provider", "message": "No DNS provider is connected."})
+}
+
+// writeDNSError answers a failure to read or change a domain's records.
+func writeDNSError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, dnspub.ErrNoProvider) {
+		writeNoDNSProvider(w)
+		return
+	}
+	writeMailAdminError(w, r, err)
+}
+
+// domainDNS answers every record the domain needs and its state in the
+// provider's zone.
+func (h *mailAdminHandlers) domainDNS(w http.ResponseWriter, r *http.Request, _ string) {
+	domain := normalDomain(r.PathValue("domain"))
+	if domain == "" {
+		writeMailAdminError(w, r, mailadmin.ErrNotFound)
+		return
+	}
+	status, err := h.DNS.Domain(r.Context(), domain)
+	if err != nil {
+		writeDNSError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+// fixDNS publishes one record, or every missing and wrong one, deleting
+// exactly the wrong values first.
+func (h *mailAdminHandlers) fixDNS(w http.ResponseWriter, r *http.Request, adminID string) {
+	domain := normalDomain(r.PathValue("domain"))
+	if domain == "" {
+		writeMailAdminError(w, r, mailadmin.ErrNotFound)
+		return
+	}
+	var body struct {
+		Name *string `json:"name"`
+		Type *string `json:"type"`
+	}
+	if r.ContentLength != 0 && !decodeStrictJSON(w, r, &body, invalidRequestBody) {
+		return
+	}
+	if (body.Name == nil) != (body.Type == nil) {
+		field := "name"
+		if body.Name != nil {
+			field = "type"
+		}
+		writeInvalid(w, field, "Give both name and type, or neither.")
+		return
+	}
+	var name, typ string
+	if body.Name != nil {
+		name, typ = *body.Name, strings.ToUpper(strings.TrimSpace(*body.Type))
+	}
+	status, n, err := h.DNS.Fix(r.Context(), domain, name, typ)
+	switch {
+	case errors.Is(err, dnspub.ErrNotNeeded):
+		writeInvalid(w, "name", "The domain doesn't need that record.")
+		return
+	case err != nil && status.Records == nil:
+		writeDNSError(w, r, err)
+		return
+	case err != nil:
+		// What failed stays wrong or missing in the answer.
+		slog.Default().WarnContext(r.Context(), "admin: fixing a domain's DNS records failed", "domain", domain, "error", err)
+	}
+	if n > 0 {
+		audit(r, h.Activity, adminID, "dns.fix", domain, "records", n)
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+// publishDomain publishes what the domain is missing after a change that
+// needs new records. A failure never fails the change: it is logged, and
+// shows in domain health.
+func (h *mailAdminHandlers) publishDomain(r *http.Request, adminID, domain string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), publishTimeout)
+	defer cancel()
+	if !h.DNS.Connected(ctx) {
+		return
+	}
+	_, n, err := h.DNS.PublishMissing(ctx, domain)
+	if err != nil {
+		slog.Default().WarnContext(ctx, "admin: publishing a domain's DNS records failed", "domain", domain, "error", err)
+	}
+	if n > 0 {
+		audit(r, h.Activity, adminID, "dns.publish", domain, "records", n)
+	}
+}
+
+// deleteDKIMRecord deletes a removed key's TXT record. A failure is logged:
+// the key is gone either way, and the record only lingers.
+func deleteDKIMRecord(ctx context.Context, pub *dnspub.Publisher, domain, selector string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
+	defer cancel()
+	if err := pub.DeleteDKIM(ctx, domain, selector); err != nil {
+		slog.Default().WarnContext(ctx, "admin: deleting a removed DKIM key's record failed", "domain", domain, "selector", selector, "error", err)
+	}
+}

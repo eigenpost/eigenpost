@@ -1,5 +1,5 @@
 /**
- * The admin app's Settings pages, one per group (Assistants, Mail, Admin app), one card per setting. Each
+ * The admin app's Settings pages, one per group (Assistants, Mail, DNS, Admin app), one card per setting. Each
  * card's fields start from the value in force, and a save applies at once. Keys and System emails have
  * pages of their own (`keys-section.tsx`, `system-emails-section.tsx`), and the sign-in and add-account
  * lists are on Access. Enter saves a card only once something changed.
@@ -13,6 +13,8 @@ import { Label } from '@eigenpost/ui/components/label'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { AdminLoadError, Page, PageHeader } from '@/sections/admin-shared'
 import { MailServersCard } from '@/sections/settings-mail-servers'
+import { DnsProviderCard } from '@/sections/settings-dns'
+import { CertificatesCard } from '@/sections/settings-certificates'
 import { SaveBar, SaveButton, SettingCard } from '@/sections/settings-card'
 import { same, useSettingSave } from '@/sections/settings-save'
 import { AnswerGroup, LeaveGuard } from '@/sections/access-rows'
@@ -22,11 +24,12 @@ import { useAppInfo } from '@/app-info-state'
 import { useAdminLoad } from '@/use-admin'
 import { useT, type TranslationKey } from '@/i18n'
 
-type SettingsGroup = 'assistants' | 'mail' | 'adminApp'
+type SettingsGroup = 'assistants' | 'mail' | 'dns' | 'adminApp'
 
 const TITLES: Record<SettingsGroup, TranslationKey> = {
   assistants: 'admin.settings.assistants.title',
   mail: 'admin.settings.group.mail',
+  dns: 'admin.dns.page',
   adminApp: 'admin.settings.group.adminApp',
 }
 
@@ -36,6 +39,7 @@ const MAIL_FORMS = { webmail: 'mail-webmail' } as const
 const LEADS = {
   assistants: 'admin.settings.assistants.lead',
   mail: 'admin.settings.mail.description',
+  dns: 'admin.dns.lead',
   adminApp: 'admin.settings.adminHosts.description',
 } as const satisfies Record<SettingsGroup, TranslationKey>
 
@@ -45,6 +49,10 @@ export function AssistantsSettingsSection() {
 
 export function MailSettingsSection() {
   return <SettingsPage group="mail" />
+}
+
+export function DnsSettingsSection() {
+  return <SettingsPage group="dns" />
 }
 
 export function AdminAppSettingsSection() {
@@ -80,7 +88,7 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
     }
   }
 
-  function update<K extends OperatorSettingKey>(key: K, setting: OperatorSettings[K]) {
+  function update<K extends OperatorSettingKey>(key: K, setting: NonNullable<OperatorSettings[K]>) {
     setSaved((previous) => ({ ...previous, [key]: setting }))
   }
 
@@ -103,6 +111,13 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
           onState={reportWebmail}
         />
         <MailServersCard setting={settings.mailServers} onSaved={(next) => update('mailServers', next)} />
+      </>
+    )
+  } else if (settings !== null && group === 'dns') {
+    cards = (
+      <>
+        <DnsProviderCard key={`dns-${JSON.stringify(settings.dns)}`} setting={settings.dns} onSaved={(next) => update('dns', next)} />
+        <CertificatesCard connected={(settings.dns?.value.provider ?? '') !== ''} />
       </>
     )
   } else if (settings !== null) {

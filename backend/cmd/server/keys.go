@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
+	"github.com/eigenpost/webmail/backend/internal/dnscert"
 	"github.com/eigenpost/webmail/backend/internal/importer"
 	"github.com/eigenpost/webmail/backend/internal/provider"
 	"github.com/eigenpost/webmail/backend/internal/push"
@@ -48,7 +49,7 @@ func sealedColumns() []sealedColumn {
 	}
 	return append(out, sealedColumn{Column: push.PrivateKeyColumn, idType: "smallint"}, sealedColumn{Column: provider.SecretColumn, idType: "text"},
 		sealedColumn{Column: settings.SealedColumn, idType: "text"}, sealedColumn{Column: settings.InvitationsSealedColumn, idType: "text"},
-		sealedColumn{Column: importer.PasswordColumn, idType: "text"})
+		sealedColumn{Column: importer.PasswordColumn, idType: "text"}, sealedColumn{Column: dnscert.AccountKeyColumn, idType: "text"})
 }
 
 // runKeysCommand runs `server keys ...` and returns the exit status. Output

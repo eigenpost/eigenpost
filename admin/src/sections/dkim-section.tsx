@@ -2,11 +2,11 @@
  * A domain's Signing keys page: its DKIM keys, the one signing and the spare waiting, with Rotate. The
  * mail server keeps two so rotating never waits on DNS; the spare's record has to be seen by the checks
  * before it can take over, so until then Rotate stays disabled and the record to publish shows on the
- * spare's row.
+ * spare's row. With a DNS provider that published it already, neither is asked of anyone.
  */
 import { useCallback, useState } from 'react'
 import { KeyRoundIcon, RefreshCwIcon, PlusIcon } from 'lucide-react'
-import { ApiError, listDkimKeys, removeDkimKey, rotateDkim } from '@eigenpost/api'
+import { ApiError, getDomainDns, listDkimKeys, removeDkimKey, rotateDkim } from '@eigenpost/api'
 import type { DkimKey } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
 import { DropdownMenuItem } from '@eigenpost/ui/components/dropdown-menu'
@@ -44,6 +44,9 @@ export function DkimSection() {
   const domain = useRouteDomain() ?? ''
   const load = useCallback(() => listDkimKeys(domain), [domain])
   const { data, error, reload } = useAdminLoad(load)
+  // Without a provider this fails (`no_dns_provider`) and the checks alone say what is published.
+  const loadDns = useCallback(() => getDomainDns(domain), [domain])
+  const dns = useAdminLoad(loadDns)
   const [rotated, setRotated] = useState<DkimKey[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<DkimKey | null>(null)
@@ -53,7 +56,12 @@ export function DkimSection() {
   const shown = rotated ?? data
   const keys = shown === null ? null : [...shown].sort((a, b) => rank(a) - rank(b))
   const spare = keys === null ? undefined : spareOf(keys)
-  const unpublished = spare !== undefined && spare.published !== true
+  const providerPublished =
+    spare !== undefined &&
+    (dns.data?.records ?? []).some(
+      (record) => record.type === 'TXT' && record.state === 'published' && record.name.toLowerCase().startsWith(`${spare.selector.toLowerCase()}._domainkey.`),
+    )
+  const unpublished = spare !== undefined && spare.published !== true && !providerPublished
 
   function refresh() {
     setRotated(null)

@@ -31,6 +31,7 @@ func TestBundledLoad(t *testing.T) {
 		AdminPasswordFile: "mox-admin",
 		AdminPassword:     "admin-secret-1",
 		CalendarsURL:      "http://mox:1080/dav/cal/",
+		ACMEDirectory:     LetsEncryptDirectory,
 	}
 	if b != want {
 		t.Errorf("Bundled() = %+v, want %+v", b, want)
@@ -193,5 +194,47 @@ func TestBundledIdentity(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.key) {
 			t.Errorf("identity %s: err = %v, want one naming %s", tc.block, err, tc.key)
 		}
+	}
+}
+
+// Certificates are ordered from Let's Encrypt unless the file names another
+// directory, which must be https.
+func TestBundledACMEDirectory(t *testing.T) {
+	c, err := Parse([]byte(bundledYAML + "  acmeDirectory: https://pebble.example.test:14000/dir\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := c.Bundled(); b.ACMEDirectory != "https://pebble.example.test:14000/dir" {
+		t.Errorf("ACMEDirectory = %q", b.ACMEDirectory)
+	}
+	if _, err := Parse([]byte(bundledYAML + "  acmeDirectory: http://pebble.example.test/dir\n")); err == nil || !strings.Contains(err.Error(), "bundled.acmeDirectory") {
+		t.Errorf("an http directory: %v, want an error naming bundled.acmeDirectory", err)
+	}
+}
+
+// The DNS provider needs the bundled server, and only Cloudflare is known.
+// The admin app's choice wins over the file's, "" turning it off.
+func TestDNSProvider(t *testing.T) {
+	c, err := Parse([]byte(bundledYAML + "dns: {provider: cloudflare}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DNSProvider() != DNSCloudflare || c.FileDNSProvider() != DNSCloudflare || !c.FileSets(KeyDNS) {
+		t.Errorf("DNSProvider = %q, file %q, sets %v", c.DNSProvider(), c.FileDNSProvider(), c.FileSets(KeyDNS))
+	}
+	none := ""
+	if err := c.Apply(Overrides{DNS: &none}); err != nil {
+		t.Fatal(err)
+	}
+	if c.DNSProvider() != "" {
+		t.Errorf("DNSProvider after turning it off = %q", c.DNSProvider())
+	}
+	for _, yaml := range []string{"dns: {provider: cloudflare}\n", bundledYAML + "dns: {provider: route53}\n"} {
+		if _, err := Parse([]byte(yaml)); err == nil || !strings.Contains(err.Error(), "dns") {
+			t.Errorf("%q: %v, want an error naming dns", yaml, err)
+		}
+	}
+	if _, err := NewDNSProvider("other"); err == nil {
+		t.Error("an unknown provider was taken")
 	}
 }

@@ -142,6 +142,50 @@ services:
       interval: 2s
       retries: 30
 
+  # Let's Encrypt's test CA, for the certificates ordered by DNS proof
+  # (internal/dnscert). It looks names up in challtestsrv, where the tests'
+  # fake Cloudflare writes, and checks mox-acme's own certificates on its port
+  # 443 as the real one does. Its certificates live 31 days: a day more than
+  # mox's own renewal margin, which would otherwise order again without end,
+  # and two from the renewal pass's. Its own TLS root goes into pebble-ca.
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.6.0
+    command: ["-config", "/pebble.json", "-dnsserver", "challtestsrv:8053"]
+    environment:
+      # No random waits or refused nonces: they test ACME clients, not this one.
+      PEBBLE_VA_NOSLEEP: "1"
+      PEBBLE_WFE_NONCEREJECT: "0"
+    configs:
+      - source: pebble
+        target: /pebble.json
+    volumes:
+      - pebble-ca:/test/certs
+
+  # The test DNS: TXT and A records set through its management API on 8055,
+  # answered on 8053. No AAAA unless set, so Pebble reaches mox over IPv4.
+  challtestsrv:
+    image: ghcr.io/letsencrypt/pebble-challtestsrv:2.6.0
+    command: ["-defaultIPv4", "", "-defaultIPv6", "", "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", ""]
+
+  # mox as installed, at mail.example.test with its own certificates from
+  # Pebble, so one handed in can be told from them (internal/dnscert).
+  mox-acme:
+    image: ${EIGENPOST_MOX_IMAGE:-eigenpost-mox:sieve}
+    entrypoint: ["sh", "/mox-acme.sh"]
+    environment:
+      MOX_DOCKER: "yes"
+    tmpfs: [/mox]
+    volumes:
+      - ./internal/dnscert/testdata/mox-acme.sh:/mox-acme.sh:ro
+      - pebble-ca:/pebble-ca:ro
+    depends_on:
+      - pebble
+      - challtestsrv
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:1080/admin/"]
+      interval: 2s
+      retries: 30
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -186,6 +230,7 @@ services:
       - ./migrations/0035_device_setup_links.up.sql:/docker-entrypoint-initdb.d/0035.sql:ro
       - ./migrations/0036_data_on_mail_server.up.sql:/docker-entrypoint-initdb.d/0036.sql:ro
       - ./migrations/0037_brand_mark.up.sql:/docker-entrypoint-initdb.d/0037.sql:ro
+      - ./migrations/0038_acme_accounts.up.sql:/docker-entrypoint-initdb.d/0038.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "eigenpost", "-d", "eigenpost"]
       interval: 2s
@@ -203,9 +248,11 @@ services:
       - go-build:/root/.cache/go-build
       - stalwart-shared:/stalwart-shared:ro
       - mox-ca:/mox-ca:ro
+      - pebble-ca:/pebble-ca:ro
     environment:
-      # mox's self-signed certificate beside the system's, so the tests check it as the webmail checks a real one.
-      SSL_CERT_DIR: /etc/ssl/certs:/mox-ca
+      # mox's self-signed certificate beside the system's, so the tests check it as the webmail checks a real one;
+      # and Pebble's, for its ACME directory.
+      SSL_CERT_DIR: /etc/ssl/certs:/mox-ca:/pebble-ca
       EIGENPOST_TEST_STALWART_HOST: stalwart
       EIGENPOST_TEST_STALWART_ADMIN_FILE: /stalwart-shared/admin-secret
       # The moxes above, alike: each test takes whichever is free.
@@ -239,6 +286,10 @@ services:
       EIGENPOST_TEST_IMPORT_USER: bob
       EIGENPOST_TEST_LMTP_PORT: "24"
       EIGENPOST_TEST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost?sslmode=disable
+      # Certificates by DNS proof: the CA, the DNS it reads, and the mox they go to.
+      EIGENPOST_TEST_ACME_DIRECTORY: https://pebble:14000/dir
+      EIGENPOST_TEST_ACME_DNS: challtestsrv
+      EIGENPOST_TEST_ACME_MOX_HOST: mox-acme
     command: ["go", "test", "-race", "-count=1", "-tags", "integration", "./..."]
     depends_on:
       greenmail:
@@ -261,11 +312,32 @@ services:
         condition: service_healthy
       mox-proxied:
         condition: service_healthy
+      challtestsrv:
+        condition: service_started
+      mox-acme:
+        condition: service_healthy
+
+configs:
+  pebble:
+    content: |
+      {"pebble": {
+        "listenAddress": "0.0.0.0:14000",
+        "managementListenAddress": "0.0.0.0:15000",
+        "certificate": "/test/certs/localhost/cert.pem",
+        "privateKey": "/test/certs/localhost/key.pem",
+        "httpPort": 80,
+        "tlsPort": 443,
+        "ocspResponderURL": "",
+        "externalAccountBindingRequired": false,
+        "certificateValidityPeriod": 2678400
+      }}
 
 volumes:
   stalwart-shared:
   # mox's certificate, new every start.
   mox-ca:
+  # Pebble's own TLS root, from its image.
+  pebble-ca:
   # Shared Go caches, created by make.
   go-mod:
     name: eigenpost-go-mod
