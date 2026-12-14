@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -193,14 +194,15 @@ func checkCloudflare(ctx context.Context, token string, client *http.Client, dom
 	if verified.Status != "active" {
 		return nil, nil, &TokenError{Problem: ProblemToken, Err: fmt.Errorf("token is %q", verified.Status)}
 	}
+	zones, err := cf.zones(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	zoneOf := map[string]string{}
 	var ours []string
 	var first cfZone
 	for _, d := range domains {
-		z, err := cf.zoneOf(ctx, d)
-		if err != nil {
-			return nil, nil, err
-		}
+		z := zoneIn(zones, d)
 		zoneOf[d] = z.Name
 		if z.Name != "" && !slices.Contains(ours, z.Name) {
 			if len(ours) == 0 {
@@ -213,13 +215,7 @@ func checkCloudflare(ctx context.Context, token string, client *http.Client, dom
 		return nil, nil, &TokenError{Problem: ProblemNoZone}
 	}
 	warnings := []string{}
-	// One short page: only its total is wanted.
-	var some []cfZone
-	info, err := cf.get(ctx, "/zones?per_page=5", &some)
-	if err != nil {
-		return nil, nil, err
-	}
-	if info.TotalCount > len(ours) {
+	if len(zones) > len(ours) {
 		warnings = append(warnings, WarnMoreZones)
 	}
 	// A token limited to DNS can't read a zone's settings.
@@ -250,22 +246,39 @@ type cfZone struct {
 	Name string `json:"name"`
 }
 
-// zoneOf is the zone that holds name, its zero value for none: of the
-// candidates name and each parent above the top level, the longest the token
-// reaches.
-func (c cfClient) zoneOf(ctx context.Context, name string) (cfZone, error) {
-	labels := strings.Split(name, ".")
-	for i := 0; i < len(labels)-1; i++ {
-		candidate := strings.Join(labels[i:], ".")
-		var found []cfZone
-		if _, err := c.get(ctx, "/zones?"+url.Values{"name": {candidate}}.Encode(), &found); err != nil {
-			return cfZone{}, err
+// zonesPerPage is the most zones Cloudflare lists on one page.
+const zonesPerPage = 50
+
+// zones lists every zone the token reaches, a page at a time: one request
+// for most, where asking zone by zone took one for each name and parent.
+func (c cfClient) zones(ctx context.Context) ([]cfZone, error) {
+	var all []cfZone
+	for page := 1; ; page++ {
+		var some []cfZone
+		info, err := c.get(ctx, "/zones?"+url.Values{"per_page": {strconv.Itoa(zonesPerPage)}, "page": {strconv.Itoa(page)}}.Encode(), &some)
+		if err != nil {
+			return nil, err
 		}
-		if len(found) > 0 {
-			return cfZone{ID: found[0].ID, Name: normalName(found[0].Name)}, nil
+		for _, z := range some {
+			all = append(all, cfZone{ID: z.ID, Name: normalName(z.Name)})
+		}
+		if len(some) == 0 || len(all) >= info.TotalCount {
+			return all, nil
 		}
 	}
-	return cfZone{}, nil
+}
+
+// zoneIn is the zone of zones that holds name, the longest, or the zero
+// value for none.
+func zoneIn(zones []cfZone, name string) cfZone {
+	name = normalName(name)
+	var best cfZone
+	for _, z := range zones {
+		if under(name, z.Name) && len(z.Name) > len(best.Name) {
+			best = z
+		}
+	}
+	return best
 }
 
 // get calls path and decodes the answer's result into out. A refusal (401,
