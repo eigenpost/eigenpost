@@ -3,10 +3,11 @@
  * that fix it right under it, ready to copy, and the mail server's own text folded behind Details.
  * What passed folds into one line; every record the domain needs is under All records, each marked by
  * how its area's check went. With a DNS provider connected, the records come from its zone instead, each
- * published, wrong, missing or manual, with Fix and Fix all.
+ * published, wrong, missing or manual, with Fix and Fix all. Either way the zone's records download as a zone file.
  */
 import { useCallback, useState, type ReactNode } from 'react'
-import { fixDomainDns, getDomainDns, getDomainRecords } from '@eigenpost/api'
+import { DownloadIcon } from 'lucide-react'
+import { dnsZoneFileUrl, downloadAuthorizedFile, fixDomainDns, getDomainDns, getDomainRecords } from '@eigenpost/api'
 import type { DnsRecord, DnsRecordState, DomainCheck, DomainDns } from '@eigenpost/api/types'
 import { REQUIRED, failing, noDnsProvider, type CheckState } from '@/sections/domain-checks'
 import { Button } from '@eigenpost/ui/components/button'
@@ -145,7 +146,10 @@ export function DomainHealth({ domain, state, status }: { domain: string; state:
       {dns.data !== null && <ProviderRecords key={`${domain}-${dns.loadedAt?.getTime()}`} domain={domain} loaded={dns.data} />}
       {dns.data === null && (
         <section className="flex flex-col gap-3" aria-labelledby="domain-records">
-          <SectionHeading id="domain-records" title={t('admin.records.title')} />
+          <SectionHeading id="domain-records" title={t('admin.records.title')}>
+            {/* Without a provider the server finds the zone itself; the domain names it. */}
+            <ZoneFileButton zone={domain} disabled={!dnsSettled} />
+          </SectionHeading>
           {dns.error !== null && !noDnsProvider(dns.error) && (
             <Notice
               tone="danger"
@@ -179,6 +183,37 @@ export function DomainHealth({ domain, state, status }: { domain: string; state:
         </section>
       )}
     </>
+  )
+}
+
+/** The zone's records as a BIND zone file, to import at any DNS host. */
+function ZoneFileButton({ zone, disabled = false }: { zone: string; disabled?: boolean }) {
+  const t = useT()
+  const notify = useNotify()
+  const offlineReason = useOfflineReason()
+  const [busy, setBusy] = useState(false)
+  return (
+    <UnavailableIf reason={offlineReason}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled || busy}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            await downloadAuthorizedFile(dnsZoneFileUrl(zone), `${zone}.zone`)
+          } catch (err) {
+            notify({ tone: 'danger', text: adminErrorText(err, 'admin.dns.zoneFileFailed') })
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <DownloadIcon data-icon="inline-start" />
+        {t('admin.dns.zoneFile')}
+      </Button>
+    </UnavailableIf>
   )
 }
 
@@ -422,6 +457,7 @@ function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns
         title={t('admin.records.title')}
         count={records.length > 0 ? t('admin.dns.publishedOf', { published: formatCount(published), total: formatCount(records.length) }) : undefined}
       >
+        <ZoneFileButton zone={withoutTrailingDot(answer.zone)} />
         {fixable.length > 0 && (
           <UnavailableIf reason={offlineReason}>
             <Button type="button" variant="outline" size="sm" disabled={fixing !== null} onClick={() => setConfirming('all')}>

@@ -283,6 +283,7 @@ export {
   rotateDkim,
   removeDkimKey,
   getDomainDns,
+  dnsZoneFileUrl,
   fixDomainDns,
   listCertificates,
   addCertificate,

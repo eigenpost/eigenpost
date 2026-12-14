@@ -615,6 +615,12 @@ export async function fixDomainDns(
   return { zone: body.zone, records: (body.records ?? []).map((record) => ({ ...record, found: record.found ?? [] })) }
 }
 
+/** GET /api/v1/admin/dns/zones/{zone}/file: the zone's records as a BIND zone file, with or without a
+ * provider. Saved through `downloadAuthorizedFile`, since it needs the access token. */
+export function dnsZoneFileUrl(zone: string, baseUrl: string = DEFAULT_BASE_URL): string {
+  return `${baseUrl}${ADMIN}/dns/zones/${part(zone)}/file`
+}
+
 /** GET /api/v1/admin/certificates: the certificates ordered by DNS proof; `409 no_dns_provider` without one. */
 export async function listCertificates(baseUrl: string = DEFAULT_BASE_URL): Promise<DnsCertificate[]> {
   const response = await call('/certificates', { method: 'GET' }, baseUrl)

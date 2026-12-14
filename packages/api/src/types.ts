@@ -1818,7 +1818,11 @@ export interface AdminHostsSetting {
 }
 
 /** The DNS provider Eigenpost publishes its records with; `""` for none. */
-export type DnsProvider = 'cloudflare' | ''
+export type DnsProvider = 'cloudflare' | 'hetzner' | 'route53' | 'digitalocean' | 'desec' | 'rfc2136' | ''
+
+/** A provider's plain settings: `route53` `accessKeyId` and `region`; `rfc2136` `server` (host:port),
+ * `keyName` and `keyAlgorithm`; the others none. */
+export type DnsFields = Record<string, string>
 
 /** Saved anyway: the token reaches zones the server has no domain in, or can change more than DNS. */
 export type DnsWarning = 'more_zones' | 'more_than_dns'
@@ -1826,17 +1830,20 @@ export type DnsWarning = 'more_zones' | 'more_than_dns'
 /** Why `PUT settings/dns` refused the token (`422 dns_token_failed`). */
 export type DnsTokenProblem = 'token' | 'unreachable' | 'no_zone'
 
-/** `dns` (bundled only): the token is sealed and never answered. */
+/** `dns` (bundled only): the token (the provider's one secret) is sealed and never answered. */
 export interface DnsSetting {
   provider: DnsProvider
+  fields: DnsFields
   tokenSet: boolean
   zones: string[]
   warnings: DnsWarning[]
 }
 
-/** `PUT settings/dns`: `token` left out keeps the stored one. */
+/** `PUT settings/dns`: `token` left out keeps the stored one, only while `provider` stays the same.
+ * A refused field is named `fields.<name>`. */
 export interface DnsSettingUpdate {
   provider: DnsProvider
+  fields: DnsFields
   token?: string
 }
 

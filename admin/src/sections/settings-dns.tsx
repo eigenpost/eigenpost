@@ -1,10 +1,10 @@
 /**
- * The DNS provider Eigenpost publishes its records with: the provider, its API token (sealed, never shown
- * again), what saving it found, and Disconnect. Saving checks the token first.
+ * The DNS provider Eigenpost publishes its records with: the provider, its plain fields, its one secret (sealed,
+ * never shown again), what saving it found, and Disconnect. Saving checks the provider first.
  */
 import { useId, useState } from 'react'
 import { ApiError, getSettings, resetSetting } from '@eigenpost/api'
-import type { DnsProvider, DnsSetting, DnsTokenProblem, DnsWarning, Setting } from '@eigenpost/api/types'
+import type { DnsFields, DnsProvider, DnsSetting, DnsTokenProblem, DnsWarning, Setting } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
@@ -20,12 +20,54 @@ import { adminErrorText } from '@/use-admin'
 import { useT, type TranslationKey } from '@/i18n'
 
 const NO_DNS: Setting<DnsSetting> = {
-  value: { provider: '', tokenSet: false, zones: [], warnings: [] },
+  value: { provider: '', fields: {}, tokenSet: false, zones: [], warnings: [] },
   source: 'default',
   fileSet: false,
 }
 
-const PROVIDERS = [{ value: 'cloudflare', label: 'Cloudflare' }] as const
+type Provider = Exclude<DnsProvider, ''>
+
+const KEY_ALGORITHMS = ['hmac-sha256', 'hmac-sha512', 'hmac-sha384', 'hmac-sha224', 'hmac-sha1'].map((value) => ({ value, label: value }))
+
+/** Each provider's brand, plain fields with their defaults, and what its one secret is called. The one
+ * without a brand is your own server (RFC 2136). */
+const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string; label: TranslationKey; initial: string }>; secret: TranslationKey; secretSet: TranslationKey }> = {
+  cloudflare: { brand: 'Cloudflare', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
+  hetzner: { brand: 'Hetzner', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
+  route53: {
+    brand: 'Amazon Route 53',
+    fields: [
+      { name: 'accessKeyId', label: 'admin.dns.field.accessKeyId', initial: '' },
+      { name: 'region', label: 'admin.dns.field.region', initial: 'us-east-1' },
+    ],
+    secret: 'admin.dns.secretAccessKey',
+    secretSet: 'admin.dns.keySet',
+  },
+  digitalocean: { brand: 'DigitalOcean', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
+  desec: { brand: 'deSEC', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
+  rfc2136: {
+    fields: [
+      { name: 'server', label: 'admin.dns.field.server', initial: '' },
+      { name: 'keyName', label: 'admin.dns.field.keyName', initial: '' },
+      { name: 'keyAlgorithm', label: 'admin.dns.field.keyAlgorithm', initial: 'hmac-sha256' },
+    ],
+    secret: 'admin.dns.tsigKey',
+    secretSet: 'admin.dns.keySet',
+  },
+}
+
+const PROVIDER_ORDER = Object.keys(PROVIDERS) as Provider[]
+
+function isProvider(value: unknown): value is Provider {
+  return typeof value === 'string' && Object.hasOwn(PROVIDERS, value)
+}
+
+/** A provider's fields: the stored ones for the stored provider, else its defaults. */
+function fieldsFor(provider: Provider, stored: DnsSetting): DnsFields {
+  return Object.fromEntries(
+    PROVIDERS[provider].fields.map((field) => [field.name, (provider === stored.provider ? stored.fields[field.name] : undefined) ?? field.initial]),
+  )
+}
 
 const PROBLEM_TEXT = {
   token: 'admin.dns.problem.token',
@@ -45,9 +87,15 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
   const offlineReason = useOfflineReason()
   const stored = setting.value
   const connected = stored.provider !== ''
-  const [provider, setProvider] = useState<Exclude<DnsProvider, ''>>(stored.provider === '' ? 'cloudflare' : stored.provider)
+  // Not connected, the picker starts on Cloudflare; that alone is no change.
+  const initial: Provider = stored.provider === '' ? 'cloudflare' : stored.provider
+  const [provider, setProvider] = useState<Provider>(initial)
+  const [fields, setFields] = useState<DnsFields>(() => fieldsFor(provider, stored))
   const [token, setToken] = useState('')
   const [replacing, setReplacing] = useState(!stored.tokenSet)
+  const label = (choice: Provider) => PROVIDERS[choice].brand ?? t('admin.dns.provider.rfc2136')
+  const providerItems = PROVIDER_ORDER.map((value) => ({ value, label: label(value) }))
+  const kind = PROVIDERS[provider]
   const [disconnecting, setDisconnecting] = useState(false)
   const title = t('admin.dns.title')
   const { save, busy, error, field } = useSettingSave('dns', title, onSaved, (err) =>
@@ -55,15 +103,15 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
       ? t(PROBLEM_TEXT[err.problem])
       : adminErrorText(err, 'admin.settings.saveFailed'),
   )
-  // A new token is the only change while Cloudflare is the one provider.
-  const dirty = token.trim() !== ''
+  const trimmed = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()]))
+  const dirty = provider !== initial || token.trim() !== '' || JSON.stringify(trimmed) !== JSON.stringify(fieldsFor(provider, stored))
 
   return (
     <form
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        if (dirty) void save({ provider, token: token.trim() })
+        if (dirty) void save({ provider, fields: trimmed, ...(token.trim() === '' ? {} : { token: token.trim() }) })
       }}
     >
       <LeaveGuard dirty={dirty && !busy} />
@@ -75,7 +123,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
         unset={!connected}
         error={error}
         errorField={field}
-        fieldId={(name) => (name === 'token' ? `${id}-token` : undefined)}
+        fieldId={(name) => (name === 'token' || name.startsWith('fields.') ? `${id}-${name}` : undefined)}
         footer={
           <>
             <SaveButton busy={busy} dirty={dirty} />
@@ -94,17 +142,22 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
             <Label htmlFor={`${id}-provider`}>{t('admin.dns.provider')}</Label>
             <Select
               value={provider}
-              items={PROVIDERS}
+              items={providerItems}
               disabled={busy}
               onValueChange={(next) => {
-                if (next === 'cloudflare') setProvider(next)
+                if (!isProvider(next) || next === provider) return
+                setProvider(next)
+                setFields(fieldsFor(next, stored))
+                setToken('')
+                // Another provider needs its own secret; back on the stored one, the stored secret stands.
+                setReplacing(next !== stored.provider || !stored.tokenSet)
               }}
             >
               <SelectTrigger id={`${id}-provider`} className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {PROVIDERS.map((choice) => (
+                {providerItems.map((choice) => (
                   <SelectItem key={choice.value} value={choice.value}>
                     {choice.label}
                   </SelectItem>
@@ -112,8 +165,48 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
               </SelectContent>
             </Select>
           </div>
+          {kind.fields.map((spec) => (
+            <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor={`${id}-fields.${spec.name}`}>{t(spec.label)}</Label>
+              {spec.name === 'keyAlgorithm' ? (
+                <Select
+                  value={fields[spec.name] ?? spec.initial}
+                  items={KEY_ALGORITHMS}
+                  disabled={busy}
+                  onValueChange={(next) => {
+                    if (typeof next === 'string') setFields((current) => ({ ...current, [spec.name]: next }))
+                  }}
+                >
+                  <SelectTrigger id={`${id}-fields.${spec.name}`} className="w-full" aria-invalid={field === `fields.${spec.name}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {KEY_ALGORITHMS.map((choice) => (
+                      <SelectItem key={choice.value} value={choice.value}>
+                        {choice.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id={`${id}-fields.${spec.name}`}
+                  dir="ltr"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={fields[spec.name] ?? ''}
+                  disabled={busy}
+                  aria-invalid={field === `fields.${spec.name}`}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setFields((current) => ({ ...current, [spec.name]: value }))
+                  }}
+                />
+              )}
+            </div>
+          ))}
           <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={`${id}-token`}>{t('admin.dns.token')}</Label>
+            <Label htmlFor={`${id}-token`}>{t(kind.secret)}</Label>
             {replacing ? (
               <div className="flex gap-2">
                 <Input
@@ -127,7 +220,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
                   aria-invalid={field === 'token'}
                   onChange={(event) => setToken(event.target.value)}
                 />
-                {stored.tokenSet && (
+                {stored.tokenSet && provider === stored.provider && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -144,7 +237,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
             ) : (
               <div className="flex h-8 items-center gap-3 pointer-coarse:h-11">
                 <span id={`${id}-token`} className="flex-1 text-sm text-muted-foreground">
-                  {t('admin.dns.tokenSet')}
+                  {t(kind.secretSet)}
                 </span>
                 <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setReplacing(true)}>
                   {t('admin.providers.replace')}
@@ -164,7 +257,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
       </SettingCard>
       <ConfirmDialog
         open={disconnecting}
-        title={t('admin.dns.disconnectTitle', { provider: PROVIDERS.find((choice) => choice.value === stored.provider)?.label ?? stored.provider })}
+        title={t('admin.dns.disconnectTitle', { provider: isProvider(stored.provider) ? label(stored.provider) : stored.provider })}
         confirm={t('admin.dns.disconnect')}
         failed="admin.dns.disconnectFailed"
         onConfirm={async () => {
