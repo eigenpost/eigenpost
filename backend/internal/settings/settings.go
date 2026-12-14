@@ -288,10 +288,14 @@ func (s *Store) entry(key string) Entry {
 		case dashboard:
 			v = value.(DNS)
 			v.TokenSet = v.Provider != "" && (s.stored[key].Sealed != nil || s.env(DNSTokenEnv) != "")
-		case s.file.FileDNSProvider() != "":
-			v = DNS{Provider: s.file.FileDNSProvider(), TokenSet: s.env(DNSTokenEnv) != ""}
+		case s.file.FileDNS().Provider != "":
+			f := s.file.FileDNS()
+			v = DNS{Provider: f.Provider, Fields: f.Fields, TokenSet: s.env(DNSTokenEnv) != ""}
 		}
 		v.Zones, v.Warnings = orEmpty(v.Zones), orEmpty(v.Warnings)
+		if v.Fields == nil {
+			v.Fields = map[string]string{}
+		}
 		value = v
 	case config.KeyAccess:
 		// Every rule in force, built-in ones filled in.
@@ -452,7 +456,7 @@ func (s *Store) Delete(ctx context.Context, key string) (Entry, error) {
 	if err := s.file.Check(o); err != nil {
 		return Entry{}, err
 	}
-	if key == config.KeyDNS && s.file.FileDNSProvider() != "" {
+	if key == config.KeyDNS && s.file.FileDNS().Provider != "" {
 		// Disconnecting must disconnect, even from the file's provider.
 		if err := s.rows.PutSetting(ctx, Row{Key: key, Value: json.RawMessage(`{"provider":""}`)}); err != nil {
 			return Entry{}, fmt.Errorf("settings: save: %w", err)

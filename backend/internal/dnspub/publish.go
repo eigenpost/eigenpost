@@ -204,8 +204,12 @@ func (p *Publisher) change(ctx context.Context, domain string, which func(Status
 	if err != nil {
 		return DomainStatus{}, 0, err
 	}
+	// Addresses first: a DNS server may refuse an MX or SRV naming a host
+	// in its zone that has none.
+	order := slices.Clone(states)
+	slices.SortStableFunc(order, func(a, b Status) int { return cmp.Compare(notAddress(a), notAddress(b)) })
 	changed, first := 0, error(nil)
-	for _, s := range states {
+	for _, s := range order {
 		if !which(s) {
 			continue
 		}
@@ -226,6 +230,13 @@ func (p *Publisher) change(ctx context.Context, domain string, which func(Status
 		return DomainStatus{}, changed, cmp.Or(first, err)
 	}
 	return DomainStatus{Zone: zone, Records: states}, changed, first
+}
+
+func notAddress(s Status) int {
+	if s.Type == "A" || s.Type == "AAAA" {
+		return 0
+	}
+	return 1
 }
 
 // apply deletes the wrong records at s's name, never one of needed, and adds
@@ -290,23 +301,7 @@ func (p *Publisher) PublishAll(ctx context.Context) ([]Group, error) {
 	if err != nil {
 		return out, err
 	}
-	var needed []Record
-	for _, d := range names {
-		if lines, err := p.Server.DomainRecords(ctx, d); err == nil {
-			hosts = append(hosts, MailHosts(Needed(d, Lines(lines), nil, nil))...)
-		}
-	}
-	for _, h := range hosts {
-		h = normalName(h)
-		if slices.ContainsFunc(names, func(d string) bool { return under(h, d) }) {
-			continue
-		}
-		for _, ip := range p.addresses(ctx) {
-			if r := Address(h, ip); !slices.Contains(needed, r) {
-				needed = append(needed, r)
-			}
-		}
-	}
+	needed := p.looseAddresses(ctx, names, hosts)
 	if len(needed) == 0 {
 		return out, nil
 	}
@@ -330,6 +325,30 @@ func (p *Publisher) PublishAll(ctx context.Context) ([]Group, error) {
 		g.Err = cmp.Or(g.Err, err)
 	}
 	return append(out, g), nil
+}
+
+// looseAddresses are the addresses of the hosts under none of domains: of
+// hosts, and of the hosts the domains' MX records point at.
+func (p *Publisher) looseAddresses(ctx context.Context, domains, hosts []string) []Record {
+	hosts = slices.Clone(hosts)
+	for _, d := range domains {
+		if lines, err := p.Server.DomainRecords(ctx, d); err == nil {
+			hosts = append(hosts, MailHosts(Needed(d, Lines(lines), nil, nil))...)
+		}
+	}
+	var needed []Record
+	for _, h := range hosts {
+		h = normalName(h)
+		if slices.ContainsFunc(domains, func(d string) bool { return under(h, d) }) {
+			continue
+		}
+		for _, ip := range p.addresses(ctx) {
+			if r := Address(h, ip); !slices.Contains(needed, r) {
+				needed = append(needed, r)
+			}
+		}
+	}
+	return needed
 }
 
 // DeleteDKIM deletes the TXT records at a removed key's selector, which are

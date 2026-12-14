@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/dnspub/cftest"
@@ -33,7 +36,7 @@ func testPublisher(server *mailadmin.Mox, cf *cftest.Server, connected func() bo
 			if !connected() {
 				return nil, nil
 			}
-			return dnspub.New(config.DNSCloudflare, "cf-token", cf.Client())
+			return dnspub.New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", cf.Client())
 		},
 		Server: server,
 		Addresses: func(context.Context) publicaddr.Addresses {
@@ -102,6 +105,35 @@ func TestMailAdminDNS(t *testing.T) {
 	}
 	f.expect("POST", "/api/v1/admin/domains/example.org/dns", nil, 200, "")
 	f.expect("GET", "/api/v1/admin/domains/example.com/dns", nil, 404, "not_found")
+}
+
+// A zone's file holds the records whose names are in it, the mail host's in
+// its own zone; a zone holding none is 404.
+func TestMailAdminZoneFile(t *testing.T) {
+	t.Parallel()
+	f, _ := newDNSMailFixture(t, true)
+	f.expect("POST", "/api/v1/admin/domains", map[string]string{"domain": "example.org"}, 201, "")
+	get := func(zone string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/api/v1/admin/dns/zones/"+zone+"/file", nil)
+		req = req.WithContext(withUserContext(req.Context(), auth.User{ID: adminID}))
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := get("example.org")
+	body := rec.Body.String()
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "text/dns" ||
+		rec.Header().Get("Content-Disposition") != `attachment; filename="example.org.zone"` ||
+		!strings.Contains(body, "$ORIGIN example.org.\n") || !strings.Contains(body, "_dmarc\tIN\tTXT\t\"v=DMARC1;p=reject\"\n") ||
+		strings.Contains(body, "mail.example.net\tIN\tA") {
+		t.Errorf("example.org = %d %v\n%s", rec.Code, rec.Header(), body)
+	}
+	if rec := get("example.net"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "mail\tIN\tA\t192.0.2.1\n") {
+		t.Errorf("example.net = %d\n%s", rec.Code, rec.Body)
+	}
+	if rec := get("example.com"); rec.Code != 404 || !strings.Contains(rec.Body.String(), `"not_found"`) {
+		t.Errorf("a zone holding none = %d %s", rec.Code, rec.Body)
+	}
 }
 
 // Without a provider the routes answer 409 and adding a domain publishes
@@ -179,10 +211,10 @@ func newDNSSettingsFixture(t *testing.T, zones ...string) (*settingsFixture, *cf
 	cf.Token = "cf-token"
 	f.handler = NewSettingsAdminHandlers(SettingsAdmin{
 		Auth: &mailAdminAuth{}, Settings: f.store, Activity: f.activity, AdminHosts: mox.SetAdminHosts,
-		DNSCheck: func(ctx context.Context, provider, token string) ([]string, []string, error) {
-			return dnspub.CheckToken(ctx, provider, token, cf.Client(), []string{"example.com"})
+		DNSCheck: func(ctx context.Context, dns config.DNS, token string) ([]string, []string, error) {
+			return dnspub.CheckToken(ctx, dns, token, cf.Client(), []string{"example.com"})
 		},
-		DNS: testPublisher(mox, cf, func() bool { return f.cfg.DNSProvider() != "" }),
+		DNS: testPublisher(mox, cf, func() bool { return f.cfg.DNS().Provider != "" }),
 	})
 	return f, cf
 }
@@ -222,8 +254,18 @@ func TestSettingsAdminDNS(t *testing.T) {
 	}
 	// The kept token is checked again when none is sent.
 	f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare","tokenSet":true}`, 200, "")
+	// Another provider's fields are checked first, and it doesn't take the kept token.
+	for body, field := range map[string]string{
+		`{"provider":"route53","fields":{}}`:                                            "fields.accessKeyId",
+		`{"provider":"route53","fields":{"accessKeyId":"AKIAEXAMPLE00000","zone":"x"}}`: "fields.zone",
+		`{"provider":"route53","fields":{"accessKeyId":"AKIAEXAMPLE00000"}}`:            "token",
+	} {
+		if out := f.expect("PUT", "/api/v1/admin/settings/dns", body, 400, "invalid_request"); out["field"] != field {
+			t.Errorf("%s: field %v, want %s", body, out["field"], field)
+		}
+	}
 	f.expect("DELETE", "/api/v1/admin/settings/dns", "", 200, "")
-	if f.cfg.DNSProvider() != "" || len(cf.At("_dmarc.example.com", "TXT")) != 1 {
+	if f.cfg.DNS().Provider != "" || len(cf.At("_dmarc.example.com", "TXT")) != 1 {
 		t.Error("disconnecting didn't disconnect, or removed records")
 	}
 	lines := f.activity.lines()
@@ -243,7 +285,7 @@ func TestSettingsAdminDNSNoZone(t *testing.T) {
 	t.Parallel()
 	f, _ := newDNSSettingsFixture(t, "example.net")
 	out := f.expect("PUT", "/api/v1/admin/settings/dns", `{"provider":"cloudflare","token":"cf-token"}`, 422, "dns_token_failed")
-	if out["problem"] != "no_zone" || f.cfg.DNSProvider() != "" {
+	if out["problem"] != "no_zone" || f.cfg.DNS().Provider != "" {
 		t.Errorf("no zone = %v", out)
 	}
 }

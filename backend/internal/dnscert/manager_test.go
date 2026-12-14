@@ -62,7 +62,7 @@ func newFixture(t *testing.T) *fixture {
 	f.m = &Manager{
 		Directory: "https://acme.example.net/directory", Server: server, Background: t.Context(),
 		Connect: func(context.Context) (dnspub.Provider, error) {
-			return dnspub.New(config.DNSCloudflare, "cf-token", f.cf.Client())
+			return dnspub.New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", f.cf.Client())
 		},
 		Order: func(_ context.Context, names []string) (string, string, error) {
 			f.mu.Lock()
@@ -163,7 +163,7 @@ func TestProof(t *testing.T) {
 	t.Parallel()
 	cf := cftest.New(t, "example.com")
 	cf.Add("example.com", cftest.Record{Type: "TXT", Name: "_acme-challenge.example.com", Content: `"someone-else"`})
-	prov, err := dnspub.New(config.DNSCloudflare, "cf-token", cf.Client())
+	prov, err := dnspub.New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", cf.Client())
 	if err != nil {
 		t.Fatal(err)
 	}

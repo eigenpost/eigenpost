@@ -48,7 +48,7 @@ func newCertificatesFixture(t *testing.T, connected bool) (*mailAdminFixture, *d
 			if !connected {
 				return nil, nil
 			}
-			return dnspub.New(config.DNSCloudflare, "cf-token", cf.Client())
+			return dnspub.New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", cf.Client())
 		},
 		Order: func(_ context.Context, names []string) (string, string, error) { return selfSignedPEM(names) },
 	}

@@ -12,36 +12,46 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
+	"github.com/eigenpost/webmail/backend/internal/settings"
 )
 
-// DNSTokenCheck checks a DNS provider's token before it is saved: the zones
-// it reaches that hold the server's domains, and what to warn about. A token
-// that can't be saved is a *dnspub.TokenError.
-type DNSTokenCheck func(ctx context.Context, provider, token string) (zones, warnings []string, err error)
+// DNSTokenCheck checks a DNS provider and its token before they are saved:
+// the zones it reaches that hold the server's domains, and what to warn
+// about. One that can't be saved is a *dnspub.TokenError.
+type DNSTokenCheck func(ctx context.Context, dns config.DNS, token string) (zones, warnings []string, err error)
 
 // publishTimeout bounds publishing after a change: the change is made
 // already, and what didn't go out shows in domain health.
 const publishTimeout = time.Minute
 
-// putDNS checks the token, sent or kept, before the provider is saved, then
-// publishes what is missing.
+// putDNS checks the provider with its token, sent or kept, before it is
+// saved, then publishes what is missing. A kept token stays only with its
+// provider.
 func (d SettingsAdmin) putDNS(w http.ResponseWriter, r *http.Request, adminID string, body []byte) {
 	var sent struct {
-		Provider string  `json:"provider"`
-		Token    *string `json:"token"`
+		Provider string            `json:"provider"`
+		Fields   map[string]string `json:"fields"`
+		Token    *string           `json:"token"`
 	}
 	if err := json.Unmarshal(body, &sent); err != nil {
 		writeInvalid(w, config.KeyDNS, "not a valid value")
 		return
 	}
-	if _, err := config.NewDNSProvider(sent.Provider); err != nil {
+	dns, err := config.NewDNS(sent.Provider, sent.Fields)
+	if err != nil {
+		writeSettingError(w, r, err)
+		return
+	}
+	current, err := d.Settings.Get(config.KeyDNS)
+	if err != nil {
 		writeSettingError(w, r, err)
 		return
 	}
 	token := ""
-	if sent.Token != nil {
+	switch {
+	case sent.Token != nil:
 		token = *sent.Token
-	} else {
+	case current.Value.(settings.DNS).Provider == dns.Provider:
 		kept, err := d.Settings.DNSToken()
 		if err != nil {
 			writeInternalError(w, r, err)
@@ -57,7 +67,7 @@ func (d SettingsAdmin) putDNS(w http.ResponseWriter, r *http.Request, adminID st
 		writeInternalError(w, r, errors.New("api: no DNS token check"))
 		return
 	}
-	zones, warnings, err := d.DNSCheck(r.Context(), sent.Provider, token)
+	zones, warnings, err := d.DNSCheck(r.Context(), dns, token)
 	var failed *dnspub.TokenError
 	switch {
 	case errors.As(err, &failed):
@@ -70,7 +80,7 @@ func (d SettingsAdmin) putDNS(w http.ResponseWriter, r *http.Request, adminID st
 		writeInternalError(w, r, err)
 		return
 	}
-	kept := map[string]any{"provider": sent.Provider, "zones": zones, "warnings": warnings}
+	kept := map[string]any{"provider": dns.Provider, "fields": dns.Fields, "zones": zones, "warnings": warnings}
 	if sent.Token != nil {
 		kept["token"] = token
 	}
@@ -147,6 +157,33 @@ func (h *mailAdminHandlers) domainDNS(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
+}
+
+// zoneFile answers a zone's records as a BIND zone file, with or without a
+// provider.
+func (h *mailAdminHandlers) zoneFile(w http.ResponseWriter, r *http.Request, _ string) {
+	zone := normalDomain(r.PathValue("zone"))
+	if zone == "" {
+		writeMailAdminError(w, r, mailadmin.ErrNotFound)
+		return
+	}
+	files, err := h.DNS.ZoneFiles(r.Context(), time.Now())
+	if err != nil {
+		writeDNSError(w, r, err)
+		return
+	}
+	data, ok := files[zone]
+	if !ok {
+		writeMailAdminError(w, r, mailadmin.ErrNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/dns")
+	// Only a zone holding the server's names gets here: no quote is in it.
+	w.Header().Set("Content-Disposition", `attachment; filename="`+zone+`.zone"`)
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(data); err != nil {
+		logMailError(r, "zone_file_write", err)
+	}
 }
 
 // fixDNS publishes one record, or every missing and wrong one, deleting

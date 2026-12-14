@@ -142,6 +142,36 @@ services:
       interval: 2s
       retries: 30
 
+  # A real BIND for the rfc2136 provider (internal/dnscert): primary for
+  # example.test, its zone copied in so dynamic updates can write it.
+  bind:
+    image: internetsystemsconsortium/bind9:9.20
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        cp /bind-test/example.test.zone /var/lib/bind/ &&
+        chown bind /var/lib/bind/example.test.zone &&
+        exec named -g -u bind -c /bind-test/named.conf
+    volumes:
+      - ./internal/dnscert/testdata/bind:/bind-test:ro
+
+  # A second Pebble that reads the proofs from BIND. It shares the first's
+  # network, so it answers as pebble (the name its TLS certificate holds) on
+  # its own ports, 14001 and 15001.
+  pebble-bind:
+    image: ghcr.io/letsencrypt/pebble:2.6.0
+    command: ["-config", "/pebble.json", "-dnsserver", "bind:53"]
+    network_mode: "service:pebble"
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"
+      PEBBLE_WFE_NONCEREJECT: "0"
+    configs:
+      - source: pebble-bind
+        target: /pebble.json
+    depends_on:
+      - pebble
+      - bind
+
   # Let's Encrypt's test CA, for the certificates ordered by DNS proof
   # (internal/dnscert). It looks names up in challtestsrv, where the tests'
   # fake Cloudflare writes, and checks mox-acme's own certificates on its port
@@ -290,6 +320,10 @@ services:
       EIGENPOST_TEST_ACME_DIRECTORY: https://pebble:14000/dir
       EIGENPOST_TEST_ACME_DNS: challtestsrv
       EIGENPOST_TEST_ACME_MOX_HOST: mox-acme
+      # The same through rfc2136: the DNS server, its key, and the CA that reads it.
+      EIGENPOST_TEST_BIND_SERVER: bind:53
+      EIGENPOST_TEST_BIND_KEY: oxYb6MiFco7aXBNAMcqGlFRIDo/al2qE4Vz/v0/q7fc=
+      EIGENPOST_TEST_BIND_ACME_DIRECTORY: https://pebble:14001/dir
     command: ["go", "test", "-race", "-count=1", "-tags", "integration", "./..."]
     depends_on:
       greenmail:
@@ -316,6 +350,8 @@ services:
         condition: service_started
       mox-acme:
         condition: service_healthy
+      pebble-bind:
+        condition: service_started
 
 configs:
   pebble:
@@ -330,6 +366,18 @@ configs:
         "ocspResponderURL": "",
         "externalAccountBindingRequired": false,
         "certificateValidityPeriod": 2678400
+      }}
+  pebble-bind:
+    content: |
+      {"pebble": {
+        "listenAddress": "0.0.0.0:14001",
+        "managementListenAddress": "0.0.0.0:15001",
+        "certificate": "/test/certs/localhost/cert.pem",
+        "privateKey": "/test/certs/localhost/key.pem",
+        "httpPort": 80,
+        "tlsPort": 443,
+        "ocspResponderURL": "",
+        "externalAccountBindingRequired": false
       }}
 
 volumes:

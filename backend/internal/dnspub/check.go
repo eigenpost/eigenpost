@@ -2,6 +2,7 @@ package dnspub
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/libdns/libdns"
 
 	"github.com/eigenpost/webmail/backend/internal/config"
 )
@@ -46,15 +49,72 @@ func (e *TokenError) Unwrap() error { return e.Err }
 // cloudflareAPI is Cloudflare's API, where libdns/cloudflare goes too.
 const cloudflareAPI = "https://api.cloudflare.com/client/v4"
 
-// CheckToken checks a token before it is saved: that the provider takes it,
+// CheckToken checks a provider before it is saved: that it takes the token,
 // and that it reaches the zone of at least one of domains. It answers the
-// zones it reaches that hold one of domains, sorted, and what to warn about: zones holding none of
-// domains, and a token that can change more than DNS. A token that can't be
+// zones it reaches that hold one of domains, sorted, and what to warn about:
+// zones holding none of domains, where the provider lists its zones, and a
+// Cloudflare token that can change more than DNS. A provider that can't be
 // saved is a *TokenError.
-func CheckToken(ctx context.Context, provider, token string, client *http.Client, domains []string) (zones, warnings []string, err error) {
-	if provider != config.DNSCloudflare {
-		return nil, nil, fmt.Errorf("dnspub: unknown provider %q", provider)
+func CheckToken(ctx context.Context, d config.DNS, token string, client *http.Client, domains []string) (zones, warnings []string, err error) {
+	if d.Provider == config.DNSCloudflare {
+		return checkCloudflare(ctx, token, client, domains)
 	}
+	prov, err := New(d, token, client)
+	if err != nil {
+		return nil, nil, err
+	}
+	return checkSOA(ctx, prov.(*soaProvider), domains)
+}
+
+// checkSOA checks a provider whose zones are found by SOA: one it answers
+// for, by reading its records, is one it reaches.
+func checkSOA(ctx context.Context, p *soaProvider, domains []string) (zones, warnings []string, err error) {
+	var ours []string
+	var refused error
+	for _, d := range domains {
+		zone, err := soaZone(ctx, p.server, d)
+		if err != nil {
+			return nil, nil, &TokenError{Problem: ProblemUnreachable, Err: err}
+		}
+		if zone == "" || slices.Contains(ours, zone) {
+			continue
+		}
+		if _, err := p.GetRecords(ctx, zone); err != nil {
+			if unreachable(err) {
+				return nil, nil, &TokenError{Problem: ProblemUnreachable, Err: err}
+			}
+			refused = cmp.Or(refused, err)
+			continue
+		}
+		ours = append(ours, zone)
+	}
+	switch {
+	case len(ours) == 0 && refused != nil:
+		return nil, nil, &TokenError{Problem: ProblemToken, Err: refused}
+	case len(ours) == 0:
+		return nil, nil, &TokenError{Problem: ProblemNoZone}
+	}
+	warnings = []string{}
+	if lister, ok := p.rec.(libdns.ZoneLister); ok {
+		all, err := lister.ListZones(ctx)
+		if err != nil {
+			problem := ProblemToken
+			if unreachable(err) {
+				problem = ProblemUnreachable
+			}
+			return nil, nil, &TokenError{Problem: problem, Err: err}
+		}
+		if slices.ContainsFunc(all, func(z libdns.Zone) bool { return !slices.Contains(ours, normalName(z.Name)) }) {
+			warnings = append(warnings, WarnMoreZones)
+		}
+	}
+	slices.Sort(ours)
+	return ours, warnings, nil
+}
+
+// checkCloudflare is CheckToken for Cloudflare, which also tells a token
+// that can change more than DNS.
+func checkCloudflare(ctx context.Context, token string, client *http.Client, domains []string) (zones, warnings []string, err error) {
 	cf := cfClient{token: token, client: client}
 	var verified struct {
 		Status string `json:"status"`
