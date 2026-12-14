@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -21,13 +24,31 @@ import (
 )
 
 const dnsUsage = `usage:
-  eigenpost dns publish   publish every missing DNS record through the DNS provider and list each record's state
+  eigenpost dns publish                   publish every missing DNS record through the DNS provider and list each record's state
+  eigenpost dns export [zone...] [-o dir] write <zone>.zone, a BIND zone file of the records the server needs, for each zone given, else all
 `
 
 // runDNSCommand runs `eigenpost dns ...` on the server, as the installer
 // does at its end, and returns the exit status.
 func runDNSCommand(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 1 || args[0] != "publish" {
+	var zones []string
+	dir := "."
+	switch {
+	case len(args) == 1 && args[0] == "publish":
+	case len(args) > 0 && args[0] == "export":
+		for i := 1; i < len(args); i++ {
+			switch {
+			case args[i] == "-o" && i+1 < len(args):
+				i++
+				dir = args[i]
+			case strings.HasPrefix(args[i], "-"):
+				fmt.Fprint(stderr, dnsUsage)
+				return 2
+			default:
+				zones = append(zones, args[i])
+			}
+		}
+	default:
 		fmt.Fprint(stderr, dnsUsage)
 		return 2
 	}
@@ -76,7 +97,44 @@ func runDNSCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	addresses := publicaddr.New(bundled.listening(), logger)
-	return dnsPublishCommand(ctx, dnsPublisher(cfg, store, bundled.server(), addresses.Get), stdout, stderr)
+	pub := dnsPublisher(cfg, store, bundled.server(), addresses.Get)
+	if args[0] == "export" {
+		return dnsExportCommand(ctx, pub, zones, dir, stdout, stderr)
+	}
+	return dnsPublishCommand(ctx, pub, stdout, stderr)
+}
+
+// dnsExportCommand writes <zone>.zone into dir for each of zones, every zone
+// without any, and prints each file's path. A zone given that holds none of
+// the server's records fails.
+func dnsExportCommand(ctx context.Context, pub *dnspub.Publisher, zones []string, dir string, stdout, stderr io.Writer) int {
+	files, err := pub.ZoneFiles(ctx, time.Now())
+	if err != nil {
+		fmt.Fprintf(stderr, "%v\n", err)
+		return 1
+	}
+	if len(zones) == 0 {
+		zones = slices.Sorted(maps.Keys(files))
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fmt.Fprintf(stderr, "%v\n", err)
+		return 1
+	}
+	for _, z := range zones {
+		z = strings.TrimSuffix(strings.ToLower(z), ".")
+		data, ok := files[z]
+		if !ok {
+			fmt.Fprintf(stderr, "%s holds none of the server's DNS records\n", z)
+			return 1
+		}
+		path := filepath.Join(dir, z+".zone")
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			fmt.Fprintf(stderr, "%v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, path)
+	}
+	return 0
 }
 
 // dnsPublishCommand publishes every missing record and prints one line per

@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -212,29 +214,72 @@ func TestBundledACMEDirectory(t *testing.T) {
 	}
 }
 
-// The DNS provider needs the bundled server, and only Cloudflare is known.
-// The admin app's choice wins over the file's, "" turning it off.
+// The DNS provider needs the bundled server; its fields sit beside it,
+// defaults filled in. The admin app's choice wins over the file's, Provider
+// "" turning it off.
 func TestDNSProvider(t *testing.T) {
 	c, err := Parse([]byte(bundledYAML + "dns: {provider: cloudflare}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DNSProvider() != DNSCloudflare || c.FileDNSProvider() != DNSCloudflare || !c.FileSets(KeyDNS) {
-		t.Errorf("DNSProvider = %q, file %q, sets %v", c.DNSProvider(), c.FileDNSProvider(), c.FileSets(KeyDNS))
+	if c.DNS().Provider != DNSCloudflare || c.FileDNS().Provider != DNSCloudflare || !c.FileSets(KeyDNS) {
+		t.Errorf("DNS = %+v, file %+v, sets %v", c.DNS(), c.FileDNS(), c.FileSets(KeyDNS))
 	}
-	none := ""
-	if err := c.Apply(Overrides{DNS: &none}); err != nil {
+	if err := c.Apply(Overrides{DNS: &DNS{}}); err != nil {
 		t.Fatal(err)
 	}
-	if c.DNSProvider() != "" {
-		t.Errorf("DNSProvider after turning it off = %q", c.DNSProvider())
+	if c.DNS().Provider != "" {
+		t.Errorf("DNS after turning it off = %+v", c.DNS())
 	}
-	for _, yaml := range []string{"dns: {provider: cloudflare}\n", bundledYAML + "dns: {provider: route53}\n"} {
-		if _, err := Parse([]byte(yaml)); err == nil || !strings.Contains(err.Error(), "dns") {
-			t.Errorf("%q: %v, want an error naming dns", yaml, err)
+
+	c, err = Parse([]byte(bundledYAML + "dns: {provider: rfc2136, server: 'ns1.example.com:53', keyName: eigenpost}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"server": "ns1.example.com:53", "keyName": "eigenpost", "keyAlgorithm": "hmac-sha256"}
+	if d := c.DNS(); d.Provider != DNSRFC2136 || !maps.Equal(d.Fields, want) {
+		t.Errorf("rfc2136 = %+v, want fields %v", d, want)
+	}
+
+	for yaml, field := range map[string]string{
+		"dns: {provider: cloudflare}\n":                                                         "dns",
+		bundledYAML + "dns: {provider: other}\n":                                                "dns.provider",
+		bundledYAML + "dns: {provider: route53}\n":                                              "dns.accessKeyId",
+		bundledYAML + "dns: {provider: route53, accessKeyId: AKIAEXAMPLE00000, region: moon}\n": "dns.region",
+		bundledYAML + "dns: {provider: hetzner, zone: example.com}\n":                           "dns.zone",
+		bundledYAML + "dns: {provider: rfc2136, server: ns1.example.com, keyName: k}\n":         "dns.server",
+	} {
+		if _, err := Parse([]byte(yaml)); err == nil || !strings.Contains(err.Error(), field) {
+			t.Errorf("%q: %v, want an error naming %s", yaml, err, field)
 		}
 	}
-	if _, err := NewDNSProvider("other"); err == nil {
-		t.Error("an unknown provider was taken")
+}
+
+// The admin app's fields are checked as the file's, each error naming
+// fields.<name>.
+func TestNewDNS(t *testing.T) {
+	d, err := NewDNS(DNSRoute53, map[string]string{"accessKeyId": "AKIAEXAMPLE00000"})
+	if err != nil || !maps.Equal(d.Fields, map[string]string{"accessKeyId": "AKIAEXAMPLE00000", "region": "us-east-1"}) {
+		t.Errorf("route53 = %+v, %v", d, err)
+	}
+	if d, err := NewDNS(DNSDeSEC, nil); err != nil || d.Fields == nil || len(d.Fields) != 0 {
+		t.Errorf("desec = %+v, %v", d, err)
+	}
+	for _, tc := range []struct {
+		provider string
+		fields   map[string]string
+		field    string
+	}{
+		{"other", nil, "provider"},
+		{DNSRoute53, nil, "fields.accessKeyId"},
+		{DNSCloudflare, map[string]string{"zone": "example.com"}, "fields.zone"},
+		{DNSRFC2136, map[string]string{"server": "ns1.example.com:53", "keyName": "k", "keyAlgorithm": "md5"}, "fields.keyAlgorithm"},
+		{DNSRFC2136, map[string]string{"server": "ns1.example.com:99999", "keyName": "k"}, "fields.server"},
+	} {
+		_, err := NewDNS(tc.provider, tc.fields)
+		var se *SettingError
+		if !errors.As(err, &se) || se.Field != tc.field {
+			t.Errorf("%s %v: %v, want an error on %s", tc.provider, tc.fields, err, tc.field)
+		}
 	}
 }

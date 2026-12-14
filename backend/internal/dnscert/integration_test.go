@@ -120,7 +120,7 @@ func TestCertificateByDNSProof(t *testing.T) {
 	m := &Manager{
 		Directory: directory, Accounts: &memAccounts{}, Keys: adSealer{}, Server: server, Background: ctx,
 		Connect: func(context.Context) (dnspub.Provider, error) {
-			return dnspub.New(config.DNSCloudflare, "cf-token", cf.Client())
+			return dnspub.New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", cf.Client())
 		},
 		Propagated: dns.txt,
 	}

@@ -14,7 +14,9 @@ and to the shared code first.
 
 ## Pages
 
-- `Page` sets the width: `wide` for pages of tables, `form` for a setting or a question.
+- `Page` sets the width by what the page shows, not by where it sits in the sidebar: `wide` for a page of state
+  or lists (tables, a thing's page, anything with a `StatusBand`), `form` for a page that is settings or a
+  question. A Settings page that shows state, as DNS does, is `wide`.
 - `PageHeader` holds the title, an optional count, the page's `lead` right under the title (one line on what the
   page is for; every page has one, an editor like a brand's excepted), and the page's actions on the right. Creating is
   "New …" (New alias, New brand); adding to something that already exists is "Add …" (Add address,
@@ -43,8 +45,8 @@ on the tab that deals with it.
   `StepButtons` (previous, next) step through the list the page was opened from; on a phone they and the ⋯
   stay on the title's line and the actions take the row under it.
 - A `StatusBand` sits under the header, always visible: a few facts (a label, the value, one quiet line) in one
-  `FRAME`, hairlines between them, each a link to the tab where it is dealt with. Four across on a wide page,
-  two in a narrow panel, one under another on a phone. No big numbers, charts or icons; a meter only where a
+  `FRAME`, hairlines between them, each a link to the tab where it is dealt with. As many across as it has facts (up to four) on a
+  wide page, two in a narrow panel, one under another on a phone. No big numbers, charts or icons; a meter only where a
   limit is being filled, in the meter's own colours. A fact that needs attention says so with a `StatusBadge`.
 - A list's quick look is a side sheet: the address and badges, the `StatusBand`, the everyday actions, and
   "Open …" as its primary button to the page. Nothing else. In the list the name links to the page, as a

@@ -28,8 +28,10 @@ func newPublisher(t *testing.T) (*Publisher, *cftest.Server) {
 	}
 	cf := cftest.New(t, "example.com", "example.net")
 	p := &Publisher{
-		Connect: func(context.Context) (Provider, error) { return New(config.DNSCloudflare, "cf-token", cf.Client()) },
-		Server:  server,
+		Connect: func(context.Context) (Provider, error) {
+			return New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", cf.Client())
+		},
+		Server: server,
 		Addresses: func(context.Context) publicaddr.Addresses {
 			return publicaddr.Addresses{IPv4: netip.MustParseAddr("192.0.2.1")}
 		},

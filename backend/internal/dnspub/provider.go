@@ -16,7 +16,11 @@ import (
 	"sync"
 
 	"github.com/libdns/cloudflare"
+	"github.com/libdns/desec"
+	"github.com/libdns/hetzner/v2"
 	"github.com/libdns/libdns"
+	"github.com/libdns/rfc2136"
+	"github.com/libdns/route53"
 
 	"github.com/eigenpost/webmail/backend/internal/config"
 )
@@ -34,16 +38,38 @@ type Provider interface {
 // ErrNoProvider means no DNS provider is connected.
 var ErrNoProvider = errors.New("dnspub: no DNS provider connected")
 
-// New is the provider named, reached with token through client.
-func New(provider, token string, client *http.Client) (Provider, error) {
-	if provider != config.DNSCloudflare {
-		return nil, fmt.Errorf("dnspub: unknown provider %q", provider)
+// New is the provider d names, reached with token, its one secret. Only
+// Cloudflare and DigitalOcean go through client: the other modules take
+// none.
+func New(d config.DNS, token string, client *http.Client) (Provider, error) {
+	if token == "" {
+		return nil, fmt.Errorf("dnspub: no token for %s", d.Provider)
 	}
-	return &cloudflareProvider{
-		Provider: &cloudflare.Provider{APIToken: token, HTTPClient: client},
-		cf:       cfClient{token: token, client: client},
-		zones:    map[string]string{},
-	}, nil
+	f := d.Fields
+	switch d.Provider {
+	case config.DNSCloudflare:
+		return &cloudflareProvider{
+			Provider: &cloudflare.Provider{APIToken: token, HTTPClient: client},
+			cf:       cfClient{token: token, client: client},
+			zones:    map[string]string{},
+		}, nil
+	case config.DNSHetzner:
+		return newSOAProvider(hetzner.New(token), ""), nil
+	case config.DNSRoute53:
+		return newSOAProvider(&route53Provider{Provider: &route53.Provider{AccessKeyId: f["accessKeyId"], SecretAccessKey: token, Region: f["region"]}}, ""), nil
+	case config.DNSDigitalOcean:
+		p, err := newDigitalOcean(token, client)
+		if err != nil {
+			return nil, err
+		}
+		return newSOAProvider(p, ""), nil
+	case config.DNSDeSEC:
+		return newSOAProvider(&desec.Provider{Token: token}, ""), nil
+	case config.DNSRFC2136:
+		p := &rfc2136.Provider{Server: f["server"], KeyName: f["keyName"], KeyAlg: f["keyAlgorithm"], Key: token}
+		return newSOAProvider(p, p.Server), nil
+	}
+	return nil, fmt.Errorf("dnspub: unknown provider %q", d.Provider)
 }
 
 // cloudflareProvider finds zones by name, never by listing them all, and

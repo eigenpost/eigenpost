@@ -63,6 +63,8 @@ type MailAdmin struct {
 	// Certificates orders certificates by DNS proof and hands them to the
 	// bundled server; nil leaves them to it.
 	Certificates *dnscert.Manager
+	// DNSProvider is the DNS provider in force, "" for none; nil says none.
+	DNSProvider func() string
 }
 
 // DomainCheckStore keeps each domain's last DNS check past a restart;
@@ -176,6 +178,9 @@ var mailAdminRoutes = []struct {
 	{"DELETE /api/v1/admin/domains/{domain}/dkim/{selector}", func(h *mailAdminHandlers) adminHandlerFunc { return h.removeDKIM }},
 	{"GET /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.domainDNS }},
 	{"POST /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.fixDNS }},
+	{"GET /api/v1/admin/dns/summary", func(h *mailAdminHandlers) adminHandlerFunc { return h.dnsSummary }},
+	{"GET /api/v1/admin/dns/zones", func(h *mailAdminHandlers) adminHandlerFunc { return h.dnsZones }},
+	{"GET /api/v1/admin/dns/zones/{zone}/file", func(h *mailAdminHandlers) adminHandlerFunc { return h.zoneFile }},
 	{"GET /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.listCertificates }},
 	{"POST /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.addCertificate }},
 	{"DELETE /api/v1/admin/certificates/{name}", func(h *mailAdminHandlers) adminHandlerFunc { return h.removeCertificate }},

@@ -275,7 +275,7 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 		MailTest: d.service, SenderFor: trialSender(d.cfg, d.dialFor, d.brandFor, d.logger),
 		Users: d.service, Access: &d.access,
 		SystemMailboxes: systemMailboxes,
-		DNSCheck:        dnsTokenCheck(d.bundled.server()), DNS: d.dns,
+		DNSCheck:        dnsTokenCheck(d.bundled.server()), DNSWrite: dnsWriteCheck(d.bundled.server()), DNS: d.dns,
 	}))
 	for _, pattern := range api.SettingsAdminRoutes {
 		mux.Handle(pattern, settingsHandler)

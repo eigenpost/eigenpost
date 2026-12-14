@@ -38,7 +38,7 @@ func TestCheckToken(t *testing.T) {
 			if tc.token != "" {
 				token = tc.token
 			}
-			zones, warnings, err := CheckToken(t.Context(), config.DNSCloudflare, token, cf.Client(), []string{"mail.example.com", "example.org"})
+			reach, err := CheckToken(t.Context(), config.DNS{Provider: config.DNSCloudflare}, token, cf.Client(), []string{"mail.example.com", "example.org"})
 			var te *TokenError
 			switch {
 			case tc.problem != "":
@@ -47,8 +47,9 @@ func TestCheckToken(t *testing.T) {
 				}
 			case err != nil:
 				t.Errorf("err = %v", err)
-			case !slices.Equal(warnings, tc.warnings) || len(zones) != 1:
-				t.Errorf("zones %v, warnings %v; want %v", zones, warnings, tc.warnings)
+			case !slices.Equal(reach.Warnings, tc.warnings) || len(reach.Zones) != 1 ||
+				!slices.Equal(reach.Zones[0].Domains, []string{"mail.example.com"}) || !slices.Equal(reach.Missing, []string{"example.org"}):
+				t.Errorf("reach %+v; want warnings %v", reach, tc.warnings)
 			}
 		})
 	}
@@ -57,7 +58,7 @@ func TestCheckToken(t *testing.T) {
 func TestZone(t *testing.T) {
 	t.Parallel()
 	cf := cftest.New(t, "example.com", "mail.example.com", "example.org")
-	p, err := New(config.DNSCloudflare, "cf-token", cf.Client())
+	p, err := New(config.DNS{Provider: config.DNSCloudflare}, "cf-token", cf.Client())
 	if err != nil {
 		t.Fatal(err)
 	}

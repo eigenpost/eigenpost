@@ -180,8 +180,8 @@ type Config struct {
 	bundled *Bundled
 	// adminHosts are the admin app's hosts, none for no admin app.
 	adminHosts []string
-	// dnsProvider is the DNS provider, "" for none.
-	dnsProvider string
+	// dns is the DNS provider, Provider "" for none.
+	dns DNS
 	// turnstileSiteKey is the human check's site key, "" for no check.
 	turnstileSiteKey string
 	warnings         []string
@@ -654,7 +654,7 @@ type rawConfig struct {
 	Bundled    *rawBundled          `yaml:"bundled"`
 	Admin      *rawAdmin            `yaml:"admin"`
 	Turnstile  *rawTurnstile        `yaml:"turnstile"`
-	DNS        *rawDNS              `yaml:"dns"`
+	DNS        rawDNS               `yaml:"dns"`
 }
 
 type rawAssistants struct {
@@ -821,7 +821,7 @@ func (r rawConfig) build() (*Config, error) {
 	if c.turnstileSiteKey, err = buildTurnstile(r.Turnstile); err != nil {
 		return nil, err
 	}
-	if c.dnsProvider, err = buildDNS(r.DNS, c.bundled != nil); err != nil {
+	if c.dns, err = buildDNS(r.DNS, c.bundled != nil); err != nil {
 		return nil, err
 	}
 

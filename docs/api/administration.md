@@ -242,9 +242,9 @@ report's own (`pass`, `fail`, `none`, …).
 
 ## DNS and certificates
 
-Bundled only (without `bundled` every route is `404`), and only with a DNS provider connected (the `dns` setting
-in [setup-and-settings.md](setup-and-settings.md)); without one these routes answer `409 no_dns_provider` and
-domain health, signing keys and the records to copy are exactly as before.
+Bundled only (without `bundled` every route is `404`), and, but for `dns/check`, `dns/summary`, `dns/zones` and the zone
+file, only with a DNS provider connected (the `dns` setting in [setup-and-settings.md](setup-and-settings.md)); without one these routes answer
+`409 no_dns_provider` and domain health, signing keys and the records to copy are exactly as before.
 
 | Method and path | Body / answer |
 |---|---|
@@ -253,6 +253,10 @@ domain health, signing keys and the records to copy are exactly as before.
 | `GET certificates` | `[{names: [name], notAfter, lastError}]`: certificates ordered by DNS proof and served by mox; `notAfter` RFC 3339 or `null` before the first order is served; `lastError` a plain line or `null` |
 | `POST certificates` | `{names: [name]}` (wildcards one label deep, `*.example.com`) → 202; ordered in the background, and it shows in `GET` once mox serves it, or with `lastError`. `400 name_not_in_zone` with `field: "names"` for a name in no zone the token reaches |
 | `DELETE certificates/{name}` | → 204, also when it wasn't there; mox goes back to its own certificate for those names |
+| `POST dns/check` | `{provider, fields, token}` as `PUT settings/dns` takes it (`token` omitted uses the stored one, only for the stored provider); saves nothing. → 200 `{zones: [{zone, domains: [domain]}], missing: [domain], canWrite, warnings: [warning]}`: the zones the provider reaches that hold the server's domains, the domains it reaches no zone for, and whether it could add and then delete a TXT record at `_eigenpost-check.<zone>` in the first of those zones (`canWrite: false` with `writeProblem`, a plain line). The same `400` and `422 dns_token_failed` as `PUT settings/dns`; `warnings` as there |
+| `GET dns/summary` | With or without a provider. → `{provider, zones: [{zone, records, inPlace}], certificates: {count, nextExpiry}}`: `zones` as `GET dns/zones`, with `inPlace` how many of the zone's records a plain DNS lookup finds at their value (as the Checks page looks); `certificates` those of `GET certificates`, `nextExpiry` the earliest `notAfter` or `null`; `count` 0 and `nextExpiry` `null` without a provider |
+| `GET dns/zones` | With or without a provider. → `[{zone, records}]`: every zone that holds a record Eigenpost needs, the server's domains, mail host, admin hosts and sites across them, with how many records fall in it; sorted by zone. Found as below |
+| `GET dns/zones/{zone}/file` | With or without a provider. → 200 `text/dns`, `Content-Disposition: attachment; filename="<zone>.zone"`: a BIND zone file (RFC 1035) of every record Eigenpost needs whose name falls in `zone`, across domains, the mail host, admin hosts and sites. `404 not_found` for a zone that holds none of them |
 
 - **What Eigenpost owns.** At each name it needs, only records of its own kind: the MX at the domain; the TXT that
   starts `v=spf1`, `v=DMARC1`, `v=STSv1` or `v=TLSRPTv1`; the DKIM TXT at its selectors; the SRV records it lists;
@@ -267,6 +271,15 @@ domain health, signing keys and the records to copy are exactly as before.
   deletes exactly the wrong values and adds the needed one. Removing a domain removes no records.
 - **Certificates** are ordered with a DNS proof (`_acme-challenge` TXT, deleted after), handed to mox, and
   renewed by the daily pass with a third of their life left; mail between servers keeps mox's own certificates.
+- **A name's zone** is found by asking DNS for its SOA, label by label up from the name (at the provider's own
+  server for `rfc2136`, else the system resolver), then confirmed with the provider; Cloudflare looks it up by
+  name. Without a provider, the zone file uses the SOA lookup, else the domain itself.
+- **Zone files** hold `$ORIGIN <zone>.` and `$TTL 3600`, then one line per record: name, `IN`, type and value,
+  separated by a tab. Names are relative to the zone, `@` for the zone itself; the zone's own records come
+  first, then the rest sorted by name in byte order, then by type, then by value. A TXT over 255 bytes is split
+  into quoted strings of at most 255, separated by a space.
+  No SOA or NS: they are imported into an existing zone, or `$INCLUDE`d in one's own. The first lines are
+  comments naming Eigenpost and when it was made; nothing else in the file is a comment.
 - Activity: `dns.publish`, `dns.fix`, `dns.certificate`.
 
 ### Ownership vectors
@@ -282,6 +295,35 @@ Zone records at a name, the record needed there, and the state; the backend keep
 | `A 192.0.2.1` at `autoconfig.example.com` | `CNAME mail.example.com.` | `wrong`, `found: ["A 192.0.2.1"]` |
 | `TLSA 3 1 1 0a0b` at `_25._tcp.mail.example.com` | `TLSA 3 1 1 0c0d` | `wrong`, `found: ["3 1 1 0a0b"]` |
 | nothing; the name is in no zone the token reaches | any | `manual` |
+
+### Zone file vector
+
+For the zone `example.com`, these needed records, in any order (as `GET domains/example.com/dns` lists them,
+names absolute): `example.com MX 10 mail.example.com.`, `example.com TXT v=spf1 mx -all`,
+`2026a._domainkey.example.com TXT v=DKIM1;h=sha256;k=ed25519;p=MCowBQ`,
+`_dmarc.example.com TXT v=DMARC1;p=reject;rua=mailto:dmarc-reports@example.com`,
+`_mta-sts.example.com TXT v=STSv1; id=20261214`,
+`_smtp._tls.example.com TXT v=TLSRPTv1; rua=mailto:tls-reports@example.com`,
+`autoconfig.example.com CNAME mail.example.com.`, `mail.example.com A 192.0.2.10`,
+`mta-sts.example.com CNAME mail.example.com.`, and `www.example.net A 192.0.2.10` (another zone, left out).
+After the header comments, the file is exactly (tabs between fields):
+
+```
+$ORIGIN example.com.
+$TTL 3600
+@	IN	MX	10 mail.example.com.
+@	IN	TXT	"v=spf1 mx -all"
+2026a._domainkey	IN	TXT	"v=DKIM1;h=sha256;k=ed25519;p=MCowBQ"
+_dmarc	IN	TXT	"v=DMARC1;p=reject;rua=mailto:dmarc-reports@example.com"
+_mta-sts	IN	TXT	"v=STSv1; id=20261214"
+_smtp._tls	IN	TXT	"v=TLSRPTv1; rua=mailto:tls-reports@example.com"
+autoconfig	IN	CNAME	mail.example.com.
+mail	IN	A	192.0.2.10
+mta-sts	IN	CNAME	mail.example.com.
+```
+
+A TXT of 300 `a` characters becomes `"aaa…"` (255) and `"aaa…"` (45) on one line. The backend keeps both as
+golden tests and parses the file back.
 
 ## Suppressed addresses
 

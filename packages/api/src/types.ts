@@ -1818,7 +1818,11 @@ export interface AdminHostsSetting {
 }
 
 /** The DNS provider Eigenpost publishes its records with; `""` for none. */
-export type DnsProvider = 'cloudflare' | ''
+export type DnsProvider = 'cloudflare' | 'hetzner' | 'route53' | 'digitalocean' | 'desec' | 'rfc2136' | ''
+
+/** A provider's plain settings: `route53` `accessKeyId` and `region`; `rfc2136` `server` (host:port),
+ * `keyName` and `keyAlgorithm`; the others none. */
+export type DnsFields = Record<string, string>
 
 /** Saved anyway: the token reaches zones the server has no domain in, or can change more than DNS. */
 export type DnsWarning = 'more_zones' | 'more_than_dns'
@@ -1826,17 +1830,20 @@ export type DnsWarning = 'more_zones' | 'more_than_dns'
 /** Why `PUT settings/dns` refused the token (`422 dns_token_failed`). */
 export type DnsTokenProblem = 'token' | 'unreachable' | 'no_zone'
 
-/** `dns` (bundled only): the token is sealed and never answered. */
+/** `dns` (bundled only): the token (the provider's one secret) is sealed and never answered. */
 export interface DnsSetting {
   provider: DnsProvider
+  fields: DnsFields
   tokenSet: boolean
   zones: string[]
   warnings: DnsWarning[]
 }
 
-/** `PUT settings/dns`: `token` left out keeps the stored one. */
+/** `PUT settings/dns`: `token` left out keeps the stored one, only while `provider` stays the same.
+ * A refused field is named `fields.<name>`. */
 export interface DnsSettingUpdate {
   provider: DnsProvider
+  fields: DnsFields
   token?: string
 }
 
@@ -1855,6 +1862,30 @@ export interface DnsRecord {
 export interface DomainDns {
   zone: string
   records: DnsRecord[]
+}
+
+/** A zone holding records Eigenpost needs, with how many fall in it, `GET /api/v1/admin/dns/zones`. */
+export interface DnsZone {
+  zone: string
+  records: number
+}
+
+/** `POST /api/v1/admin/dns/check`: what a provider's settings reach, saving nothing. `missing` are the server's
+ * domains it reaches no zone for; `canWrite` whether a test TXT record could be added and deleted. */
+export interface DnsCheck {
+  zones: Array<{ zone: string; domains: string[] }>
+  missing: string[]
+  canWrite: boolean
+  writeProblem?: string
+  warnings: DnsWarning[]
+}
+
+/** `GET /api/v1/admin/dns/summary`: each zone with how many of its records a lookup finds in place, and the
+ * certificates (`count` 0, `nextExpiry` `null` without a provider). */
+export interface DnsSummary {
+  provider: DnsProvider
+  zones: Array<{ zone: string; records: number; inPlace: number }>
+  certificates: { count: number; nextExpiry: string | null }
 }
 
 /** One certificate ordered by DNS proof, `GET /api/v1/admin/certificates`. */

@@ -26,15 +26,15 @@ func dnsPublisher(cfg *config.Config, store *settings.Store, server *mailadmin.M
 	}
 	return &dnspub.Publisher{
 		Connect: func(context.Context) (dnspub.Provider, error) {
-			provider := cfg.DNSProvider()
-			if provider == "" {
+			dns := cfg.DNS()
+			if dns.Provider == "" {
 				return nil, nil
 			}
 			token, err := store.DNSToken()
 			if err != nil {
 				return nil, err
 			}
-			return dnspub.New(provider, token, dnsClient)
+			return dnspub.New(dns, token, dnsClient)
 		},
 		Server:    server,
 		Addresses: addresses,
@@ -47,15 +47,26 @@ func dnsTokenCheck(server *mailadmin.Mox) api.DNSTokenCheck {
 	if server == nil {
 		return nil
 	}
-	return func(ctx context.Context, provider, token string) ([]string, []string, error) {
+	return func(ctx context.Context, dns config.DNS, token string) (dnspub.Reach, error) {
 		domains, err := server.Domains(ctx)
 		if err != nil {
-			return nil, nil, err
+			return dnspub.Reach{}, err
 		}
 		names := make([]string, 0, len(domains))
 		for _, d := range domains {
 			names = append(names, d.Name)
 		}
-		return dnspub.CheckToken(ctx, provider, token, dnsClient, names)
+		return dnspub.CheckToken(ctx, dns, token, dnsClient, names)
+	}
+}
+
+// dnsWriteCheck checks a DNS provider may change a zone; nil without a
+// bundled server.
+func dnsWriteCheck(server *mailadmin.Mox) api.DNSWriteCheck {
+	if server == nil {
+		return nil
+	}
+	return func(ctx context.Context, dns config.DNS, token, zone string) error {
+		return dnspub.CheckWrite(ctx, dns, token, dnsClient, zone)
 	}
 }

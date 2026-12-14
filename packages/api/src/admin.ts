@@ -27,6 +27,10 @@ import type {
   DeliverabilityReports,
   DkimKey,
   DnsCertificate,
+  DnsCheck,
+  DnsSettingUpdate,
+  DnsSummary,
+  DnsZone,
   DomainDns,
   DmarcReport,
   DomainChecks,
@@ -613,6 +617,30 @@ export async function fixDomainDns(
   const response = await call(`/domains/${part(domain)}/dns`, json('POST', record ?? {}), baseUrl)
   const body = (await response.json()) as DomainDns
   return { zone: body.zone, records: (body.records ?? []).map((record) => ({ ...record, found: record.found ?? [] })) }
+}
+
+/** GET /api/v1/admin/dns/zones: every zone holding a record Eigenpost needs, sorted, with or without a provider. */
+export async function listDnsZones(baseUrl: string = DEFAULT_BASE_URL): Promise<DnsZone[]> {
+  const response = await call('/dns/zones', { method: 'GET' }, baseUrl)
+  return ((await response.json()) as DnsZone[] | null) ?? []
+}
+
+/** POST /api/v1/admin/dns/check: checks a provider's settings, as `PUT settings/dns` takes them, saving nothing. */
+export async function checkDns(body: DnsSettingUpdate, baseUrl: string = DEFAULT_BASE_URL): Promise<DnsCheck> {
+  const response = await call('/dns/check', json('POST', body), baseUrl)
+  return (await response.json()) as DnsCheck
+}
+
+/** GET /api/v1/admin/dns/summary: each zone's records in place and the certificates, with or without a provider. */
+export async function getDnsSummary(baseUrl: string = DEFAULT_BASE_URL): Promise<DnsSummary> {
+  const response = await call('/dns/summary', { method: 'GET' }, baseUrl)
+  return (await response.json()) as DnsSummary
+}
+
+/** GET /api/v1/admin/dns/zones/{zone}/file: the zone's records as a BIND zone file, with or without a
+ * provider. Saved through `downloadAuthorizedFile`, since it needs the access token. */
+export function dnsZoneFileUrl(zone: string, baseUrl: string = DEFAULT_BASE_URL): string {
+  return `${baseUrl}${ADMIN}/dns/zones/${part(zone)}/file`
 }
 
 /** GET /api/v1/admin/certificates: the certificates ordered by DNS proof; `409 no_dns_provider` without one. */
