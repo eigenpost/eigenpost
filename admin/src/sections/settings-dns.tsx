@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { AdminListSkeleton, AdminLoadError, ConfirmDialog, Facts } from '@/sections/admin-shared'
 import { ZoneFileButton } from '@/sections/domain-health'
+import { MoreOptions } from '@/brand-fields'
 import { SaveButton, SettingCard } from '@/sections/settings-card'
 import { useSettingSave } from '@/sections/settings-save'
 import { EntryList, EntryName, LeaveGuard } from '@/sections/access-rows'
@@ -35,14 +36,14 @@ const KEY_ALGORITHMS = ['hmac-sha256', 'hmac-sha512', 'hmac-sha384', 'hmac-sha22
 
 /** Each provider's brand, plain fields with their defaults, and what its one secret is called. The one
  * without a brand is any other provider that takes RFC 2136 updates. */
-const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string; label: TranslationKey; initial: string; afterSecret?: true }>; secret: TranslationKey; secretSet: TranslationKey }> = {
+const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string; label: TranslationKey; initial: string; more?: true }>; secret: TranslationKey; secretSet: TranslationKey }> = {
   cloudflare: { brand: 'Cloudflare', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
   hetzner: { brand: 'Hetzner Cloud', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
   route53: {
     brand: 'Amazon Route 53',
     fields: [
       { name: 'accessKeyId', label: 'admin.dns.field.accessKeyId', initial: '' },
-      { name: 'region', label: 'admin.dns.field.region', initial: 'us-east-1', afterSecret: true },
+      { name: 'region', label: 'admin.dns.field.region', initial: 'us-east-1', more: true },
     ],
     secret: 'admin.dns.secretAccessKey',
     secretSet: 'admin.dns.keySet',
@@ -53,7 +54,7 @@ const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string
     fields: [
       { name: 'server', label: 'admin.dns.field.server', initial: '' },
       { name: 'keyName', label: 'admin.dns.field.keyName', initial: '' },
-      { name: 'keyAlgorithm', label: 'admin.dns.field.keyAlgorithm', initial: 'hmac-sha256' },
+      { name: 'keyAlgorithm', label: 'admin.dns.field.keyAlgorithm', initial: 'hmac-sha256', more: true },
     ],
     secret: 'admin.dns.tsigKey',
     secretSet: 'admin.dns.keySet',
@@ -103,6 +104,8 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
   const kind = provider === 'manual' ? null : PROVIDERS[provider]
   const zones = useAdminLoad(provider === 'manual' ? listDnsZones : null)
   const [disconnecting, setDisconnecting] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const title = t('admin.dns.title')
   const { save, busy, error, field } = useSettingSave('dns', title, onSaved, (err) =>
     err instanceof ApiError && err.code === 'dns_token_failed' && (err.problem === 'token' || err.problem === 'unreachable' || err.problem === 'no_zone')
@@ -111,6 +114,11 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
   )
   const trimmed = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()]))
   const dirty = provider !== initial || token.trim() !== '' || JSON.stringify(trimmed) !== JSON.stringify(fieldsFor(provider, stored))
+  const update = (to: Provider) => save({ provider: to, fields: trimmed, ...(token.trim() === '' ? {} : { token: token.trim() }) })
+  const moreFields = kind?.fields.filter((spec) => spec.more) ?? []
+  const moreSet = moreFields.filter((spec) => (fields[spec.name] ?? spec.initial) !== spec.initial).length
+  // A refused field under More options opens it.
+  const moreShown = moreOpen || moreFields.some((spec) => field === `fields.${spec.name}`)
 
   const fieldInput = (spec: (typeof PROVIDERS)[Provider]['fields'][number]) => (
     <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
@@ -159,9 +167,11 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
       onSubmit={(event) => {
         event.preventDefault()
         if (!dirty) return
-        // Manual over a connected provider: saving is disconnecting it, asked first.
+        // Manual over a connected provider is disconnecting it, and another provider moves the records and
+        // certificates there: both asked first.
         if (provider === 'manual') setDisconnecting(true)
-        else void save({ provider, fields: trimmed, ...(token.trim() === '' ? {} : { token: token.trim() }) })
+        else if (connected && provider !== stored.provider) setSwitching(true)
+        else void update(provider)
       }}
     >
       <LeaveGuard dirty={dirty && !busy} />
@@ -170,7 +180,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
         anchor="dns"
         title={title}
         description={t('admin.dns.description')}
-        unset={!connected}
+        unset={!connected && provider !== 'manual'}
         error={error}
         errorField={field}
         fieldId={(name) => (name === 'token' || name.startsWith('fields.') ? `${id}-${name}` : undefined)}
@@ -241,9 +251,11 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
         )}
         {kind !== null && (
           <div className="grid gap-4 sm:grid-cols-2">
-            {kind.fields.filter((spec) => !spec.afterSecret).map(fieldInput)}
+            {kind.fields.filter((spec) => !spec.more).map(fieldInput)}
             <div className="flex min-w-0 flex-col gap-1.5">
-              <Label htmlFor={`${id}-token`}>{t(kind.secret)}</Label>
+              <Label id={`${id}-token-label`} htmlFor={replacing ? `${id}-token` : undefined}>
+                {t(kind.secret)}
+              </Label>
               {replacing ? (
                 <div className="flex gap-2">
                   <Input
@@ -276,14 +288,26 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
                   <span id={`${id}-token`} className="flex-1 text-sm text-muted-foreground">
                     {t(kind.secretSet)}
                   </span>
-                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setReplacing(true)}>
+                  <Button
+                    id={`${id}-token-replace`}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-labelledby={`${id}-token-replace ${id}-token-label`}
+                    disabled={busy}
+                    onClick={() => setReplacing(true)}
+                  >
                     {t('admin.providers.replace')}
                   </Button>
                 </div>
               )}
             </div>
-            {kind.fields.filter((spec) => spec.afterSecret).map(fieldInput)}
           </div>
+        )}
+        {moreFields.length > 0 && (
+          <MoreOptions id={`${id}-more`} open={moreShown} onOpenChange={setMoreOpen} count={moreSet}>
+            <div className="grid gap-4 sm:grid-cols-2">{moreFields.map(fieldInput)}</div>
+          </MoreOptions>
         )}
         {kind !== null && connected && stored.zones.length > 0 && (
           <Facts items={[{ label: t('admin.dns.zones'), value: <span dir="ltr">{stored.zones.join(', ')}</span> }]} />
@@ -297,6 +321,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
       <ConfirmDialog
         open={disconnecting}
         title={t('admin.dns.disconnectTitle', { provider: isProvider(stored.provider) ? label(stored.provider) : stored.provider })}
+        body={t('admin.dns.disconnectBody')}
         confirm={t('admin.dns.disconnect')}
         failed="admin.dns.disconnectFailed"
         onConfirm={async () => {
@@ -305,6 +330,17 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
           onSaved((await getSettings()).dns ?? NO_DNS)
         }}
         onClose={() => setDisconnecting(false)}
+      />
+      <ConfirmDialog
+        open={switching}
+        title={t('admin.dns.switchTitle', { from: isProvider(stored.provider) ? label(stored.provider) : stored.provider, to: label(provider) })}
+        confirm={t('admin.dns.switch')}
+        destructive={false}
+        failed="admin.settings.saveFailed"
+        onConfirm={async () => {
+          if (provider !== 'manual') await update(provider)
+        }}
+        onClose={() => setSwitching(false)}
       />
     </form>
   )

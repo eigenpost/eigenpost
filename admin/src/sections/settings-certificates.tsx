@@ -92,7 +92,7 @@ export function CertificatesCard({ connected }: { connected: boolean }) {
             </div>
           )}
           <EntryList
-            title={t('admin.certificates.title')}
+            title={t('admin.certificates.list')}
             entries={entries}
             empty={connected ? t('admin.certificates.none') : undefined}
             disabled={busy || reason !== undefined}
