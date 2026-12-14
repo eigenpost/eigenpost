@@ -74,9 +74,27 @@ func (p *Publisher) addresses(ctx context.Context) []netip.Addr {
 	return out
 }
 
-// webHosts are the hosts mox's web server serves.
+// webHosts are the hosts mox's web server serves, less each site whose host
+// already has an address that isn't this server's, or a CNAME: the operator
+// points it elsewhere, a private network for one, and it stays theirs.
 func (p *Publisher) webHosts(ctx context.Context) ([]string, error) {
-	return p.Server.WebHosts(ctx)
+	hosts, sites, err := p.Server.WebHosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ours := p.addresses(ctx)
+	if len(sites) == 0 || len(ours) == 0 {
+		return hosts, nil
+	}
+	server := p.Resolver
+	if server == "" {
+		if server, err = systemResolver(); err != nil {
+			return nil, err
+		}
+	}
+	return slices.DeleteFunc(hosts, func(h string) bool {
+		return slices.Contains(sites, h) && pointedElsewhere(ctx, server, h, ours)
+	}), nil
 }
 
 // needed is every record domain needs.
