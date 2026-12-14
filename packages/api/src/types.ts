@@ -1503,7 +1503,10 @@ export interface AdminUser {
   id: string
   address: string
   administrator: boolean
+  /** On when Eigenpost or the bundled mail server keeps a second factor. */
   twoFactor: boolean
+  /** The bundled mail server keeps it: the mailbox's page resets it. */
+  twoFactorOnServer: boolean
   createdAt: string
 }
 

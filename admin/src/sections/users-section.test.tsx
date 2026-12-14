@@ -9,9 +9,9 @@ import { UsersSection } from '@/sections/users-section'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 
-const ALICE: AdminUser = { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, createdAt: '2026-01-05T00:00:00Z' }
-const BOB: AdminUser = { id: 'u2', address: 'bob@example.org', administrator: false, twoFactor: false, createdAt: '2026-02-05T00:00:00Z' }
-const CAROL: AdminUser = { id: 'u3', address: 'carol@example.net', administrator: false, twoFactor: true, createdAt: '2026-03-05T00:00:00Z' }
+const ALICE: AdminUser = { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, twoFactorOnServer: false, createdAt: '2026-01-05T00:00:00Z' }
+const BOB: AdminUser = { id: 'u2', address: 'bob@example.org', administrator: false, twoFactor: false, twoFactorOnServer: false, createdAt: '2026-02-05T00:00:00Z' }
+const CAROL: AdminUser = { id: 'u3', address: 'carol@example.net', administrator: false, twoFactor: true, twoFactorOnServer: false, createdAt: '2026-03-05T00:00:00Z' }
 
 // Menus and dialogs animate in; jsdom never ends the animation's pointer-events: none.
 const setup = () => userEvent.setup({ pointerEventsCheck: 0 })
@@ -92,6 +92,16 @@ describe('Users', () => {
     const dialog = await act(user, 'carol@example.net', 'Turn off two-factor')
     await user.click(within(dialog).getByRole('button', { name: 'Turn off two-factor' }))
     await waitFor(() => expect(adminDisableTwoFactor).toHaveBeenCalledWith('u3'))
+  })
+
+  it('sends a factor kept by the mail server to the mailbox’s page to reset', async () => {
+    const user = setup()
+    vi.mocked(listUsers).mockResolvedValue([ALICE, { ...BOB, twoFactor: true, twoFactorOnServer: true }, CAROL])
+    renderPage(<UsersSection />, '/users')
+    await user.click(await screen.findByRole('button', { name: 'Actions for bob@example.org' }))
+    expect(screen.queryByRole('menuitem', { name: /Turn off two-factor/ })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('menuitem', { name: 'Reset second factor…' }))
+    await waitFor(() => expect(pageLocation().pathname).toBe('/domains/example.org/mailboxes/bob%40example.org/access'))
   })
 
   it('signs someone out everywhere', async () => {

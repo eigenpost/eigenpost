@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
@@ -77,14 +78,48 @@ func (d PeopleAdmin) listUsers(w http.ResponseWriter, r *http.Request, adminID s
 		writeMailAdminError(w, r, err)
 		return
 	}
+	onServer := d.factorsOnServer(r.Context(), users)
 	out := make([]map[string]any, 0, len(users))
 	for _, u := range users {
 		out = append(out, map[string]any{
 			"id": u.ID, "address": u.Address, "administrator": u.IsAdministrator,
-			"twoFactor": u.TwoFactor, "createdAt": rfc3339(u.CreatedAt),
+			"twoFactor": u.TwoFactor || onServer[u.ID], "twoFactorOnServer": onServer[u.ID],
+			"createdAt": rfc3339(u.CreatedAt),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// factorsOnServer answers, by user id, whose mailbox on the bundled mail server
+// has a second factor there: mailboxes keep theirs at the mail server, not in
+// Eigenpost's own table. One question for the whole list. Without an answer the
+// list shows what Eigenpost knows, and the log says why.
+func (d PeopleAdmin) factorsOnServer(ctx context.Context, users []auth.UserSummary) map[string]bool {
+	out := map[string]bool{}
+	if d.Server == nil || len(users) == 0 {
+		return out
+	}
+	addresses := make([]string, len(users))
+	for i, u := range users {
+		addresses[i] = u.Address
+	}
+	answer, err := d.Server.FactorAddresses(ctx, addresses)
+	if errors.Is(err, mailadmin.ErrNotSupported) {
+		// A mail server without second factors keeps none.
+		return out
+	}
+	if err != nil {
+		slog.Default().WarnContext(ctx, "admin: the mail server's second factors are unknown; two-factor shows Eigenpost's own", "error", err)
+		return out
+	}
+	with := map[string]bool{}
+	for _, address := range answer {
+		with[strings.ToLower(address)] = true
+	}
+	for _, u := range users {
+		out[u.ID] = with[strings.ToLower(u.Address)]
+	}
+	return out
 }
 
 func writeUserNotFound(w http.ResponseWriter) {
