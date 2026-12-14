@@ -1870,6 +1870,24 @@ export interface DnsZone {
   records: number
 }
 
+/** `POST /api/v1/admin/dns/check`: what a provider's settings reach, saving nothing. `missing` are the server's
+ * domains it reaches no zone for; `canWrite` whether a test TXT record could be added and deleted. */
+export interface DnsCheck {
+  zones: Array<{ zone: string; domains: string[] }>
+  missing: string[]
+  canWrite: boolean
+  writeProblem?: string
+  warnings: DnsWarning[]
+}
+
+/** `GET /api/v1/admin/dns/summary`: each zone with how many of its records a lookup finds in place, and the
+ * certificates (`count` 0, `nextExpiry` `null` without a provider). */
+export interface DnsSummary {
+  provider: DnsProvider
+  zones: Array<{ zone: string; records: number; inPlace: number }>
+  certificates: { count: number; nextExpiry: string | null }
+}
+
 /** One certificate ordered by DNS proof, `GET /api/v1/admin/certificates`. */
 export interface DnsCertificate {
   names: string[]

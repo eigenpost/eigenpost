@@ -25,7 +25,8 @@ import { SignInsSection } from '@/sections/sign-ins-section'
 import { SignInProvidersSection } from '@/sections/sign-in-providers-section'
 import { SystemAddressesSection } from '@/sections/system-addresses-section'
 import { SystemEmailsSection } from '@/sections/system-emails-section'
-import { AdminAppSettingsSection, AssistantsSettingsSection, DnsSettingsSection, MailSettingsSection } from '@/sections/settings-section'
+import { AdminAppSettingsSection, AssistantsSettingsSection, MailSettingsSection } from '@/sections/settings-section'
+import { DnsSettingsSection } from '@/sections/settings-dns'
 
 export interface Section {
   /** `''` is the index page. */
