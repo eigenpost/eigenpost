@@ -1537,5 +1537,6 @@
   "admin.brand.setCount_few": "مضبوطة: {{count}}",
   "admin.brand.setCount_many": "مضبوطة: {{count}}",
   "admin.brand.setCount_other": "مضبوطة: {{count}}",
-  "admin.brand.look.custom": "مخصصة"
+  "admin.brand.look.custom": "مخصصة",
+  "admin.brand.tooFaint": "باهت جدًا"
 }

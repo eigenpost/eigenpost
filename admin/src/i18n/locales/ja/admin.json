@@ -1372,5 +1372,6 @@
   "admin.brands.moreOptions": "その他のオプション",
   "admin.brands.colours": "色",
   "admin.brand.setCount_other": "{{count}}件設定済み",
-  "admin.brand.look.custom": "カスタム"
+  "admin.brand.look.custom": "カスタム",
+  "admin.brand.tooFaint": "薄すぎます"
 }

@@ -1405,5 +1405,6 @@
   "admin.brands.colours": "Renkler",
   "admin.brand.setCount_one": "{{count}} ayarlı",
   "admin.brand.setCount_other": "{{count}} ayarlı",
-  "admin.brand.look.custom": "Özel"
+  "admin.brand.look.custom": "Özel",
+  "admin.brand.tooFaint": "Fazla soluk"
 }

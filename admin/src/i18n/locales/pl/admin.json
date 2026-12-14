@@ -1471,5 +1471,6 @@
   "admin.brand.setCount_few": "Ustawiono: {{count}}",
   "admin.brand.setCount_many": "Ustawiono: {{count}}",
   "admin.brand.setCount_other": "Ustawiono: {{count}}",
-  "admin.brand.look.custom": "Własne"
+  "admin.brand.look.custom": "Własne",
+  "admin.brand.tooFaint": "Zbyt blady"
 }

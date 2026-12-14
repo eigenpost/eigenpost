@@ -1405,5 +1405,6 @@
   "admin.brands.colours": "Farben",
   "admin.brand.setCount_one": "{{count}} festgelegt",
   "admin.brand.setCount_other": "{{count}} festgelegt",
-  "admin.brand.look.custom": "Eigene"
+  "admin.brand.look.custom": "Eigene",
+  "admin.brand.tooFaint": "Zu blass"
 }

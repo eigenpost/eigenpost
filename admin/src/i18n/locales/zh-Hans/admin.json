@@ -1372,5 +1372,6 @@
   "admin.brands.moreOptions": "更多选项",
   "admin.brands.colours": "颜色",
   "admin.brand.setCount_other": "已设置 {{count}} 个",
-  "admin.brand.look.custom": "自定义"
+  "admin.brand.look.custom": "自定义",
+  "admin.brand.tooFaint": "太淡"
 }

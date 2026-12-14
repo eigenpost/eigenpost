@@ -1471,5 +1471,6 @@
   "admin.brand.setCount_few": "Задано: {{count}}",
   "admin.brand.setCount_many": "Задано: {{count}}",
   "admin.brand.setCount_other": "Задано: {{count}}",
-  "admin.brand.look.custom": "Свой"
+  "admin.brand.look.custom": "Свой",
+  "admin.brand.tooFaint": "Слишком бледный"
 }

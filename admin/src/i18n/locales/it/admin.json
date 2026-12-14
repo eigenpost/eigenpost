@@ -1438,5 +1438,6 @@
   "admin.brand.setCount_one": "{{count}} impostato",
   "admin.brand.setCount_many": "{{count}} impostati",
   "admin.brand.setCount_other": "{{count}} impostati",
-  "admin.brand.look.custom": "Personalizzato"
+  "admin.brand.look.custom": "Personalizzato",
+  "admin.brand.tooFaint": "Troppo tenue"
 }

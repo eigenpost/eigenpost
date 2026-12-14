@@ -1372,5 +1372,6 @@
   "admin.brands.moreOptions": "추가 옵션",
   "admin.brands.colours": "색상",
   "admin.brand.setCount_other": "{{count}}개 설정됨",
-  "admin.brand.look.custom": "사용자 지정"
+  "admin.brand.look.custom": "사용자 지정",
+  "admin.brand.tooFaint": "너무 흐림"
 }

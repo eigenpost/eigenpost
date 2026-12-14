@@ -1438,5 +1438,6 @@
   "admin.brand.setCount_one": "{{count}} définie",
   "admin.brand.setCount_many": "{{count}} définies",
   "admin.brand.setCount_other": "{{count}} définies",
-  "admin.brand.look.custom": "Personnalisé"
+  "admin.brand.look.custom": "Personnalisé",
+  "admin.brand.tooFaint": "Trop pâle"
 }
