@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"net/http/httptest"
@@ -115,6 +116,13 @@ func TestMailAdminDNS(t *testing.T) {
 // test ends; it is the address.
 func soaServer(t *testing.T, zones ...string) string {
 	t.Helper()
+	return dnsServer(t, zones, nil)
+}
+
+// dnsServer answers the SOA of each of zones and the records of recs, until
+// the test ends; it is the address.
+func dnsServer(t *testing.T, zones []string, recs []dns.RR) string {
+	t.Helper()
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -122,22 +130,28 @@ func soaServer(t *testing.T, zones ...string) string {
 	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
 		m := new(dns.Msg)
 		m.SetReply(r)
-		if q := r.Question[0]; q.Qtype == dns.TypeSOA && slices.Contains(zones, strings.TrimSuffix(q.Name, ".")) {
+		q := r.Question[0]
+		if q.Qtype == dns.TypeSOA && slices.Contains(zones, strings.TrimSuffix(q.Name, ".")) {
 			m.Answer = []dns.RR{&dns.SOA{Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 60},
 				Ns: "ns.example.net.", Mbox: "hostmaster.example.net.", Serial: 1, Refresh: 60, Retry: 60, Expire: 60, Minttl: 60}}
 		}
+		for _, rr := range recs {
+			if strings.EqualFold(rr.Header().Name, q.Name) && rr.Header().Rrtype == q.Qtype {
+				m.Answer = append(m.Answer, rr)
+			}
+		}
 		if err := w.WriteMsg(m); err != nil {
-			t.Errorf("SOA server: %v", err)
+			t.Errorf("DNS server: %v", err)
 		}
 	})}
 	done := make(chan error, 1)
 	go func() { done <- srv.ActivateAndServe() }()
 	t.Cleanup(func() {
 		if err := srv.Shutdown(); err != nil {
-			t.Errorf("SOA server shutdown: %v", err)
+			t.Errorf("DNS server shutdown: %v", err)
 		}
 		if err := <-done; err != nil {
-			t.Errorf("SOA server: %v", err)
+			t.Errorf("DNS server: %v", err)
 		}
 	})
 	return pc.LocalAddr().String()
@@ -158,6 +172,48 @@ func TestMailAdminZones(t *testing.T) {
 	want := []any{map[string]any{"zone": "example.net", "records": 8.0}, map[string]any{"zone": "example.org", "records": 5.0}}
 	if !reflect.DeepEqual(list, want) {
 		t.Errorf("zones = %v, want %v", list, want)
+	}
+}
+
+// The summary counts, per zone, the records a plain lookup finds at their
+// value: here all but example.org's DMARC record, which says p=none.
+func TestMailAdminDNSSummary(t *testing.T) {
+	t.Parallel()
+	f, _ := newDNSMailFixture(t, false)
+	zones := []string{"example.org", "example.net"}
+	f.h.DNS.Resolver = soaServer(t, zones...)
+	for _, d := range zones {
+		f.expect("POST", "/api/v1/admin/domains", map[string]string{"domain": d}, 201, "")
+	}
+	files, err := f.h.DNS.ZoneFiles(t.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recs []dns.RR
+	for _, file := range files {
+		zp := dns.NewZoneParser(bytes.NewReader(file), "", "")
+		for rr, ok := zp.Next(); ok; rr, ok = zp.Next() {
+			if txt, ok := rr.(*dns.TXT); ok && rr.Header().Name == "_dmarc.example.org." {
+				txt.Txt = []string{"v=DMARC1;p=none"}
+			}
+			recs = append(recs, rr)
+		}
+		if err := zp.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.h.DNS.Resolver = dnsServer(t, zones, recs)
+	got := f.expect("GET", "/api/v1/admin/dns/summary", nil, 200, "")
+	want := map[string]any{
+		"provider": "",
+		"zones": []any{
+			map[string]any{"zone": "example.net", "records": 8.0, "inPlace": 8.0},
+			map[string]any{"zone": "example.org", "records": 5.0, "inPlace": 4.0},
+		},
+		"certificates": map[string]any{"count": 0.0, "nextExpiry": nil},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("summary = %v, want %v", got, want)
 	}
 }
 
@@ -265,8 +321,11 @@ func newDNSSettingsFixture(t *testing.T, zones ...string) (*settingsFixture, *cf
 	cf.Token = "cf-token"
 	f.handler = NewSettingsAdminHandlers(SettingsAdmin{
 		Auth: &mailAdminAuth{}, Settings: f.store, Activity: f.activity, AdminHosts: mox.SetAdminHosts,
-		DNSCheck: func(ctx context.Context, dns config.DNS, token string) ([]string, []string, error) {
-			return dnspub.CheckToken(ctx, dns, token, cf.Client(), []string{"example.com"})
+		DNSCheck: func(ctx context.Context, dns config.DNS, token string) (dnspub.Reach, error) {
+			return dnspub.CheckToken(ctx, dns, token, cf.Client(), []string{"example.com", "example.org"})
+		},
+		DNSWrite: func(ctx context.Context, dns config.DNS, token, zone string) error {
+			return dnspub.CheckWrite(ctx, dns, token, cf.Client(), zone)
 		},
 		DNS: testPublisher(mox, cf, func() bool { return f.cfg.DNS().Provider != "" }),
 	})
@@ -332,6 +391,39 @@ func TestSettingsAdminDNS(t *testing.T) {
 	if _, ok := none.expect("GET", "/api/v1/admin/settings", "", 200, "")["dns"]; ok {
 		t.Error("dns listed without a bundled server")
 	}
+}
+
+// Checking a provider answers what it reaches, and whether it may add and
+// delete a record, saving nothing; it fails as saving would.
+func TestSettingsAdminDNSCheck(t *testing.T) {
+	t.Parallel()
+	f, cf := newDNSSettingsFixture(t, "example.com")
+	out := f.expect("POST", "/api/v1/admin/dns/check", `{"provider":"cloudflare","fields":{},"token":"cf-token"}`, 200, "")
+	want := map[string]any{
+		"zones": []any{map[string]any{"zone": "example.com", "domains": []any{"example.com"}}}, "missing": []any{"example.org"},
+		"canWrite": true, "warnings": []any{},
+	}
+	if !reflect.DeepEqual(out, want) {
+		t.Errorf("check = %v, want %v", out, want)
+	}
+	if left := cf.At("_eigenpost-check.example.com", "TXT"); len(left) != 0 {
+		t.Errorf("the test record stayed: %v", left)
+	}
+	if f.cfg.DNS().Provider != "" || len(cf.Records("example.com")) != 0 {
+		t.Error("checking saved or published")
+	}
+
+	cf.RefuseChanges("_eigenpost-check.example.com")
+	out = f.expect("POST", "/api/v1/admin/dns/check", `{"provider":"cloudflare","fields":{},"token":"cf-token"}`, 200, "")
+	if out["canWrite"] != false || out["writeProblem"] == nil || strings.Contains(out["writeProblem"].(string), "cf-token") {
+		t.Errorf("refused write = %v", out)
+	}
+
+	if out := f.expect("POST", "/api/v1/admin/dns/check", `{"provider":"cloudflare","fields":{}}`, 400, "invalid_request"); out["field"] != "token" {
+		t.Errorf("no token = %v", out)
+	}
+	f.expect("POST", "/api/v1/admin/dns/check", `{"provider":"cloudflare","fields":{},"token":"wrong"}`, 422, "dns_token_failed")
+	f.expect("POST", "/api/v1/admin/dns/check", `{"provider":"route53","fields":{}}`, 400, "invalid_request")
 }
 
 // A token reaching none of the server's domains isn't saved.

@@ -242,8 +242,8 @@ report's own (`pass`, `fail`, `none`, …).
 
 ## DNS and certificates
 
-Bundled only (without `bundled` every route is `404`), and, but for the zone file, only with a DNS provider
-connected (the `dns` setting in [setup-and-settings.md](setup-and-settings.md)); without one these routes answer
+Bundled only (without `bundled` every route is `404`), and, but for `dns/check`, `dns/summary`, `dns/zones` and the zone
+file, only with a DNS provider connected (the `dns` setting in [setup-and-settings.md](setup-and-settings.md)); without one these routes answer
 `409 no_dns_provider` and domain health, signing keys and the records to copy are exactly as before.
 
 | Method and path | Body / answer |

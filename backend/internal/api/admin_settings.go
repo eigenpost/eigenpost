@@ -86,6 +86,9 @@ type SettingsAdmin struct {
 	// DNSCheck checks a DNS provider's token before it is saved; nil without
 	// a bundled server.
 	DNSCheck DNSTokenCheck
+	// DNSWrite checks a DNS provider may change a zone; nil without a
+	// bundled server.
+	DNSWrite DNSWriteCheck
 	// DNS publishes the records new admin hosts or a new provider need; nil
 	// without a bundled server.
 	DNS *dnspub.Publisher
@@ -108,6 +111,7 @@ var SettingsAdminRoutes = []string{
 	"POST /api/v1/admin/settings/mailServers/find",
 	"POST /api/v1/admin/settings/systemMail/test",
 	systemMailboxRoute,
+	"POST /api/v1/admin/dns/check",
 }
 
 // NewSettingsAdminHandlers serves the settings the operator file holds, and
@@ -125,6 +129,7 @@ func NewSettingsAdminHandlers(d SettingsAdmin) http.Handler {
 	mux.Handle(SettingsAdminRoutes[7], adminOnly(d.Auth, d.findServer))
 	mux.Handle(SettingsAdminRoutes[8], adminOnly(d.Auth, d.testSystemMail))
 	mux.Handle(SettingsAdminRoutes[9], adminOnly(d.Auth, d.listSystemMailboxes))
+	mux.Handle(SettingsAdminRoutes[10], adminOnly(d.Auth, d.checkDNS))
 	return mux
 }
 

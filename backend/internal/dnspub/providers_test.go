@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -168,12 +169,13 @@ func TestProviderCheckToken(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			_, d := setUp(t)
-			zones, warnings, err := CheckToken(ctx, d, tokenFor(d), nil, []string{"mail.example.com", "example.org"})
-			if err != nil || !slices.Equal(zones, []string{"example.com"}) || len(warnings) != 0 {
-				t.Errorf("check = %v %v, %v", zones, warnings, err)
+			reach, err := CheckToken(ctx, d, tokenFor(d), nil, []string{"mail.example.com", "example.org"})
+			want := Reach{Zones: []ZoneDomains{{"example.com", []string{"mail.example.com"}}}, Missing: []string{"example.org"}, Warnings: []string{}}
+			if err != nil || !reflect.DeepEqual(reach, want) {
+				t.Errorf("check = %+v, %v", reach, err)
 			}
 			var te *TokenError
-			if _, _, err := CheckToken(ctx, d, tokenFor(d), nil, []string{"example.org"}); !errors.As(err, &te) || te.Problem != ProblemNoZone {
+			if _, err := CheckToken(ctx, d, tokenFor(d), nil, []string{"example.org"}); !errors.As(err, &te) || te.Problem != ProblemNoZone {
 				t.Errorf("no zone: %v", err)
 			}
 			wrong := config.DNS{Provider: d.Provider, Fields: map[string]string{}}
@@ -184,7 +186,7 @@ func TestProviderCheckToken(t *testing.T) {
 			if d.Provider == config.DNSRoute53 {
 				wrong.Fields["accessKeyId"] = "AKIAOTHER0000000"
 			}
-			if _, _, err := CheckToken(ctx, wrong, token, nil, []string{"example.com"}); !errors.As(err, &te) || te.Problem != ProblemToken {
+			if _, err := CheckToken(ctx, wrong, token, nil, []string{"example.com"}); !errors.As(err, &te) || te.Problem != ProblemToken {
 				t.Errorf("refused: %v", err)
 			}
 		})
@@ -207,7 +209,7 @@ func TestRFC2136Unreachable(t *testing.T) {
 	t.Parallel()
 	d := config.DNS{Provider: config.DNSRFC2136, Fields: map[string]string{"server": "127.0.0.1:1", "keyName": tsigName, "keyAlgorithm": "hmac-sha256"}}
 	var te *TokenError
-	if _, _, err := CheckToken(t.Context(), d, tsigSecret, nil, []string{"example.com"}); !errors.As(err, &te) || te.Problem != ProblemUnreachable {
+	if _, err := CheckToken(t.Context(), d, tsigSecret, nil, []string{"example.com"}); !errors.As(err, &te) || te.Problem != ProblemUnreachable {
 		t.Errorf("unreachable: %v", err)
 	}
 }

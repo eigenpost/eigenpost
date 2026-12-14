@@ -53,9 +53,9 @@ func TestRFC2136AgainstBIND(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	zones, _, err := dnspub.CheckToken(ctx, d, key, nil, []string{"example.test"})
-	if err != nil || !slices.Equal(zones, []string{"example.test"}) {
-		t.Fatalf("check = %v, %v", zones, err)
+	reach, err := dnspub.CheckToken(ctx, d, key, nil, []string{"example.test"})
+	if err != nil || !slices.Equal(reach.ZoneNames(), []string{"example.test"}) {
+		t.Fatalf("check = %+v, %v", reach, err)
 	}
 
 	// Publish, then Fix a wrong MX.
