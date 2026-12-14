@@ -1380,7 +1380,7 @@
   "admin.brand.noLightLogo": "No light logo",
   "admin.brand.logoBackgroundLight": "Logo background, light",
   "admin.brand.logoBackgroundDark": "Logo background, dark",
-  "admin.brand.accentDark": "Accent colour, dark",
+  "admin.brand.accentDark": "Dark accent",
   "admin.brand.colour": "Colour",
   "admin.brand.colourLight": "{{colour}}, light",
   "admin.brand.colourDark": "{{colour}}, dark",
@@ -1392,7 +1392,7 @@
   "admin.brands.deleteMenu": "Delete brand…",
   "admin.brands.typeName": "Brand name",
   "admin.brand.logoAndIcon": "Logo and icon",
-  "admin.brand.icon": "Icon",
+  "admin.brand.icon": "App icon",
   "admin.brand.useShade": "Use {{shade}}",
   "admin.brand.background": "Background",
   "admin.brand.look.neutral": "Neutral",
@@ -1404,8 +1404,8 @@
   "admin.brand.tooFaint": "Too faint",
   "admin.brand.automatic": "Automatic",
   "admin.brands.moreOptions": "More options",
-  "admin.brands.logo": "Logo",
   "admin.brands.colours": "Colours",
   "admin.brand.setCount_one": "{{count}} set",
-  "admin.brand.setCount_other": "{{count}} set"
+  "admin.brand.setCount_other": "{{count}} set",
+  "admin.brand.look.custom": "Custom"
 }

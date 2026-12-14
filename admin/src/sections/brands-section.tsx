@@ -355,7 +355,7 @@ function BrandForm({
   const [busy, setBusy] = useState(false)
   // A new brand made by a Save whose assignments then failed: the next Save changes it rather than making another.
   const [madeId, setMadeId] = useState<string | null>(null)
-  const [more, setMore] = useState({ brand: false, logo: false, colours: false })
+  const [more, setMore] = useState({ logo: false, colours: false, applies: false })
   const [previewMode, setPreviewMode] = useState<BrandMode>('light')
   const [previewPage, setPreviewPage] = useState<PreviewPage>('webmail')
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -475,7 +475,7 @@ function BrandForm({
 
   /** Opens the fold a field is in and puts the focus there, once it is drawn. */
   function reveal(field: string) {
-    const section = field === 'language' ? 'brand' : ['logoDark', 'mark', 'markDark', 'favicon', 'logoHeight'].includes(field) || field.endsWith('.logoBackground') ? 'logo' : field === 'accentDark' || field.startsWith('surfaces') ? 'colours' : null
+    const section = field === 'language' ? 'applies' : ['logoDark', 'mark', 'markDark', 'favicon', 'logoHeight'].includes(field) || field.endsWith('.logoBackground') ? 'logo' : field === 'accentDark' || field.startsWith('surfaces') ? 'colours' : null
     if (section !== null) setMore((previous) => ({ ...previous, [section]: true }))
     const target: Record<string, string> = {
       name: `${id}-name`,
@@ -710,43 +710,6 @@ function BrandForm({
                     </p>
                   )}
                 </div>
-                <MoreOptions id={`${id}-brand-more`} open={more.brand} onOpenChange={(open) => setMore((previous) => ({ ...previous, brand: open }))} count={language === NO_LANGUAGE ? 0 : 1}>
-                  <div data-group className="flex max-w-sm flex-col gap-1.5">
-                    <Label htmlFor={`${id}-language`}>{t('admin.brand.language')}</Label>
-                    <Select
-                      value={language}
-                      items={languageChoices}
-                      onValueChange={(value) => {
-                        setLanguage(value ?? NO_LANGUAGE)
-                        clearError('language')
-                      }}
-                    >
-                      <SelectTrigger
-                        id={`${id}-language`}
-                        className="w-full"
-                        aria-invalid={fieldError('language') !== null || undefined}
-                        aria-describedby={fieldError('language') !== null ? `${id}-language-error` : undefined}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {languageChoices.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {fieldError('language') !== null && (
-                      <p id={`${id}-language-error`} role="alert" className="text-sm text-destructive">
-                        {fieldError('language')}
-                      </p>
-                    )}
-                  </div>
-                </MoreOptions>
-              </BrandCard>
-
-              <BrandCard id={`${id}-logo`} title={t('admin.brands.logo')}>
                 <FileRow id={`${id}-files`} title={t('admin.brand.logoAndIcon')}>
                   {tile('logo', { kind: 'logo', caption: t('admin.brand.logo'), file: 'admin.brand.file.logo', mode: 'light', notes: cropped(logoSize), ruleShown: true })}
                   {tile('icon', { kind: 'icon', caption: t('admin.brand.icon'), file: 'admin.brand.file.icon', mode: 'light', ruleShown: true })}
@@ -762,8 +725,9 @@ function BrandForm({
                       notes: [...cropped(logoDarkSize), ...(logoDarkUrl !== null && logoUrl === null ? [t('admin.brand.noLightLogo')] : [])],
                     })}
                   </FileRow>
-                  {(logoUrl !== null || logoDarkUrl !== null) && (
+                  {(
                     <LogoHeight
+                      disabled={logoUrl === null && logoDarkUrl === null}
                       id={`${id}-logo-height`}
                       value={logoHeight}
                       error={fieldError('logoHeight')}
@@ -843,14 +807,17 @@ function BrandForm({
                   <div className="flex flex-wrap items-center gap-2">
                     <Segmented
                       labelledBy={`${id}-look-label`}
-                      value={look ?? ''}
+                      value={look ?? 'custom'}
                       options={[
                         { value: 'neutral', label: t('admin.brand.look.neutral') },
                         { value: 'warm', label: t('admin.brand.look.warm') },
                         { value: 'tinted', label: t('admin.brand.look.tinted') },
+                        { value: 'custom', label: t('admin.brand.look.custom') },
                       ]}
                       onChange={(value) => {
-                        if (value !== '') chooseLook(value)
+                        // Custom opens the colours; it changes nothing until one is edited.
+                        if (value === 'custom') setMore((previous) => ({ ...previous, colours: true }))
+                        else chooseLook(value)
                       }}
                     />
                   </div>
@@ -886,6 +853,28 @@ function BrandForm({
                       />
                     )}
                   </div>
+                  {pair(
+                    `${id}-highlight`,
+                    t('admin.brand.colour.highlight'),
+                    ...(['light', 'dark'] as const).map((mode) => (
+                      <ColourField
+                        key={mode}
+                        id={`${id}-${mode}-highlight`}
+                        label={t(mode === 'light' ? 'admin.brand.colourLight' : 'admin.brand.colourDark', { colour: t('admin.brand.colour.highlight') })}
+                        labelHidden
+                        pickerLabel={t(mode === 'light' ? 'admin.brand.colourPickerLight' : 'admin.brand.colourPickerDark', { colour: t('admin.brand.colour.highlight') })}
+                        resetLabel={t('admin.brand.resetColour', { colour: t('admin.brand.colour.highlight') })}
+                        value={(mode === 'light' ? light : dark).highlight}
+                        fallback={DEFAULT_SURFACES[mode].highlight}
+                        error={(mode === 'light' ? lightProblem : darkProblem)?.key === 'highlight' ? ((mode === 'light' ? lightProblem : darkProblem)?.text ?? null) : null}
+                        onChange={(value) => {
+                          ;(mode === 'light' ? setLight : setDark)((previous) => ({ ...previous, highlight: value }))
+                          clearError(mode === 'light' ? 'surfacesLight' : 'surfaces')
+                          editing(mode)
+                        }}
+                      />
+                    )) as [ReactNode, ReactNode],
+                  )}
                   <div role="group" aria-labelledby={`${id}-colours-title`} className="flex flex-col gap-3">
                     <h3 id={`${id}-colours-title`} className="text-sm font-medium">
                       {t('admin.brands.customColours')}
@@ -898,15 +887,13 @@ function BrandForm({
                       {(['light', 'dark'] as const).map((mode) => (
                         <span key={mode} role="columnheader" className="flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
                           {mode === 'light' ? lightLabel : darkLabel}
-                          {setCount(mode === 'light' ? light : dark) > 0 && (
-                            <Button type="button" variant="ghost" size="xs" onClick={() => setResetting(mode)}>
-                              {t(mode === 'light' ? 'admin.brand.resetLight' : 'admin.brand.resetDark')}
-                            </Button>
-                          )}
+                          <Button type="button" variant="ghost" size="xs" disabled={setCount(mode === 'light' ? light : dark) === 0} onClick={() => setResetting(mode)}>
+                            {t(mode === 'light' ? 'admin.brand.resetLight' : 'admin.brand.resetDark')}
+                          </Button>
                         </span>
                       ))}
                     </div>
-                    {COLOURS.map(({ key, label }) => {
+                    {COLOURS.filter(({ key }) => key !== 'highlight').map(({ key, label }) => {
                       const colour = t(label)
                       return (
                         <div key={key} role="row" className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-3">
@@ -957,6 +944,40 @@ function BrandForm({
                     if (error !== null && ['hosts', 'domains', 'users', 'assignments'].includes(error.field)) setError(null)
                   }}
                 />
+                <MoreOptions id={`${id}-applies-more`} open={more.applies} onOpenChange={(open) => setMore((previous) => ({ ...previous, applies: open }))} count={language === NO_LANGUAGE ? 0 : 1}>
+                  <div data-group className="flex max-w-sm flex-col gap-1.5">
+                    <Label htmlFor={`${id}-language`}>{t('admin.brand.language')}</Label>
+                    <Select
+                      value={language}
+                      items={languageChoices}
+                      onValueChange={(value) => {
+                        setLanguage(value ?? NO_LANGUAGE)
+                        clearError('language')
+                      }}
+                    >
+                      <SelectTrigger
+                        id={`${id}-language`}
+                        className="w-full"
+                        aria-invalid={fieldError('language') !== null || undefined}
+                        aria-describedby={fieldError('language') !== null ? `${id}-language-error` : undefined}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {languageChoices.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {fieldError('language') !== null && (
+                      <p id={`${id}-language-error`} role="alert" className="text-sm text-destructive">
+                        {fieldError('language')}
+                      </p>
+                    )}
+                  </div>
+                </MoreOptions>
               </BrandCard>
               <SaveBar>
                 <UnavailableIf reason={offlineReason}>
@@ -1056,7 +1077,7 @@ function ShadeFix({ text, shade, onUse }: { text: string; shade: string | null; 
 }
 
 /** The full logo's height where it shows whole, with the number beside it. */
-function LogoHeight({ id, value, error, onChange }: { id: string; value: number; error: string | null; onChange: (value: number) => void }) {
+function LogoHeight({ id, value, disabled, error, onChange }: { id: string; value: number; disabled: boolean; error: string | null; onChange: (value: number) => void }) {
   const t = useT()
   return (
     <div className="flex max-w-sm flex-col gap-1.5">
@@ -1073,7 +1094,8 @@ function LogoHeight({ id, value, error, onChange }: { id: string; value: number;
         max={LOGO_HEIGHT.max}
         step={1}
         value={value}
-        className="w-full accent-primary pointer-coarse:h-11"
+        disabled={disabled}
+        className="w-full accent-primary disabled:opacity-50 pointer-coarse:h-11"
         aria-invalid={error !== null || undefined}
         aria-describedby={error !== null ? `${id}-error` : undefined}
         onChange={(event) => onChange(Number(event.target.value))}

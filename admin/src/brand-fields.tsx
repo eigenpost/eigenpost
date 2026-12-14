@@ -591,7 +591,11 @@ export function ModePreview({
             <span className="h-2 flex-1 rounded" style={{ background: palette.muted }} />
           </div>
           <div className="flex flex-1 flex-col gap-1.5 p-2">
-            <div className="flex flex-col gap-1 rounded-md border p-2" style={{ background: palette.card, borderColor: palette.border }}>
+            {/* The open message, tinted in the highlight as the webmail marks the selection. */}
+            <div
+              className="flex flex-col gap-1 rounded-md border p-2"
+              style={{ background: `color-mix(in srgb, ${palette.highlight} 14%, ${palette.card})`, borderColor: `color-mix(in srgb, ${palette.highlight} 40%, ${palette.border})` }}
+            >
               <span className="h-2 w-1/2 rounded" style={{ background: palette.foreground }} />
               <span className="h-2 w-3/4 rounded" style={{ background: palette.mutedForeground }} />
             </div>
