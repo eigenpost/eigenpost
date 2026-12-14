@@ -1190,6 +1190,9 @@ func TestHub_PausedServerStaysUnreachableUntilItAnswers(t *testing.T) {
 	if n := e.probes.count("acct-1") - resumedAt; n > 2 {
 		t.Fatalf("reachable after %d probe rounds since resume, want within one", n)
 	}
+	// The pool calls its subscribers one after another, the hub's maybe first:
+	// the event can arrive before this test's own callback has run.
+	waitUntil(func() bool { return len(got()) >= 2 })
 	if c := got(); !reflect.DeepEqual(c, []bool{false, true}) {
 		t.Fatalf("health changes = %v, want [false true]", c)
 	}
