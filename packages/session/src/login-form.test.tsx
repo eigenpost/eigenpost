@@ -198,7 +198,7 @@ describe('LoginForm', () => {
     fillCredentials()
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }))
 
-    await waitFor(() => expect(setAuthenticated).toHaveBeenCalledWith('user-1', false, false, false))
+    await waitFor(() => expect(setAuthenticated).toHaveBeenCalledWith('user-1', false, false, false, undefined))
     expect(await screen.findByText('Original destination')).toBeInTheDocument()
   })
 })

@@ -10,7 +10,7 @@
 import { useState, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { logout } from '@eigenpost/api'
-import { Button } from '@eigenpost/ui/components/button'
+import { Button, buttonVariants } from '@eigenpost/ui/components/button'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { AuthShell } from './auth-shell'
 import { useSession } from './use-session'
@@ -49,7 +49,8 @@ function SessionUnreachable({ onRetry }: { onRetry: () => void }) {
  * webmail. */
 function SetUpElsewhere() {
   const t = useT()
-  const { setUnauthenticated } = useSession()
+  const { session, setUnauthenticated } = useSession()
+  const webmailUrl = session.status === 'authenticated' ? session.webmailUrl : undefined
   const [busy, setBusy] = useState(false)
 
   function signOut() {
@@ -65,6 +66,14 @@ function SetUpElsewhere() {
   return (
     <AuthShell title={t('auth.setup.title')}>
       <p className="mb-4 text-sm text-muted-foreground">{t('auth.setup.inWebmail')}</p>
+      {webmailUrl !== undefined && (
+        <a
+          href={`${webmailUrl.replace(/\/+$/, '')}/settings/security#setting-secondFactors`}
+          className={buttonVariants({ className: 'mb-2 w-full' })}
+        >
+          {t('auth.setup.openWebmail')}
+        </a>
+      )}
       <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={signOut}>
         {t('auth.setup.signOut')}
       </Button>
