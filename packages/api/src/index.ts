@@ -284,6 +284,7 @@ export {
   removeDkimKey,
   getDomainDns,
   dnsZoneFileUrl,
+  listDnsZones,
   fixDomainDns,
   listCertificates,
   addCertificate,

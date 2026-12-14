@@ -1,9 +1,11 @@
 /**
  * The DNS provider Eigenpost publishes its records with: the provider, its plain fields, its one secret (sealed,
- * never shown again), what saving it found, and Disconnect. Saving checks the provider first.
+ * never shown again), what saving it found, and Disconnect. Saving checks the provider first. Manual, the
+ * first choice, has no provider: it lists the zones to download as zone files, and saving it disconnects.
  */
 import { useId, useState } from 'react'
-import { ApiError, getSettings, resetSetting } from '@eigenpost/api'
+import { FileTextIcon } from 'lucide-react'
+import { ApiError, getSettings, listDnsZones, resetSetting } from '@eigenpost/api'
 import type { DnsFields, DnsProvider, DnsSetting, DnsTokenProblem, DnsWarning, Setting } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
 import { Input } from '@eigenpost/ui/components/input'
@@ -11,12 +13,13 @@ import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@eigenpost/ui/components/select'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
-import { ConfirmDialog, Facts } from '@/sections/admin-shared'
+import { AdminListSkeleton, AdminLoadError, ConfirmDialog, Facts } from '@/sections/admin-shared'
+import { ZoneFileButton } from '@/sections/domain-health'
 import { SaveButton, SettingCard } from '@/sections/settings-card'
 import { useSettingSave } from '@/sections/settings-save'
-import { LeaveGuard } from '@/sections/access-rows'
+import { EntryList, EntryName, LeaveGuard } from '@/sections/access-rows'
 import { useOfflineReason } from '@/offline'
-import { adminErrorText } from '@/use-admin'
+import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { useT, type TranslationKey } from '@/i18n'
 
 const NO_DNS: Setting<DnsSetting> = {
@@ -26,6 +29,7 @@ const NO_DNS: Setting<DnsSetting> = {
 }
 
 type Provider = Exclude<DnsProvider, ''>
+type Choice = Provider | 'manual'
 
 const KEY_ALGORITHMS = ['hmac-sha256', 'hmac-sha512', 'hmac-sha384', 'hmac-sha224', 'hmac-sha1'].map((value) => ({ value, label: value }))
 
@@ -56,14 +60,15 @@ const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string
   },
 }
 
-const PROVIDER_ORDER = Object.keys(PROVIDERS) as Provider[]
+const CHOICE_ORDER: Choice[] = ['manual', ...(Object.keys(PROVIDERS) as Provider[])]
 
 function isProvider(value: unknown): value is Provider {
   return typeof value === 'string' && Object.hasOwn(PROVIDERS, value)
 }
 
-/** A provider's fields: the stored ones for the stored provider, else its defaults. */
-function fieldsFor(provider: Provider, stored: DnsSetting): DnsFields {
+/** A provider's fields: the stored ones for the stored provider, else its defaults. Manual has none. */
+function fieldsFor(provider: Choice, stored: DnsSetting): DnsFields {
+  if (provider === 'manual') return {}
   return Object.fromEntries(
     PROVIDERS[provider].fields.map((field) => [field.name, (provider === stored.provider ? stored.fields[field.name] : undefined) ?? field.initial]),
   )
@@ -87,15 +92,16 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
   const offlineReason = useOfflineReason()
   const stored = setting.value
   const connected = stored.provider !== ''
-  // Not connected, the picker starts on Cloudflare; that alone is no change.
-  const initial: Provider = stored.provider === '' ? 'cloudflare' : stored.provider
-  const [provider, setProvider] = useState<Provider>(initial)
+  // Not connected, the picker starts on Manual; that alone is no change.
+  const initial: Choice = stored.provider === '' ? 'manual' : stored.provider
+  const [provider, setProvider] = useState<Choice>(initial)
   const [fields, setFields] = useState<DnsFields>(() => fieldsFor(provider, stored))
   const [token, setToken] = useState('')
   const [replacing, setReplacing] = useState(!stored.tokenSet)
-  const label = (choice: Provider) => PROVIDERS[choice].brand ?? t('admin.dns.provider.rfc2136')
-  const providerItems = PROVIDER_ORDER.map((value) => ({ value, label: label(value) }))
-  const kind = PROVIDERS[provider]
+  const label = (choice: Choice) => (choice === 'manual' ? t('admin.dns.provider.manual') : (PROVIDERS[choice].brand ?? t('admin.dns.provider.rfc2136')))
+  const providerItems = CHOICE_ORDER.map((value) => ({ value, label: label(value) }))
+  const kind = provider === 'manual' ? null : PROVIDERS[provider]
+  const zones = useAdminLoad(provider === 'manual' ? listDnsZones : null)
   const [disconnecting, setDisconnecting] = useState(false)
   const title = t('admin.dns.title')
   const { save, busy, error, field } = useSettingSave('dns', title, onSaved, (err) =>
@@ -106,7 +112,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
   const trimmed = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()]))
   const dirty = provider !== initial || token.trim() !== '' || JSON.stringify(trimmed) !== JSON.stringify(fieldsFor(provider, stored))
 
-  const fieldInput = (spec: (typeof kind.fields)[number]) => (
+  const fieldInput = (spec: (typeof PROVIDERS)[Provider]['fields'][number]) => (
     <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={`${id}-fields.${spec.name}`}>{t(spec.label)}</Label>
       {spec.name === 'keyAlgorithm' ? (
@@ -152,7 +158,10 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        if (dirty) void save({ provider, fields: trimmed, ...(token.trim() === '' ? {} : { token: token.trim() }) })
+        if (!dirty) return
+        // Manual over a connected provider: saving is disconnecting it, asked first.
+        if (provider === 'manual') setDisconnecting(true)
+        else void save({ provider, fields: trimmed, ...(token.trim() === '' ? {} : { token: token.trim() }) })
       }}
     >
       <LeaveGuard dirty={dirty && !busy} />
@@ -186,7 +195,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
               items={providerItems}
               disabled={busy}
               onValueChange={(next) => {
-                if (!isProvider(next) || next === provider) return
+                if (!(next === 'manual' || isProvider(next)) || next === provider) return
                 setProvider(next)
                 setFields(fieldsFor(next, stored))
                 setToken('')
@@ -207,54 +216,79 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
             </Select>
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {kind.fields.filter((spec) => !spec.afterSecret).map(fieldInput)}
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={`${id}-token`}>{t(kind.secret)}</Label>
-            {replacing ? (
-              <div className="flex gap-2">
-                <Input
-                  id={`${id}-token`}
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="min-w-0 flex-1"
-                  value={token}
-                  disabled={busy}
-                  aria-invalid={field === 'token'}
-                  onChange={(event) => setToken(event.target.value)}
-                />
-                {stored.tokenSet && provider === stored.provider && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => {
-                      setReplacing(false)
-                      setToken('')
-                    }}
-                  >
-                    {t('common.cancel')}
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="flex h-8 items-center gap-3 pointer-coarse:h-11">
-                <span id={`${id}-token`} className="flex-1 text-sm text-muted-foreground">
-                  {t(kind.secretSet)}
-                </span>
-                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setReplacing(true)}>
-                  {t('admin.providers.replace')}
-                </Button>
-              </div>
+        {kind === null && (
+          <>
+            {zones.error !== null && <AdminLoadError error={zones.error} fallback="admin.dns.zonesLoadFailed" onRetry={zones.reload} />}
+            {zones.data === null && zones.error === null && <AdminListSkeleton rows={1} />}
+            {zones.data !== null && (
+              <EntryList
+                title={t('admin.dns.zones')}
+                entries={zones.data.map(({ zone, records }) => ({
+                  key: zone,
+                  name: <EntryName match={zone} />,
+                  label: zone,
+                  detail: t('admin.dns.zoneRecords', { count: records }),
+                  icon: FileTextIcon,
+                  fixed: <ZoneFileButton zone={zone} label={t('admin.dns.zoneFileFor', { zone })} />,
+                }))}
+                empty={t('admin.dns.noZones')}
+                disabled={busy}
+                // Every row's action is its download; nothing on it is removed.
+                onRemove={() => undefined}
+              />
             )}
+          </>
+        )}
+        {kind !== null && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {kind.fields.filter((spec) => !spec.afterSecret).map(fieldInput)}
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor={`${id}-token`}>{t(kind.secret)}</Label>
+              {replacing ? (
+                <div className="flex gap-2">
+                  <Input
+                    id={`${id}-token`}
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="min-w-0 flex-1"
+                    value={token}
+                    disabled={busy}
+                    aria-invalid={field === 'token'}
+                    onChange={(event) => setToken(event.target.value)}
+                  />
+                  {stored.tokenSet && provider === stored.provider && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        setReplacing(false)
+                        setToken('')
+                      }}
+                    >
+                      {t('common.cancel')}
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex h-8 items-center gap-3 pointer-coarse:h-11">
+                  <span id={`${id}-token`} className="flex-1 text-sm text-muted-foreground">
+                    {t(kind.secretSet)}
+                  </span>
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setReplacing(true)}>
+                    {t('admin.providers.replace')}
+                  </Button>
+                </div>
+              )}
+            </div>
+            {kind.fields.filter((spec) => spec.afterSecret).map(fieldInput)}
           </div>
-          {kind.fields.filter((spec) => spec.afterSecret).map(fieldInput)}
-        </div>
-        {connected && stored.zones.length > 0 && (
+        )}
+        {kind !== null && connected && stored.zones.length > 0 && (
           <Facts items={[{ label: t('admin.dns.zones'), value: <span dir="ltr">{stored.zones.join(', ')}</span> }]} />
         )}
-        {stored.warnings.map((warning) => (
+        {kind !== null && stored.warnings.map((warning) => (
           <Notice key={warning} tone="warning">
             {t(WARNING_TEXT[warning])}
           </Notice>

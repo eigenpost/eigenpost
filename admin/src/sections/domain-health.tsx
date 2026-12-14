@@ -187,7 +187,7 @@ export function DomainHealth({ domain, state, status }: { domain: string; state:
 }
 
 /** The zone's records as a BIND zone file, to import at any DNS host. */
-function ZoneFileButton({ zone, disabled = false }: { zone: string; disabled?: boolean }) {
+export function ZoneFileButton({ zone, disabled = false, label }: { zone: string; disabled?: boolean; label?: string }) {
   const t = useT()
   const notify = useNotify()
   const offlineReason = useOfflineReason()
@@ -199,6 +199,7 @@ function ZoneFileButton({ zone, disabled = false }: { zone: string; disabled?: b
         variant="outline"
         size="sm"
         disabled={disabled || busy}
+        aria-label={label}
         onClick={async () => {
           setBusy(true)
           try {

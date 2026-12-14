@@ -1469,5 +1469,11 @@
   "admin.dns.tsigKey": "TSIG key",
   "admin.dns.keySet": "Key set",
   "admin.dns.zoneFile": "Download zone file",
-  "admin.dns.zoneFileFailed": "Could not download the zone file."
+  "admin.dns.zoneFileFailed": "Could not download the zone file.",
+  "admin.dns.zoneFileFor": "Download zone file for {{zone}}",
+  "admin.dns.provider.manual": "Manual",
+  "admin.dns.zoneRecords_one": "{{count}} record",
+  "admin.dns.zoneRecords_other": "{{count}} records",
+  "admin.dns.noZones": "No zones",
+  "admin.dns.zonesLoadFailed": "Could not load the zones."
 }
