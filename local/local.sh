@@ -66,7 +66,7 @@ write_zones() {
 		printf '2.0.192.in-addr.arpa {\n\tfile /zones/db.2.0.192.in-addr.arpa {\n\t\treload 1s\n\t}\n\terrors\n}\n'
 		# The dev backend alone also reaches the real internet (sign-in providers, DNS providers' APIs); mox
 		# and Pebble see only the pretend one.
-		printf '. {\n\tview backend {\n\t\texpr incidr(client_ip(), "192.0.2.20/32")\n\t}\n\thosts {\n\t\t192.0.2.40 pebble\n\t\tfallthrough\n\t}\n\tforward . 127.0.0.11\n\terrors\n}\n'
+		printf '. {\n\tview backend {\n\t\texpr incidr(client_ip(), '\''192.0.2.20/32'\'')\n\t}\n\thosts {\n\t\t192.0.2.40 pebble\n\t\tfallthrough\n\t}\n\tforward . 127.0.0.11\n\terrors\n}\n'
 		printf '. {\n\thosts {\n\t\t192.0.2.40 pebble\n\t}\n\terrors\n}\n'
 	} >"$LOCAL/zones/Corefile"
 	for d in $list; do
