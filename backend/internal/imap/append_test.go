@@ -14,7 +14,9 @@ import (
 // hanging it.
 func connectFake(t *testing.T, srv *fakeIMAPServer) (*Session, context.Context) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// A hang guard for the whole test, not a speed check: with -race on a
+	// loaded machine a fake-server test can take several seconds.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 
 	s := &Session{}

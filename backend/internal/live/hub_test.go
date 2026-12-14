@@ -1096,11 +1096,14 @@ func TestHub_NewFolderFailsFastWhileUnreachable(t *testing.T) {
 // it back.
 func TestHub_PausedServerStaysUnreachableUntilItAnswers(t *testing.T) {
 	t.Parallel()
+	// Stall and probe timings leave a fake-server round trip room under
+	// -race on a loaded machine: a slow answer before the pause must not
+	// already mark the account unreachable.
 	const (
 		interval     = 100 * time.Millisecond
-		probeTimeout = 300 * time.Millisecond
+		probeTimeout = time.Second
 	)
-	e := newEnvWith(t, pool.Config{StallAfter: 100 * time.Millisecond, ProbeTimeout: probeTimeout}, nil)
+	e := newEnvWith(t, pool.Config{StallAfter: 300 * time.Millisecond, ProbeTimeout: probeTimeout}, nil)
 	e.hub.cfg.ProbeInterval = interval
 	var mu sync.Mutex
 	var changes []bool
@@ -1190,6 +1193,9 @@ func TestHub_PausedServerStaysUnreachableUntilItAnswers(t *testing.T) {
 	if n := e.probes.count("acct-1") - resumedAt; n > 2 {
 		t.Fatalf("reachable after %d probe rounds since resume, want within one", n)
 	}
+	// The pool calls its subscribers one after another, the hub's maybe first:
+	// the event can arrive before this test's own callback has run.
+	waitUntil(func() bool { return len(got()) >= 2 })
 	if c := got(); !reflect.DeepEqual(c, []bool{false, true}) {
 		t.Fatalf("health changes = %v, want [false true]", c)
 	}
