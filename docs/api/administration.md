@@ -250,7 +250,7 @@ domain health, signing keys and the records to copy are exactly as before.
 |---|---|
 | `GET domains/{domain}/dns` | `{zone, records: [{name, type, value, state, found: [value]}]}`: every record the domain needs, `state` one of `published`, `wrong`, `missing`, `manual`; `found` holds the values of Eigenpost's kind seen at that name (for `wrong`) |
 | `POST domains/{domain}/dns` | `{name?, type?}`: both given fix that one record, none fixes every `wrong` and `missing` one → 200 with the records. `400 invalid_request`, `field: "name"`, for a record the domain doesn't need |
-| `GET certificates` | `[{names: [name], notAfter, lastError}]`: certificates ordered by DNS proof and served by mox |
+| `GET certificates` | `[{names: [name], notAfter, lastError}]`: certificates ordered by DNS proof and served by mox; `notAfter` RFC 3339 or `null` before the first order is served; `lastError` a plain line or `null` |
 | `POST certificates` | `{names: [name]}` (wildcards one label deep, `*.example.com`) → 202; ordered in the background, and it shows in `GET` once mox serves it, or with `lastError`. `400 name_not_in_zone` with `field: "names"` for a name in no zone the token reaches |
 | `DELETE certificates/{name}` | → 204, also when it wasn't there; mox goes back to its own certificate for those names |
 
