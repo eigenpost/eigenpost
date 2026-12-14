@@ -97,6 +97,43 @@ func TestPublishAndFix(t *testing.T) {
 	}
 }
 
+// Both of the mail host's TLSA records are published beside each other; a
+// third is wrong, and Fix deletes only it.
+func TestPublishTLSA(t *testing.T) {
+	t.Parallel()
+	p, cf := newPublisher(t)
+	ctx := t.Context()
+	const name = "_25._tcp.mail.example.net"
+	if _, _, err := p.PublishMissing(ctx, "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if got := cf.At(name, "TLSA"); len(got) != 2 || got[0].Usage != 3 || got[0].Certificate != strings.Repeat("ab", 32) {
+		t.Fatalf("TLSA = %+v", got)
+	}
+	cf.Add("example.net", cftest.Record{Type: "TLSA", Name: name, Content: "3 1 1 " + strings.Repeat("EF", 32)})
+	before, err := p.Domain(ctx, "example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range before.Records {
+		if s.Type == "TLSA" && (s.State != StateWrong || len(s.Found) != 1 || s.Found[0] != "3 1 1 "+strings.Repeat("ef", 32)) {
+			t.Errorf("before the fix: %+v", s)
+		}
+	}
+	fixed, n, err := p.Fix(ctx, "example.com", name, "TLSA")
+	if err != nil || n == 0 {
+		t.Fatalf("fix: %d, %v", n, err)
+	}
+	for _, s := range fixed.Records {
+		if s.Type == "TLSA" && s.State != StatePublished {
+			t.Errorf("after the fix: %+v", s)
+		}
+	}
+	if got := cf.At(name, "TLSA"); len(got) != 2 {
+		t.Errorf("TLSA after the fix = %+v", got)
+	}
+}
+
 // Every domain, then the mail host under none of them, which here is in the
 // example.net zone.
 func TestPublishAll(t *testing.T) {

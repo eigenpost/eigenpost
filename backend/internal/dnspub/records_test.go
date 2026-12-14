@@ -35,6 +35,8 @@ func TestStateOfVectors(t *testing.T) {
 			txt("a._domainkey.example.com", "v=DKIM1;p=new"), StateWrong, []string{"v=DKIM1;p=old"}},
 		{"CAA only added", []Record{{Name: "example.com", Type: "CAA", Value: `0 issue "ca.example.net"`}},
 			Record{Name: "example.com", Type: "CAA", Value: `0 issue "letsencrypt.org"`}, StateMissing, []string{}},
+		{"old TLSA", []Record{{Name: "_25._tcp.mail.example.com", Type: "TLSA", Value: "3 1 1 0a0b"}},
+			Record{Name: "_25._tcp.mail.example.com", Type: "TLSA", Value: "3 1 1 0c0d"}, StateWrong, []string{"3 1 1 0a0b"}},
 		{"records elsewhere", []Record{mx("10 old.example.net."), {Name: "www.example.com", Type: "A", Value: "192.0.2.9"}},
 			Record{Name: "www.example.com", Type: "AAAA", Value: "2001:db8::1"}, StateMissing, []string{}},
 	} {
@@ -45,7 +47,7 @@ func TestStateOfVectors(t *testing.T) {
 	}
 }
 
-// mox's lines become records, TLSA and comments left out, and each host under
+// mox's lines become records, comments (and TLSA commented out) left out, and each host under
 // the domain gets its addresses.
 func TestNeeded(t *testing.T) {
 	t.Parallel()
@@ -58,7 +60,8 @@ func TestNeeded(t *testing.T) {
 		`_imaps._tcp.example.com.        SRV 0 1 993 mail.example.com.`,
 		`_pop3._tcp.example.com.         SRV 0 0 0 .`,
 		`autoconfig.example.com.         CNAME mail.example.com.`,
-		`_25._tcp.mail.example.com.      TLSA 3 1 1 abcd`,
+		`_25._tcp.mail.example.com.      TLSA 3 1 1 ABCD`,
+		`;; _25._tcp.mail.example.com.   TLSA 3 1 1 ef01`,
 		`example.com.                    CAA 0 issue "letsencrypt.org"`,
 	})
 	addrs := []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("2001:db8::1")}
@@ -70,6 +73,7 @@ func TestNeeded(t *testing.T) {
 		{"_imaps._tcp.example.com", "SRV", "0 1 993 mail.example.com."},
 		{"_pop3._tcp.example.com", "SRV", "0 0 0 ."},
 		{"autoconfig.example.com", "CNAME", "mail.example.com."},
+		{"_25._tcp.mail.example.com", "TLSA", "3 1 1 abcd"},
 		{"example.com", "CAA", `0 issue "letsencrypt.org"`},
 		{"mail.example.com", "A", "192.0.2.1"},
 		{"mail.example.com", "AAAA", "2001:db8::1"},

@@ -957,6 +957,9 @@ func (s *Server) domainRecords(p params) (any, *refusal) {
 		name + ".                    MX 10 mail.example.net.",
 		name + ".                    TXT \"v=spf1 mx ~all\"",
 		"_dmarc." + name + ".             TXT \"v=DMARC1;p=reject\"",
+		"; DANE, for the mail host's two keys.",
+		"_25._tcp.mail.example.net.      TLSA 3 1 1 " + strings.Repeat("ab", 32),
+		"_25._tcp.mail.example.net.      TLSA 3 1 1 " + strings.Repeat("cd", 32),
 	}, d.dkimRecords(name)...), nil
 }
 

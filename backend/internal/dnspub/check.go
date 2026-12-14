@@ -1,10 +1,12 @@
 package dnspub
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -141,9 +143,25 @@ func (c cfClient) zoneOf(ctx context.Context, name string) (cfZone, error) {
 // 403 or success false) is a *TokenError with ProblemToken; no answer, or a
 // server error, ProblemUnreachable.
 func (c cfClient) get(ctx context.Context, path string, out any) (cfResultInfo, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloudflareAPI+path, nil)
+	return c.do(ctx, http.MethodGet, path, nil, out)
+}
+
+// do is get with any method, and in, when not nil, sent as JSON.
+func (c cfClient) do(ctx context.Context, method, path string, in, out any) (cfResultInfo, error) {
+	var body io.Reader
+	if in != nil {
+		data, err := json.Marshal(in)
+		if err != nil {
+			return cfResultInfo{}, err
+		}
+		body = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, cloudflareAPI+path, body)
 	if err != nil {
 		return cfResultInfo{}, err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	resp, err := c.client.Do(req)
@@ -154,19 +172,22 @@ func (c cfClient) get(ctx context.Context, path string, out any) (cfResultInfo, 
 	if resp.StatusCode >= 500 {
 		return cfResultInfo{}, &TokenError{Problem: ProblemUnreachable, Err: fmt.Errorf("HTTP %d", resp.StatusCode)}
 	}
-	var body struct {
+	var answer struct {
 		Success    bool            `json:"success"`
 		Result     json.RawMessage `json:"result"`
 		ResultInfo cfResultInfo    `json:"result_info"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4<<20)).Decode(&body); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4<<20)).Decode(&answer); err != nil {
 		return cfResultInfo{}, &TokenError{Problem: ProblemUnreachable, Err: fmt.Errorf("unreadable answer: %w", err)}
 	}
-	if resp.StatusCode >= 400 || !body.Success {
+	if resp.StatusCode >= 400 || !answer.Success {
 		return cfResultInfo{}, &TokenError{Problem: ProblemToken, Err: fmt.Errorf("HTTP %d", resp.StatusCode)}
 	}
-	if err := json.Unmarshal(body.Result, out); err != nil {
+	if out == nil {
+		return answer.ResultInfo, nil
+	}
+	if err := json.Unmarshal(answer.Result, out); err != nil {
 		return cfResultInfo{}, &TokenError{Problem: ProblemUnreachable, Err: fmt.Errorf("unreadable result: %w", err)}
 	}
-	return body.ResultInfo, nil
+	return answer.ResultInfo, nil
 }

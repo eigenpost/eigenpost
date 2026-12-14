@@ -256,8 +256,8 @@ domain health, signing keys and the records to copy are exactly as before.
 
 - **What Eigenpost owns.** At each name it needs, only records of its own kind: the MX at the domain; the TXT that
   starts `v=spf1`, `v=DMARC1`, `v=STSv1` or `v=TLSRPTv1`; the DKIM TXT at its selectors; the SRV records it lists;
-  A and AAAA at its own hosts; and every record at a name it puts a CNAME on (`autoconfig.`, `mta-sts.`). CAA is
-  only ever added. Nothing else in the zone is read as Eigenpost's, changed or deleted.
+  A and AAAA at its own hosts; every TLSA (DANE) at `_25._tcp.`, or any `_port._tcp.`, of its hosts; and every
+  record at a name it puts a CNAME on (`autoconfig.`, `mta-sts.`). CAA is only ever added. Nothing else in the zone is read as Eigenpost's, changed or deleted.
 - **States.** `published`: a record of its kind with the needed value is there. `wrong`: one of its kind is
   there with another value (listed in `found`). `missing`: none of its kind. `manual`: the name is in no zone the
   token reaches; copy it by hand as before.
@@ -280,6 +280,7 @@ Zone records at a name, the record needed there, and the state; the backend keep
 | `MX 10 old.example.net.` | `MX 10 mail.example.com.` | `wrong`, `found: ["10 old.example.net."]` |
 | `MX 10 mail.example.com.`, `MX 20 backup.example.net.` | `MX 10 mail.example.com.` | `wrong`, `found: ["20 backup.example.net."]` |
 | `A 192.0.2.1` at `autoconfig.example.com` | `CNAME mail.example.com.` | `wrong`, `found: ["A 192.0.2.1"]` |
+| `TLSA 3 1 1 0a0b` at `_25._tcp.mail.example.com` | `TLSA 3 1 1 0c0d` | `wrong`, `found: ["3 1 1 0a0b"]` |
 | nothing; the name is in no zone the token reaches | any | `manual` |
 
 ## Suppressed addresses

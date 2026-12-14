@@ -73,9 +73,10 @@ func Lines(lines []string) []string {
 	return out
 }
 
-// published are the types Eigenpost publishes; others mox lists (TLSA, which
-// needs DNSSEC first) stay for the administrator.
-var published = []string{"MX", "TXT", "CNAME", "SRV", "CAA", "A", "AAAA"}
+// published are the types Eigenpost publishes; others mox lists stay for the
+// administrator. mox lists TLSA only once the zone is signed, commented out
+// before.
+var published = []string{"MX", "TXT", "CNAME", "SRV", "CAA", "A", "AAAA", "TLSA"}
 
 // ParseLine reads one of Lines' records, false for a type Eigenpost doesn't
 // publish or a line it can't read.
@@ -110,6 +111,8 @@ func normalValue(typ, value string) string {
 			fields[n-1] += "."
 		}
 		return strings.Join(fields, " ")
+	case "TLSA":
+		return strings.Join(strings.Fields(strings.ToLower(value)), " ")
 	case "A", "AAAA":
 		if ip, err := netip.ParseAddr(value); err == nil {
 			return ip.Unmap().String()
@@ -200,12 +203,13 @@ func StateOf(need Record, at []Record) Status {
 }
 
 // wrongOnes are the zone records at need's name that a fix deletes: those of
-// Eigenpost's kind with another value.
-func wrongOnes(need Record, at []libdns.Record, zone string) []libdns.Record {
+// Eigenpost's kind with another value, other than one needed too (a second
+// TLSA at the name).
+func wrongOnes(need Record, needed []Record, at []libdns.Record, zone string) []libdns.Record {
 	var out []libdns.Record
 	for _, rec := range at {
 		r := fromZone(rec, zone)
-		if r.Name == need.Name && owns(need, r) && (r.Type != need.Type || r.Value != need.Value) {
+		if r.Name == need.Name && owns(need, r) && r != need && !slices.Contains(needed, r) {
 			out = append(out, rec)
 		}
 	}

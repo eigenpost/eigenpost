@@ -6,9 +6,12 @@ package dnspub
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -65,6 +68,98 @@ func (p *cloudflareProvider) Zone(ctx context.Context, name string) (string, err
 	}
 	p.zones[name] = z.Name
 	return z.Name, nil
+}
+
+// AppendRecords adds TLSA records as Cloudflare takes them, in data fields
+// libdns/cloudflare doesn't fill, and the rest through libdns.
+func (p *cloudflareProvider) AppendRecords(ctx context.Context, zone string, recs []libdns.Record) ([]libdns.Record, error) {
+	var done, rest []libdns.Record
+	for _, rec := range recs {
+		rr := rec.RR()
+		if rr.Type != "TLSA" {
+			rest = append(rest, rec)
+			continue
+		}
+		data, err := tlsaData(rr.Data)
+		if err != nil {
+			return done, err
+		}
+		z, err := p.cf.zoneOf(ctx, normalName(zone))
+		if err != nil {
+			return done, err
+		}
+		in := map[string]any{"type": "TLSA", "name": libdns.AbsoluteName(rr.Name, zone), "ttl": 1, "data": data}
+		if _, err := p.cf.do(ctx, http.MethodPost, "/zones/"+url.PathEscape(z.ID)+"/dns_records", in, nil); err != nil {
+			return done, err
+		}
+		done = append(done, rec)
+	}
+	if len(rest) == 0 {
+		return done, nil
+	}
+	more, err := p.Provider.AppendRecords(ctx, zone, rest)
+	return append(done, more...), err
+}
+
+// DeleteRecords deletes TLSA records by their parsed value, as Cloudflare
+// may format the content otherwise, and the rest through libdns.
+func (p *cloudflareProvider) DeleteRecords(ctx context.Context, zone string, recs []libdns.Record) ([]libdns.Record, error) {
+	var done, rest []libdns.Record
+	for _, rec := range recs {
+		rr := rec.RR()
+		if rr.Type != "TLSA" {
+			rest = append(rest, rec)
+			continue
+		}
+		z, err := p.cf.zoneOf(ctx, normalName(zone))
+		if err != nil {
+			return done, err
+		}
+		path := "/zones/" + url.PathEscape(z.ID) + "/dns_records"
+		var found []struct {
+			ID      string `json:"id"`
+			Content string `json:"content"`
+		}
+		q := url.Values{"type": {"TLSA"}, "name": {strings.TrimSuffix(libdns.AbsoluteName(rr.Name, zone), ".")}, "per_page": {"100"}}
+		if _, err := p.cf.get(ctx, path+"?"+q.Encode(), &found); err != nil {
+			return done, err
+		}
+		for _, f := range found {
+			if normalValue("TLSA", f.Content) != normalValue("TLSA", rr.Data) {
+				continue
+			}
+			if _, err := p.cf.do(ctx, http.MethodDelete, path+"/"+url.PathEscape(f.ID), nil, nil); err != nil {
+				return done, err
+			}
+		}
+		done = append(done, rec)
+	}
+	if len(rest) == 0 {
+		return done, nil
+	}
+	more, err := p.Provider.DeleteRecords(ctx, zone, rest)
+	return append(done, more...), err
+}
+
+// tlsaData is a TLSA value, "usage selector matching-type hex", as
+// Cloudflare's data fields.
+func tlsaData(value string) (map[string]any, error) {
+	f := strings.Fields(value)
+	if len(f) != 4 {
+		return nil, fmt.Errorf("dnspub: TLSA %q: want four fields", value)
+	}
+	var n [3]uint8
+	for i := range n {
+		v, err := strconv.ParseUint(f[i], 10, 8)
+		if err != nil {
+			return nil, fmt.Errorf("dnspub: TLSA %q: %w", value, err)
+		}
+		n[i] = uint8(v)
+	}
+	if _, err := hex.DecodeString(f[3]); err != nil {
+		return nil, fmt.Errorf("dnspub: TLSA %q: %w", value, err)
+	}
+	return map[string]any{"usage": n[0], "selector": n[1], "matching_type": n[2], "certificate": strings.ToLower(f[3])}, nil
 }
 
 // normalName is a DNS name in lower case, without surrounding space or the

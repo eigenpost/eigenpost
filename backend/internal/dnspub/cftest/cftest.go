@@ -33,6 +33,9 @@ type Record struct {
 	// CAA
 	Flags      int
 	Tag, Value string
+	// TLSA
+	Usage, Selector, MatchingType uint8
+	Certificate                   string
 }
 
 // Server is the fake. Set its fields before the code under test calls it.
@@ -220,6 +223,8 @@ func answer(r Record) map[string]any {
 		out["data"] = map[string]any{"priority": r.Priority, "weight": r.Weight, "port": r.Port, "target": r.Target}
 	case "CAA":
 		out["data"] = map[string]any{"flags": r.Flags, "tag": r.Tag, "value": r.Value}
+	case "TLSA":
+		out["data"] = map[string]any{"usage": r.Usage, "selector": r.Selector, "matching_type": r.MatchingType, "certificate": r.Certificate}
 	}
 	return out
 }
@@ -238,6 +243,11 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, zone string) {
 			Flags    *int   `json:"flags"`
 			Tag      string `json:"tag"`
 			Value    string `json:"value"`
+			// TLSA
+			Usage        *uint8 `json:"usage"`
+			Selector     *uint8 `json:"selector"`
+			MatchingType *uint8 `json:"matching_type"`
+			Certificate  string `json:"certificate"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -271,6 +281,15 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, zone string) {
 		}
 		rec.Tag, rec.Value = in.Data.Tag, in.Data.Value
 		rec.Content = fmt.Sprintf("%d %s %q", rec.Flags, rec.Tag, rec.Value)
+	case "TLSA":
+		// As Cloudflare: the data fields are required, the content only answered.
+		d := in.Data
+		if d.Usage == nil || d.Selector == nil || d.MatchingType == nil || d.Certificate == "" {
+			fail(w, http.StatusBadRequest, "TLSA needs data")
+			return
+		}
+		rec.Usage, rec.Selector, rec.MatchingType, rec.Certificate = *d.Usage, *d.Selector, *d.MatchingType, d.Certificate
+		rec.Content = fmt.Sprintf("%d %d %d %s", rec.Usage, rec.Selector, rec.MatchingType, rec.Certificate)
 	}
 	s.records[zone] = append(s.records[zone], rec)
 	ok(w, answer(rec), 1)

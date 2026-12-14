@@ -121,7 +121,10 @@ func (z *zoneRecords) states(ctx context.Context, needed []Record) ([]Status, er
 		}
 		at := make([]Record, 0, len(list))
 		for _, rec := range list {
-			at = append(at, fromZone(rec, zone))
+			// Another needed record at the name is never this one's wrong one.
+			if r := fromZone(rec, zone); r == need || !slices.Contains(needed, r) {
+				at = append(at, r)
+			}
 		}
 		out = append(out, StateOf(need, at))
 	}
@@ -206,7 +209,7 @@ func (p *Publisher) change(ctx context.Context, domain string, which func(Status
 		if !which(s) {
 			continue
 		}
-		if err := z.apply(ctx, s); err != nil {
+		if err := z.apply(ctx, s, needed); err != nil {
 			first = cmp.Or(first, err)
 			continue
 		}
@@ -225,9 +228,9 @@ func (p *Publisher) change(ctx context.Context, domain string, which func(Status
 	return DomainStatus{Zone: zone, Records: states}, changed, first
 }
 
-// apply deletes the wrong records at s's name and adds the needed one when
-// it isn't there.
-func (z *zoneRecords) apply(ctx context.Context, s Status) error {
+// apply deletes the wrong records at s's name, never one of needed, and adds
+// the needed one when it isn't there.
+func (z *zoneRecords) apply(ctx context.Context, s Status, needed []Record) error {
 	need := s.record()
 	zone, err := z.prov.Zone(ctx, need.Name)
 	if err != nil {
@@ -237,7 +240,7 @@ func (z *zoneRecords) apply(ctx context.Context, s Status) error {
 	if err != nil {
 		return err
 	}
-	if wrong := wrongOnes(need, list, zone); len(wrong) > 0 {
+	if wrong := wrongOnes(need, needed, list, zone); len(wrong) > 0 {
 		if _, err := z.prov.DeleteRecords(ctx, zone, wrong); err != nil {
 			return fmt.Errorf("dnspub: delete the wrong %s at %s: %w", need.Type, need.Name, err)
 		}
@@ -316,7 +319,7 @@ func (p *Publisher) PublishAll(ctx context.Context) ([]Group, error) {
 		if s.State != StateMissing {
 			continue
 		}
-		if err := z.apply(ctx, s); err != nil {
+		if err := z.apply(ctx, s, needed); err != nil {
 			g.Err = cmp.Or(g.Err, err)
 			continue
 		}
