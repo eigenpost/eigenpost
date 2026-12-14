@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -148,7 +149,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		slices.SortFunc(out, func(a, b map[string]string) int { return strings.Compare(a["name"], b["name"]) })
-		ok(w, out, len(out))
+		// Paged as Cloudflare pages: 20 a page unless asked, the total of all.
+		total, perPage, page := len(out), 20, 1
+		if n, err := strconv.Atoi(r.URL.Query().Get("per_page")); err == nil && n > 0 {
+			perPage = n
+		}
+		if n, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && n > 0 {
+			page = n
+		}
+		out = out[min(len(out), (page-1)*perPage):min(len(out), page*perPage)]
+		okPage(w, out, total)
 	case len(parts) == 3 && parts[0] == "zones" && parts[2] == "settings":
 		if !s.ReadsSettings {
 			fail(w, http.StatusForbidden, "Unauthorized to access requested resource")
@@ -286,6 +296,14 @@ func ok(w http.ResponseWriter, result any, count int) {
 	write(w, http.StatusOK, map[string]any{
 		"success": true, "errors": []any{}, "result": result,
 		"result_info": map[string]int{"page": 1, "per_page": 100, "count": count, "total_count": count, "total_pages": 1},
+	})
+}
+
+// okPage answers one page of zones, and the total of all.
+func okPage(w http.ResponseWriter, page []map[string]string, total int) {
+	write(w, http.StatusOK, map[string]any{
+		"success": true, "errors": []any{}, "result": page,
+		"result_info": map[string]int{"count": len(page), "total_count": total},
 	})
 }
 

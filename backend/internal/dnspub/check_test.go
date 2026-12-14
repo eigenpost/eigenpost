@@ -23,6 +23,7 @@ func TestCheckToken(t *testing.T) {
 		{name: "dns only, our zone", zones: []string{"example.com"}, warnings: []string{}},
 		{name: "a subdomain's zone", zones: []string{"mail.example.com"}, warnings: []string{}},
 		{name: "more zones", zones: []string{"example.com", "example.net"}, warnings: []string{WarnMoreZones}},
+		{name: "more zones than a page", zones: []string{"example.com", "a.example.net", "b.example.net", "c.example.net", "d.example.net", "e.example.net", "f.example.net"}, warnings: []string{WarnMoreZones}},
 		{name: "more than dns", zones: []string{"example.com"}, readsSettings: true, warnings: []string{WarnMoreThanDNS}},
 		{name: "refused", zones: []string{"example.com"}, token: "other", problem: ProblemToken},
 		{name: "no zone", zones: []string{"example.net"}, problem: ProblemNoZone},
@@ -53,15 +54,19 @@ func TestCheckToken(t *testing.T) {
 	}
 }
 
-func TestZoneFor(t *testing.T) {
+func TestZone(t *testing.T) {
 	t.Parallel()
-	zones := []string{"example.com.", "mail.example.com", "example.org"}
+	cf := cftest.New(t, "example.com", "mail.example.com", "example.org")
+	p, err := New(config.DNSCloudflare, "cf-token", cf.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, want := range map[string]string{
 		"example.com": "example.com", "x.mail.example.com.": "mail.example.com", "Example.ORG": "example.org",
-		"notexample.com": "", "example.net": "",
+		"notexample.com": "", "example.net": "", "com": "",
 	} {
-		if got := ZoneFor(name, zones); got != want {
-			t.Errorf("ZoneFor(%q) = %q, want %q", name, got, want)
+		if got, err := p.Zone(t.Context(), name); err != nil || got != want {
+			t.Errorf("Zone(%q) = %q, %v; want %q", name, got, err, want)
 		}
 	}
 }

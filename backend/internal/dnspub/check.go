@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/eigenpost/webmail/backend/internal/config"
 )
@@ -62,38 +63,36 @@ func CheckToken(ctx context.Context, provider, token string, client *http.Client
 	if verified.Status != "active" {
 		return nil, nil, &TokenError{Problem: ProblemToken, Err: fmt.Errorf("token is %q", verified.Status)}
 	}
-	type zone struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	var all []zone
-	for page := 1; ; page++ {
-		var list []zone
-		info, err := cf.get(ctx, "/zones?"+url.Values{"per_page": {"50"}, "page": {fmt.Sprint(page)}}.Encode(), &list)
+	var ours []string
+	var first cfZone
+	for _, d := range domains {
+		z, err := cf.zoneOf(ctx, normalName(d))
 		if err != nil {
 			return nil, nil, err
 		}
-		all = append(all, list...)
-		if len(list) == 0 || info.TotalPages <= page {
-			break
+		if z.Name != "" && !slices.Contains(ours, z.Name) {
+			if len(ours) == 0 {
+				first = z
+			}
+			ours = append(ours, z.Name)
 		}
 	}
-	zones = make([]string, 0, len(all))
-	for _, z := range all {
-		zones = append(zones, normalName(z.Name))
-	}
-	ours := zonesHolding(zones, domains)
 	if len(ours) == 0 {
 		return nil, nil, &TokenError{Problem: ProblemNoZone}
 	}
 	warnings = []string{}
-	if len(ours) < len(zones) {
+	// One short page: only its total is wanted.
+	var some []cfZone
+	info, err := cf.get(ctx, "/zones?per_page=5", &some)
+	if err != nil {
+		return nil, nil, err
+	}
+	if info.TotalCount > len(ours) {
 		warnings = append(warnings, WarnMoreZones)
 	}
 	// A token limited to DNS can't read a zone's settings.
-	i := slices.IndexFunc(all, func(z zone) bool { return normalName(z.Name) == ours[0] })
 	var settings json.RawMessage
-	if _, err := cf.get(ctx, "/zones/"+url.PathEscape(all[i].ID)+"/settings", &settings); err == nil {
+	if _, err := cf.get(ctx, "/zones/"+url.PathEscape(first.ID)+"/settings", &settings); err == nil {
 		warnings = append(warnings, WarnMoreThanDNS)
 	} else if te := (*TokenError)(nil); !errors.As(err, &te) || te.Problem != ProblemToken {
 		// Refused is the answer hoped for; anything else is no answer.
@@ -109,9 +108,33 @@ type cfClient struct {
 	client *http.Client
 }
 
-// cfResultInfo is how a listing pages.
+// cfResultInfo is how many a listing holds in all.
 type cfResultInfo struct {
-	TotalPages int `json:"total_pages"`
+	TotalCount int `json:"total_count"`
+}
+
+// cfZone is a zone as Cloudflare lists it.
+type cfZone struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// zoneOf is the zone that holds name, its zero value for none: of the
+// candidates name and each parent above the top level, the longest the token
+// reaches.
+func (c cfClient) zoneOf(ctx context.Context, name string) (cfZone, error) {
+	labels := strings.Split(name, ".")
+	for i := 0; i < len(labels)-1; i++ {
+		candidate := strings.Join(labels[i:], ".")
+		var found []cfZone
+		if _, err := c.get(ctx, "/zones?"+url.Values{"name": {candidate}}.Encode(), &found); err != nil {
+			return cfZone{}, err
+		}
+		if len(found) > 0 {
+			return cfZone{ID: found[0].ID, Name: normalName(found[0].Name)}, nil
+		}
+	}
+	return cfZone{}, nil
 }
 
 // get calls path and decodes the answer's result into out. A refusal (401,

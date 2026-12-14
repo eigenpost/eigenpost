@@ -87,9 +87,8 @@ func (p *Publisher) needed(ctx context.Context, domain string, hosts []string) (
 
 // zoneRecords reads a zone's records once per zone.
 type zoneRecords struct {
-	prov  Provider
-	zones []string
-	read  map[string][]libdns.Record
+	prov Provider
+	read map[string][]libdns.Record
 }
 
 func (z *zoneRecords) get(ctx context.Context, zone string) ([]libdns.Record, error) {
@@ -108,7 +107,10 @@ func (z *zoneRecords) get(ctx context.Context, zone string) ([]libdns.Record, er
 func (z *zoneRecords) states(ctx context.Context, needed []Record) ([]Status, error) {
 	out := make([]Status, 0, len(needed))
 	for _, need := range needed {
-		zone := ZoneFor(need.Name, z.zones)
+		zone, err := z.prov.Zone(ctx, need.Name)
+		if err != nil {
+			return nil, fmt.Errorf("dnspub: find the zone of %s: %w", need.Name, err)
+		}
 		if zone == "" {
 			out = append(out, Status{Name: need.Name, Type: need.Type, Value: need.Value, State: StateManual, Found: []string{}})
 			continue
@@ -131,11 +133,7 @@ func (p *Publisher) open(ctx context.Context) (*zoneRecords, error) {
 	if err != nil {
 		return nil, err
 	}
-	zones, err := Zones(ctx, prov)
-	if err != nil {
-		return nil, fmt.Errorf("dnspub: list the zones: %w", err)
-	}
-	return &zoneRecords{prov: prov, zones: zones, read: map[string][]libdns.Record{}}, nil
+	return &zoneRecords{prov: prov, read: map[string][]libdns.Record{}}, nil
 }
 
 // Domain is domain's records and their state, from the provider's zone.
@@ -156,7 +154,11 @@ func (p *Publisher) Domain(ctx context.Context, domain string) (DomainStatus, er
 	if err != nil {
 		return DomainStatus{}, err
 	}
-	return DomainStatus{Zone: ZoneFor(domain, z.zones), Records: states}, nil
+	zone, err := z.prov.Zone(ctx, domain)
+	if err != nil {
+		return DomainStatus{}, err
+	}
+	return DomainStatus{Zone: zone, Records: states}, nil
 }
 
 // PublishMissing publishes each record the domain needs that is missing,
@@ -216,14 +218,21 @@ func (p *Publisher) change(ctx context.Context, domain string, which func(Status
 	if err != nil {
 		return DomainStatus{}, changed, cmp.Or(first, err)
 	}
-	return DomainStatus{Zone: ZoneFor(domain, z.zones), Records: states}, changed, first
+	zone, err := z.prov.Zone(ctx, domain)
+	if err != nil {
+		return DomainStatus{}, changed, cmp.Or(first, err)
+	}
+	return DomainStatus{Zone: zone, Records: states}, changed, first
 }
 
 // apply deletes the wrong records at s's name and adds the needed one when
 // it isn't there.
 func (z *zoneRecords) apply(ctx context.Context, s Status) error {
 	need := s.record()
-	zone := ZoneFor(need.Name, z.zones)
+	zone, err := z.prov.Zone(ctx, need.Name)
+	if err != nil {
+		return err
+	}
 	list, err := z.get(ctx, zone)
 	if err != nil {
 		return err
@@ -332,9 +341,9 @@ func (p *Publisher) DeleteDKIM(ctx context.Context, domain, selector string) err
 		return err
 	}
 	name := normalName(selector + "._domainkey." + domain)
-	zone := ZoneFor(name, z.zones)
-	if zone == "" {
-		return nil
+	zone, err := z.prov.Zone(ctx, name)
+	if zone == "" || err != nil {
+		return err
 	}
 	list, err := z.get(ctx, zone)
 	if err != nil {

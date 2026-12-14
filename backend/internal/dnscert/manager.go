@@ -100,12 +100,12 @@ func (m *Manager) CheckNames(ctx context.Context, names []string) error {
 	if err != nil {
 		return err
 	}
-	zones, err := dnspub.Zones(ctx, prov)
-	if err != nil {
-		return err
-	}
 	for _, n := range names {
-		if dnspub.ZoneFor(strings.TrimPrefix(n, "*."), zones) == "" {
+		zone, err := prov.Zone(ctx, strings.TrimPrefix(n, "*."))
+		if err != nil {
+			return err
+		}
+		if zone == "" {
 			return &NameError{Name: n}
 		}
 	}
@@ -266,10 +266,6 @@ func (m *Manager) acmeOrder(ctx context.Context, names []string) (string, string
 	if err != nil {
 		return "", "", err
 	}
-	zones, err := dnspub.Zones(ctx, prov)
-	if err != nil {
-		return "", "", err
-	}
 	accountKey, err := m.accountKey(ctx)
 	if err != nil {
 		return "", "", err
@@ -283,7 +279,7 @@ func (m *Manager) acmeOrder(ctx context.Context, names []string) (string, string
 		return "", "", fmt.Errorf("dnscert: start the order: %w", err)
 	}
 	for _, u := range order.AuthzURLs {
-		if err := m.prove(ctx, client, prov, zones, u); err != nil {
+		if err := m.prove(ctx, client, prov, u); err != nil {
 			return "", "", err
 		}
 	}
@@ -314,7 +310,7 @@ func (m *Manager) acmeOrder(ctx context.Context, names []string) (string, string
 }
 
 // prove answers one authorization's DNS challenge.
-func (m *Manager) prove(ctx context.Context, client *acme.Client, prov dnspub.Provider, zones []string, authzURL string) error {
+func (m *Manager) prove(ctx context.Context, client *acme.Client, prov dnspub.Provider, authzURL string) error {
 	z, err := client.GetAuthorization(ctx, authzURL)
 	if err != nil {
 		return fmt.Errorf("dnscert: read an authorization: %w", err)
@@ -331,7 +327,10 @@ func (m *Manager) prove(ctx context.Context, client *acme.Client, prov dnspub.Pr
 		return err
 	}
 	name := "_acme-challenge." + z.Identifier.Value
-	zone := dnspub.ZoneFor(name, zones)
+	zone, err := prov.Zone(ctx, name)
+	if err != nil {
+		return err
+	}
 	if zone == "" {
 		return &NameError{Name: z.Identifier.Value}
 	}

@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
+	"sync"
 
 	"github.com/libdns/cloudflare"
 	"github.com/libdns/libdns"
@@ -18,12 +18,14 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/config"
 )
 
-// Provider is a DNS provider's zones and records, as libdns gives them.
+// Provider is a DNS provider's records, as libdns gives them, and the zone
+// that holds a name.
 type Provider interface {
 	libdns.RecordGetter
 	libdns.RecordAppender
 	libdns.RecordDeleter
-	libdns.ZoneLister
+	// Zone is the zone that holds name, "" when the token reaches none.
+	Zone(ctx context.Context, name string) (string, error)
 }
 
 // ErrNoProvider means no DNS provider is connected.
@@ -34,36 +36,35 @@ func New(provider, token string, client *http.Client) (Provider, error) {
 	if provider != config.DNSCloudflare {
 		return nil, fmt.Errorf("dnspub: unknown provider %q", provider)
 	}
-	return &cloudflare.Provider{APIToken: token, HTTPClient: client}, nil
+	return &cloudflareProvider{
+		Provider: &cloudflare.Provider{APIToken: token, HTTPClient: client},
+		cf:       cfClient{token: token, client: client},
+		zones:    map[string]string{},
+	}, nil
 }
 
-// Zones lists the zones p reaches, in lower case without the final dot.
-// shortcut: libdns/cloudflare lists one page (20 zones); a token reaching more
-// misses some until the library pages.
-func Zones(ctx context.Context, p Provider) ([]string, error) {
-	list, err := p.ListZones(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(list))
-	for _, z := range list {
-		out = append(out, normalName(z.Name))
-	}
-	return out, nil
+// cloudflareProvider finds zones by name, never by listing them all, and
+// keeps each answer for its life: one request or one order.
+type cloudflareProvider struct {
+	*cloudflare.Provider
+	cf    cfClient
+	mu    sync.Mutex
+	zones map[string]string // name → its zone, "" for none
 }
 
-// ZoneFor is the zone among zones that holds name: the longest that is name
-// or a parent of it, "" for none.
-func ZoneFor(name string, zones []string) string {
+func (p *cloudflareProvider) Zone(ctx context.Context, name string) (string, error) {
 	name = normalName(name)
-	best := ""
-	for _, z := range zones {
-		z = normalName(z)
-		if (name == z || strings.HasSuffix(name, "."+z)) && len(z) > len(best) {
-			best = z
-		}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if zone, ok := p.zones[name]; ok {
+		return zone, nil
 	}
-	return best
+	z, err := p.cf.zoneOf(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	p.zones[name] = z.Name
+	return z.Name, nil
 }
 
 // normalName is a DNS name in lower case, without surrounding space or the
@@ -75,15 +76,4 @@ func normalName(name string) string {
 // under reports whether name is domain or below it.
 func under(name, domain string) bool {
 	return name == domain || strings.HasSuffix(name, "."+domain)
-}
-
-// zonesHolding are the zones in zones that hold at least one of names.
-func zonesHolding(zones, names []string) []string {
-	var out []string
-	for _, n := range names {
-		if z := ZoneFor(n, zones); z != "" && !slices.Contains(out, z) {
-			out = append(out, z)
-		}
-	}
-	return out
 }
