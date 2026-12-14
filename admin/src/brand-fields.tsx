@@ -385,6 +385,26 @@ export function BrandCard({ id, title, children }: { id: string; title: string; 
   )
 }
 
+/** A section's less used settings, folded under a small toggle that counts what in them is set. */
+export function MoreOptions({ id, open, onOpenChange, count, children }: { id: string; open: boolean; onOpenChange: (open: boolean) => void; count: number; children: ReactNode }) {
+  const t = useT()
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} className="border-t pt-3">
+      <CollapsibleTrigger
+        aria-controls={`${id}-panel`}
+        className="-ms-1 inline-flex min-h-8 items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 [&[data-panel-open]>svg]:rotate-90 rtl:[&[data-panel-open]>svg]:-rotate-90"
+      >
+        <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 transition-transform duration-(--motion-fast) ease-motion rtl:-scale-x-100" />
+        {t('admin.brands.moreOptions')}
+        {count > 0 && <StatusBadge tone="neutral">{t('admin.brand.setCount', { count })}</StatusBadge>}
+      </CollapsibleTrigger>
+      <CollapsibleContent id={`${id}-panel`}>
+        <div className="flex flex-col gap-6 pt-4">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 /** A part folded to its title until opened; the title is the one button that opens it. */
 export function FoldCard({
   id,

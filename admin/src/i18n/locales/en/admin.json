@@ -1403,6 +1403,9 @@
   "admin.brand.replaceColours": "Replace",
   "admin.brand.tooFaint": "Too faint",
   "admin.brand.automatic": "Automatic",
-  "admin.brand.customColours": "Custom colours",
-  "admin.brands.moreOptions": "More options"
+  "admin.brands.moreOptions": "More options",
+  "admin.brands.logo": "Logo",
+  "admin.brands.colours": "Colours",
+  "admin.brand.setCount_one": "{{count}} set",
+  "admin.brand.setCount_other": "{{count}} set"
 }
