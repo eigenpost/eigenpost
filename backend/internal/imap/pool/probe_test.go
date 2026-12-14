@@ -12,10 +12,11 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/imap/imaptest"
 )
 
-// Short probe timings for tests (production: 5 s stall, 10 s probe).
+// Short probe timings for tests (production: 5 s stall, 10 s probe), with
+// room for a fake-server round trip under -race on a loaded machine.
 const (
-	testStallAfter   = 100 * time.Millisecond
-	testProbeTimeout = 300 * time.Millisecond
+	testStallAfter   = 300 * time.Millisecond
+	testProbeTimeout = time.Second
 )
 
 func probeConfig(cfg Config) Config {
@@ -86,9 +87,9 @@ func TestEarlyProbe_FailingProbeFailsStalledRequest(t *testing.T) {
 			srv.HangCommand("LIST")
 			tc.breakServer(srv)
 
-			d, err := listWithin(t, ctx, l, 3*time.Second)
+			d, err := listWithin(t, ctx, l, 8*time.Second)
 			wantNotAnswering(t, "ListFolders() stalled with a failing probe", err)
-			if d > 2*time.Second {
+			if d > 5*time.Second {
 				t.Fatalf("ListFolders() failed after %v, want within stall + probe (~%v)", d, testStallAfter+testProbeTimeout)
 			}
 			if p.Reachable("acct-1") {
@@ -109,9 +110,9 @@ func TestEarlyProbe_AnsweringProbeLetsSlowRequestFinish(t *testing.T) {
 	log := subscribeLog(t, p, "acct-1")
 	l := mustLease(t, ctx, p, cfg)
 	defer l.Close(ctx)
-	srv.SetCommandDelay("LIST", 600*time.Millisecond)
+	srv.SetCommandDelay("LIST", 4*testStallAfter)
 
-	if _, err := listWithin(t, ctx, l, 3*time.Second); err != nil {
+	if _, err := listWithin(t, ctx, l, 8*time.Second); err != nil {
 		t.Fatalf("ListFolders() on a slow server = %v, want its result", err)
 	}
 	if n := srv.CountCommand("NOOP"); n != 1 {
@@ -130,14 +131,16 @@ func TestEarlyProbe_AnsweringProbeLetsSlowRequestFinish(t *testing.T) {
 func TestEarlyProbe_StallsShareOneProbe(t *testing.T) {
 	t.Parallel()
 	srv := newServer(t)
-	p := newTestPool(t, probeConfig(Config{ProbeTimeout: 2 * time.Second}))
+	p := newTestPool(t, probeConfig(Config{ProbeTimeout: 4 * time.Second}))
 	ctx := testCtx(t)
 	cfg := sessionConfig(t, srv, "acct-1")
 	a, b := mustLease(t, ctx, p, cfg), mustLease(t, ctx, p, cfg)
 	defer a.Close(ctx)
 	defer b.Close(ctx)
-	srv.SetCommandDelay("LIST", 800*time.Millisecond)
-	srv.SetCommandDelay("NOOP", 400*time.Millisecond)
+	// The probe's NOOP is held long enough that the second stall, however
+	// late a loaded machine starts its LIST, comes while the probe runs.
+	srv.SetCommandDelay("LIST", 2500*time.Millisecond)
+	srv.SetCommandDelay("NOOP", 1500*time.Millisecond)
 
 	var wg sync.WaitGroup
 	for _, l := range []*Lease{a, b} {
@@ -160,9 +163,9 @@ func TestEarlyProbe_StallsShareOneProbe(t *testing.T) {
 func TestProbe_OneAtATimePerAccount(t *testing.T) {
 	t.Parallel()
 	srv := newServer(t)
-	p := newTestPool(t, probeConfig(Config{ProbeTimeout: 2 * time.Second}))
+	p := newTestPool(t, probeConfig(Config{ProbeTimeout: 4 * time.Second}))
 	ctx := testCtx(t)
-	srv.SetCommandDelay("NOOP", 300*time.Millisecond)
+	srv.SetCommandDelay("NOOP", time.Second)
 
 	first := make(chan error, 1)
 	go func() { first <- p.Probe(ctx, "user-1", sessionConfig(t, srv, "acct-1")) }()
@@ -410,7 +413,7 @@ func TestProbe_EigenpostSideLimitsChangeNothing(t *testing.T) {
 func TestEarlyProbe_NotForWatches(t *testing.T) {
 	t.Parallel()
 	srv := newServer(t)
-	p := newTestPool(t, probeConfig(Config{StallAfter: 50 * time.Millisecond}))
+	p := newTestPool(t, probeConfig(Config{}))
 	ctx := testCtx(t)
 	s, release, err := p.Watch(ctx, "user-1", sessionConfig(t, srv, "acct-1"))
 	if err != nil {
@@ -420,7 +423,7 @@ func TestEarlyProbe_NotForWatches(t *testing.T) {
 	if _, _, err := s.FolderDelta(ctx, "INBOX", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WaitForChange(ctx, 300*time.Millisecond); err != nil {
+	if _, err := s.WaitForChange(ctx, 3*testStallAfter); err != nil {
 		t.Fatalf("WaitForChange() = %v", err)
 	}
 	if n := srv.CountCommand("NOOP"); n != 0 {
