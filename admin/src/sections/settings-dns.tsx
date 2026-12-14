@@ -71,6 +71,7 @@ export function DnsProviderCard({ setting = NO_DNS, onSaved }: { setting?: Setti
         id={id}
         anchor="dns"
         title={title}
+        description={t('admin.dns.description')}
         unset={!connected}
         error={error}
         errorField={field}
