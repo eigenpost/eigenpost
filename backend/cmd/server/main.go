@@ -57,6 +57,10 @@ func main() {
 	}
 	// `eigenpost import ...` copies another server's mailboxes into the bundled
 	// one, for a maintenance window, and exits.
+	// `eigenpost dns publish` publishes the records through the DNS provider, as the installer's last step.
+	if len(os.Args) > 1 && os.Args[1] == "dns" {
+		os.Exit(runDNSCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "import" {
 		os.Exit(runImportCommand(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
