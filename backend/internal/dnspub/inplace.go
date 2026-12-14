@@ -3,6 +3,7 @@ package dnspub
 import (
 	"context"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -66,13 +67,12 @@ func inPlace(ctx context.Context, server string, recs []Record) int {
 	return int(n.Load())
 }
 
-// found reports whether server answers r's value at its name. A lookup
-// that fails finds nothing, as it would for anyone else.
-func found(ctx context.Context, server string, r Record) bool {
+// lookup is server's answer for name and typ, over TCP when it doesn't fit.
+func lookup(ctx context.Context, server, name string, typ uint16) ([]dns.RR, error) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
 	q := new(dns.Msg)
-	q.SetQuestion(dns.Fqdn(r.Name), dns.StringToType[r.Type])
+	q.SetQuestion(dns.Fqdn(name), typ)
 	q.SetEdns0(4096, false)
 	var c dns.Client
 	in, _, err := c.ExchangeContext(ctx, q, server)
@@ -81,9 +81,50 @@ func found(ctx context.Context, server string, r Record) bool {
 		in, _, err = c.ExchangeContext(ctx, q, server)
 	}
 	if err != nil {
+		return nil, err
+	}
+	return in.Answer, nil
+}
+
+// pointedElsewhere reports whether server answers host with a CNAME, or with
+// an address that isn't one of ours. A lookup that fails says no.
+func pointedElsewhere(ctx context.Context, server, host string, ours []netip.Addr) bool {
+	for _, typ := range []uint16{dns.TypeA, dns.TypeAAAA} {
+		answer, err := lookup(ctx, server, host, typ)
+		if err != nil {
+			continue
+		}
+		for _, rr := range answer {
+			if normalName(rr.Header().Name) != normalName(host) {
+				continue
+			}
+			var ip netip.Addr
+			switch rr := rr.(type) {
+			case *dns.CNAME:
+				return true
+			case *dns.A:
+				ip, _ = netip.AddrFromSlice(rr.A)
+			case *dns.AAAA:
+				ip, _ = netip.AddrFromSlice(rr.AAAA)
+			default:
+				continue
+			}
+			if !slices.Contains(ours, ip.Unmap()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// found reports whether server answers r's value at its name. A lookup
+// that fails finds nothing, as it would for anyone else.
+func found(ctx context.Context, server string, r Record) bool {
+	answer, err := lookup(ctx, server, r.Name, dns.StringToType[r.Type])
+	if err != nil {
 		return false
 	}
-	for _, rr := range in.Answer {
+	for _, rr := range answer {
 		h := rr.Header()
 		if dns.TypeToString[h.Rrtype] != r.Type || normalName(h.Name) != r.Name {
 			continue
