@@ -1864,6 +1864,12 @@ export interface DomainDns {
   records: DnsRecord[]
 }
 
+/** A zone holding records Eigenpost needs, with how many fall in it, `GET /api/v1/admin/dns/zones`. */
+export interface DnsZone {
+  zone: string
+  records: number
+}
+
 /** One certificate ordered by DNS proof, `GET /api/v1/admin/certificates`. */
 export interface DnsCertificate {
   names: string[]

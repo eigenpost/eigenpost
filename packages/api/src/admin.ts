@@ -27,6 +27,7 @@ import type {
   DeliverabilityReports,
   DkimKey,
   DnsCertificate,
+  DnsZone,
   DomainDns,
   DmarcReport,
   DomainChecks,
@@ -613,6 +614,12 @@ export async function fixDomainDns(
   const response = await call(`/domains/${part(domain)}/dns`, json('POST', record ?? {}), baseUrl)
   const body = (await response.json()) as DomainDns
   return { zone: body.zone, records: (body.records ?? []).map((record) => ({ ...record, found: record.found ?? [] })) }
+}
+
+/** GET /api/v1/admin/dns/zones: every zone holding a record Eigenpost needs, sorted, with or without a provider. */
+export async function listDnsZones(baseUrl: string = DEFAULT_BASE_URL): Promise<DnsZone[]> {
+  const response = await call('/dns/zones', { method: 'GET' }, baseUrl)
+  return ((await response.json()) as DnsZone[] | null) ?? []
 }
 
 /** GET /api/v1/admin/dns/zones/{zone}/file: the zone's records as a BIND zone file, with or without a
