@@ -92,7 +92,11 @@ func TestVerify(t *testing.T) {
 			if secret == "" {
 				secret = realSecret
 			}
-			v := New("1x00000000000000000000AA", secret, WithURL(srv.URL), WithTimeout(100*time.Millisecond))
+			timeout := Timeout
+			if tc.delay > 0 {
+				timeout = tc.delay / 10 // the answer comes too late
+			}
+			v := New("1x00000000000000000000AA", secret, WithURL(srv.URL), WithTimeout(timeout))
 			token := "a-token"
 			if tc.token == "-" {
 				token = ""
