@@ -54,6 +54,22 @@ services:
       sim:
         ipv4_address: ${SIM_NET:-203.0.113}.40
 
+  # Cloudflare's API, as api.cloudflare.com in the DNS above, holding example.org's zone: the outside
+  # server publishes its records through it (install.sh --dns cloudflare), and each change is written
+  # to the zone file the DNS serves. Its certificate is its own authority, which run.sh trusts.
+  cloudflare:
+    image: eigenpost-test-client:local
+    profiles: [tools]
+    entrypoint: ["/client", "cloudflare", "/work/zones", "example.org"]
+    environment:
+      TOKEN: ${SIM_DNS_TOKEN:-sim-dns-token}
+      CA_OUT: /work/cloudflare-ca.pem
+    volumes:
+      - ${SIM_WORK:-./work/eigenpost-sim}:/work
+    networks:
+      sim:
+        ipv4_address: ${SIM_NET:-203.0.113}.30
+
   # example.com, the install under test.
   server:
     <<: *server
