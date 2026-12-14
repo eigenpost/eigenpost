@@ -14,6 +14,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
+	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/publicaddr"
 	"github.com/eigenpost/webmail/backend/internal/settings"
@@ -274,6 +275,7 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 		MailTest: d.service, SenderFor: trialSender(d.cfg, d.dialFor, d.brandFor, d.logger),
 		Users: d.service, Access: &d.access,
 		SystemMailboxes: systemMailboxes,
+		DNSCheck:        dnsTokenCheck(d.bundled.server()), DNS: d.dns,
 	}))
 	for _, pattern := range api.SettingsAdminRoutes {
 		mux.Handle(pattern, settingsHandler)
@@ -302,6 +304,8 @@ type setupDeps struct {
 	// publicAddresses are the server's own, shown while the admin hosts are
 	// set up.
 	publicAddresses *publicaddr.Finder
+	// dns publishes the records new admin hosts or a new provider need.
+	dns *dnspub.Publisher
 }
 
 // bundledDomains reports whether the bundled server serves a domain; nil

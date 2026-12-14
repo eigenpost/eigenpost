@@ -17,6 +17,7 @@ type countingPruner struct {
 	keeps   []time.Duration
 	cutoffs []time.Time
 	dkimAt  []time.Time
+	certsAt []time.Time
 	err     error
 }
 
@@ -41,6 +42,13 @@ func (p *countingPruner) RemoveDueKeys(_ context.Context, now time.Time) (int64,
 	return 1, p.err
 }
 
+func (p *countingPruner) RenewDue(_ context.Context, now time.Time) (int64, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.certsAt = append(p.certsAt, now)
+	return 1, p.err
+}
+
 func (p *countingPruner) counts() (int, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -57,7 +65,7 @@ func TestPruneDailyLoop(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		pruneDailyLoop(ctx, p, p, p, slog.New(slog.NewTextHandler(io.Discard, nil)), tick, func() time.Time { return now })
+		pruneDailyLoop(ctx, p, p, p, p, slog.New(slog.NewTextHandler(io.Discard, nil)), tick, func() time.Time { return now })
 	}()
 	tick <- time.Now()
 	tick <- time.Now()
@@ -72,6 +80,9 @@ func TestPruneDailyLoop(t *testing.T) {
 	}
 	if len(p.dkimAt) != activity || !p.dkimAt[0].Equal(now) {
 		t.Errorf("retired DKIM keys removed at %v, want %v each time", p.dkimAt, now)
+	}
+	if len(p.certsAt) != activity || !p.certsAt[0].Equal(now) {
+		t.Errorf("certificates renewed at %v, want %v each time", p.certsAt, now)
 	}
 	if !p.cutoffs[0].Equal(now.Add(-30 * 24 * time.Hour)) {
 		t.Errorf("sign-ins cut off at %v", p.cutoffs[0])

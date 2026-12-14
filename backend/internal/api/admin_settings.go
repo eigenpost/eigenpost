@@ -18,6 +18,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
+	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
 	"github.com/eigenpost/webmail/backend/internal/publicaddr"
 	"github.com/eigenpost/webmail/backend/internal/settings"
@@ -82,6 +83,12 @@ type SettingsAdmin struct {
 	// Access decides who may sign in, to refuse access rules that would
 	// refuse the administrator saving them; nil skips that check.
 	Access *access.Evaluator
+	// DNSCheck checks a DNS provider's token before it is saved; nil without
+	// a bundled server.
+	DNSCheck DNSTokenCheck
+	// DNS publishes the records new admin hosts or a new provider need; nil
+	// without a bundled server.
+	DNS *dnspub.Publisher
 	// checkTimeout replaces hostCheckTimeout when set, so a test needn't
 	// wait the full time.
 	checkTimeout time.Duration
@@ -168,6 +175,10 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 		d.putSystemMail(w, r, adminID, body)
 		return
 	}
+	if key == config.KeyDNS {
+		d.putDNS(w, r, adminID, body)
+		return
+	}
 	if key == config.KeyAccess && d.Users != nil && d.Access != nil {
 		// Rules that don't pass are refused by the store below, with the
 		// rule at fault.
@@ -222,6 +233,9 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 	audit(r, d.Activity, adminID, "settings."+key, "")
 	if d.Changed != nil && d.Changed(r.Context(), key) {
 		audit(r, d.Activity, adminID, "setup.finish", "")
+	}
+	if key == config.KeyAdminHosts {
+		publishAll(r, d.Activity, adminID, d.DNS)
 	}
 	writeJSON(w, http.StatusOK, entry)
 }

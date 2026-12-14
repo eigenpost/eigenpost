@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,13 +21,14 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/secrets"
 )
 
-// Keys lists every setting, in the order the admin app shows them.
+// Keys lists every setting, in the order the admin app shows them. With a
+// bundled server the DNS provider follows them.
 var Keys = []string{
 	config.KeyAssistants, config.KeyMailServers, config.KeyAccess, config.KeyWebmail, config.KeySystemMail, config.KeyAdminHosts,
 }
 
-// SealedColumn is where the system mailbox's password is kept, sealed with
-// the keyset and bound to its setting's row.
+// SealedColumn is where the system mailbox's password and the DNS provider's
+// token are kept, sealed with the keyset and bound to their setting's row.
 var SealedColumn = secrets.Column{Table: "operator_settings", Name: "sealed", IDColumn: "key"}
 
 // InvitationsSealedColumn is where the invitation sender's password is kept,
@@ -40,6 +42,10 @@ const SystemMailSecretEnv = "EIGENPOST_SYSTEM_MAIL_SECRET"
 // InvitationMailSecretEnv names the invitation sender's password when the
 // operator file sets it.
 const InvitationMailSecretEnv = "EIGENPOST_INVITATION_MAIL_SECRET"
+
+// DNSTokenEnv names the DNS provider's token when the operator file sets the
+// provider.
+const DNSTokenEnv = "EIGENPOST_DNS_TOKEN"
 
 var (
 	// ErrUnknownKey is a setting the admin app doesn't have.
@@ -195,16 +201,26 @@ func (s *Store) keepOlderAccess(ctx context.Context, o config.Overrides) error {
 func (s *Store) All() map[string]Entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make(map[string]Entry, len(Keys))
-	for _, key := range Keys {
+	keys := s.settingKeys()
+	out := make(map[string]Entry, len(keys))
+	for _, key := range keys {
 		out[key] = s.entry(key)
 	}
 	return out
 }
 
+// settingKeys is every setting this server has: the DNS provider only beside a
+// bundled server, whose records it publishes.
+func (s *Store) settingKeys() []string {
+	if _, ok := s.file.Bundled(); ok {
+		return append(slices.Clone(Keys), config.KeyDNS)
+	}
+	return Keys
+}
+
 // Get is one setting as the API shows it.
 func (s *Store) Get(key string) (Entry, error) {
-	if !known(key) {
+	if !s.known(key) {
 		return Entry{}, ErrUnknownKey
 	}
 	s.mu.Lock()
@@ -212,13 +228,8 @@ func (s *Store) Get(key string) (Entry, error) {
 	return s.entry(key), nil
 }
 
-func known(key string) bool {
-	for _, k := range Keys {
-		if k == key {
-			return true
-		}
-	}
-	return false
+func (s *Store) known(key string) bool {
+	return slices.Contains(s.settingKeys(), key)
 }
 
 // entry is key's value and where it comes from. Called with mu held.
@@ -271,6 +282,17 @@ func (s *Store) entry(key string) Entry {
 		if !dashboard {
 			value = AdminHosts{Hosts: orEmpty(s.file.FileAdminHosts())}
 		}
+	case config.KeyDNS:
+		var v DNS
+		switch {
+		case dashboard:
+			v = value.(DNS)
+			v.TokenSet = v.Provider != "" && (s.stored[key].Sealed != nil || s.env(DNSTokenEnv) != "")
+		case s.file.FileDNSProvider() != "":
+			v = DNS{Provider: s.file.FileDNSProvider(), TokenSet: s.env(DNSTokenEnv) != ""}
+		}
+		v.Zones, v.Warnings = orEmpty(v.Zones), orEmpty(v.Warnings)
+		value = v
 	case config.KeyAccess:
 		// Every rule in force, built-in ones filled in.
 		value = accessOf(s.file.AccessRules(), s.file.AccessDomains(), s.file.AccessBlocklist())
@@ -290,7 +312,7 @@ func (s *Store) ParseAccess(body []byte) (rules, blocklist config.AccessRules, d
 // Check checks body as key's new value, as Put does, without keeping it: a
 // value that doesn't fit is a *config.SettingError naming the field.
 func (s *Store) Check(key string, body []byte) error {
-	if !known(key) {
+	if !s.known(key) {
 		return ErrUnknownKey
 	}
 	p, err := s.parse(key, body, false)
@@ -328,7 +350,7 @@ func (s *Store) fits(key string, p parsed) error {
 // naming the field. For systemMail, a password in body replaces the stored
 // one; none keeps it.
 func (s *Store) Put(ctx context.Context, key string, body []byte, adminID string) (Entry, error) {
-	if !known(key) {
+	if !s.known(key) {
 		return Entry{}, ErrUnknownKey
 	}
 	p, err := s.parse(key, body, false)
@@ -365,6 +387,17 @@ func (s *Store) Put(ctx context.Context, key string, body []byte, adminID string
 			}
 		}
 	}
+	if key == config.KeyDNS {
+		var sent struct {
+			Token *string `json:"token"`
+		}
+		if err := json.Unmarshal(body, &sent); err != nil {
+			return Entry{}, &config.SettingError{Key: key, Reason: "not a valid value"}
+		}
+		if row.Sealed, err = s.sealSent(s.stored[key].Sealed, sent.Token, SealedColumn.AD(key)); err != nil {
+			return Entry{}, err
+		}
+	}
 	// The new value must fit the others and the file before it's kept.
 	if err := s.fits(key, p); err != nil {
 		return Entry{}, err
@@ -397,7 +430,7 @@ func (s *Store) sealSent(kept []byte, sent *string, ad []byte) ([]byte, error) {
 // Delete removes the admin app's value, so the file's or the default serves
 // again. Removing one that isn't set changes nothing.
 func (s *Store) Delete(ctx context.Context, key string) (Entry, error) {
-	if !known(key) {
+	if !s.known(key) {
 		return Entry{}, ErrUnknownKey
 	}
 	s.mu.Lock()
@@ -418,6 +451,16 @@ func (s *Store) Delete(ctx context.Context, key string) (Entry, error) {
 	}
 	if err := s.file.Check(o); err != nil {
 		return Entry{}, err
+	}
+	if key == config.KeyDNS && s.file.FileDNSProvider() != "" {
+		// Disconnecting must disconnect, even from the file's provider.
+		if err := s.rows.PutSetting(ctx, Row{Key: key, Value: json.RawMessage(`{"provider":""}`)}); err != nil {
+			return Entry{}, fmt.Errorf("settings: save: %w", err)
+		}
+		if err := s.reload(ctx); err != nil {
+			return Entry{}, err
+		}
+		return s.entry(key), nil
 	}
 	if _, err := s.rows.DeleteSetting(ctx, key); err != nil {
 		return Entry{}, fmt.Errorf("settings: delete: %w", err)
@@ -455,6 +498,22 @@ func (s *Store) openPassword(sender string, sealed []byte, col secrets.Column, e
 	plain, err := s.keys.Open(sealed, col.AD(config.KeySystemMail))
 	if err != nil {
 		return "", fmt.Errorf("settings: open the %s password: %w", sender, err)
+	}
+	return string(plain), nil
+}
+
+// DNSToken is the token the DNS provider is reached with: the admin app's,
+// else the environment's, "" for none.
+func (s *Store) DNSToken() (string, error) {
+	s.mu.Lock()
+	sealed := s.stored[config.KeyDNS].Sealed
+	s.mu.Unlock()
+	if sealed == nil {
+		return s.env(DNSTokenEnv), nil
+	}
+	plain, err := s.keys.Open(sealed, SealedColumn.AD(config.KeyDNS))
+	if err != nil {
+		return "", fmt.Errorf("settings: open the DNS token: %w", err)
 	}
 	return string(plain), nil
 }
