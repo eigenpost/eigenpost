@@ -1,16 +1,17 @@
 #!/bin/sh
 # Proves install.sh end to end on a simulated internet (test/compose.yaml): two fresh servers install
-# from nothing, the server under test's printed records go into the DNS while the other server publishes
-# its own through a fake Cloudflare (--dns cloudflare), Pebble issues the certificates, the server under
-# test is set up through its printed setup link as a browser would (the first administrator, who may sign
-# in, the admin app's addresses), the administrator adds a mailbox through the dashboard's API, mail goes
-# out and comes back signed, filters, the auto-reply and forwarding set through the webmail act on mail
-# from outside, web sites that were on the server before keep working through mox (a forward to a
-# service on the server's loopback and redirects), and a second run of the install upgrades without
-# losing anything, or undoes itself when it fails, and --rollback goes back. The other server installs
-# unattended, with --admin, and its re-run adds an admin host and sites, keeping its person signed in;
-# its administrator orders a wildcard certificate, proved through the DNS provider, which mox serves.
-# Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each phase took.
+# from nothing, the server under test's zone files are imported into the DNS while the other server
+# publishes its own through a fake Cloudflare (--dns cloudflare), Pebble issues the certificates, the
+# server under test is set up through its printed setup link as a browser would (the first administrator,
+# who may sign in, the admin app's addresses), the administrator adds a mailbox through the dashboard's
+# API, mail goes out and comes back signed, filters, the auto-reply and forwarding set through the
+# webmail act on mail from outside, web sites that were on the server before keep working through mox (a
+# forward to a service on the server's loopback and redirects), and a second run of the install upgrades
+# without losing anything, or undoes itself when it fails, and --rollback goes back. The other server
+# installs unattended, with --admin, and its re-run adds an admin host and sites, keeping its person
+# signed in; its administrator orders a wildcard certificate, proved through the DNS provider, which mox
+# serves. Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
+# phase took.
 #
 # Needs Docker with the compose plugin, the webmail image in $WEBMAIL_IMAGE (default eigenpost-webmail:dev;
 # `make webmail-image` builds it) and Eigenpost's mox in $MOX_IMAGE (default eigenpost-mox:sieve; `make
@@ -377,13 +378,18 @@ grep -q '^EIGENPOST_IDENTITY_CLIENT_SECRET=epcs_' .env
 docker compose logs backend 2>&1 | grep -q 'mailboxes on the bundled server sign in with tokens'
 EOF
 }
-records() { sed -n '/^BEGIN DNS RECORDS$/,/^END DNS RECORDS$/p' "$1" | sed '1d;$d'; }
-# The server's printed records split by zone: the admin hosts on example.net go to theirs.
-set_server_records() {
-	records "$1" | awk '$1 !~ /\.example\.net\.$/' >"$WORK/zones/example.com.records"
-	records "$1" | awk '$1 ~ /\.example\.net\.$/' >"$WORK/zones/example.net.records"
-	write_zone example.com
-	write_zone example.net
+# Imports the zone files the server's install wrote and its log $1 names, as its operator would: each
+# file's records appended to the zone the DNS serves that the file is named for.
+import_zone_files() {
+	grep -q '^Or import these zone files at your DNS host' "$1" || die "the install named no zone files to import"
+	files=$(sim exec -T server sh -c 'cd /opt/eigenpost/dns && ls -- *.zone') || die "the install wrote no zone files"
+	for f in $files; do
+		zone=${f%.zone}
+		[ -f "$WORK/zones/$zone.records" ] || die "a zone file for $zone, which is no zone"
+		grep -qF "/opt/eigenpost/dns/$f" "$1" || die "the install did not name $f"
+		sim exec -T server cat "/opt/eigenpost/dns/$f" >>"$WORK/zones/$zone.records" || die "could not read $f"
+		write_zone "$zone"
+	done
 }
 password() { sed -n 's/^Password: *//p' "$1"; }
 setup_code() { sed -n 's|^Set up: *https://mail\.example\.com/setup?code=||p' "$1"; }
@@ -393,9 +399,11 @@ add_record() {
 	write_zone "$3"
 }
 
-refused outside "needs the provider's API token in EIGENPOST_DNS_TOKEN" --domain example.org --dns cloudflare
-sim exec -T outside sh -c '! test -e /opt/eigenpost' || die "an install refused for its missing token wrote files"
-pass "--dns without its token refused before anything is written"
+refused outside "needs the provider's secret in EIGENPOST_DNS_TOKEN" --domain example.org --dns cloudflare
+refused outside "needs EIGENPOST_DNS_SERVER" --domain example.org --dns rfc2136
+refused outside "--dns takes cloudflare, hetzner, route53" --domain example.org --dns bind
+sim exec -T outside sh -c '! test -e /opt/eigenpost' || die "an install refused for its DNS provider wrote files"
+pass "--dns without its token, without a provider's setting, or with an unknown provider refused before anything is written"
 
 log "Installing example.org on the outside server, unattended, its records published through Cloudflare"
 INSTALL_DNS_TOKEN=$SIM_DNS_TOKEN install outside 1 "$SIM_NET.10" --domain example.org --admin bob@example.org \
@@ -440,13 +448,13 @@ pass "server installed from its domain and two sites; port 25 and reverse DNS re
 
 # --- 2. The printed records, and certificates -----------------------------------------------------
 
-log "Setting the server's printed records"
-set_server_records "$WORK/server-1.log"
-grep -q '_domainkey.example.com.' "$WORK/zones/example.com.records" || die "no DKIM record printed"
+log "Importing the server's zone files"
+import_zone_files "$WORK/server-1.log"
+grep -q '^[^ ]*\._domainkey[[:space:]]' "$WORK/zones/example.com.records" || die "no DKIM record in the zone file"
 await_dns mta-sts.example.com "$SIM_NET.10"
 await_dns admin.example.org "$SIM_NET.20"
 await_dns mta-sts.example.org "$SIM_NET.20"
-pass "records from mox in DNS: copied for the server, published by the outside server"
+pass "records in DNS: imported from the server's zone files, published by the outside server"
 
 log "Waiting for certificates from Pebble"
 client wait-https \
@@ -609,8 +617,8 @@ grep -q '^Site: *https://www.example.com (redirect to https://example.org/)$' "$
 	die "the upgrade lost the sites"
 pass "upgrade kept every generated file, sites.conf among them; no setup code printed; sign-in, the admin hosts and the sites shown"
 
-# The upgrade's records include the admin hosts set in the admin app, so setting them keeps them.
-set_server_records "$WORK/server-2.log"
+# The upgrade's zone files hold the admin hosts set in the admin app too.
+import_zone_files "$WORK/server-2.log"
 await_dns manage.example.net "$SIM_NET.10"
 TOKEN=$(client_at manage.example.net login admin@example.com "$ADMIN_PASSWORD")
 client_at manage.example.net mailboxes "$TOKEN" example.com | grep -qx alice@example.com ||
@@ -639,7 +647,7 @@ outside_rerun() {
 	sim exec -T outside grep -qF '"console.example.org"' /opt/eigenpost/config/eigenpost.yaml ||
 		die "the new admin host is not in eigenpost.yaml"
 	grep -q '^Password: *unchanged' "$WORK/outside-2.log" || die "adding an admin host changed the password"
-	sim exec -T outside grep -qx 'dns: {provider: cloudflare}' /opt/eigenpost/config/eigenpost.yaml ||
+	sim exec -T outside sed -n '/^dns:$/,/^[^ ]/p' /opt/eigenpost/config/eigenpost.yaml | grep -qx '  provider: cloudflare' ||
 		die "the re-run lost the DNS provider"
 	grep -Eq '^published +console\.example\.org A ' "$WORK/outside-2.log" || die "the re-run did not publish the new admin host"
 	pass "the re-run kept the DNS provider and published the new admin host's and sites' records"

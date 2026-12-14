@@ -11,7 +11,7 @@ unattended with `--admin`.
 
 It checks, in order:
 
-- **Install:** both installs finish; one's printed records go into DNS, the other publishes its own through
+- **Install:** both installs finish; one's zone files are imported into DNS, the other publishes its own through
   a fake Cloudflare (`--dns cloudflare`) and leaves the zone's other records alone; every host gets a
   certificate and serves the right app.
 - **Sites:** a web server already on the server's loopback keeps working through `--forward` (right
