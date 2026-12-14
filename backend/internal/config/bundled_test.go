@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -31,6 +33,7 @@ func TestBundledLoad(t *testing.T) {
 		AdminPasswordFile: "mox-admin",
 		AdminPassword:     "admin-secret-1",
 		CalendarsURL:      "http://mox:1080/dav/cal/",
+		ACMEDirectory:     LetsEncryptDirectory,
 	}
 	if b != want {
 		t.Errorf("Bundled() = %+v, want %+v", b, want)
@@ -192,6 +195,91 @@ func TestBundledIdentity(t *testing.T) {
 		_, err := Parse([]byte(bundledYAML + "  identity: " + tc.block + "\n"))
 		if err == nil || !strings.Contains(err.Error(), tc.key) {
 			t.Errorf("identity %s: err = %v, want one naming %s", tc.block, err, tc.key)
+		}
+	}
+}
+
+// Certificates are ordered from Let's Encrypt unless the file names another
+// directory, which must be https.
+func TestBundledACMEDirectory(t *testing.T) {
+	c, err := Parse([]byte(bundledYAML + "  acmeDirectory: https://pebble.example.test:14000/dir\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := c.Bundled(); b.ACMEDirectory != "https://pebble.example.test:14000/dir" {
+		t.Errorf("ACMEDirectory = %q", b.ACMEDirectory)
+	}
+	if _, err := Parse([]byte(bundledYAML + "  acmeDirectory: http://pebble.example.test/dir\n")); err == nil || !strings.Contains(err.Error(), "bundled.acmeDirectory") {
+		t.Errorf("an http directory: %v, want an error naming bundled.acmeDirectory", err)
+	}
+}
+
+// The DNS provider needs the bundled server; its fields sit beside it,
+// defaults filled in. The admin app's choice wins over the file's, Provider
+// "" turning it off.
+func TestDNSProvider(t *testing.T) {
+	c, err := Parse([]byte(bundledYAML + "dns: {provider: cloudflare}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DNS().Provider != DNSCloudflare || c.FileDNS().Provider != DNSCloudflare || !c.FileSets(KeyDNS) {
+		t.Errorf("DNS = %+v, file %+v, sets %v", c.DNS(), c.FileDNS(), c.FileSets(KeyDNS))
+	}
+	if err := c.Apply(Overrides{DNS: &DNS{}}); err != nil {
+		t.Fatal(err)
+	}
+	if c.DNS().Provider != "" {
+		t.Errorf("DNS after turning it off = %+v", c.DNS())
+	}
+
+	c, err = Parse([]byte(bundledYAML + "dns: {provider: rfc2136, server: 'ns1.example.com:53', keyName: eigenpost}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"server": "ns1.example.com:53", "keyName": "eigenpost", "keyAlgorithm": "hmac-sha256"}
+	if d := c.DNS(); d.Provider != DNSRFC2136 || !maps.Equal(d.Fields, want) {
+		t.Errorf("rfc2136 = %+v, want fields %v", d, want)
+	}
+
+	for yaml, field := range map[string]string{
+		"dns: {provider: cloudflare}\n":                                                         "dns",
+		bundledYAML + "dns: {provider: other}\n":                                                "dns.provider",
+		bundledYAML + "dns: {provider: route53}\n":                                              "dns.accessKeyId",
+		bundledYAML + "dns: {provider: route53, accessKeyId: AKIAEXAMPLE00000, region: moon}\n": "dns.region",
+		bundledYAML + "dns: {provider: hetzner, zone: example.com}\n":                           "dns.zone",
+		bundledYAML + "dns: {provider: rfc2136, server: ns1.example.com, keyName: k}\n":         "dns.server",
+	} {
+		if _, err := Parse([]byte(yaml)); err == nil || !strings.Contains(err.Error(), field) {
+			t.Errorf("%q: %v, want an error naming %s", yaml, err, field)
+		}
+	}
+}
+
+// The admin app's fields are checked as the file's, each error naming
+// fields.<name>.
+func TestNewDNS(t *testing.T) {
+	d, err := NewDNS(DNSRoute53, map[string]string{"accessKeyId": "AKIAEXAMPLE00000"})
+	if err != nil || !maps.Equal(d.Fields, map[string]string{"accessKeyId": "AKIAEXAMPLE00000", "region": "us-east-1"}) {
+		t.Errorf("route53 = %+v, %v", d, err)
+	}
+	if d, err := NewDNS(DNSDeSEC, nil); err != nil || d.Fields == nil || len(d.Fields) != 0 {
+		t.Errorf("desec = %+v, %v", d, err)
+	}
+	for _, tc := range []struct {
+		provider string
+		fields   map[string]string
+		field    string
+	}{
+		{"other", nil, "provider"},
+		{DNSRoute53, nil, "fields.accessKeyId"},
+		{DNSCloudflare, map[string]string{"zone": "example.com"}, "fields.zone"},
+		{DNSRFC2136, map[string]string{"server": "ns1.example.com:53", "keyName": "k", "keyAlgorithm": "md5"}, "fields.keyAlgorithm"},
+		{DNSRFC2136, map[string]string{"server": "ns1.example.com:99999", "keyName": "k"}, "fields.server"},
+	} {
+		_, err := NewDNS(tc.provider, tc.fields)
+		var se *SettingError
+		if !errors.As(err, &se) || se.Field != tc.field {
+			t.Errorf("%s %v: %v, want an error on %s", tc.provider, tc.fields, err, tc.field)
 		}
 	}
 }

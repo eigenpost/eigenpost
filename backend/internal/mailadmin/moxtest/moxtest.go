@@ -68,7 +68,9 @@ type Server struct {
 	refusals map[string]string
 	// upstream makes the calls only Eigenpost's build of mox has unknown, as
 	// an upstream mox answers them.
-	upstream        bool
+	upstream bool
+	// certs are the certificates handed in, by first name.
+	certs           map[string]handedCert
 	lastSendKey     int64
 	lastAppPassword int64
 	lastFactor      int64
@@ -281,6 +283,17 @@ func (s *Server) factorList(p params) (any, *refusal) {
 	out := slices.Clone(a.factors)
 	if out == nil {
 		out = []Factor{}
+	}
+	return out, nil
+}
+
+// factorAddresses answers which addresses deliver to an account with a factor.
+func (s *Server) factorAddresses(p params) (any, *refusal) {
+	out := []string{}
+	for _, address := range p.strs(0) {
+		if a := s.accounts[s.addresses[canonical(address)]]; a != nil && len(a.factors) > 0 {
+			out = append(out, address)
+		}
 	}
 	return out, nil
 }
@@ -594,6 +607,7 @@ var functions = map[string]function{
 	"AppPasswordAdd":                {3, (*Server).appPasswordAdd},
 	"Factors":                       {1, (*Server).factorList},
 	"FactorsReset":                  {1, (*Server).factorsReset},
+	"FactorAddresses":               {1, (*Server).factorAddresses},
 	"DomainSecondFactorSave":        {2, (*Server).domainSecondFactorSave},
 }
 
@@ -601,7 +615,7 @@ var functions = map[string]function{
 var forkOnly = map[string]bool{
 	"AccountSystemSave": true, "SendKeyCreate": true, "SendKeys": true, "SendKeyRemove": true,
 	"AppPasswords": true, "AppPasswordRemove": true, "AppPasswordAdd": true,
-	"Factors": true, "FactorsReset": true, "DomainSecondFactorSave": true,
+	"Factors": true, "FactorsReset": true, "FactorAddresses": true, "DomainSecondFactorSave": true,
 }
 
 // noSuchAccount is how the fork's system and send key calls refuse an
@@ -955,6 +969,9 @@ func (s *Server) domainRecords(p params) (any, *refusal) {
 		name + ".                    MX 10 mail.example.net.",
 		name + ".                    TXT \"v=spf1 mx ~all\"",
 		"_dmarc." + name + ".             TXT \"v=DMARC1;p=reject\"",
+		"; DANE, for the mail host's two keys.",
+		"_25._tcp.mail.example.net.      TLSA 3 1 1 " + strings.Repeat("ab", 32),
+		"_25._tcp.mail.example.net.      TLSA 3 1 1 " + strings.Repeat("cd", 32),
 	}, d.dkimRecords(name)...), nil
 }
 

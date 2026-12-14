@@ -267,9 +267,13 @@ export function EntryField({
         onChange('')
       }}
     >
+      {/* Read-only rather than disabled: a disabled field drops the focus to the page while an add is on its way, and
+          an unavailable one is still reached by Tab, with its reason. */}
       <ComboboxInput
         showTrigger={false}
-        className="w-full"
+        className={cn('w-full', disabled && 'cursor-not-allowed bg-input/50 opacity-50 dark:bg-input/80')}
+        readOnly={disabled}
+        aria-disabled={disabled}
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}

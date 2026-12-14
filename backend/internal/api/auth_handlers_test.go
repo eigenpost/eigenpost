@@ -804,6 +804,47 @@ func TestHandleGetSession_OK(t *testing.T) {
 	}
 }
 
+// The webmail's address comes only while a second factor must be set up, and
+// only when one is configured.
+func TestHandleGetSession_WebmailURLWhileSetupRequired(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		setup   bool
+		webmail string
+		want    any
+	}{
+		{"setup required", true, "https://mail.example.com", "https://mail.example.com"},
+		{"no factor needed", false, "https://mail.example.com", nil},
+		{"no webmail configured", true, "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc := &fakeAuthService{
+				CurrentUserFunc: func(string) (auth.User, error) {
+					return auth.User{ID: "user-1", IsAdministrator: true, SecondFactorSetup: tc.setup}, nil
+				},
+				MintAccessTokenFunc: func(auth.User) (string, time.Time, error) {
+					return "token", time.Now().Add(auth.AccessTokenTTL), nil
+				},
+			}
+			handler := NewAuthHandlers(svc, true, WithWebmail(func() string { return tc.webmail }))
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/session", nil)
+			req.AddCookie(&http.Cookie{Name: "eigenpost_session", Value: "sesstoken"})
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			var body map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("json.Unmarshal: %v; body = %s", err, rec.Body.String())
+			}
+			if got := body["webmailUrl"]; got != tc.want {
+				t.Errorf("webmailUrl = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestHandleGetSession_Unauthenticated_NoCookie(t *testing.T) {
 	t.Parallel()
 	svc := &fakeAuthService{}

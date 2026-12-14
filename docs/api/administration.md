@@ -25,7 +25,7 @@ administrator_required` otherwise). Without a `bundled` block, the mail routes a
 | `POST mailboxes/{address}/addresses` | `{address}` → 201; `DELETE mailboxes/{address}/addresses/{extra}` → 204 |
 | `GET aliases?domain=` | `[{address, members[], public}]` |
 | `POST aliases` | `{address, members[], public}` → 201; `PUT aliases/{address}` same body; `DELETE aliases/{address}` |
-| `GET brands` | `[{id, name, accent, accentDark, radius, logoHeight, surfaces, surfacesLight, logoUrl, logoDarkUrl, iconUrl, faviconUrl, language, hosts[], domains[], users[]}]` |
+| `GET brands` | `[{id, name, accent, accentDark, radius, logoHeight, surfaces, surfacesLight, logoUrl, logoDarkUrl, markUrl, markDarkUrl, iconUrl, faviconUrl, language, hosts[], domains[], users[]}]` |
 | `POST brands` | multipart: fields + optional `logo` → 201 with the brand |
 | `PUT brands/{id}` | multipart, same fields → 200; `DELETE brands/{id}` → 204 |
 | `PUT brands/{id}/assignments` | `{hosts[], domains[], users[]}` → 200 with the brand |
@@ -63,18 +63,23 @@ Answers in detail:
 - Brands are named designs given to web addresses (`hosts`), mail domains (`domains`) and people (`users`,
   their sign-in addresses). Which one is shown is in [pages-and-branding.md](pages-and-branding.md#branding).
   `POST brands` and `PUT brands/{id}` take multipart fields `name` (required, 1–64 characters, unique, else
-  `409 brand_name_taken`), `accent`, `accentDark`, `radius`, `language` (optional) and files `logo`, `logoDark`, `icon` and `favicon`
-  (each optional; `removeLogo`, `removeLogoDark`, `removeIcon`, `removeFavicon` set to `true` drop one). `favicon`
+  `409 brand_name_taken`), `accent`, `accentDark`, `radius`, `language` (optional) and files `logo`, `logoDark`, `mark`, `markDark`, `icon` and `favicon`
+  (each optional; `removeLogo`, `removeLogoDark`, `removeMark`, `removeMarkDark`, `removeIcon`, `removeFavicon` set to
+  `true` drop one). `favicon`
   is an SVG or a square PNG of at least 32×32, at most 100 KB (`400 invalid_request`, `field: "favicon"`,
   otherwise): a simpler mark for the browser tab. `logoHeight` (integer 16–64) and
   `surfaces`, `surfacesLight` (JSON objects with the brand object's surface keys, each a `#rrggbb` colour) are optional
   fields too; a surfaces object whose `foreground` doesn't read at 4.5:1 on its `background` (or on the mode's default
   background) answers `400 invalid_request` with `field` naming it, e.g. `surfacesLight.foreground`. `accentDark` is the accent
   for dark mode; without it dark mode uses `accent` where it reads, as before. `logoDark` is the logo shown in dark
-  mode; without it the `logo` shows in both. `icon` follows the operator file's rules for `icon` (square PNG,
+  mode; without it the `logo` shows in both. `mark` and `markDark` are the small square mark the sidebar shows,
+  light and dark, taken like `logo` (PNG or SVG, at most 256 KB; `400 invalid_request`, `field: "mark"` or
+  `"markDark"`, otherwise); without them the page falls back as the [mark vectors](pages-and-branding.md#test-vectors-mark)
+  say. `icon` follows the operator file's rules for `icon` (square PNG,
   at least 512×512, at most 512 KB; `400 invalid_request`, `field: "icon"`, otherwise) and is the app icon,
-  favicon and the mark where there is no room for the logo.
-  `radius` is a CSS length string; `logoUrl`, `logoDarkUrl`, `iconUrl` and `faviconUrl` are strings or `null`; `accent` and `radius` are `null` when
+  favicon, and the mark where the brand has no `mark`.
+  `radius` is a CSS length string; `logoUrl`, `logoDarkUrl`, `markUrl`, `markDarkUrl`, `iconUrl` and `faviconUrl` are strings or `null` (`markUrl` and
+  `markDarkUrl` only the brand's own mark files, without the page's fallbacks); `accent` and `radius` are `null` when
   unset. The `id` is opaque.
 - `PUT brands/{id}/assignments` replaces the brand's lists. A host, domain or user is given to one brand at a
   time: giving it here takes it from another brand. Hosts and domains are lower-cased names; users are
@@ -210,7 +215,7 @@ at start and when a mailbox is created, so history begins then.
 |---|---|
 | `GET deliverability/blocklists` | `[{ip, list, listed, detail}]`; `[]` when the server checks none |
 | `GET deliverability/reports?domain=&days=30` | `{dmarc: [{reporter, messages, passed, failed}], tls: [{reporter, succeeded, failed}]}` |
-| `GET deliverability/reports/{kind}?domain=&days=30` | `kind` `dmarc` or `tls`: `[{id, domain, reporter, start, end, passed, failed}]`, newest first; `days` 1–90 |
+| `GET deliverability/reports/{kind}?domain=&days=30` | `kind` `dmarc` or `tls`: `[{id, domain, reporter, start, end, passed, failed, dkimFailed}]`, newest first; `days` 1–90. `dkimFailed`: DMARC messages whose DKIM didn't pass, even when SPF passed DMARC; 0 for TLS |
 | `GET deliverability/reports/{kind}/{domain}/{id}` | one report, below |
 | `GET domains/{domain}/report-addresses` | `{dmarc: {address, mailbox}, tls: {address, mailbox}}`; `address` receives the domain's reports, `mailbox` holds them; both `""` when the domain gets none |
 | `PUT domains/{domain}/report-addresses` | the same body → 204; `address` is on the domain, `mailbox` a mailbox address on this server (`400 invalid_request` with `field`: `dmarc.address` or `tls.address` for an address that isn't one or isn't on the domain, `dmarc.mailbox` or `tls.mailbox` for an unknown mailbox); both `""` turns that kind off |
@@ -234,6 +239,91 @@ report's own (`pass`, `fail`, `none`, …).
   spare_not_published` with its `record` and changes nothing; a domain with one key gets a spare first and answers
   the same.
 - Removing the signing key is `409 signing_key`.
+
+## DNS and certificates
+
+Bundled only (without `bundled` every route is `404`), and, but for `dns/check`, `dns/summary`, `dns/zones` and the zone
+file, only with a DNS provider connected (the `dns` setting in [setup-and-settings.md](setup-and-settings.md)); without one these routes answer
+`409 no_dns_provider` and domain health, signing keys and the records to copy are exactly as before.
+
+| Method and path | Body / answer |
+|---|---|
+| `GET domains/{domain}/dns` | `{zone, records: [{name, type, value, state, found: [value]}]}`: every record the domain needs, `state` one of `published`, `wrong`, `missing`, `manual`; `found` holds the values of Eigenpost's kind seen at that name (for `wrong`) |
+| `POST domains/{domain}/dns` | `{name?, type?}`: both given fix that one record, none fixes every `wrong` and `missing` one → 200 with the records. `400 invalid_request`, `field: "name"`, for a record the domain doesn't need |
+| `GET certificates` | `[{names: [name], notAfter, lastError}]`: certificates ordered by DNS proof and served by mox; `notAfter` RFC 3339 or `null` before the first order is served; `lastError` a plain line or `null` |
+| `POST certificates` | `{names: [name]}` (wildcards one label deep, `*.example.com`) → 202; ordered in the background, and it shows in `GET` once mox serves it, or with `lastError`. `400 name_not_in_zone` with `field: "names"` for a name in no zone the token reaches |
+| `DELETE certificates/{name}` | → 204, also when it wasn't there; mox goes back to its own certificate for those names |
+| `POST dns/check` | `{provider, fields, token}` as `PUT settings/dns` takes it (`token` omitted uses the stored one, only for the stored provider); saves nothing. → 200 `{zones: [{zone, domains: [domain]}], missing: [domain], canWrite, warnings: [warning]}`: the zones the provider reaches that hold the server's domains, the domains it reaches no zone for, and whether it could add and then delete a TXT record at `_eigenpost-check.<zone>` in the first of those zones (`canWrite: false` with `writeProblem`, a plain line). The same `400` and `422 dns_token_failed` as `PUT settings/dns`; `warnings` as there |
+| `GET dns/summary` | With or without a provider. → `{provider, zones: [{zone, records, inPlace}], certificates: {count, nextExpiry}}`: `zones` as `GET dns/zones`, with `inPlace` how many of the zone's records a plain DNS lookup finds at their value (as the Checks page looks); `certificates` those of `GET certificates`, `nextExpiry` the earliest `notAfter` or `null`; `count` 0 and `nextExpiry` `null` without a provider |
+| `GET dns/zones` | With or without a provider. → `[{zone, records}]`: every zone that holds a record Eigenpost needs, the server's domains, mail host, admin hosts and sites across them, with how many records fall in it; sorted by zone. Found as below |
+| `GET dns/zones/{zone}/file` | With or without a provider. → 200 `text/dns`, `Content-Disposition: attachment; filename="<zone>.zone"`: a BIND zone file (RFC 1035) of every record Eigenpost needs whose name falls in `zone`, across domains, the mail host, admin hosts and sites. `404 not_found` for a zone that holds none of them |
+
+- **What Eigenpost owns.** At each name it needs, only records of its own kind: the MX at the domain; the TXT that
+  starts `v=spf1`, `v=DMARC1`, `v=STSv1` or `v=TLSRPTv1`; the DKIM TXT at its selectors; the SRV records it lists;
+  A and AAAA at its own hosts; every TLSA (DANE) at `_25._tcp.`, or any `_port._tcp.`, of its hosts; and every
+  record at a name it puts a CNAME on (`autoconfig.`, `mta-sts.`). CAA is only ever added. Nothing else in the zone is read as Eigenpost's, changed or deleted.
+- **States.** `published`: a record of its kind with the needed value is there. `wrong`: one of its kind is
+  there with another value (listed in `found`). `missing`: none of its kind. `manual`: the name is in no zone the
+  token reaches; copy it by hand as before.
+- **When it publishes.** Missing records go out by themselves when a domain is added, the admin hosts or the
+  `dns` setting are saved, and a new spare signing key is made; a removed signing key's TXT is deleted with it.
+  A failure there never fails that request; it shows here. `wrong` records change only through `POST`, which
+  deletes exactly the wrong values and adds the needed one. Removing a domain removes no records.
+- **Certificates** are ordered with a DNS proof (`_acme-challenge` TXT, deleted after), handed to mox, and
+  renewed by the daily pass with a third of their life left; mail between servers keeps mox's own certificates.
+- **A name's zone** is found by asking DNS for its SOA, label by label up from the name (at the provider's own
+  server for `rfc2136`, else the system resolver), then confirmed with the provider; Cloudflare looks it up by
+  name. Without a provider, the zone file uses the SOA lookup, else the domain itself.
+- **Zone files** hold `$ORIGIN <zone>.` and `$TTL 3600`, then one line per record: name, `IN`, type and value,
+  separated by a tab. Names are relative to the zone, `@` for the zone itself; the zone's own records come
+  first, then the rest sorted by name in byte order, then by type, then by value. A TXT over 255 bytes is split
+  into quoted strings of at most 255, separated by a space.
+  No SOA or NS: they are imported into an existing zone, or `$INCLUDE`d in one's own. The first lines are
+  comments naming Eigenpost and when it was made; nothing else in the file is a comment.
+- Activity: `dns.publish`, `dns.fix`, `dns.certificate`.
+
+### Ownership vectors
+
+Zone records at a name, the record needed there, and the state; the backend keeps them as table tests.
+
+| At the name | Needed | State |
+|---|---|---|
+| `TXT "v=spf1 mx -all"`, `TXT "google-site-verification=x"` | `TXT "v=spf1 mx -all"` | `published`; the other TXT is never touched |
+| `TXT "google-site-verification=x"` | `TXT "v=spf1 mx -all"` | `missing`; Fix adds, deletes nothing |
+| `MX 10 old.example.net.` | `MX 10 mail.example.com.` | `wrong`, `found: ["10 old.example.net."]` |
+| `MX 10 mail.example.com.`, `MX 20 backup.example.net.` | `MX 10 mail.example.com.` | `wrong`, `found: ["20 backup.example.net."]` |
+| `A 192.0.2.1` at `autoconfig.example.com` | `CNAME mail.example.com.` | `wrong`, `found: ["A 192.0.2.1"]` |
+| `TLSA 3 1 1 0a0b` at `_25._tcp.mail.example.com` | `TLSA 3 1 1 0c0d` | `wrong`, `found: ["3 1 1 0a0b"]` |
+| nothing; the name is in no zone the token reaches | any | `manual` |
+
+### Zone file vector
+
+For the zone `example.com`, these needed records, in any order (as `GET domains/example.com/dns` lists them,
+names absolute): `example.com MX 10 mail.example.com.`, `example.com TXT v=spf1 mx -all`,
+`2026a._domainkey.example.com TXT v=DKIM1;h=sha256;k=ed25519;p=MCowBQ`,
+`_dmarc.example.com TXT v=DMARC1;p=reject;rua=mailto:dmarc-reports@example.com`,
+`_mta-sts.example.com TXT v=STSv1; id=20261214`,
+`_smtp._tls.example.com TXT v=TLSRPTv1; rua=mailto:tls-reports@example.com`,
+`autoconfig.example.com CNAME mail.example.com.`, `mail.example.com A 192.0.2.10`,
+`mta-sts.example.com CNAME mail.example.com.`, and `www.example.net A 192.0.2.10` (another zone, left out).
+After the header comments, the file is exactly (tabs between fields):
+
+```
+$ORIGIN example.com.
+$TTL 3600
+@	IN	MX	10 mail.example.com.
+@	IN	TXT	"v=spf1 mx -all"
+2026a._domainkey	IN	TXT	"v=DKIM1;h=sha256;k=ed25519;p=MCowBQ"
+_dmarc	IN	TXT	"v=DMARC1;p=reject;rua=mailto:dmarc-reports@example.com"
+_mta-sts	IN	TXT	"v=STSv1; id=20261214"
+_smtp._tls	IN	TXT	"v=TLSRPTv1; rua=mailto:tls-reports@example.com"
+autoconfig	IN	CNAME	mail.example.com.
+mail	IN	A	192.0.2.10
+mta-sts	IN	CNAME	mail.example.com.
+```
+
+A TXT of 300 `a` characters becomes `"aaa…"` (255) and `"aaa…"` (45) on one line. The backend keeps both as
+golden tests and parses the file back.
 
 ## Suppressed addresses
 
@@ -260,7 +350,7 @@ are `null` when not applicable. Overview never waits on DNS: domain items come f
 
 | Method and path | Body / answer |
 |---|---|
-| `GET users` | `[{id, address, administrator, twoFactor, createdAt}]`, administrators first then by address |
+| `GET users` | `[{id, address, administrator, twoFactor, twoFactorOnServer, createdAt}]`, administrators first then by address. `twoFactor` is on when Eigenpost or the bundled mail server keeps a factor; `twoFactorOnServer` when the mail server does, so its mailbox page resets it |
 | `PUT users/{id}/administrator` | `{administrator: bool}` → 204; `409 last_administrator` when it would leave none |
 | `POST users/{id}/2fa/disable` | as today |
 | `POST users/{id}/sign-out` | → 204, ends every session of that person; on oneself, this session too |

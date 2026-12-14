@@ -1,11 +1,11 @@
-# The checks every push to main or development, and every pull request, must pass: the same as the
+# The checks every push to main or a release branch, and every pull request, must pass: the same as the
 # pre-push hook (make check-refs, make test, make test-integration), split so a failure names its part,
 # and the production image starting (make test-image).
 name: checks
 
 on:
   push:
-    branches: [main, development]
+    branches: [main, 'release/**']
   pull_request:
 
 permissions:
@@ -120,9 +120,10 @@ jobs:
     env:
       # The test mail server is Eigenpost's mox build (Sieve, ManageSieve, SORT, CalDAV, system mailboxes and send
       # keys, localserve's -hostname and -shorttimers, the client's address from a trusted proxy, the identity
-      # service, device profiles), at a released fork commit: v0.0.15.4. A release checks that the commit here
-      # carries a release tag, so the webmail is always tested against a mox operators can get.
-      MOX_REF: e270198de219bedadb7cc871cac5478ccfc05405
+      # service, device profiles, the scheduled queue, two-factor lookup, relaxed DKIM, handed-in certificates), at
+      # the fork's tag v0.0.15.5. A release checks that the commit here carries a release tag, so the webmail is
+      # always tested against a mox operators can get.
+      MOX_REF: 1d0fabd0f78e770c3a6dcfa608dc14be93868363
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # mox is built once per commit and kept: building it took most of a minute on every run.

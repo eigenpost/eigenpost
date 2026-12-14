@@ -94,7 +94,7 @@ export function SessionProvider({ children, hooks, setupScreen }: { children: Re
           twoFactorEnabled: response.twoFactorEnabled,
         }
         hooksRef.current?.onSignedIn?.(user)
-        setSession({ status: 'authenticated', ...user })
+        setSession({ status: 'authenticated', ...user, webmailUrl: response.webmailUrl })
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -158,11 +158,11 @@ export function SessionProvider({ children, hooks, setupScreen }: { children: Re
   const value = useMemo<SessionContextValue>(
     () => ({
       session,
-      setAuthenticated: (userId, isAdministrator, twoFactorEnabled, setupRequired) => {
+      setAuthenticated: (userId, isAdministrator, twoFactorEnabled, setupRequired, webmailUrl) => {
         hooksRef.current?.onSignedIn?.({ userId, isAdministrator, twoFactorEnabled })
         setSession(
           setupRequired === true
-            ? { status: 'authenticated', userId, isAdministrator, twoFactorEnabled, setupRequired: true }
+            ? { status: 'authenticated', userId, isAdministrator, twoFactorEnabled, setupRequired: true, webmailUrl }
             : { status: 'authenticated', userId, isAdministrator, twoFactorEnabled },
         )
       },

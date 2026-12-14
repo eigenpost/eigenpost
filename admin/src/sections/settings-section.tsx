@@ -80,7 +80,7 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
     }
   }
 
-  function update<K extends OperatorSettingKey>(key: K, setting: OperatorSettings[K]) {
+  function update<K extends OperatorSettingKey>(key: K, setting: NonNullable<OperatorSettings[K]>) {
     setSaved((previous) => ({ ...previous, [key]: setting }))
   }
 

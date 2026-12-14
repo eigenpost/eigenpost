@@ -2,6 +2,7 @@ package mailadmin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -141,8 +142,16 @@ func (m *Mox) DKIMSign(ctx context.Context, domain string, selectors []string) e
 			return fmt.Errorf("%w: no DKIM key %q", ErrNotFound, s)
 		}
 	}
-	keep := make(map[string]moxSelector, len(conf.DKIM.Selectors))
-	for name, sel := range conf.DKIM.Selectors {
+	if selectors == nil {
+		selectors = []string{}
+	}
+	return m.saveDKIM(ctx, domain, conf.DKIM.Selectors, selectors)
+}
+
+// saveDKIM saves the domain's keys as given and signs with sign.
+func (m *Mox) saveDKIM(ctx context.Context, domain string, selectors map[string]moxSelector, sign []string) error {
+	keep := make(map[string]moxSelector, len(selectors))
+	for name, sel := range selectors {
 		// mox's own page sends the effective values back: a selector without
 		// its own headers or hash then keeps mox's defaults.
 		sel.Hash = sel.HashEffective
@@ -150,10 +159,48 @@ func (m *Mox) DKIMSign(ctx context.Context, domain string, selectors []string) e
 		sel.PrivateKeyFile = ""
 		keep[name] = sel
 	}
-	if selectors == nil {
-		selectors = []string{}
+	return m.call(ctx, "DomainDKIMSave", []any{domain, keep, sign}, nil)
+}
+
+// RelaxDKIMEverywhere has every key of every domain sign in relaxed mode,
+// which survives receivers rewrapping headers in transit, as Microsoft does;
+// mox made a domain's first keys in simple mode. It returns the domains it
+// changed. The keys and their DNS records stay as they are.
+func (m *Mox) RelaxDKIMEverywhere(ctx context.Context) ([]string, error) {
+	domains, err := m.Domains(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return m.call(ctx, "DomainDKIMSave", []any{domain, keep, selectors}, nil)
+	var changed []string
+	var errs []error
+	for _, d := range domains {
+		conf, err := m.domainConfig(ctx, d.Name)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("domain %s: %w", d.Name, err))
+			continue
+		}
+		simple := false
+		for name, sel := range conf.DKIM.Selectors {
+			if !sel.Canonicalization.HeaderRelaxed || !sel.Canonicalization.BodyRelaxed {
+				sel.Canonicalization.HeaderRelaxed, sel.Canonicalization.BodyRelaxed = true, true
+				conf.DKIM.Selectors[name] = sel
+				simple = true
+			}
+		}
+		if !simple {
+			continue
+		}
+		sign := conf.DKIM.Sign
+		if sign == nil {
+			sign = []string{}
+		}
+		if err := m.saveDKIM(ctx, d.Name, conf.DKIM.Selectors, sign); err != nil {
+			errs = append(errs, fmt.Errorf("domain %s: %w", d.Name, err))
+			continue
+		}
+		changed = append(changed, d.Name)
+	}
+	return changed, errors.Join(errs...)
 }
 
 // DKIMRemove removes the domain's key under selector, and stops signing with

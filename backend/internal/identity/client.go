@@ -125,10 +125,13 @@ type Client struct {
 	// appPasswords is where the person's app passwords are listed, made and
 	// removed, one path below it each.
 	appPasswords string
-	clientID     string
-	secret       string
-	http         *http.Client
-	now          func() time.Time
+	// scheduled is where the person's messages held in the mail server's
+	// queue are listed, taken back and released, one path below it each.
+	scheduled string
+	clientID  string
+	secret    string
+	http      *http.Client
+	now       func() time.Time
 }
 
 // Option changes a Client.
@@ -159,6 +162,7 @@ func NewClient(baseURL, clientID, secret string, opts ...Option) (*Client, error
 		resetCheck:   u.JoinPath("reset", "check").String(),
 		factors:      u.JoinPath("factors").String(),
 		appPasswords: u.JoinPath("app-passwords").String(),
+		scheduled:    u.JoinPath("scheduled").String(),
 		clientID:     clientID,
 		secret:       secret,
 		http:         &http.Client{Timeout: requestTimeout},

@@ -6,7 +6,7 @@
  * keeps only users with an address at it.
  */
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError, adminDisableTwoFactor, listUsers, setAdministrator, signOutUser } from '@eigenpost/api'
 import type { AdminUser } from '@eigenpost/api/types'
 import { useSession } from '@eigenpost/session/use-session'
@@ -18,6 +18,7 @@ import { DataCell, DataRow, DataTable, Pager, RowMenu, SearchField, UnavailableI
 import { matches, usePaged } from '@/list-state'
 import { useAdminLoad } from '@/use-admin'
 import { domainOf } from '@/patterns'
+import { mailboxPath } from '@/domains-state'
 import { formatDay } from '@/format'
 import { useT, type TranslationKey } from '@/i18n'
 import { UserSessionsDialog } from '@/sections/user-sessions-dialog'
@@ -226,7 +227,9 @@ function UserRow({ user, self, onAct, onSessions }: { user: AdminUser; self: boo
           ) : (
             <DropdownMenuItem onClick={() => onAct('grant')}>{t('admin.users.grant')}</DropdownMenuItem>
           )}
-          {user.twoFactor ? (
+          {user.twoFactorOnServer ? (
+            <DropdownMenuItem render={<Link to={mailboxPath(user.address, 'access')} />}>{t('admin.factors.resetAction')}</DropdownMenuItem>
+          ) : user.twoFactor ? (
             <DropdownMenuItem onClick={() => onAct('disable2fa')}>{t('admin.users.disable2fa')}</DropdownMenuItem>
           ) : (
             <UnavailableItem reason={t('admin.users.twoFactorOff')}>{t('admin.users.disable2fa')}</UnavailableItem>

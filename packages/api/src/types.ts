@@ -384,6 +384,10 @@ export type ApiErrorCode =
   | 'import_running'
   | 'source_unreachable'
   | 'brand_name_taken'
+  // DNS publishing and certificates by DNS proof
+  | 'dns_token_failed'
+  | 'no_dns_provider'
+  | 'name_not_in_zone'
 
 export interface ApiErrorBody {
   error: ApiErrorCode
@@ -392,8 +396,8 @@ export interface ApiErrorBody {
   rejected?: Record<string, string>
   /** Only on `wrong_address`: where this mailbox signs in. */
   signInAt?: string
-  /** Only on `provider_test_failed`: what the provider refused. */
-  problem?: ProviderProblem
+  /** On `provider_test_failed`: what the provider refused; on `dns_token_failed`: why the token didn't work. */
+  problem?: ProviderProblem | DnsTokenProblem
   /** On `invalid_request`: the field refused. */
   field?: string
   /** On `mail_server_unreachable`: which server didn't answer. */
@@ -578,6 +582,8 @@ export interface SessionResponse {
   accessTokenExpiresAt: string
   /** The primary account's domain's brand, `null` for none. */
   brand?: Brand | null
+  /** The webmail's address, only while a second factor must be set up and one is configured. */
+  webmailUrl?: string
 }
 
 /**
@@ -956,7 +962,8 @@ export interface MessageStructure {
 export interface TrustedSender {
   /** Lower-cased. */
   address: string
-  createdAt: string
+  /** When it was added; absent where the list lives with the account on the mail server. */
+  createdAt?: string
 }
 
 /** `GET`/`PATCH /api/v1/preferences`'s `200` body. The
@@ -1389,6 +1396,8 @@ export interface ReportSummary {
   end: string
   passed: number
   failed: number
+  /** DMARC: messages whose DKIM didn't pass, even when SPF passed DMARC. Always 0 for TLS. */
+  dkimFailed: number
 }
 
 /** A DMARC report, `GET .../deliverability/reports/dmarc/{domain}/{id}`. Result words are the report's own. */
@@ -1500,7 +1509,10 @@ export interface AdminUser {
   id: string
   address: string
   administrator: boolean
+  /** On when Eigenpost or the bundled mail server keeps a second factor. */
   twoFactor: boolean
+  /** The bundled mail server keeps it: the mailbox's page resets it. */
+  twoFactorOnServer: boolean
   createdAt: string
 }
 
@@ -1552,6 +1564,10 @@ export interface AdminBrand {
   logoUrl: string | null
   /** The logo in dark mode; `null` shows `logoUrl` in both. */
   logoDarkUrl: string | null
+  /** The brand's own square mark (PNG or SVG); `null` when none, without the page's fallbacks. */
+  markUrl: string | null
+  /** The mark in dark mode; `null` when none. */
+  markDarkUrl: string | null
   /** The square icon (PNG, at least 512×512); `null` when none. */
   iconUrl: string | null
   /** The browser tab's icon (SVG, or a square PNG of at least 32×32); `null` when none. */
@@ -1584,6 +1600,8 @@ export interface AdminBrandFields {
   /** Drops the stored logo. */
   removeLogo?: boolean
   removeLogoDark?: boolean
+  removeMark?: boolean
+  removeMarkDark?: boolean
   removeIcon?: boolean
   removeFavicon?: boolean
 }
@@ -1592,6 +1610,8 @@ export interface AdminBrandFields {
 export interface AdminBrandFiles {
   logo?: File
   logoDark?: File
+  mark?: File
+  markDark?: File
   icon?: File
   favicon?: File
 }
@@ -1649,8 +1669,12 @@ export interface Brand {
   logoUrl?: string
   /** The logo in dark mode; without it `logoUrl` shows in both. */
   logoDarkUrl?: string
-  /** The square mark: app icon, and where there is no room for the logo. */
+  /** The app icon (home screen, install dialog). */
   iconUrl?: string
+  /** The sidebar's square mark: the brand's mark, else `iconUrl`, else `logoUrl`. Absent with none of them. */
+  markUrl?: string
+  /** The mark in dark mode: the dark mark, else the mark, else `iconUrl`, else `logoDarkUrl`, else `logoUrl`. */
+  markDarkUrl?: string
   /** The browser tab's icon; without it the icon, else Eigenpost's. */
   faviconUrl?: string
   light: BrandPair | null
@@ -1793,6 +1817,84 @@ export interface AdminHostsSetting {
   hosts: string[]
 }
 
+/** The DNS provider Eigenpost publishes its records with; `""` for none. */
+export type DnsProvider = 'cloudflare' | 'hetzner' | 'route53' | 'digitalocean' | 'desec' | 'rfc2136' | ''
+
+/** A provider's plain settings: `route53` `accessKeyId` and `region`; `rfc2136` `server` (host:port),
+ * `keyName` and `keyAlgorithm`; the others none. */
+export type DnsFields = Record<string, string>
+
+/** Saved anyway: the token reaches zones the server has no domain in, or can change more than DNS. */
+export type DnsWarning = 'more_zones' | 'more_than_dns'
+
+/** Why `PUT settings/dns` refused the token (`422 dns_token_failed`). */
+export type DnsTokenProblem = 'token' | 'unreachable' | 'no_zone'
+
+/** `dns` (bundled only): the token (the provider's one secret) is sealed and never answered. */
+export interface DnsSetting {
+  provider: DnsProvider
+  fields: DnsFields
+  tokenSet: boolean
+  zones: string[]
+  warnings: DnsWarning[]
+}
+
+/** `PUT settings/dns`: `token` left out keeps the stored one, only while `provider` stays the same.
+ * A refused field is named `fields.<name>`. */
+export interface DnsSettingUpdate {
+  provider: DnsProvider
+  fields: DnsFields
+  token?: string
+}
+
+export type DnsRecordState = 'published' | 'wrong' | 'missing' | 'manual'
+
+/** One record a domain needs, against the provider's zone; `found` holds Eigenpost's kind seen there. */
+export interface DnsRecord {
+  name: string
+  type: string
+  value: string
+  state: DnsRecordState
+  found: string[]
+}
+
+/** `GET /api/v1/admin/domains/{domain}/dns`. */
+export interface DomainDns {
+  zone: string
+  records: DnsRecord[]
+}
+
+/** A zone holding records Eigenpost needs, with how many fall in it, `GET /api/v1/admin/dns/zones`. */
+export interface DnsZone {
+  zone: string
+  records: number
+}
+
+/** `POST /api/v1/admin/dns/check`: what a provider's settings reach, saving nothing. `missing` are the server's
+ * domains it reaches no zone for; `canWrite` whether a test TXT record could be added and deleted. */
+export interface DnsCheck {
+  zones: Array<{ zone: string; domains: string[] }>
+  missing: string[]
+  canWrite: boolean
+  writeProblem?: string
+  warnings: DnsWarning[]
+}
+
+/** `GET /api/v1/admin/dns/summary`: each zone with how many of its records a lookup finds in place, and the
+ * certificates (`count` 0, `nextExpiry` `null` without a provider). */
+export interface DnsSummary {
+  provider: DnsProvider
+  zones: Array<{ zone: string; records: number; inPlace: number }>
+  certificates: { count: number; nextExpiry: string | null }
+}
+
+/** One certificate ordered by DNS proof, `GET /api/v1/admin/certificates`. */
+export interface DnsCertificate {
+  names: string[]
+  notAfter: string | null
+  lastError: string | null
+}
+
 /** A mail service outside this install whose accounts people may use here, in the order the settings answer them. */
 export type ExternalService = 'google' | 'microsoft' | 'yahoo' | 'icloud' | 'fastmail' | 'zoho' | 'aol' | 'gmx'
 
@@ -1860,6 +1962,8 @@ export interface OperatorSettings {
   adminHosts: Setting<AdminHostsSetting>
   externalAccounts: Setting<ExternalAccountsSetting>
   access: Setting<AccessSetting>
+  /** Answered only with a bundled server. */
+  dns?: Setting<DnsSetting>
 }
 
 /** What each key's `PUT` takes. */
@@ -1873,6 +1977,7 @@ export interface OperatorSettingUpdates {
   adminHosts: AdminHostsSetting
   externalAccounts: ExternalAccountsUpdate
   access: AccessSetting
+  dns: DnsSettingUpdate
 }
 
 export type OperatorSettingKey = keyof OperatorSettings

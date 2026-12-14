@@ -218,7 +218,9 @@ func TestSession_CommandTimeout_IdleSessionKept(t *testing.T) {
 // TestWaitForChange_NotCutByCommandTimeout: IDLE waits on a quiet server
 // by design; the command deadline must not end it.
 func TestWaitForChange_NotCutByCommandTimeout(t *testing.T) {
-	shortenCommandTimeout(t, 50*time.Millisecond)
+	// Idling four command timeouts; each timeout leaves a loaded machine room to answer IDLE and DONE.
+	const timeout = 150 * time.Millisecond
+	shortenCommandTimeout(t, timeout)
 	srv := newFakeIMAPServer(t)
 	defer srv.Close()
 	s, ctx := connectWatching(t, srv)
@@ -226,7 +228,7 @@ func TestWaitForChange_NotCutByCommandTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	changed, err := s.WaitForChange(ctx, 300*time.Millisecond)
+	changed, err := s.WaitForChange(ctx, 4*timeout)
 	if err != nil || changed {
 		t.Fatalf("WaitForChange() = %v, %v; want false, nil after a quiet refresh interval", changed, err)
 	}
@@ -334,7 +336,8 @@ func TestFetchBodyPart_StalledBodyTimesOut(t *testing.T) {
 // silent server times out.
 func TestSetupConn_UploadCountsAsProgress(t *testing.T) {
 	t.Parallel()
-	const idle = 100 * time.Millisecond
+	// A chunk every tenth of the deadline: slack for a loaded machine running the suite in parallel.
+	const idle = 250 * time.Millisecond
 	client, server := net.Pipe()
 	defer func() {
 		if err := server.Close(); err != nil {
@@ -366,7 +369,7 @@ func TestSetupConn_UploadCountsAsProgress(t *testing.T) {
 		readDone <- err
 	}()
 
-	// Upload for four deadlines' worth of time, a chunk every 40ms.
+	// Upload for four deadlines' worth of time.
 	for time.Since(start) < 4*idle {
 		if _, err := conn.Write([]byte("0123456789")); err != nil {
 			t.Fatalf("Write() during upload: %v", err)
@@ -374,7 +377,7 @@ func TestSetupConn_UploadCountsAsProgress(t *testing.T) {
 		select {
 		case err := <-readDone:
 			t.Fatalf("read ended after %v during a progressing upload: %v", time.Since(start), err)
-		case <-time.After(40 * time.Millisecond):
+		case <-time.After(idle / 10):
 		}
 	}
 

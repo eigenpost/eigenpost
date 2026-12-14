@@ -176,6 +176,7 @@ func TestSealedColumnsCoverEverySecret(t *testing.T) {
 		"operator_settings.invitations_sealed":            true,
 		"import_mailboxes.password_sealed":                true,
 		"calendar_links.password_encrypted":               true,
+		"acme_accounts.key_sealed":                        true,
 	}
 	cols := sealedColumns()
 	if len(cols) != len(want) {

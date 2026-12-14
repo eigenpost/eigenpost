@@ -1,32 +1,45 @@
-/** A brand's page: its design saved, the logo checked before it is taken. */
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+/** A brand's page: the design saved as typed or worked out, files checked and taken back, looks, and what each More options holds. */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listBrands, listDomains, updateBrand } from '@eigenpost/api'
 import type { AdminBrand } from '@eigenpost/api/types'
+import { accentReads, lookColours, readableShade } from '@/brand-colors'
 import { domain, renderPage } from '@/test-render'
 import { BrandEditor } from '@/sections/brands-section'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 
 function brand(rest: Partial<AdminBrand> = {}): AdminBrand {
-  return { id: 'b1', name: 'Example', accent: '#0a66c2', accentDark: null, radius: null, logoUrl: null, logoDarkUrl: null, iconUrl: null, faviconUrl: null, language: null, hosts: [], domains: ['example.org'], users: [], ...rest }
+  return { id: 'b1', name: 'Example', accent: '#0a66c2', accentDark: null, radius: null, logoUrl: null, logoDarkUrl: null, iconUrl: null, markUrl: null, markDarkUrl: null, faviconUrl: null, language: null, hosts: [], domains: ['example.org'], users: [], ...rest }
 }
 
 const setup = () => userEvent.setup({ pointerEventsCheck: 0 })
+
+function open(rest: Partial<AdminBrand> = {}) {
+  vi.mocked(listBrands).mockResolvedValue([brand(rest)])
+  vi.mocked(updateBrand).mockResolvedValue(brand(rest))
+  renderPage(<BrandEditor />, '/brands/b1', { route: '/brands/:id' })
+}
+
+/** What the last Save sent: the design's fields. */
+function sent() {
+  const call = vi.mocked(updateBrand).mock.calls.at(-1)
+  if (call === undefined) throw new Error('nothing saved')
+  return call[1]
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   vi.mocked(listDomains).mockResolvedValue([domain('example.org')])
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { headers: { 'content-type': 'image/svg+xml' } }))))
 })
 
 describe('Brand', () => {
-  it('saves name and accent', async () => {
+  it('saves name and accent, with the dark accent worked out when the accent is too faint on the dark page', async () => {
     const user = setup()
-    vi.mocked(listBrands).mockResolvedValue([brand()])
-    vi.mocked(updateBrand).mockResolvedValue(brand())
-    renderPage(<BrandEditor />, '/brands/b1', { route: '/brands/:id' })
+    open()
     const name = await screen.findByLabelText('Name')
     // Cleared, then pasted in one go: each keystroke would redraw the whole preview.
     await user.clear(name)
@@ -35,31 +48,24 @@ describe('Brand', () => {
     await user.clear(accent)
     await user.paste('#112233')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(updateBrand).toHaveBeenCalledWith(
-        'b1',
-        {
-          name: 'Acme',
-          accent: '#112233',
-          accentDark: '',
-          radius: undefined,
-          language: '',
-          logoHeight: 24,
-          surfaces: {},
-          surfacesLight: {},
-          removeLogo: false,
-          removeLogoDark: false,
-          removeIcon: false,
-          removeFavicon: false,
-        },
-        { logo: undefined, logoDark: undefined, icon: undefined, favicon: undefined },
-      ),
-    )
+    await waitFor(() => expect(updateBrand).toHaveBeenCalled())
+    expect(sent()).toMatchObject({ name: 'Acme', accent: '#112233', removeLogo: false, removeMark: false, removeMarkDark: false })
+    expect(accentReads('#112233', '#0a0a0a')).toBe(false)
+    expect(sent().accentDark).toBe(readableShade('#112233', '#0a0a0a'))
+  })
+
+  it('shows a stored dark accent that is the worked-out one as automatic, and nothing to save', async () => {
+    const user = setup()
+    open({ accent: '#112233', accentDark: readableShade('#112233', '#0a0a0a') })
+    await screen.findByLabelText('Name')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(screen.getAllByRole('button', { name: /More options/ })[1]!)
+    expect(screen.getByLabelText('Dark accent')).toHaveValue('')
   })
 
   it('refuses an accent that is not a colour, on its field', async () => {
     const user = setup()
-    vi.mocked(listBrands).mockResolvedValue([brand()])
-    renderPage(<BrandEditor />, '/brands/b1', { route: '/brands/:id' })
+    open()
     const accent = await screen.findByLabelText('Accent colour')
     await user.clear(accent)
     await user.type(accent, 'blue')
@@ -70,18 +76,55 @@ describe('Brand', () => {
   })
 
   it('refuses a logo that is not SVG or PNG before it is taken', async () => {
-    vi.mocked(listBrands).mockResolvedValue([brand()])
-    renderPage(<BrandEditor />, '/brands/b1', { route: '/brands/:id' })
-    const input = await screen.findByLabelText('Logo', { selector: 'input' })
+    open()
+    await screen.findByLabelText('Name')
+    const logo = screen.getByRole('group', { name: 'Logo' })
+    const input = logo.querySelector('input[type=file]')
+    if (input === null) throw new Error('no file input')
     fireEvent.change(input, { target: { files: [new File(['x'], 'logo.gif', { type: 'image/gif' })] } })
-    expect(await screen.findByRole('alert')).toHaveTextContent('Choose an SVG or PNG file.')
+    expect(await within(logo).findByRole('alert')).toHaveTextContent('Choose an SVG or PNG file.')
   })
 
-  it('offers Remove logo only when there is one', async () => {
-    vi.mocked(listBrands).mockResolvedValue([brand()])
-    renderPage(<BrandEditor />, '/brands/b1', { route: '/brands/:id' })
-    expect(await screen.findByLabelText('Logo', { selector: 'input' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Remove logo' })).not.toBeInTheDocument()
-    expect(screen.getByText('No logo · SVG or PNG, up to 256 KB')).toBeInTheDocument()
+  it('removes a stored logo on Save, and Undo takes the removal back', async () => {
+    const user = setup()
+    open({ logoUrl: '/brand/logo.svg' })
+    await user.click(await screen.findByRole('button', { name: 'Remove light logo' }))
+    expect(screen.getByText('Removed')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo light logo change' }))
+    expect(screen.queryByText('Removed')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove light logo' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(sent().removeLogo).toBe(true))
+  })
+
+  it('a look sets the page tones of both modes and keeps the selection colour', async () => {
+    const user = setup()
+    open({ surfacesLight: { highlight: '#e4572e' } })
+    await user.click(await screen.findByRole('radio', { name: 'Warm' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updateBrand).toHaveBeenCalled())
+    expect(sent().surfacesLight).toEqual({ ...lookColours('warm', 'light', '#0a66c2'), highlight: '#e4572e' })
+    expect(sent().surfaces).toMatchObject(lookColours('warm', 'dark', '#0a66c2'))
+  })
+
+  it('asks before a look replaces colours of the admin’s own, and Cancel keeps them', async () => {
+    const user = setup()
+    open({ surfacesLight: { background: '#ffeedd' } })
+    expect(await screen.findByRole('radio', { name: 'Custom' })).toBeChecked()
+    expect(screen.getByRole('table', { name: 'Custom colours' })).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Neutral' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Replace 1 custom colours?')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('radio', { name: 'Custom' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('counts on each More options what in it is set, closed until opened', async () => {
+    open({ logoDarkUrl: '/brand/logo-dark.svg', faviconUrl: '/brand/favicon.svg', language: 'de' })
+    await screen.findByLabelText('Name')
+    const toggles = screen.getAllByRole('button', { name: /More options/ })
+    expect(toggles.map((toggle) => toggle.textContent)).toEqual(['More options2 set', 'More options', 'More options1 set'])
+    for (const toggle of toggles) expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 })

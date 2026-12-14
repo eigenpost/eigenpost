@@ -74,6 +74,23 @@ func (b *bundledServer) firstRefresh(resolver *discovery.Resolver, logger *slog.
 	logger.Info("bundled mail server", "admin", b.config.AdminURL, "domains", len(resolver.BundledDomainList()))
 }
 
+// relaxDKIM has every domain on the bundled server sign DKIM in relaxed mode:
+// mox made a domain's first keys in simple mode, which breaks when a receiver
+// such as Microsoft rewraps headers. A failure is only logged; the next start
+// tries again.
+func (b *bundledServer) relaxDKIM(ctx context.Context, logger *slog.Logger) {
+	if b == nil {
+		return
+	}
+	changed, err := b.mox.RelaxDKIMEverywhere(ctx)
+	for _, domain := range changed {
+		logger.Info("DKIM now signs in relaxed mode", "domain", domain)
+	}
+	if err != nil {
+		logger.Warn("could not have every domain sign DKIM in relaxed mode", "error", err)
+	}
+}
+
 // keepHistory has every mailbox on the bundled server keep its delivery
 // history, for those that keep none, such as mailboxes made before Eigenpost
 // did this or outside it. A failure is only logged: the history is missing

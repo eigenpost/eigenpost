@@ -1,17 +1,16 @@
 /**
- * `BrandLogo` is the one logo place: the brand's logo (its dark one in dark mode), else the product
- * name, at the brand's logo height and never wider than 240. `compact` is for where there is no room
- * for a logo (the icon rail): the brand's icon, else the logo, else the name's first letter as a
- * square mark. Neutral colours only; the brand pair is for highlights, not the logo. Both modes'
+ * `BrandLogo` is the full logo's place: the brand's logo (its dark one in dark mode), else the product
+ * name, at the brand's logo height and never wider than 240. `SidebarBrand` is the sidebar's: the mark
+ * and the name. Neutral colours only; the brand pair is for highlights, not the logo. Both modes'
  * logos are in the page and the theme's class picks one, so a change of mode needs no re-render.
  *
  * A brand may set a logo background per mode, for a logo that doesn't show on the page: the logo and
- * the icon then sit on a plate of that colour with the brand's radius. The plate is read from the
+ * the mark then sit on a plate of that colour with the brand's radius. The plate is read from the
  * brand object rather than from `--logo-background` alone, because CSS can't add padding only when a
  * variable is set, and because dark mode without its own plate uses light's.
  */
 import { brand as currentBrand, useBrand } from './brand'
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { BrandSurfaces } from '@eigenpost/api/types'
 import { cn } from '@eigenpost/ui/lib/utils'
 
@@ -69,52 +68,103 @@ function ProductWordmark() {
   )
 }
 
-export function BrandLogo({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function BrandLogo({ className }: { className?: string }) {
   const shown = useBrand()
   const name = currentBrand.name
-  const iconUrl = currentBrand.iconUrl ?? null
-  // The compact mark is the icon when there is one, in both modes.
-  const icon = compact && iconUrl !== null
-  const light = icon ? iconUrl : (currentBrand.logoUrl ?? null)
+  const light = currentBrand.logoUrl ?? null
   // The dark logo, else the light one: the getter already falls back.
-  const dark = icon ? iconUrl : (currentBrand.logoDarkUrl ?? null)
+  const dark = currentBrand.logoDarkUrl ?? null
   const plateLight = plateOf(shown?.surfacesLight)
   const plateDark = plateOf(shown?.surfaces) ?? plateLight
 
-  // The brand's height where the whole logo shows, its proportions kept, never wider than 240.
-  const imageClass = icon ? 'size-6 rounded-md object-contain' : compact ? 'size-6 object-contain' : 'w-auto max-w-60 object-contain'
-  const imageStyle: CSSProperties | undefined = compact ? undefined : { height: currentBrand.logoHeight }
-  const nameShown: ReactNode = shown === null && !compact ? (
-    <ProductWordmark />
-  ) : compact ? (
-    <span role="img" aria-label={name} className="flex">
-      <Mark name={name} product={shown === null} />
-    </span>
-  ) : (
-    <span className="flex min-w-0 items-center gap-2">
-      <Mark name={name} product={shown === null} />
-      <span className="truncate font-semibold">{name}</span>
-    </span>
-  )
-  const show = (url: string | null, plate: string | null) => {
-    if (url === null) return nameShown
-    const image = <img src={url} alt={name} className={imageClass} style={imageStyle} />
-    if (plate === null) return image
-    // The compact mark's plate is tighter, so it still fits the icon rail.
+  const nameShown: ReactNode =
+    shown === null ? (
+      <ProductWordmark />
+    ) : (
+      <span className="flex min-w-0 items-center gap-2">
+        <Mark name={name} />
+        <span className="truncate font-semibold">{name}</span>
+      </span>
+    )
+  // The brand's height, its proportions kept, never wider than 240.
+  const show = (url: string | null, plate: string | null) =>
+    url === null ? (
+      nameShown
+    ) : (
+      <Plate plate={plate} className="px-2 py-1.5">
+        <img src={url} alt={name} className="w-auto max-w-60 object-contain" style={{ height: currentBrand.logoHeight }} />
+      </Plate>
+    )
+  return <ByMode className={className} same={light === dark && (light === null || plateLight === plateDark)} light={show(light, plateLight)} dark={show(dark, plateDark)} />
+}
+
+/**
+ * The sidebar's brand: the mark at one size, collapsed or expanded, and the name beside it expanded. The mark is
+ * the server's `markUrl` (dark mode `markDarkUrl`, fallbacks already applied), else the name's first letter.
+ * Without a brand, Eigenpost's chevrons, and its wordmark expanded.
+ */
+export function SidebarBrand({ collapsed, className }: { collapsed: boolean; className?: string }) {
+  const shown = useBrand()
+  const name = currentBrand.name
+  if (shown === null) {
     return (
-      <span className={cn('flex min-w-0 shrink-0 rounded-lg', compact ? 'p-1' : 'px-2 py-1.5')} style={{ background: plate }}>
-        {image}
+      <span className={cn('flex min-w-0', className)}>
+        {collapsed ? (
+          <span role="img" aria-label={name} className="flex">
+            <Mark name={name} product />
+          </span>
+        ) : (
+          <ProductWordmark />
+        )}
       </span>
     )
   }
-
-  if (light === dark && (light === null || plateLight === plateDark)) {
-    return <span className={cn('flex min-w-0', className)}>{show(light, plateLight)}</span>
+  const light = currentBrand.markUrl ?? null
+  const dark = currentBrand.markDarkUrl ?? null
+  const plateLight = plateOf(shown.surfacesLight)
+  const plateDark = plateOf(shown.surfaces) ?? plateLight
+  // The name is read from the text beside the mark when expanded, from the mark when collapsed.
+  const mark = (url: string | null, plate: string | null) =>
+    url === null ? (
+      <Mark name={name} />
+    ) : (
+      <Plate plate={plate} className="p-1">
+        <img src={url} alt="" className="size-6 shrink-0 object-contain" />
+      </Plate>
+    )
+  const marks = <ByMode same={light === dark && plateLight === plateDark} light={mark(light, plateLight)} dark={mark(dark, plateDark)} />
+  if (collapsed) {
+    return (
+      <span role="img" aria-label={name} className={cn('flex min-w-0', className)}>
+        {marks}
+      </span>
+    )
   }
   return (
+    <span className={cn('flex min-w-0 items-center gap-2', className)}>
+      {marks}
+      <span className="truncate font-semibold">{name}</span>
+    </span>
+  )
+}
+
+/** The brand's plate behind a logo or mark, when the mode sets one. */
+function Plate({ plate, className, children }: { plate: string | null; className: string; children: ReactNode }) {
+  if (plate === null) return children
+  return (
+    <span className={cn('flex min-w-0 shrink-0 rounded-lg', className)} style={{ background: plate }}>
+      {children}
+    </span>
+  )
+}
+
+/** Both modes' pictures in the page, the theme's class picking one; just one when they're the same. */
+function ByMode({ same, light, dark, className }: { same: boolean; light: ReactNode; dark: ReactNode; className?: string }) {
+  if (same) return <span className={cn('flex min-w-0', className)}>{light}</span>
+  return (
     <span className={cn('flex min-w-0', className)}>
-      <span className="flex min-w-0 dark:hidden">{show(light, plateLight)}</span>
-      <span className="hidden min-w-0 dark:flex">{show(dark, plateDark)}</span>
+      <span className="flex min-w-0 dark:hidden">{light}</span>
+      <span className="hidden min-w-0 dark:flex">{dark}</span>
     </span>
   )
 }

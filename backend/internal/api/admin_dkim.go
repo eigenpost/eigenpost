@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
 )
 
@@ -174,6 +175,7 @@ func (h *mailAdminHandlers) rotateDKIM(w http.ResponseWriter, r *http.Request, a
 			return
 		}
 		audit(r, h.Activity, adminID, "dkim.rotate", domain, "spareAdded", spare)
+		h.publishDomain(r, adminID, domain)
 		h.spareNotPublished(w, r, domain, spare)
 		return
 	}
@@ -213,6 +215,7 @@ func (h *mailAdminHandlers) rotateDKIM(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 	audit(r, h.Activity, adminID, "dkim.rotate", domain, "signing", next, "spareAdded", spare, "retiring", strings.Join(signing, ","))
+	h.publishDomain(r, adminID, domain)
 	h.answerDKIM(w, r, domain)
 }
 
@@ -339,6 +342,7 @@ func (h *mailAdminHandlers) removeDKIM(w http.ResponseWriter, r *http.Request, a
 		slog.Default().WarnContext(ctx, "admin: forgetting a removed DKIM key's dates failed", "domain", domain, "selector", selector, "error", err)
 	}
 	audit(r, h.Activity, adminID, "dkim.remove", domain, "selector", selector)
+	deleteDKIMRecord(ctx, h.DNS, domain, selector)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -355,6 +359,9 @@ func (h *mailAdminHandlers) forgetDKIM(ctx context.Context, domain string) {
 type DKIMRetirement struct {
 	Server *mailadmin.Mox
 	Store  DKIMKeyStore
+	// DNS deletes a removed key's record; nil, or one with no provider
+	// connected, leaves it to the administrator.
+	DNS *dnspub.Publisher
 }
 
 // RemoveDueKeys removes each key due by now and says how many it removed. A
@@ -393,6 +400,7 @@ func (d DKIMRetirement) removeDue(ctx context.Context, key mailadmin.DKIMKeyRef)
 		}
 		removed = true
 		slog.Default().InfoContext(ctx, "admin: removed a DKIM key that stopped signing a week ago", "domain", key.Domain, "selector", key.Selector)
+		deleteDKIMRecord(ctx, d.DNS, key.Domain, key.Selector)
 	}
 	return removed, d.Store.DeleteDKIMKeyDates(ctx, key)
 }

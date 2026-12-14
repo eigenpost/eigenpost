@@ -419,6 +419,8 @@ func (s *Session) awaitLocked(ctx context.Context, client *imapclient.Client, fn
 	case <-ctx.Done():
 		s.logger().Info("imap: command canceled; closing connection to unblock", "accountID", s.AccountID, "error", ctx.Err())
 		closeClient(s.logger(), client, "imap: close after cancel", "accountID", s.AccountID)
+		// The close unblocks fn; wait for it, so nothing it writes races the caller reading its results.
+		<-done
 		if s.conn == client {
 			s.conn = nil
 		}

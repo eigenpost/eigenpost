@@ -73,10 +73,10 @@ export function StepButtons({
  * A few facts about the thing, always in view under its header: one frame, hairlines between the facts,
  * four across when there is room, two in a narrow panel, one under another on a phone.
  */
-export function StatusBand({ label, children }: { label: string; children: ReactNode }) {
+export function StatusBand({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <div className="@container">
-      <ul aria-label={label} className={cn(FRAME, 'grid gap-px bg-border @sm:grid-cols-2 @3xl:grid-cols-4')}>
+      <ul aria-label={label} className={cn(FRAME, 'grid gap-px bg-border @sm:grid-cols-2 @3xl:grid-cols-4', className)}>
         {children}
       </ul>
     </div>

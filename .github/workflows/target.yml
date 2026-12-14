@@ -1,0 +1,26 @@
+# main takes releases and hotfixes only (CONTRIBUTING.md), plus Dependabot's security updates, which GitHub
+# always opens against main whatever dependabot.yml says; merging one is a patch release, like a hotfix.
+# A pull request into main from any other branch fails here, so a feature can't be merged past its release branch by mistake. Change the pull request's
+# base to the open release branch instead. This guards against slips, not against intent: a fork can name
+# its branch anything, and the maintainer still reviews what merges.
+name: target
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    steps:
+      - name: From a release, hotfix or Dependabot branch
+        env:
+          HEAD: ${{ github.head_ref }}
+        run: |
+          case "$HEAD" in
+            release/*|hotfix/*|dependabot/*) echo "$HEAD may go into main." ;;
+            *) echo "::error::$HEAD can't go into main: main takes release/*, hotfix/* and dependabot/* only. Change the base to the open release branch."; exit 1 ;;
+          esac

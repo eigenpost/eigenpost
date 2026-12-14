@@ -35,6 +35,8 @@ type reportJSON struct {
 	End      string `json:"end"`
 	Passed   int64  `json:"passed"`
 	Failed   int64  `json:"failed"`
+	// DKIMFailed is 0 for a TLS report.
+	DKIMFailed int64 `json:"dkimFailed"`
 }
 
 // listReports lists the DMARC or TLS reports received about the domain (all
@@ -67,7 +69,7 @@ func (h *mailAdminHandlers) listReports(w http.ResponseWriter, r *http.Request, 
 	for _, rep := range reports {
 		out = append(out, reportJSON{
 			ID: strconv.FormatInt(rep.ID, 10), Domain: rep.Domain, Reporter: rep.Reporter,
-			Start: rfc3339(rep.Start), End: rfc3339(rep.End), Passed: rep.Passed, Failed: rep.Failed,
+			Start: rfc3339(rep.Start), End: rfc3339(rep.End), Passed: rep.Passed, Failed: rep.Failed, DKIMFailed: rep.DKIMFailed,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

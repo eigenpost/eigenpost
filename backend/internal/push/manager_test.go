@@ -23,6 +23,7 @@ type fakeStore struct {
 	states    map[string]map[string]map[string]FolderState
 	saves     []string // "user account folder validity next"
 	reauth    map[string]bool
+	records   int // RecordReauth calls
 	cleared   []string
 	successes map[string]int
 	listErr   error
@@ -125,6 +126,7 @@ func (s *fakeStore) LoadFolderState(ctx context.Context, userID string) (map[str
 func (s *fakeStore) RecordReauth(ctx context.Context, accountID string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.records++
 	if s.reauth[accountID] {
 		return false, nil
 	}
@@ -539,6 +541,13 @@ func TestManager_ReauthOnce(t *testing.T) {
 	h.m.Reauth("alice", "acct-1", "alice@example.com")
 	eventually(t, "a reauth push to each device", func() bool { return len(h.sender.pushes()) == 2 })
 	h.m.Reauth("alice", "acct-1", "alice@example.com")
+	// The second Reauth runs in the background: let it reach the store, or
+	// it could land after Restored below and record the notice again.
+	eventually(t, "the second reauth recorded", func() bool {
+		h.store.mu.Lock()
+		defer h.store.mu.Unlock()
+		return h.store.records == 2
+	})
 	never(t, "a second reauth push", 100*time.Millisecond, func() bool { return len(h.sender.pushes()) > 2 })
 	p := h.sender.pushes()[0].payload
 	if p.Kind != KindReauth || p.Tag != "reauth:acct-1" || p.Open != nil || p.Badge != 4 || !strings.Contains(p.Body, "alice@example.com") {

@@ -44,6 +44,7 @@ describe('Admin shell: the sidebar', () => {
       'Assistants',
       'Mail',
       'System emails',
+      'DNS',
       'Admin app',
       'Keys',
     ])

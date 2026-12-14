@@ -46,6 +46,7 @@ Compose reads these from `--env-file .env.prod` to build the stack; the backend 
 | `EIGENPOST_INVITATION_MAIL_SECRET` | unset | The password, or API key with `auth: token`, of `systemMail.invitations`. |
 | `EIGENPOST_MAIL_ADMIN_KEY` | unset | The mail server key invitations create mailboxes with. It must be able to do nothing else ([Accounts](accounts.md#invitations)). |
 | `EIGENPOST_MAIL_ADMIN_KEY_FILE` | unset | A file holding that key instead, such as a container secret. Wins over `EIGENPOST_MAIL_ADMIN_KEY`. |
+| `EIGENPOST_DNS_TOKEN` | unset | The [`dns`](#dns) provider's one secret: its API token, Route 53's secret access key, or the TSIG key (base64) for `rfc2136`. The admin app's DNS page, once used, wins over it. |
 | `EIGENPOST_TURNSTILE_SECRET` | unset | The Cloudflare Turnstile widget's secret key. Needs [`turnstile`](#turnstile) set too ([Protecting sign-in](security.md#human-check)). |
 
 ### Behaviour
@@ -212,6 +213,23 @@ Failed attempts allowed per address and per client before Eigenpost slows them d
 | Key | Default | What it does |
 |---|---|---|
 | `turnstile.siteKey` | unset | The Cloudflare Turnstile widget's site key. With `EIGENPOST_TURNSTILE_SECRET`, sign-in and "Forgot password?" need Cloudflare's token ([Protecting sign-in](security.md#human-check)). One without the other stops the backend at start. |
+
+### `dns`
+
+With the bundled mail server only. The DNS provider Eigenpost publishes the server's records through and
+proves certificates with (wildcards included). Without one, the DNS page in the admin app is Manual: it gives
+each zone as a zone file to import at your DNS host, and `eigenpost dns export [zone…] [-o dir]` writes the
+same files. Once the DNS page has saved a provider, it wins over this block.
+
+| Key | Default | What it does |
+|---|---|---|
+| `dns.provider` | unset | `cloudflare`, `hetzner` (the Cloud API), `route53`, `digitalocean`, `desec`, or `rfc2136` (any server that takes dynamic updates: your own BIND, Knot or PowerDNS). Its secret is `EIGENPOST_DNS_TOKEN`. |
+| `dns.accessKeyId` | none | `route53`: the access key ID. |
+| `dns.region` | `us-east-1` | `route53`: the region. |
+| `dns.server` | none | `rfc2136`: the server, `host:port`. |
+| `dns.keyName` | none | `rfc2136`: the TSIG key's name. |
+| `dns.keyAlgorithm` | `hmac-sha256` | `rfc2136`: also `hmac-sha512`, `hmac-sha384`, `hmac-sha224` or `hmac-sha1`. |
+| `bundled.acmeDirectory` | Let's Encrypt | Where certificates proved through DNS are ordered; an `https` address. |
 
 ### `trustProxy`
 

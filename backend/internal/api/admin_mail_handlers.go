@@ -5,12 +5,13 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
+	"github.com/eigenpost/webmail/backend/internal/dnscert"
+	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
 )
 
@@ -56,6 +57,14 @@ type MailAdmin struct {
 	// SenderProblem is why a domain's own noreply couldn't send Eigenpost's
 	// last mail about it, "" when it did. Nil answers "".
 	SenderProblem func(domain string) string
+	// DNS publishes the records through the DNS provider in force; nil, or
+	// one with none connected, leaves records to the administrator.
+	DNS *dnspub.Publisher
+	// Certificates orders certificates by DNS proof and hands them to the
+	// bundled server; nil leaves them to it.
+	Certificates *dnscert.Manager
+	// DNSProvider is the DNS provider in force, "" for none; nil says none.
+	DNSProvider func() string
 }
 
 // DomainCheckStore keeps each domain's last DNS check past a restart;
@@ -167,6 +176,14 @@ var mailAdminRoutes = []struct {
 	{"GET /api/v1/admin/domains/{domain}/dkim", func(h *mailAdminHandlers) adminHandlerFunc { return h.getDKIM }},
 	{"POST /api/v1/admin/domains/{domain}/dkim/rotate", func(h *mailAdminHandlers) adminHandlerFunc { return h.rotateDKIM }},
 	{"DELETE /api/v1/admin/domains/{domain}/dkim/{selector}", func(h *mailAdminHandlers) adminHandlerFunc { return h.removeDKIM }},
+	{"GET /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.domainDNS }},
+	{"POST /api/v1/admin/domains/{domain}/dns", func(h *mailAdminHandlers) adminHandlerFunc { return h.fixDNS }},
+	{"GET /api/v1/admin/dns/summary", func(h *mailAdminHandlers) adminHandlerFunc { return h.dnsSummary }},
+	{"GET /api/v1/admin/dns/zones", func(h *mailAdminHandlers) adminHandlerFunc { return h.dnsZones }},
+	{"GET /api/v1/admin/dns/zones/{zone}/file", func(h *mailAdminHandlers) adminHandlerFunc { return h.zoneFile }},
+	{"GET /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.listCertificates }},
+	{"POST /api/v1/admin/certificates", func(h *mailAdminHandlers) adminHandlerFunc { return h.addCertificate }},
+	{"DELETE /api/v1/admin/certificates/{name}", func(h *mailAdminHandlers) adminHandlerFunc { return h.removeCertificate }},
 	{"GET /api/v1/admin/mailboxes", func(h *mailAdminHandlers) adminHandlerFunc { return h.listMailboxes }},
 	{"GET /api/v1/admin/mailboxes/{address}", func(h *mailAdminHandlers) adminHandlerFunc { return h.getMailbox }},
 	{"PATCH /api/v1/admin/mailboxes/{address}", func(h *mailAdminHandlers) adminHandlerFunc { return h.setMailboxLimits }},
@@ -467,6 +484,7 @@ func (h *mailAdminHandlers) addDomain(w http.ResponseWriter, r *http.Request, ad
 	h.ensureSystemAddresses(r.Context(), adminID, domain)
 	h.refreshRouting(r)
 	audit(r, h.Activity, adminID, "domain.add", domain)
+	h.publishDomain(r, adminID, domain)
 	h.checks.refreshStale(domain)
 	h.records.refreshStale(domain)
 	out := h.domainJSON(domain, 0, false, "")
@@ -557,34 +575,9 @@ func (h *mailAdminHandlers) removeDomain(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// recordStrings is the quoted strings of a record mox splits over lines for
-// zone files.
-var recordStrings = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
-
-// recordSpace is the run of spaces mox pads record names with.
-var recordSpace = regexp.MustCompile(`^(\S+)\s+`)
-
 // dnsRecords keeps only mox's records, one line each, as a DNS provider's
-// form takes them: no comments, no zone file directives, and a record split
-// over lines in parentheses joined into one string.
-func dnsRecords(lines []string) []string {
-	out := []string{}
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "$") {
-			continue
-		}
-		if head, rest, ok := strings.Cut(line, "("); ok {
-			var joined strings.Builder
-			for _, m := range recordStrings.FindAllStringSubmatch(rest, -1) {
-				joined.WriteString(m[1])
-			}
-			line = strings.TrimSpace(head) + ` "` + joined.String() + `"`
-		}
-		out = append(out, recordSpace.ReplaceAllString(line, "$1 "))
-	}
-	return out
-}
+// form takes them.
+func dnsRecords(lines []string) []string { return dnspub.Lines(lines) }
 
 // domainRecords answers the records the domain needs, without checking them.
 func (h *mailAdminHandlers) domainRecords(w http.ResponseWriter, r *http.Request, _ string) {

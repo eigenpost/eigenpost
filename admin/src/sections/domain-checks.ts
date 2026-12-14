@@ -4,7 +4,7 @@
  * few seconds and stops once it is done. Check again asks for a fresh check and waits for it.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { getDomainChecks, recheckDomain } from '@eigenpost/api'
+import { ApiError, getDomainChecks, recheckDomain } from '@eigenpost/api'
 import type { AdminDomain, DomainCheck, DomainChecks } from '@eigenpost/api/types'
 import type { StatusTone } from '@/sections/admin-shared'
 import type { Translate } from '@/i18n'
@@ -22,6 +22,11 @@ export interface CheckState {
   checking: boolean
   /** The last request failed. */
   error: unknown
+}
+
+/** A DNS records load that found no DNS provider connected: records are copied by hand, as before. */
+export function noDnsProvider(err: unknown): boolean {
+  return err instanceof ApiError && (err.code === 'no_dns_provider' || (err.status === 404 && err.code === 'not_found'))
 }
 
 export function failing(check: DomainCheck): boolean {

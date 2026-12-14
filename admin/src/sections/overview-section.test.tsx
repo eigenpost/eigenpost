@@ -44,9 +44,9 @@ describe('Overview', () => {
       ]),
     )
     vi.mocked(listUsers).mockResolvedValue([
-      { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, createdAt: '2026-01-01T00:00:00Z' },
-      { id: 'u2', address: 'bob@example.org', administrator: true, twoFactor: false, createdAt: '2026-01-01T00:00:00Z' },
-      { id: 'u3', address: 'carol@example.org', administrator: false, twoFactor: false, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, twoFactorOnServer: false, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'u2', address: 'bob@example.org', administrator: true, twoFactor: false, twoFactorOnServer: false, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'u3', address: 'carol@example.org', administrator: false, twoFactor: false, twoFactorOnServer: false, createdAt: '2026-01-01T00:00:00Z' },
     ])
     renderPage(<OverviewSection />, '/')
 
@@ -76,7 +76,7 @@ describe('Overview', () => {
   it('without a mail server of its own, counts only administrators and flags nothing about mail', async () => {
     vi.mocked(getOverview).mockRejectedValue(new ApiError({ status: 404, code: 'not_found', message: 'not found' }))
     vi.mocked(listUsers).mockResolvedValue([
-      { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'u1', address: 'alice@example.org', administrator: true, twoFactor: true, twoFactorOnServer: false, createdAt: '2026-01-01T00:00:00Z' },
     ])
     renderPage(<OverviewSection />, '/', { bundled: false })
     expect(await screen.findByText('Nothing needs attention')).toBeInTheDocument()

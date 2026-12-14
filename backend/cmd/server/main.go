@@ -16,8 +16,10 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/brand"
 	"github.com/eigenpost/webmail/backend/internal/calendar"
 	"github.com/eigenpost/webmail/backend/internal/config"
+	"github.com/eigenpost/webmail/backend/internal/datamove"
 	"github.com/eigenpost/webmail/backend/internal/devicesetup"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
+	"github.com/eigenpost/webmail/backend/internal/dnscert"
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/imap/pool"
 	"github.com/eigenpost/webmail/backend/internal/live"
@@ -56,6 +58,10 @@ func main() {
 	}
 	// `eigenpost import ...` copies another server's mailboxes into the bundled
 	// one, for a maintenance window, and exits.
+	// `eigenpost dns publish` publishes the records through the DNS provider, as the installer's last step.
+	if len(os.Args) > 1 && os.Args[1] == "dns" {
+		os.Exit(runDNSCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "import" {
 		os.Exit(runImportCommand(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
@@ -175,6 +181,7 @@ func main() {
 	// Delivery history shows only what the bundled server keeps, which is
 	// nothing for a mailbox until this sets it.
 	go bundled.keepHistory(jobs, logger)
+	go bundled.relaxDKIM(jobs, logger)
 	authOpts := []auth.ServiceOption{
 		auth.WithServerResolver(resolver), auth.WithDialPolicy(dialFor), auth.WithAccess(rules),
 		// Failed sign-ins and wrong two-factor codes are slowed per address
@@ -200,8 +207,18 @@ func main() {
 		logger.Error("could not set up the bundled mail server's identity service", "error", err)
 		os.Exit(1)
 	}
+	// dataMove moves the data the webmail kept for the people on the bundled
+	// mox to it; set below, before the server starts, when there is one.
+	var dataMove *datamove.Job
 	if idTokens != nil {
-		authOpts = append(authOpts, auth.WithIdentity(idTokens), auth.WithSecondFactorRequired(bundled.secondFactorRequired()))
+		authOpts = append(authOpts, auth.WithIdentity(idTokens), auth.WithSecondFactorRequired(bundled.secondFactorRequired()),
+			// A person skipped for tokens that couldn't be renewed is moved
+			// with the ones their sign-in just gave.
+			auth.WithSignedIn(func(userID string) {
+				if dataMove != nil {
+					dataMove.SignedIn(userID)
+				}
+			}))
 	}
 	// The bootstrap address becomes an administrator as it signs in, so a
 	// fresh install needs no restart; it is also promoted at start below.
@@ -308,7 +325,7 @@ func main() {
 
 		// The client IP the limits count comes from X-Forwarded-For only on
 		// connections from a trustProxy range.
-		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithTrustedProxies(operatorConfig.TrustedProxies()), api.WithBrands(brands.BrandForPerson),
+		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithTrustedProxies(operatorConfig.TrustedProxies()), api.WithBrands(brands.BrandForPerson), api.WithWebmail(operatorConfig.Webmail),
 			// Sign-in on the admin app's host admits administrators only.
 			api.WithAdminHost(operatorConfig.IsAdminHost), api.WithHumanCheck(humanCheckVerifier)))
 
@@ -423,13 +440,27 @@ func main() {
 		// What administrators change in the admin app, kept 90 days; the
 		// people's sign-ins, kept 30.
 		activity := auth.NewAdminActivityLog(dbPool)
+		// The server's public addresses, for the records the admin hosts
+		// need; found at first ask and kept a while.
+		publicAddresses := publicaddr.New(bundled.listening(), logger)
+		// The records published through the DNS provider in force, if any.
+		dns := dnsPublisher(operatorConfig, operatorSettings, bundled.server(), publicAddresses.Get)
 		// DKIM keys that stopped signing go a week later, with the daily prune.
 		dkimKeys := &mailadmin.PostgresDKIM{Pool: dbPool}
 		var dkimRetirement dkimRemover
+		// Certificates proved through DNS, renewed with the daily prune.
+		var certs *dnscert.Manager
+		var certRenewal certRenewer
 		if server := bundled.server(); server != nil {
-			dkimRetirement = api.DKIMRetirement{Server: server, Store: dkimKeys}
+			dkimRetirement = api.DKIMRetirement{Server: server, Store: dkimKeys, DNS: dns}
+			b, _ := operatorConfig.Bundled()
+			certs = &dnscert.Manager{
+				Directory: b.ACMEDirectory, Accounts: &dnscert.PostgresAccounts{Pool: dbPool}, Keys: keyring,
+				Connect: dns.Connect, Server: server, Background: jobs,
+			}
+			certRenewal = certs
 		}
-		go pruneDaily(jobs, activity, store, dkimRetirement, logger)
+		go pruneDaily(jobs, activity, store, dkimRetirement, certRenewal, logger)
 		adminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAdminHandlers(authService, activity))
 		mux.Handle("POST /api/v1/admin/users/{userID}/2fa/disable", adminHandler)
 		mux.Handle("GET /api/v1/admin/recovery-actions", adminHandler)
@@ -441,7 +472,8 @@ func main() {
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewMailAdminHandlers(api.MailAdmin{
 			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activity, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
-			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem,
+			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
+			DNSProvider: func() string { return operatorConfig.DNS().Provider },
 		}))
 		for _, pattern := range api.MailAdminRoutes() {
 			mux.Handle(pattern, mailAdminHandler)
@@ -454,9 +486,6 @@ func main() {
 		for _, pattern := range api.ImportAdminRoutes {
 			mux.Handle(pattern, importHandler)
 		}
-		// The server's public addresses, for the records the admin hosts
-		// need; found at first ask and kept a while.
-		publicAddresses := publicaddr.New(bundled.listening(), logger)
 		// Administrators, the activity log and the admin app's own settings,
 		// which need no mail server.
 		peopleAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewPeopleAdminHandlers(api.PeopleAdmin{
@@ -489,7 +518,7 @@ func main() {
 		mountSetup(mux, setupDeps{
 			cfg: operatorConfig, state: setupState, service: authService, settings: operatorSettings, bundled: bundled,
 			resolver: resolver, access: rules, activity: activity, keys: keys, logger: logger, publicAddresses: publicAddresses,
-			dialFor: dialFor, brandFor: brands.BrandForPerson,
+			dialFor: dialFor, brandFor: brands.BrandForPerson, dns: dns,
 			requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(tokens, accessCheck)(h) },
 		})
 		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver), activity))
@@ -498,11 +527,49 @@ func main() {
 		mux.Handle("POST /api/v1/admin/invitations/{id}/resend", invitationsHandler)
 		mux.Handle("DELETE /api/v1/admin/invitations/{id}", invitationsHandler)
 
+		// openUserMail opens a mail session for a user named outright, with no signed-in
+		// request's ownership check, the same way resolveIMAPEngine opens one.
+		openUserMail := func(ctx context.Context, userID, accountID string) (userMail, error) {
+			account, err := store.GetMailAccount(ctx, userID, accountID)
+			if err != nil {
+				return nil, err
+			}
+			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
+				return nil, errStoredPasswordRefused
+			}
+			cfg, err := imapSessionConfig(creds, dialFor, account)
+			if err != nil {
+				return nil, err
+			}
+			if imapPool != nil {
+				return imapPool.Lease(ctx, userID, cfg)
+			}
+			statuses.seed(accountID, account.CredentialStatus)
+			done, err := statuses.start(userID, cfg)
+			if err != nil {
+				return nil, err
+			}
+			sess := &imap.Session{Logger: logger}
+			err = sess.Connect(ctx, cfg)
+			if err == nil || ctx.Err() == nil {
+				done(err)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return sess, nil
+		}
+
 		// --- Trusted senders ---
 		//
 		// Per signed-in User, not per mail account, so RequireAccessToken
-		// alone: the Store methods are scoped to the token's User.
-		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(store))
+		// alone: the Store methods are scoped to the token's User. On the
+		// bundled server they live with the primary account (METADATA).
+		// A list still in the database is copied to mox before it is first
+		// read there, so it never shows empty for not having moved yet.
+		dataMoves := datamove.NewStore(dbPool)
+		trustedSenders := api.NewMailServerTrustedSenders(store, trustedSendersOnServer(store, creds, openUserMail), dataMoves)
+		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(trustedSenders))
 		mux.Handle("GET /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("POST /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("DELETE /api/v1/trusted-senders/{address}", trustedSendersHandler)
@@ -798,7 +865,18 @@ func main() {
 			}
 			scheduleStore := schedule.NewStore(dbPool)
 			accounts := scheduleAccounts{getAccount: store.GetMailAccount, creds: creds, dialFor: dialFor, pool: imapPool}
-			scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger)
+			var scheduleOpts []schedule.Option
+			if idTokens != nil {
+				// Mailboxes on the bundled mox: mox holds their scheduled mail.
+				scheduleOpts = append(scheduleOpts, schedule.WithHold(idTokens, func(ctx context.Context, userID, accountID string) (bool, error) {
+					account, err := store.GetMailAccount(ctx, userID, accountID)
+					if err != nil {
+						return false, err
+					}
+					return creds.signsInWithTokens(account), nil
+				}))
+			}
+			scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger, scheduleOpts...)
 			scheduler.Start(context.Background())
 			scheduledHandler := requireAuth(api.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
 			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
@@ -807,6 +885,19 @@ func main() {
 			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel", scheduledHandler)
 		} else {
 			logger.Info("scheduled send off: it needs the IMAP connection pool")
+		}
+
+		// --- Data moved to the bundled mox ---
+		//
+		// Waiting scheduled messages and trusted senders kept here before mox
+		// could keep them are handed to it, for everyone, in the background.
+		if idTokens != nil {
+			var held datamove.Scheduled
+			if scheduler != nil {
+				held = scheduler
+			}
+			dataMove = datamove.New(dataMoves, held, trustedSenders, logger)
+			go dataMove.Run(jobs)
 		}
 
 		resolveSieveConfig := sieveConfigResolver(creds, dialFor, sieveSources{
@@ -907,36 +998,9 @@ func main() {
 		}
 
 		// An assistant's call carries no signed-in request, so its mail session is opened for the
-		// connection's user named outright, the same way resolveIMAPEngine opens one.
+		// connection's user named outright, as for trusted senders.
 		resolveForAssistant := func(ctx context.Context, userID, accountID string) (mcp.MailReader, error) {
-			account, err := store.GetMailAccount(ctx, userID, accountID)
-			if err != nil {
-				return nil, err
-			}
-			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return nil, errStoredPasswordRefused
-			}
-			cfg, err := imapSessionConfig(creds, dialFor, account)
-			if err != nil {
-				return nil, err
-			}
-			if imapPool != nil {
-				return imapPool.Lease(ctx, userID, cfg)
-			}
-			statuses.seed(accountID, account.CredentialStatus)
-			done, err := statuses.start(userID, cfg)
-			if err != nil {
-				return nil, err
-			}
-			sess := &imap.Session{Logger: logger}
-			err = sess.Connect(ctx, cfg)
-			if err == nil || ctx.Err() == nil {
-				done(err)
-			}
-			if err != nil {
-				return nil, err
-			}
-			return sess, nil
+			return openUserMail(ctx, userID, accountID)
 		}
 		if err := mountAssistants(assistantDeps{
 			brandFor:     brands.BrandForPerson,

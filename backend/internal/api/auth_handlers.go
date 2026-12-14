@@ -38,7 +38,7 @@ func NewAuthHandlers(service auth.Service, secureCookies bool, opts ...AuthHandl
 	mux.HandleFunc("POST /api/v1/auth/login/passkey/options", handlePasskeyOptions(service, secureCookies))
 	mux.HandleFunc("POST /api/v1/auth/login/passkey", o.adminOnlyOnAdminHost(handlePasskeyLogin(service, secureCookies, o.trustProxy)))
 	mux.HandleFunc("POST /api/v1/auth/logout", handleLogout(service, secureCookies))
-	mux.HandleFunc("GET /api/v1/auth/session", handleGetSession(service, secureCookies, o.brandFor))
+	mux.HandleFunc("GET /api/v1/auth/session", handleGetSession(service, secureCookies, o.brandFor, o.webmail))
 
 	return mux
 }
@@ -49,6 +49,7 @@ type AuthHandlerOption func(*authHandlerOptions)
 type authHandlerOptions struct {
 	trustProxy  []netip.Prefix
 	brandFor    func(address string) *config.Brand
+	webmail     func() string
 	isAdminHost func(host string) bool
 	humanCheck  *turnstile.Verifier
 }
@@ -102,6 +103,12 @@ func writeAdministratorRequired(w http.ResponseWriter) {
 // their sign-in address: the brand given to them, else their domain's.
 func WithBrands(brandFor func(address string) *config.Brand) AuthHandlerOption {
 	return func(o *authHandlerOptions) { o.brandFor = brandFor }
+}
+
+// WithWebmail gives the session response, while a second factor must be set
+// up, the webmail's address: the admin app sends the person there.
+func WithWebmail(webmail func() string) AuthHandlerOption {
+	return func(o *authHandlerOptions) { o.webmail = webmail }
 }
 
 // WithTrustedProxies sets the proxy ranges whose X-Forwarded-For header
@@ -416,7 +423,7 @@ func handleLogout(service auth.Service, secureCookies bool) http.HandlerFunc {
 // "give me a fresh access token" (this endpoint is the two-tier auth
 // design's only refresh mechanism -- there is no separate /auth/refresh
 // endpoint, by design).
-func handleGetSession(service auth.Service, secureCookies bool, brandFor func(string) *config.Brand) http.HandlerFunc {
+func handleGetSession(service auth.Service, secureCookies bool, brandFor func(string) *config.Brand, webmail func() string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(auth.SessionCookieName)
 		if err != nil {
@@ -443,14 +450,18 @@ func handleGetSession(service auth.Service, secureCookies bool, brandFor func(st
 		if brandFor != nil {
 			brand = brandFor(user.SignInSubject())
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		body := map[string]any{
 			"userId":               user.ID,
 			"isAdministrator":      user.IsAdministrator,
 			"twoFactorEnabled":     user.TwoFactorEnabled,
 			"accessToken":          accessToken,
 			"accessTokenExpiresAt": accessTokenExpiresAt.Format(time.RFC3339),
 			"brand":                brand,
-		})
+		}
+		if user.SecondFactorSetup && webmail != nil && webmail() != "" {
+			body["webmailUrl"] = webmail()
+		}
+		writeJSON(w, http.StatusOK, body)
 	}
 }
 

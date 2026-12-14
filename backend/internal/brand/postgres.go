@@ -40,7 +40,8 @@ func nameTaken(err error) error {
 func (p *PostgresRows) ListBrands(ctx context.Context) ([]Row, error) {
 	rows, err := p.Pool.Query(ctx, `SELECT id::text, name, coalesce(accent, ''), coalesce(accent_dark, ''), coalesce(radius, ''),
 		logo, coalesce(logo_type, ''), logo_dark, coalesce(logo_dark_type, ''), icon, favicon, coalesce(favicon_type, ''),
-		surfaces, surfaces_light, coalesce(logo_height, 0), coalesce(language, ''), updated_at, coalesce(updated_by::text, '')
+		surfaces, surfaces_light, coalesce(logo_height, 0), coalesce(language, ''), updated_at, coalesce(updated_by::text, ''),
+		mark, coalesce(mark_type, ''), mark_dark, coalesce(mark_dark_type, '')
 		FROM brands ORDER BY lower(name), id`)
 	if err != nil {
 		return nil, fmt.Errorf("brand: postgres: list: %w", err)
@@ -49,7 +50,8 @@ func (p *PostgresRows) ListBrands(ctx context.Context) ([]Row, error) {
 		var row Row
 		err := r.Scan(&row.ID, &row.Name, &row.Accent, &row.AccentDark, &row.Radius, &row.Logo, &row.LogoType,
 			&row.LogoDark, &row.LogoDarkType, &row.Icon, &row.Favicon, &row.FaviconType,
-			&row.Surfaces, &row.SurfacesLight, &row.LogoHeight, &row.Language, &row.UpdatedAt, &row.UpdatedBy)
+			&row.Surfaces, &row.SurfacesLight, &row.LogoHeight, &row.Language, &row.UpdatedAt, &row.UpdatedBy,
+			&row.Mark, &row.MarkType, &row.MarkDark, &row.MarkDarkType)
 		return row, err
 	})
 	if err != nil {
@@ -117,6 +119,8 @@ func (row Row) columns() []any {
 	logo, logoType := fileColumns(row.Logo, row.LogoType)
 	logoDark, logoDarkType := fileColumns(row.LogoDark, row.LogoDarkType)
 	favicon, faviconType := fileColumns(row.Favicon, row.FaviconType)
+	mark, markType := fileColumns(row.Mark, row.MarkType)
+	markDark, markDarkType := fileColumns(row.MarkDark, row.MarkDarkType)
 	var icon []byte
 	if len(row.Icon) > 0 {
 		icon = row.Icon
@@ -124,6 +128,7 @@ func (row Row) columns() []any {
 	return []any{
 		row.Accent, row.AccentDark, row.Radius, logo, logoType, logoDark, logoDarkType, icon, favicon, faviconType,
 		surfacesColumn(row.Surfaces), surfacesColumn(row.SurfacesLight), orNull(row.LogoHeight), orNull(row.Language), orNull(row.UpdatedBy),
+		mark, markType, markDark, markDarkType,
 	}
 }
 
@@ -131,8 +136,10 @@ func (row Row) columns() []any {
 func (p *PostgresRows) CreateBrand(ctx context.Context, row Row) (string, error) {
 	var id string
 	err := p.Pool.QueryRow(ctx, `INSERT INTO brands (name, accent, accent_dark, radius, logo, logo_type, logo_dark, logo_dark_type,
-			icon, favicon, favicon_type, surfaces, surfaces_light, logo_height, language, updated_at, updated_by)
-		VALUES ($1, nullif($2, ''), nullif($3, ''), nullif($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now(), $16::uuid)
+			icon, favicon, favicon_type, surfaces, surfaces_light, logo_height, language, updated_at, updated_by,
+			mark, mark_type, mark_dark, mark_dark_type)
+		VALUES ($1, nullif($2, ''), nullif($3, ''), nullif($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now(), $16::uuid,
+			$17, $18, $19, $20)
 		RETURNING id::text`, append([]any{row.Name}, row.columns()...)...).Scan(&id)
 	if err := nameTaken(err); errors.Is(err, ErrNameTaken) {
 		return "", err
@@ -148,8 +155,9 @@ func (p *PostgresRows) UpdateBrand(ctx context.Context, row Row) error {
 	tag, err := p.Pool.Exec(ctx, `UPDATE brands SET name = $1, accent = nullif($2, ''), accent_dark = nullif($3, ''),
 			radius = nullif($4, ''), logo = $5, logo_type = $6, logo_dark = $7, logo_dark_type = $8, icon = $9,
 			favicon = $10, favicon_type = $11, surfaces = $12, surfaces_light = $13, logo_height = $14,
-			language = $15, updated_at = now(), updated_by = $16::uuid
-		WHERE id::text = $17`, append(append([]any{row.Name}, row.columns()...), row.ID)...)
+			language = $15, updated_at = now(), updated_by = $16::uuid,
+			mark = $17, mark_type = $18, mark_dark = $19, mark_dark_type = $20
+		WHERE id::text = $21`, append(append([]any{row.Name}, row.columns()...), row.ID)...)
 	if err := nameTaken(err); errors.Is(err, ErrNameTaken) {
 		return err
 	}

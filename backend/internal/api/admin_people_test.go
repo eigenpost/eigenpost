@@ -152,8 +152,8 @@ func TestPeopleAdminUsers(t *testing.T) {
 	t.Parallel()
 	f := newPeopleFixture(t)
 	want := []any{
-		map[string]any{"id": adminID, "address": "alice@example.org", "administrator": true, "twoFactor": true, "createdAt": "2026-11-01T09:00:00Z"},
-		map[string]any{"id": "user-2", "address": "bob@example.org", "administrator": false, "twoFactor": false, "createdAt": "2026-11-01T10:00:00Z"},
+		map[string]any{"id": adminID, "address": "alice@example.org", "administrator": true, "twoFactor": true, "twoFactorOnServer": false, "createdAt": "2026-11-01T09:00:00Z"},
+		map[string]any{"id": "user-2", "address": "bob@example.org", "administrator": false, "twoFactor": false, "twoFactorOnServer": false, "createdAt": "2026-11-01T10:00:00Z"},
 	}
 	if got := f.list("/api/v1/admin/users"); !reflect.DeepEqual(got, want) {
 		t.Errorf("users = %v", got)
@@ -259,4 +259,53 @@ func TestPeopleAdminSessions(t *testing.T) {
 		t.Errorf("unknown person's sessions = %d %s", status, body)
 	}
 	f.activity.expect(t, adminID+" user.end_session bob@example.org")
+}
+
+// A mailbox on the bundled mail server keeps its second factor there, not in
+// Eigenpost's own table; the list says so, and still answers without the server.
+func TestPeopleAdminUsersFactorsOnServer(t *testing.T) {
+	t.Parallel()
+	f := newPeopleFixture(t)
+	fake := moxtest.New(t)
+	server, err := mailadmin.NewMox(fake.URL, moxtest.Password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := server.DomainAdd(ctx, "example.org", "postmaster@example.org", "postmaster"); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.CreateMailbox(ctx, "bob@example.org", "Bob-password-1"); err != nil {
+		t.Fatal(err)
+	}
+	f.handler = NewPeopleAdminHandlers(PeopleAdmin{Auth: f.auth, Activity: f.activity, Server: server})
+	twoFactor := func() map[string]any {
+		t.Helper()
+		out := map[string]any{}
+		for _, u := range f.list("/api/v1/admin/users") {
+			u := u.(map[string]any)
+			out[u["address"].(string)] = []any{u["twoFactor"], u["twoFactorOnServer"]}
+		}
+		return out
+	}
+
+	if got, want := twoFactor(), map[string]any{"alice@example.org": []any{true, false}, "bob@example.org": []any{false, false}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("without a factor = %v, want %v", got, want)
+	}
+	fake.AddFactor("bob@example.org", "totp", "Phone", time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
+	if got, want := twoFactor(), map[string]any{"alice@example.org": []any{true, false}, "bob@example.org": []any{true, true}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("with a factor on the server = %v, want %v", got, want)
+	}
+	if n := fake.Calls("FactorAddresses"); n != 2 {
+		t.Errorf("the mail server was asked %d times for two lists, want once per list", n)
+	}
+	fake.SetUpstream(true)
+	if got, want := twoFactor(), map[string]any{"alice@example.org": []any{true, false}, "bob@example.org": []any{false, false}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("with a mail server without second factors = %v, want %v", got, want)
+	}
+	fake.SetUpstream(false)
+	fake.SetDown(true)
+	if got, want := twoFactor(), map[string]any{"alice@example.org": []any{true, false}, "bob@example.org": []any{false, false}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("with the server down = %v, want %v", got, want)
+	}
 }

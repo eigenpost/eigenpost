@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,5 +112,32 @@ func TestMoxReportMailboxes(t *testing.T) {
 	must(t, "alice", err)
 	if want := []string{"Reports/DMARC"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("alice's report mailboxes = %v, want %v", got, want)
+	}
+}
+
+// Keys mox made in simple mode switch to relaxed, once; which keys sign and
+// the keys themselves stay.
+func TestMoxRelaxDKIMEverywhere(t *testing.T) {
+	fake := moxtest.New(t)
+	m := newMox(t, fake.URL, moxtest.Password)
+	ctx := context.Background()
+	must(t, "add domain", m.DomainAdd(ctx, "example.org", "postmaster@example.org", "postmaster"))
+	must(t, "add domain", m.DomainAdd(ctx, "example.net", "postmaster@example.net", "postmaster"))
+	fake.SignSimple("example.org")
+	signing := fake.DKIMSigning("example.org")
+
+	changed, err := m.RelaxDKIMEverywhere(ctx)
+	must(t, "relax", err)
+	if !slices.Equal(changed, []string{"example.org"}) {
+		t.Errorf("changed = %v, want only the simple domain", changed)
+	}
+	if !fake.SignsRelaxed("example.org") || !fake.SignsRelaxed("example.net") {
+		t.Error("a domain still signs simple")
+	}
+	if got := fake.DKIMSigning("example.org"); !slices.Equal(got, signing) {
+		t.Errorf("signing = %v, want %v as before", got, signing)
+	}
+	if changed, err := m.RelaxDKIMEverywhere(ctx); err != nil || len(changed) != 0 {
+		t.Errorf("again = %v, %v; want nothing to change", changed, err)
 	}
 }

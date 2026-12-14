@@ -3,7 +3,7 @@
  * pages of one domain, under `/domains/:domain/`. The top bar's trail is worked out here too.
  */
 import type { ComponentType } from 'react'
-import { ActivityIcon, AtSignIcon, BanIcon, BotIcon, FingerprintIcon, GlobeIcon, ImportIcon, InboxIcon, KeyRoundIcon, KeySquareIcon, LayoutDashboardIcon, ListChecksIcon, LogInIcon, MailCheckIcon, MailIcon, MailsIcon, PaletteIcon, SendHorizontalIcon, ShieldCheckIcon, UserCheckIcon, UsersIcon, type LucideIcon } from 'lucide-react'
+import { ActivityIcon, AtSignIcon, BanIcon, BotIcon, FingerprintIcon, GlobeIcon, ImportIcon, InboxIcon, KeyRoundIcon, KeySquareIcon, LayoutDashboardIcon, ListChecksIcon, LogInIcon, MailCheckIcon, MailIcon, MailsIcon, NetworkIcon, PaletteIcon, SendHorizontalIcon, ShieldCheckIcon, UserCheckIcon, UsersIcon, type LucideIcon } from 'lucide-react'
 import type { TranslationKey } from '@/i18n'
 import { DOMAIN_HOME } from '@/domains-state'
 import { ActivitySection } from '@/sections/activity-section'
@@ -26,6 +26,7 @@ import { SignInProvidersSection } from '@/sections/sign-in-providers-section'
 import { SystemAddressesSection } from '@/sections/system-addresses-section'
 import { SystemEmailsSection } from '@/sections/system-emails-section'
 import { AdminAppSettingsSection, AssistantsSettingsSection, MailSettingsSection } from '@/sections/settings-section'
+import { DnsSettingsSection } from '@/sections/settings-dns'
 
 export interface Section {
   /** `''` is the index page. */
@@ -79,6 +80,7 @@ export const SECTION_GROUPS: readonly SectionGroup[] = [
       { path: 'settings/assistants', label: 'admin.settings.assistants.title', icon: BotIcon, Component: AssistantsSettingsSection },
       { path: 'settings/mail', label: 'admin.settings.group.mail', icon: MailIcon, Component: MailSettingsSection },
       { path: 'settings/system-emails', label: 'admin.settings.systemEmails.title', icon: MailsIcon, Component: SystemEmailsSection },
+      { path: 'settings/dns', label: 'admin.dns.page', icon: NetworkIcon, Component: DnsSettingsSection, bundledOnly: true },
       { path: 'settings/admin-app', label: 'admin.settings.group.adminApp', icon: ShieldCheckIcon, Component: AdminAppSettingsSection },
       { path: 'settings/keys', label: 'admin.keys.title', icon: KeySquareIcon, Component: KeysSection },
     ],

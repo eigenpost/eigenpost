@@ -124,6 +124,19 @@ assistants:
 #   sieve: {host: "mox", port: 4190, tls: "none"}
 #   admin: "http://mox:1080/admin/"
 #   adminPasswordFile: /run/secrets/mox-admin-password
+#   acmeDirectory: "https://acme-v02.api.letsencrypt.org/directory"  # where certificates proved through DNS are ordered; this is the default
+
+# The DNS provider Eigenpost publishes the bundled server's records and proves certificates through
+# (needs bundled). Its one secret is EIGENPOST_DNS_TOKEN in the environment, never this file: the API
+# token, Route 53's secret access key, or rfc2136's TSIG key (base64). provider is cloudflare, hetzner
+# (the Cloud API), route53, digitalocean, desec or rfc2136 (your own BIND, Knot or PowerDNS); its fields
+# sit beside it. route53: accessKeyId, region (default us-east-1). rfc2136: server (host:port), keyName,
+# keyAlgorithm (default hmac-sha256). The others have none. The admin app's Settings -> DNS wins over this.
+# dns:
+#   provider: rfc2136
+#   server: "ns1.example.com:53"
+#   keyName: eigenpost
+#   keyAlgorithm: hmac-sha256
 
 # The admin app: the dashboard for domains, mailboxes, brands and sign-in providers, at its own addresses,
 # on any domain. Only administrators sign in there, and its session is separate from the webmail's. Each
