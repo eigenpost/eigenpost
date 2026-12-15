@@ -32,6 +32,7 @@ import {
   useMemo,
   useRef,
   useState,
+  startTransition,
   type Ref,
 } from 'react'
 import type { Editor } from '@tiptap/react'
@@ -699,11 +700,17 @@ export function ComposeView({
     return { html: doc.body.innerHTML, pictures }
   }
 
+  /** The body as the editor holds it now: bodyHtml can trail the last keys by a render. */
+  function liveHtml(): string {
+    return editorRef.current?.getHTML() ?? bodyHtml
+  }
+
   /** The formatted body as it is sent: pictures as inline parts and the quote put back,
    * unless removed. */
   function outgoingHtml(): { html: string; quoted: boolean; pictures: { file: File; contentId: string }[] } {
     const quote = rich ? initialValues?.quote : undefined
-    const { html, pictures } = rich ? embedPictures(bodyHtml) : { html: bodyHtml, pictures: [] }
+    const body = liveHtml()
+    const { html, pictures } = rich ? embedPictures(body) : { html: body, pictures: [] }
     const quoted = quote ? withQuote(html, quote) : null
     return { html: quoted ?? html, quoted: quoted !== null, pictures }
   }
@@ -715,7 +722,7 @@ export function ComposeView({
     if (form.to.trim() || form.cc.trim() || form.bcc.trim() || form.subject.trim()) return true
     if (attachments.length > 0 || kept.length > 0 || original !== null) return true
     const words = (value: string) => value.replace(/\s+/g, ' ').trim()
-    const now = words(rich ? htmlToText(bodyHtml) : form.body)
+    const now = words(rich ? htmlToText(liveHtml()) : form.body)
     return now !== '' && now !== words(rich ? htmlToText(initial.html) : initial.form.body)
   }
 
@@ -1034,8 +1041,13 @@ export function ComposeView({
                       <RichEditor
                         initialHtml={initial.html}
                         onChange={(html) => {
-                          setBodyHtml(html)
-                          setBodyEdited(true)
+                          // Not urgent: ProseMirror reports typing while the key's input event is
+                          // still being handled, so as an urgent update a fast burst renders the
+                          // whole compose once per key and React stops at its nesting limit.
+                          startTransition(() => {
+                            setBodyHtml(html)
+                            setBodyEdited(true)
+                          })
                         }}
                         autoFocus={initial.focus === 'body'}
                         editable={!sending}
