@@ -379,12 +379,6 @@ func TestSendMessage_InvalidRequest_MissingFrom(t *testing.T) {
 	}
 }
 
-// errNewForTest is a tiny local helper so this file doesn't need to import
-// the "errors" package solely for errors.New in table-driven fixtures.
-type errNewForTest string
-
-func (e errNewForTest) Error() string { return string(e) }
-
 // serverFilingEngine is a fakeEngine for send tests that don't exercise the
 // Sent copy: the provider "files sent mail itself", so the handler makes no
 // further IMAP calls after a successful send.

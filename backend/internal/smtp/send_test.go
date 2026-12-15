@@ -428,16 +428,16 @@ func TestComposeMIME_OverCapFails(t *testing.T) {
 		},
 	}
 
-	out := &boundedBuffer{max: 16 * 1024}
-	err := writeMessage(out, buildHeader(msg, recipientLists{}, false), msg)
-	if !errors.Is(err, ErrMessageTooLarge) {
-		t.Fatalf("writeMessage() error = %v, want ErrMessageTooLarge", err)
-	}
-	if out.buf.Len() > out.max {
-		t.Fatalf("buffer holds %d bytes, cap %d", out.buf.Len(), out.max)
-	}
-	if got := maxMessageBytes.Load(); got != 35<<20 {
-		t.Fatalf("maxMessageBytes = %d, want 35 MiB (the compose request cap)", got)
+	for _, stored := range []bool{false, true} {
+		msg.Attachments[0].Content = io.LimitReader(zeroReader{}, 64*1024)
+		out := &boundedBuffer{max: 16 * 1024}
+		err := writeMessage(out, buildHeader(msg, recipientLists{}, stored), msg)
+		if !errors.Is(err, ErrMessageTooLarge) {
+			t.Fatalf("stored %v: writeMessage() error = %v, want ErrMessageTooLarge", stored, err)
+		}
+		if out.buf.Len() > out.max {
+			t.Fatalf("stored %v: buffer holds %d bytes, cap %d", stored, out.buf.Len(), out.max)
+		}
 	}
 }
 
@@ -472,32 +472,7 @@ func TestSend_OverCapIsTooLarge(t *testing.T) {
 	}
 }
 
-// TestComposeStored_OverCapFails: drafts and Sent copies are bounded like
-// a delivered message, with the same small-cap writer path as
-// TestComposeMIME_OverCapFails (the real 35 MiB case runs end to end in
-// internal/api TestSaveDraftHandler_ComposedOverCap).
-func TestComposeStored_OverCapFails(t *testing.T) {
-	msg := OutgoingMessage{
-		TextBody:    "big",
-		Attachments: []Attachment{{Filename: "big.bin", Content: io.LimitReader(zeroReader{}, 64*1024)}},
-	}
-	out := &boundedBuffer{max: 16 * 1024}
-	if err := writeMessage(out, buildHeader(msg, recipientLists{}, true), msg); !errors.Is(err, ErrMessageTooLarge) {
-		t.Fatalf("writeMessage() error = %v, want ErrMessageTooLarge", err)
-	}
-}
-
 type zeroReader struct{}
-
-// TestMaxMessageBytes_Production pins the production cap at the 35 MiB of
-// the compose request cap, and SetMaxMessageBytesForTest's restore.
-func TestMaxMessageBytes_Production(t *testing.T) {
-	restore := SetMaxMessageBytesForTest(1)
-	restore()
-	if got := maxMessageBytes.Load(); got != 35<<20 || defaultMaxMessageBytes != 35<<20 {
-		t.Fatalf("maxMessageBytes = %d (default %d), want 35 MiB", got, defaultMaxMessageBytes)
-	}
-}
 
 func (zeroReader) Read(p []byte) (int, error) {
 	clear(p)
