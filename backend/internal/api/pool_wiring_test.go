@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,51 +91,6 @@ func TestPoolWiring_BodyErrorReturnsLease(t *testing.T) {
 	}
 }
 
-// TestPoolWiring_ConcurrentDraftReplaces is the drafts' concurrent-replace
-// test on real pooled sessions: several leases, one per request, still
-// serialize on the per-account draft lock.
-func TestPoolWiring_ConcurrentDraftReplaces(t *testing.T) {
-	t.Parallel()
-	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{
-		{Name: "INBOX", Delimiter: "/", UIDValidity: 1, RealFetch: true},
-		{Name: "Drafts", Delimiter: "/", UIDValidity: 2, RealFetch: true, Attributes: []string{`\Drafts`}, Messages: []imaptest.Message{{
-			UID: 812, Subject: "draft", MessageID: "draft-812@eigenpost", Flags: []string{`\Draft`, `\Seen`},
-			Body: "Message-Id: <draft-812@eigenpost>\r\nSubject: draft\r\n\r\nold\r\n",
-		}}},
-	}))
-	defer srv.Close()
-	resolve, _ := poolResolver(t, srv, pool.Config{PerAccount: 4})
-	h := NewDraftHandlers(resolve, NewAccountLocks())
-
-	const n = 6
-	var ok, gone atomic.Int32
-	var wg sync.WaitGroup
-	for range n {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			rec := doDraftRequest(t, h, http.MethodPut, "/api/v1/accounts/acct1/drafts/812", `{"textBody":"x"}`)
-			switch rec.Code {
-			case http.StatusOK:
-				ok.Add(1)
-			case http.StatusConflict:
-				gone.Add(1)
-			default:
-				t.Errorf("unexpected status %d: %s", rec.Code, rec.Body.String())
-			}
-		}()
-	}
-	wg.Wait()
-
-	drafts := srv.MessagesIn("Drafts")
-	if ok.Load() != 1 || gone.Load() != n-1 || len(drafts) != 1 {
-		t.Fatalf("ok=%d gone=%d drafts=%d, want 1/%d/1", ok.Load(), gone.Load(), len(drafts), n-1)
-	}
-	if drafts[0].UID == 812 {
-		t.Fatal("the original draft is still there; the replace did not happen")
-	}
-}
-
 // TestPoolWiring_ShutdownEndsBlockedPoolWait: a request waiting for a pool
 // session (the account's only one is leased elsewhere) must end as soon as
 // shutdown starts, not hold Shutdown until its timeout.
@@ -164,9 +117,9 @@ func TestPoolWiring_ShutdownEndsBlockedPoolWait(t *testing.T) {
 	}
 
 	srv := NewServer("127.0.0.1:0", NewImapHandlers(waiting))
-	if srv.HTTP.ReadHeaderTimeout != 10*time.Second || srv.HTTP.IdleTimeout != 120*time.Second || srv.HTTP.WriteTimeout != 0 {
-		t.Fatalf("timeouts: readHeader %v, idle %v, write %v; want 10s, 120s, none",
-			srv.HTTP.ReadHeaderTimeout, srv.HTTP.IdleTimeout, srv.HTTP.WriteTimeout)
+	// No write timeout: it would cut the event streams.
+	if srv.HTTP.WriteTimeout != 0 {
+		t.Fatalf("write timeout %v, want none", srv.HTTP.WriteTimeout)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

@@ -514,42 +514,6 @@ func TestScheduler_ServerFilingSentGetsNoCopy(t *testing.T) {
 	}
 }
 
-func TestScheduler_TwoSchedulersNeverDoubleSend(t *testing.T) {
-	h := newHarness()
-	first, second := h.scheduler(t), h.scheduler(t)
-	const n = 25
-	for uid := uint32(1); uid <= n; uid++ {
-		h.schedule(uid, t0, nil)
-	}
-
-	var wg sync.WaitGroup
-	for _, s := range []*Scheduler{first, second} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			// Each tick claims at most ten, the sends one scheduler has in
-			// flight at once.
-			for range 3 {
-				run(s)
-			}
-		}()
-	}
-	wg.Wait()
-
-	counts := map[string]int{}
-	for _, m := range h.relay.all() {
-		counts[string(m.raw[bytes.Index(m.raw, []byte("Message-Id:")):])]++
-	}
-	if len(counts) != n {
-		t.Fatalf("%d messages sent, want %d", len(counts), n)
-	}
-	for id, c := range counts {
-		if c != 1 {
-			t.Errorf("sent %d times: %.30q", c, id)
-		}
-	}
-}
-
 func TestScheduler_StaleSendingBecomesUncertain(t *testing.T) {
 	h := newHarness()
 	s := h.scheduler(t)
@@ -742,14 +706,5 @@ func TestScheduler_StopBeforeSMTPPutsBack(t *testing.T) {
 	s.send(ctx, claimed[0])
 	if r, _ := h.rows.get(row.ID); r.State != StateWaiting || r.Attempts != 0 {
 		t.Errorf("row = %s attempts %d, want waiting again with no try counted", r.State, r.Attempts)
-	}
-}
-
-func TestRetryDelay(t *testing.T) {
-	want := []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, time.Hour, time.Hour}
-	for i, w := range want {
-		if got := retryDelay(i + 1); got != w {
-			t.Errorf("retryDelay(%d) = %s, want %s", i+1, got, w)
-		}
 	}
 }

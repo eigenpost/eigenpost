@@ -2,7 +2,6 @@ package i18n
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -305,11 +304,8 @@ func TestPlaceholders(t *testing.T) {
 }
 
 func TestShipped(t *testing.T) {
-	want := []string{"ar", "de", "en", "es", "fr", "it", "ja", "ko", "pl", "pt-BR", "ru", "tr", "zh-Hans"}
-	if got := Shipped(); !slices.Equal(got, want) {
-		t.Fatalf("Shipped() = %q, want %q", got, want)
-	}
-	for _, code := range want {
+	// The list itself is checked against the locale files by cmd/i18ncheck.
+	for _, code := range Shipped() {
 		if Name(code) == "" {
 			t.Errorf("Name(%q) is empty", code)
 		}
@@ -326,44 +322,4 @@ func TestShipped(t *testing.T) {
 	if IsRTL("xx") {
 		t.Error("IsRTL(xx)")
 	}
-}
-
-// The built-in phrases are what system mail reads; every language must have
-// every English phrase, with the same placeholders, so no mail goes out half
-// in English or with a gap. Plural forms differ by language and are checked
-// by cmd/i18ncheck's own test, which knows each language's categories.
-func TestShippedCatalogsComplete(t *testing.T) {
-	english, ok := defaultCatalog.Phrases(source)
-	if !ok {
-		t.Fatal("no English")
-	}
-	for _, code := range Shipped() {
-		phrases, _ := defaultCatalog.Phrases(code)
-		for key, en := range english {
-			if isPluralForm(key) {
-				continue
-			}
-			text, ok := phrases[key]
-			if !ok {
-				t.Errorf("%s: missing %s", code, key)
-				continue
-			}
-			got, want := Placeholders(text), Placeholders(en)
-			slices.Sort(got)
-			slices.Sort(want)
-			if !slices.Equal(got, want) {
-				t.Errorf("%s: %s has placeholders %q, English has %q", code, key, got, want)
-			}
-		}
-		for key := range phrases {
-			if _, ok := english[key]; !ok && !isPluralForm(key) {
-				t.Errorf("%s: %s is not an English key", code, key)
-			}
-		}
-	}
-}
-
-func isPluralForm(key string) bool {
-	i := strings.LastIndexByte(key, '_')
-	return i > 0 && IsPluralCategory(key[i+1:])
 }

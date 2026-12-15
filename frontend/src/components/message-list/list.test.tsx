@@ -6,6 +6,14 @@ import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { MemoryRouter } from 'react-router'
 import type { MessageListResponse, MessageSummary, SearchResult } from '@eigenpost/api/types'
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return { ...actual, listMessages: vi.fn(), fetchPreviews: vi.fn(), searchMessages: vi.fn() }
@@ -32,8 +40,6 @@ function render(ui: ReactNode, options?: RenderOptions) {
 }
 
 const BASE = Date.UTC(2026, 6, 1)
-/** Rendering 50 rows is slow on a loaded machine. */
-const SLOW = { timeout: 5000 }
 
 /** A row without its preview yet, as `listMessages(..., { deferPreviews: true })` returns it. */
 function row(uid: number): MessageSummary {
@@ -126,36 +132,35 @@ describe('MessageListBody (scroll component)', () => {
   })
 
   it('keeps loaded rows and shows Retry when a later page fails; Retry loads that page', async () => {
-    const first = page(200, 50)
+    const first = page(200, 5)
     mockedListMessages.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('boom'))
     renderList()
-    await screen.findByText('Subject 200', undefined, SLOW)
+    await screen.findByText('Subject 200')
 
     reachEnd()
 
-    // Scoped queries: role queries over 50 rows are slow enough to time out.
-    const retryRow = (await screen.findByText("Couldn't load more", undefined, SLOW)).parentElement as HTMLElement
+    const retryRow = (await screen.findByText("Couldn't load more")).parentElement as HTMLElement
     const retry = within(retryRow).getByRole('button', { name: 'Retry' })
     expect(screen.getByText('Subject 200')).toBeInTheDocument()
-    expect(screen.getByText('Subject 151')).toBeInTheDocument()
+    expect(screen.getByText('Subject 196')).toBeInTheDocument()
 
-    mockedListMessages.mockResolvedValueOnce(page(150, 10))
+    mockedListMessages.mockResolvedValueOnce(page(195, 10))
     fireEvent.click(retry)
 
-    await screen.findByText('Subject 141', undefined, SLOW)
+    await screen.findByText('Subject 186')
     expect(screen.getByText('Subject 200')).toBeInTheDocument()
     expect(screen.queryByText('Retry')).not.toBeInTheDocument()
     expect(mockedListMessages).toHaveBeenCalledTimes(3)
-    const cursor = { limit: 50, before: 151, beforeDate: first.messages[49].envelope.date, deferPreviews: true }
+    const cursor = { limit: 5, before: 196, beforeDate: first.messages[4].envelope.date, deferPreviews: true }
     expect(mockedListMessages.mock.calls[1][2]).toEqual(cursor)
     expect(mockedListMessages.mock.calls[2][2]).toEqual(cursor)
   })
 
   it('has only one page request in flight however often the sentinel fires', async () => {
     const next = deferred<MessageListResponse>()
-    mockedListMessages.mockResolvedValueOnce(page(200, 50)).mockReturnValueOnce(next.promise)
+    mockedListMessages.mockResolvedValueOnce(page(200, 5)).mockReturnValueOnce(next.promise)
     renderList()
-    await screen.findByText('Subject 200', undefined, SLOW)
+    await screen.findByText('Subject 200')
 
     reachEnd()
     reachEnd()
@@ -170,12 +175,12 @@ describe('MessageListBody (scroll component)', () => {
   it("lands page 1's previews after page 2 has loaded", async () => {
     const firstPreviews = deferred<Record<number, string>>()
     mockedFetchPreviews.mockReturnValueOnce(firstPreviews.promise).mockResolvedValueOnce({ 150: 'second page text' })
-    mockedListMessages.mockResolvedValueOnce(page(200, 50)).mockResolvedValueOnce(page(150, 5))
+    mockedListMessages.mockResolvedValueOnce(page(200, 5)).mockResolvedValueOnce(page(150, 5))
     renderList()
-    await screen.findByText('Subject 200', undefined, SLOW)
+    await screen.findByText('Subject 200')
 
     reachEnd()
-    await screen.findByText('second page text', undefined, SLOW)
+    await screen.findByText('second page text')
 
     await act(async () => firstPreviews.resolve({ 200: 'first page text' }))
     expect(screen.getByText('first page text')).toBeInTheDocument()
@@ -183,9 +188,9 @@ describe('MessageListBody (scroll component)', () => {
   })
 
   it('roots the load-more observer on the scroll viewport with a 600px margin', async () => {
-    mockedListMessages.mockResolvedValueOnce(page(200, 50))
+    mockedListMessages.mockResolvedValueOnce(page(200, 5))
     renderList()
-    await screen.findByText('Subject 200', undefined, SLOW)
+    await screen.findByText('Subject 200')
 
     const observer = liveObserver()
     const viewport = document.querySelector('[data-slot="scroll-area-viewport"]')
@@ -198,7 +203,7 @@ describe('MessageListBody (scroll component)', () => {
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
     mockedListMessages.mockResolvedValueOnce(page(200, 3))
     renderList()
-    const first = (await screen.findByText('Subject 200', undefined, SLOW)).closest('button') as HTMLButtonElement
+    const first = (await screen.findByText('Subject 200')).closest('button') as HTMLButtonElement
     const second = screen.getByText('Subject 199').closest('button') as HTMLButtonElement
     first.focus()
 
@@ -232,13 +237,11 @@ describe.each([
   }
 
   it('shows the rows of a folder chosen after mounting', async () => {
-    mockedListMessages.mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve(page(200, 5)), 20)),
-    )
+    mockedListMessages.mockResolvedValue(page(200, 5))
     const { rerender } = render(list(null))
     rerender(list('INBOX'))
 
-    await screen.findByText('Subject 200', undefined, SLOW)
+    await screen.findByText('Subject 200')
     expect(screen.getByText('Subject 196')).toBeInTheDocument()
     expect(mockedFetchPreviews).toHaveBeenCalledWith('acc', 'INBOX', [200, 199, 198, 197, 196])
   })
@@ -254,7 +257,7 @@ describe.each([
     expect(screen.queryByText('Subject 200')).not.toBeInTheDocument()
 
     await act(async () => sent.resolve(page(500, 3)))
-    await screen.findByText('Subject 500', undefined, SLOW)
+    await screen.findByText('Subject 500')
     expect(screen.queryByText('Subject 200')).not.toBeInTheDocument()
     expect(mockedFetchPreviews).toHaveBeenCalledTimes(1)
     expect(mockedFetchPreviews).toHaveBeenCalledWith('acc', 'Sent', [500, 499, 498])
@@ -294,7 +297,7 @@ describe('MessageList with filters in the address', () => {
     mockedSearchMessages.mockResolvedValue({ results: [result(90), result(80)] })
     renderAt('/mail/INBOX?unread=1')
 
-    await screen.findByText('Subject 90', undefined, SLOW)
+    await screen.findByText('Subject 90')
     expect(screen.getByRole('status', { name: '' })).toHaveTextContent('2 messages')
     expect(mockedSearchMessages).toHaveBeenCalledWith('acc', {
       q: '',
@@ -308,7 +311,7 @@ describe('MessageList with filters in the address', () => {
     mockedSearchMessages.mockResolvedValue({ results: [result(90)], skipped: ['attachments', 'since', 'until'] })
     renderAt('/mail/INBOX?att=1&since=2026-11-20&until=2026-11-27')
 
-    await screen.findByText('Subject 90', undefined, SLOW)
+    await screen.findByText('Subject 90')
     expect(screen.getByText("Couldn't apply: Has attachments and Date")).toBeInTheDocument()
   })
 
@@ -316,7 +319,7 @@ describe('MessageList with filters in the address', () => {
     mockedSearchMessages.mockResolvedValue({ results: [] })
     renderAt('/mail/INBOX?flagged=1')
 
-    expect(await screen.findByText('No messages match', undefined, SLOW)).toBeInTheDocument()
+    expect(await screen.findByText('No messages match')).toBeInTheDocument()
     // The chips' Clear is the only one.
     expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
@@ -326,7 +329,7 @@ describe('MessageList with filters in the address', () => {
     mockedSearchMessages.mockResolvedValue({ results: [] })
     const ref = createRef<MessageListHandle>()
     renderAt('/mail/INBOX', ref)
-    await screen.findByText('Subject 200', undefined, SLOW)
+    await screen.findByText('Subject 200')
 
     act(() => ref.current?.openFilters())
 

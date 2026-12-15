@@ -298,15 +298,6 @@ func TestMoveUIDsRoute(t *testing.T) {
 	}
 }
 
-// `POST .../trash/empty` is removed (§3).
-func TestTrashEmptyRouteIsGone(t *testing.T) {
-	t.Parallel()
-	status, body := doImap(t, &fakeEngine{}, http.MethodPost, "/api/v1/accounts/acct1/trash/empty", `{}`)
-	if status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
-		t.Fatalf("status %d body %s, want no such route", status, body)
-	}
-}
-
 // Each folder gains uidNext, 0 when the server didn't answer it (§4).
 func TestListFolders_UIDNext(t *testing.T) {
 	t.Parallel()

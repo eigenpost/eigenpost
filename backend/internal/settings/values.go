@@ -176,6 +176,21 @@ type dnsPut struct {
 	Warnings []string          `json:"warnings"`
 }
 
+// HumanCheck is the Turnstile widget's site key, "" while the check is off.
+// Its secret is never shown, only whether one is set.
+type HumanCheck struct {
+	SiteKey   string `json:"siteKey"`
+	SecretSet bool   `json:"secretSet"`
+}
+
+// humanCheckPut is what PUT takes: the site key and, when it changes, the
+// secret. secretSet is ignored, so the value read can be sent back.
+type humanCheckPut struct {
+	SiteKey   string  `json:"siteKey"`
+	Secret    *string `json:"secret"`
+	SecretSet *bool   `json:"secretSet"`
+}
+
 // decodeStrict reads body into dst, refusing fields dst doesn't have and
 // anything after the value.
 func decodeStrict(key string, body []byte, dst any) error {
@@ -385,6 +400,18 @@ func (s *Store) parse(key string, body []byte, stored bool) (parsed, error) {
 		}
 		value := DNS{Provider: dns.Provider, Fields: dns.Fields, Zones: v.Zones, Warnings: v.Warnings}
 		return parsed{value: value, apply: func(o *config.Overrides) { o.DNS = &dns }}, nil
+	case config.KeyHumanCheck:
+		var v humanCheckPut
+		if err := decodeStrict(key, body, &v); err != nil {
+			return parsed{}, err
+		}
+		siteKey, err := config.NewTurnstileSiteKey(strings.TrimSpace(v.SiteKey))
+		if err != nil {
+			return parsed{}, err
+		}
+		// Kept beside the operator configuration, not in it: the check reads
+		// it through HumanCheck.
+		return parsed{value: HumanCheck{SiteKey: siteKey}, apply: func(*config.Overrides) {}}, nil
 	case config.KeyExternalAccounts:
 		return parseExternalAccounts(body)
 	}

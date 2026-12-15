@@ -190,6 +190,7 @@ describe('ConversationView messages', () => {
     collapsed('Snippet 1').focus()
     await user.keyboard('{Enter}')
     await waitFor(() => expect(cards()).toEqual(['open', 'open', 'open']))
+    expect(openToggle(3)).toHaveFocus()
     expect(await screen.findByText('Body 1')).toBeInTheDocument()
 
     // The header's own parts keep their clicks: the date never folds the message.
@@ -199,6 +200,7 @@ describe('ConversationView messages', () => {
     openToggle(3).focus()
     await user.keyboard(' ')
     await waitFor(() => expect(cards()).toEqual(['open', 'open', 'closed:Snippet 1']))
+    expect(collapsed('Snippet 1')).toHaveFocus()
   })
 
   it('Expand all opens every message, then Collapse all folds all but the newest', async () => {
@@ -271,22 +273,6 @@ describe('ConversationView messages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
     expect(cards()).toEqual(['open', 'closed:Snippet 12', 'other:10 earlier messages', 'closed:Snippet 1'])
-  })
-
-  it('keeps focus on the toggle as a message opens and folds', async () => {
-    serve(thread())
-    const user = userEvent.setup()
-    renderView()
-    await waitFor(() => expect(cards()).toHaveLength(3))
-
-    collapsed('Snippet 1').focus()
-    await user.keyboard('{Enter}')
-    await waitFor(() => expect(cards()).toEqual(['open', 'open', 'open']))
-    expect(openToggle(3)).toHaveFocus()
-
-    await user.keyboard(' ')
-    await waitFor(() => expect(cards()).toEqual(['open', 'open', 'closed:Snippet 1']))
-    expect(collapsed('Snippet 1')).toHaveFocus()
   })
 
   it('on opening, scrolls the first unread message to the top, once', async () => {
@@ -407,11 +393,13 @@ describe('ConversationView marking read per message', () => {
   })
 
   it('"After 3 seconds" waits, and folding the message first keeps it unread', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     serve([member(1, 1, { flags: [] }), member(2, 2, { flags: [] }), member(3, 3)])
     renderView({}, { markRead: 'delay' })
-    await screen.findByText('Body 1')
-    await screen.findByText('Body 2')
+    // The clock stands still until advanced: only setTimeout is faked.
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByText('Body 1')).toBeInTheDocument()
+    expect(screen.getByText('Body 2')).toBeInTheDocument()
 
     // Fold message 1 (the last) before its 3 s are up.
     fireEvent.click(openToggle(3))
@@ -420,7 +408,7 @@ describe('ConversationView marking read per message', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3000)
     })
-    await waitFor(() => expect(setMessageFlags).toHaveBeenCalledWith('test', 'INBOX', 2, ['\\Seen'], [], 7))
+    expect(setMessageFlags).toHaveBeenCalledWith('test', 'INBOX', 2, ['\\Seen'], [], 7)
     expect(setMessageFlags).toHaveBeenCalledTimes(1)
   })
 

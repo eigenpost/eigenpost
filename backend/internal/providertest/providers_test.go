@@ -278,9 +278,9 @@ func (h *harness) testFolderList(t *testing.T) {
 // testInboxPages: the first two inbox pages load quickly and don't overlap,
 // however large the inbox (Gmail has no SORT; the old fallback fetched the
 // whole folder and never finished on a ~12,000-message inbox). Rows come
-// first (previews=deferred) and the previews follow; with kept-open
-// connections each is timed against its target, and a cold load (a new
-// pool) must be no slower than a connection-per-request load.
+// first (previews=deferred) and the previews follow, each page under 10 s;
+// with kept-open connections a cold load (a new pool) is logged beside a
+// connection-per-request load.
 func (h *harness) testInboxPages(t *testing.T) {
 	type page struct {
 		msgs           []any
@@ -342,27 +342,12 @@ func (h *harness) testInboxPages(t *testing.T) {
 	}
 
 	if h.pool == nil {
-		return // the targets below are for kept-open connections
+		return // the comparison below is for kept-open connections
 	}
-	// Earlier checks already used the pool, so rows come from a kept-open
-	// connection on both pages. Page 1's previews may still run on
-	// a single session while the pool opens more; page 2's run warm.
-	for i, p := range []page{first, second} {
-		if p.rows >= 1500*time.Millisecond {
-			t.Errorf("page %d rows took %v, want under 1.5s", i+1, p.rows)
-		}
-	}
-	if second.previews >= 3*time.Second {
-		t.Errorf("warm page previews took %v, want under 3s", second.previews)
-	}
-
+	// Single samples over the internet: logged to compare, not held to a target.
 	cold := h.coldPageTime(t, true)
 	baseline := h.coldPageTime(t, false)
 	t.Logf("cold inbox page with previews: new pool %v, connection per request %v", cold.Round(time.Millisecond), baseline.Round(time.Millisecond))
-	// Allow for network noise between two single samples.
-	if cold > baseline+baseline/4+500*time.Millisecond {
-		t.Errorf("cold page with a new pool took %v, want no slower than connection per request (%v)", cold, baseline)
-	}
 }
 
 // coldPageTime times one inbox page, rows and previews, on a handler that
@@ -455,8 +440,7 @@ func (h *harness) testDraftLifecycle(t *testing.T) {
 		t.Errorf("saved draft flags = %v, want \\Draft", msgs[0].Flags)
 	}
 
-	// With kept-open connections, autosave is timed over 20 replaces
-	// against its target.
+	// With kept-open connections, autosave is timed over 20 replaces.
 	replaces := 3
 	if h.pool != nil {
 		replaces = 20
@@ -483,15 +467,6 @@ func (h *harness) testDraftLifecycle(t *testing.T) {
 	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
 	median := took[len(took)/2]
 	t.Logf("%d replaces: median %v, fastest %v, slowest %v", len(took), median.Round(time.Millisecond), took[0].Round(time.Millisecond), took[len(took)-1].Round(time.Millisecond))
-	// Gmail's own APPEND and EXPUNGE take ~0.8 s; it is held to 2 s instead
-	// of 1 s.
-	target := time.Second
-	if strings.Contains(h.p.imap.Host, "gmail") {
-		target = 2 * time.Second
-	}
-	if h.pool != nil && median >= target {
-		t.Errorf("median autosave %v, want under %v", median, target)
-	}
 
 	h.expectCount(t, drafts, subject, 1)
 	allMail := h.allMailFolder(t)

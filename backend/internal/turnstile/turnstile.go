@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -37,6 +38,12 @@ const (
 
 // ErrRefused means the token is missing or Cloudflare didn't accept it.
 var ErrRefused = errors.New("turnstile: human check failed")
+
+// ErrSecretRefused means Cloudflare doesn't know the secret.
+var ErrSecretRefused = errors.New("turnstile: Cloudflare refused the secret key")
+
+// ErrUnreachable means Cloudflare gave no answer the secret could be checked by.
+var ErrUnreachable = errors.New("turnstile: Cloudflare didn't answer")
 
 // maxTokenLength is the longest token Cloudflare issues; a longer one can
 // only be refused, so it isn't sent.
@@ -93,6 +100,85 @@ type verifyAnswer struct {
 	Hostname   string   `json:"hostname"`
 	ErrorCodes []string `json:"error-codes"`
 }
+
+// CheckSecret asks Cloudflare about a token that can't pass, to learn
+// whether it knows the secret: nil when it does, ErrSecretRefused when it
+// doesn't, ErrUnreachable when it can't say.
+func (v *Verifier) CheckSecret(ctx context.Context) error {
+	body, err := json.Marshal(verifyRequest{Secret: v.secret, Response: "eigenpost-secret-check"})
+	if err != nil {
+		return fmt.Errorf("turnstile: %w", err)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, v.timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(callCtx, http.MethodPost, v.url, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("turnstile: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := v.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("%w: %w", ErrUnreachable, err)
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			slog.Default().DebugContext(ctx, "turnstile: closing the answer", "error", err)
+		}
+	}()
+	var answer verifyAnswer
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes))
+	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(raw, &answer) != nil {
+		return fmt.Errorf("%w: status %d", ErrUnreachable, resp.StatusCode)
+	}
+	if slices.ContainsFunc(answer.ErrorCodes, func(c string) bool { return strings.Contains(c, "secret") }) {
+		return ErrSecretRefused
+	}
+	return nil
+}
+
+// Live is the human check in force, which an administrator can change at
+// any time: it is read on each use.
+type Live struct {
+	keys func() (siteKey, secret string, err error)
+	opts []Option
+
+	mu   sync.Mutex
+	last *Verifier
+}
+
+// NewLive serves the check keys returns, off while either is "".
+func NewLive(keys func() (siteKey, secret string, err error), opts ...Option) *Live {
+	return &Live{keys: keys, opts: opts}
+}
+
+// Verifier returns the check in force, nil when it is off. A secret that
+// can't be read turns the check off, logged as an error: as with an outage
+// at Cloudflare, a broken check locks no one out.
+func (l *Live) Verifier() *Verifier {
+	if l == nil {
+		return nil
+	}
+	siteKey, secret, err := l.keys()
+	if err != nil {
+		slog.Default().Error("human check off: its secret can't be read", "error", err)
+		return nil
+	}
+	if siteKey == "" || secret == "" {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.last == nil || l.last.siteKey != siteKey || l.last.secret != secret {
+		l.last = New(siteKey, secret, l.opts...)
+	}
+	return l.last
+}
+
+// On reports whether the check is on.
+func (l *Live) On() bool { return l.Verifier() != nil }
 
 // Verify checks token for action, from the client at remoteIP, on a request
 // sent to host (a Host header, which may carry a port). It returns nil when

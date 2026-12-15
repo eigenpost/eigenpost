@@ -1,4 +1,4 @@
-/** Domains: a list that never waits on DNS, a domain's checks as a fix list, catch-all, and turning a domain off. */
+/** Domains: a list that never waits on DNS, a domain's checks as a fix list, its DNS tab, catch-all, and turning a domain off. */
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ import {
 import type { DomainChecks } from '@eigenpost/api/types'
 import { currentUrl, domain, renderApp, renderPage, signedInAdmin } from '@/test-render'
 import { DomainChecksSection, DomainsSection } from '@/sections/domains-section'
+import { DomainDnsSection } from '@/sections/domain-dns'
 import { AddressesSection } from '@/sections/addresses-section'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
@@ -133,7 +134,7 @@ describe('Domains: a domain’s checks and catch-all', () => {
     vi.mocked(listDomains).mockResolvedValue([domain('example.org', { ready: false, checkedAt: FRESH, catchAll: null })])
   })
 
-  it('shows its health as a list of what to fix, each with its records, the server’s text behind Details', async () => {
+  it('shows its health as a list of what to fix, the server’s text behind Details, its records a link away', async () => {
     const u = user()
     vi.mocked(getDomainChecks).mockResolvedValue(CHECKS)
     renderPage(<DomainChecksSection />, '/domains/example.org/checks', { route: '/domains/:domain/checks' })
@@ -141,15 +142,26 @@ describe('Domains: a domain’s checks and catch-all', () => {
     expect(await within(checks).findByText('No MX record')).toBeInTheDocument()
     expect(within(checks).getByText('Failing')).toBeInTheDocument()
     expect(within(checks).getByText('2 of 3 passed')).toBeInTheDocument()
-    // The record that fixes it, without the zone file's trailing dot, ready to copy.
-    expect(await within(checks).findByText('10 mail.example.org.')).toBeInTheDocument()
-    expect(within(checks).getByRole('button', { name: 'Copy MX value' })).toBeInTheDocument()
+    // The records are the DNS tab's.
+    expect(within(checks).queryByRole('button', { name: 'Copy MX value' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'DNS records' })).toHaveAttribute('href', '/domains/example.org/dns')
     // The mail server's own words are folded away until asked for.
     expect(within(checks).queryByText('looking up mx records: no such host')).not.toBeInTheDocument()
     await u.click(within(checks).getByRole('button', { name: 'Details' }))
     expect(await within(checks).findByText('looking up mx records: no such host')).toBeInTheDocument()
     // What passed folds into one line.
     expect(within(checks).getByRole('button', { name: '2 passed' })).toBeInTheDocument()
+  })
+
+  it('lists every record on the DNS tab, each marked by its check, with the zone file', async () => {
+    vi.mocked(getDomainChecks).mockResolvedValue(CHECKS)
+    renderPage(<DomainDnsSection />, '/domains/example.org/dns', { route: '/domains/:domain/dns' })
+    const records = await screen.findByRole('region', { name: /DNS records/ })
+    // Without the zone file's trailing dot, ready to copy.
+    expect(await within(records).findByText('10 mail.example.org.')).toBeInTheDocument()
+    expect(within(records).getByRole('button', { name: 'Copy MX value' })).toBeInTheDocument()
+    expect(await within(records).findByText('Missing')).toBeInTheDocument()
+    expect(within(records).getByRole('button', { name: 'Download zone file' })).toBeInTheDocument()
   })
 
   it('Check again asks the server to check afresh', async () => {

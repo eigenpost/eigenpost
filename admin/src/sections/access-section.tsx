@@ -1,10 +1,12 @@
-/** The admin app's Access page: the defaults for who may sign in to this webmail and what accounts they may add, in one card. */
+/** The admin app's Access page: the defaults for who may sign in to this webmail and what accounts they may add, in one card,
+ * then the human check on sign-in. */
 import { useState } from 'react'
 import { getSettings } from '@eigenpost/api'
-import type { AccessSetting, Setting } from '@eigenpost/api/types'
+import type { AccessSetting, HumanCheckSetting, Setting } from '@eigenpost/api/types'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { AdminLoadError, Page, PageHeader } from '@/sections/admin-shared'
 import { AccessLead, AccessCard } from '@/sections/access-card'
+import { HumanCheckCard } from '@/sections/access-human-check'
 import { useAdminLoad } from '@/use-admin'
 import { useT } from '@/i18n'
 
@@ -14,6 +16,8 @@ export function AccessSection() {
   // A save answers the setting as it now stands.
   const [saved, setSaved] = useState<Setting<AccessSetting> | null>(null)
   const access = saved ?? data?.access ?? null
+  const [humanCheckSaved, setHumanCheckSaved] = useState<Setting<HumanCheckSetting> | null>(null)
+  const humanCheck = humanCheckSaved ?? data?.humanCheck ?? null
 
   return (
     <Page width="form">
@@ -29,6 +33,7 @@ export function AccessSection() {
       )}
 
       {access !== null && <AccessCard setting={access} onSaved={setSaved} />}
+      {humanCheck !== null && <HumanCheckCard setting={humanCheck} onSaved={setHumanCheckSaved} />}
     </Page>
   )
 }

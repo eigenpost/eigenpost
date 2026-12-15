@@ -44,6 +44,14 @@ vi.mock('@/hooks/use-messages', async () => {
   }
 })
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
@@ -122,7 +130,7 @@ describe('mail design pass', () => {
 
       fireEvent.click(rowBox('Newest'))
 
-      expect(rowCard('Newest')).toHaveClass('bg-primary/8')
+      expect(rowCard('Newest')).toHaveClass('bg-primary/8', 'dark:bg-primary/20')
       expect(rowCard('Middle')).not.toHaveClass('bg-primary/8')
     })
 
@@ -241,6 +249,10 @@ describe('mail design pass', () => {
       expect(screen.queryByRole('button', { name: /clear/i })).not.toBeInTheDocument()
       // The search stays.
       expect(screen.getByRole('searchbox', { name: 'Search mail' })).toBeInTheDocument()
+
+      fireEvent.click(rowBox('Middle'))
+      expect(rowBox('Middle')).not.toBeChecked()
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
     })
 
     it('select all is a dash while some are ticked, ticks all, then unticks every row', () => {
@@ -399,15 +411,6 @@ describe('mail design pass', () => {
       expect(avatar.querySelector('span')?.className ?? '').not.toContain('focus-within:opacity-0')
     })
 
-    it('tints a ticked row primary/20 in dark', () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-      renderList()
-
-      fireEvent.click(rowBox('Newest'))
-
-      expect(rowCard('Newest')).toHaveClass('dark:bg-primary/20')
-    })
-
     it('has Move in the selection bar as a ghost icon button whose menu lists display names', async () => {
       const user = userEvent.setup()
       mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
@@ -466,7 +469,7 @@ describe('mail design pass', () => {
       act(() => ref.current?.applyLive.remove(fullPage.map((message) => message.uid)))
 
       expect(refetch).toHaveBeenCalledTimes(1)
-      expect(mockedUseMessages.mock.lastCall?.[2]).toEqual({ limit: 50 })
+      expect(mockedUseMessages.mock.lastCall?.[2]).toEqual({ limit: 5 })
 
       // The first page comes back empty: the folder really is empty now, so no loop.
       mockedUseMessages.mockReturnValue(makeResult({ data: [], refetch }))
@@ -856,6 +859,11 @@ describe('everyday essentials', () => {
       renderList({ folder: 'Bulk', selectedKey: rowKey('Bulk', 9), onMessageRemoved, onFoldersChanged })
 
       fireEvent.click(screen.getByRole('button', { name: /^Empty .+…$/ }))
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(mockedDeleteAll).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: /^Empty .+…$/ }))
       fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Empty' }))
 
       await waitFor(() => expect(mockedDeleteAll).toHaveBeenCalledWith('test', 'Bulk', { uidValidity: 3, uidNext: 40 }))
@@ -875,7 +883,9 @@ describe('everyday essentials', () => {
 
       selectAllVisible()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-      fireEvent.click(await screen.findByRole('button', { name: 'Delete all in Inbox' }))
+      const prompt = await screen.findByRole('alertdialog', { name: `Delete the ${fullPage.length} loaded messages?` })
+      expect(prompt).toHaveTextContent('Not every message in Inbox. To empty the folder: Delete all in Inbox')
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Delete all in Inbox' }))
 
       const dialog = await screen.findByRole('alertdialog', { name: 'Delete all in Inbox?' })
       expect(dialog).toHaveAccessibleDescription(`${count(1234)} messages will move to Trash.`)

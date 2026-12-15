@@ -152,13 +152,14 @@ func TestEmailFactor_Integration(t *testing.T) {
 }
 
 // sendCode has the server mail the sign-in's code, waiting out its limit of
-// one code a minute per account once: the code adding the factor was the
-// last one.
+// one code per account once: the code adding the factor was the last one.
+// The limit is a minute, a second on the test mox (-shorttimers); a longer
+// wait fails rather than holding the run up.
 func sendCode(t *testing.T, svc *service, pendingLoginToken string, visitor netip.Addr) {
 	t.Helper()
 	err := svc.SendTwoFactorEmail(context.Background(), pendingLoginToken, visitor)
 	var tooMany *ErrTooManyAttempts
-	if errors.As(err, &tooMany) && tooMany.RetryAfter <= 2*time.Minute {
+	if errors.As(err, &tooMany) && tooMany.RetryAfter <= 5*time.Second {
 		t.Logf("waiting %s for the server's sending limit", tooMany.RetryAfter)
 		time.Sleep(tooMany.RetryAfter + time.Second)
 		err = svc.SendTwoFactorEmail(context.Background(), pendingLoginToken, visitor)
@@ -191,11 +192,12 @@ var codeText = regexp.MustCompile(`Your code is ([0-9]{6})`)
 
 // nextCode waits for a code mailed after the message with UID after and
 // returns it with its message's UID. Delivery is local, but through mox's
-// queue, so it takes a moment.
+// queue, so it takes a moment. Each look opens a connection, which mox counts
+// against the tests' address, so the looks back off.
 func (m *codeInbox) nextCode(t *testing.T, after goimap.UID) (string, goimap.UID) {
 	t.Helper()
 	deadline := time.Now().Add(time.Minute)
-	for {
+	for wait := 250 * time.Millisecond; ; wait = min(2*wait, 2*time.Second) {
 		code, uid, err := m.newest(after)
 		if err != nil {
 			t.Fatalf("reading the codes' inbox: %v", err)
@@ -206,7 +208,7 @@ func (m *codeInbox) nextCode(t *testing.T, after goimap.UID) (string, goimap.UID
 		if time.Now().After(deadline) {
 			t.Fatal("no code arrived in the codes' inbox")
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(wait)
 	}
 }
 

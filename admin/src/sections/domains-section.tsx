@@ -2,15 +2,15 @@
  * The admin app's Domains page, the way into everything about one domain: every domain with how it
  * stands (from the stored check, filling in while the server checks), its mailboxes, brand, when it was
  * last checked and its catch-all. A domain opens its own pages under `/domains/:domain/` (Mailboxes,
- * Addresses, Import mail, Checks, Signing keys), with tabs between them. Its Checks page shows the stored
- * result at once with its age, what to fix with the records to set, the settings a mail app needs and
- * where its DMARC and TLS reports go. A domain
+ * Addresses, Import mail, Checks, DNS, Signing keys), with tabs between them. Its Checks page shows the stored
+ * result at once with its age, what to fix, a link to its records on the DNS tab, the settings a mail app
+ * needs and where its DMARC and TLS reports go. A domain
  * just added that a `servers` entry still sends to another server says so there, with the command that
  * removes the entry; the server answers that only when the domain is added.
  */
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { LoaderCircleIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
+import { ArrowRightIcon, LoaderCircleIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
 import {
   addDomain,
   getClientSettings,
@@ -427,7 +427,11 @@ export function DomainChecksSection() {
       </PageHeader>
 
       {routedElsewhere && <RoutedElsewhere domain={name} />}
-      <DomainHealth domain={name} state={state} />
+      <DomainHealth state={state} />
+      <Link to={domainPath(name, 'dns')} className="inline-flex w-fit items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+        {t('admin.records.title')}
+        <ArrowRightIcon aria-hidden className="size-4 rtl:-scale-x-100" />
+      </Link>
       <ClientSettings domain={name} />
       <ReportAddressesCard domain={name} />
     </Page>

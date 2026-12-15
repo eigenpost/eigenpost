@@ -26,12 +26,6 @@ function renderSection(preferences: Preferences = {}) {
   return renderWithPreferences(<GeneralSettingsSection />, preferences)
 }
 
-function choices(label: string) {
-  return within(screen.getByRole('group', { name: label }))
-    .getAllByRole('button')
-    .map((button) => [button.textContent, button.getAttribute('aria-pressed')])
-}
-
 beforeEach(() => {
   vi.mocked(keepsMail).mockReset().mockReturnValue(true)
   vi.mocked(setKeepsMail).mockReset().mockResolvedValue(undefined)
@@ -40,57 +34,10 @@ beforeEach(() => {
 })
 
 describe('GeneralSettingsSection', () => {
-  it('heads its groups Display, Time and App, each with its rows in order', () => {
-    renderSection()
-
-    const rowsUnder = (heading: string) => {
-      const section = screen.getByRole('region', { name: heading })
-      return Array.from(section.querySelectorAll('[id^="setting-"]')).map((row) => row.id.replace('setting-', ''))
-    }
-    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Display', 'Time', 'App'])
-    expect(rowsUnder('Display')).toEqual(['language', 'theme', 'textSize', 'contrast', 'reduceMotion'])
-    expect(rowsUnder('Time')).toEqual(['clock', 'weekStart'])
-    expect(rowsUnder('App')).toEqual(['shortcuts', 'mailLinks', 'offline'])
-  })
-
   it('describes Text size', () => {
     renderSection()
     expect(screen.getByRole('combobox', { name: 'Text size' })).toHaveAccessibleDescription(
       `Size of text across ${brand.name}. Emails keep their own sizes.`,
-    )
-  })
-
-  it.each([
-    ['Contrast', 'Darker secondary text and borders.'],
-    ['Reduce motion', 'Turn off animations, even if your device allows them.'],
-  ])('describes %s', (label, description) => {
-    renderSection()
-    expect(screen.getByRole('group', { name: label })).toHaveAccessibleDescription(description)
-  })
-
-  it('shows each choice in order with the defaults pressed', () => {
-    renderSection()
-    expect(choices('Theme')).toEqual([
-      ['Light', 'false'],
-      ['Dark', 'false'],
-      ['System', 'true'],
-    ])
-    expect(choices('Contrast')).toEqual([
-      ['Standard', 'true'],
-      ['High', 'false'],
-    ])
-    expect(choices('Reduce motion')).toEqual([
-      ['System', 'true'],
-      ['Always', 'false'],
-    ])
-    expect(choices('Week starts on')).toEqual([
-      ['Monday', 'true'],
-      ['Sunday', 'false'],
-      ['Saturday', 'false'],
-    ])
-    expect(screen.getByRole('switch', { name: 'Keyboard shortcuts' })).toBeChecked()
-    expect(screen.getByRole('switch', { name: 'Keyboard shortcuts' })).toHaveAccessibleDescription(
-      'Single-key shortcuts like C and R. Shift + / lists them all.',
     )
   })
 

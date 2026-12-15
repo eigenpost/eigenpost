@@ -34,6 +34,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/setup"
 	"github.com/eigenpost/webmail/backend/internal/sieve"
 	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/backend/internal/turnstile"
 	"github.com/eigenpost/webmail/backend/internal/web"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -93,15 +94,9 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("operator configuration loaded", "path", os.Getenv("EIGENPOST_CONFIG"))
-	humanCheckVerifier, err := humanCheck(operatorConfig, os.Getenv)
-	if err != nil {
+	if err := humanCheck(operatorConfig, os.Getenv); err != nil {
 		logger.Error("invalid human check", "error", err)
 		os.Exit(1)
-	}
-	var pagePolicy []web.Option
-	if humanCheckVerifier != nil {
-		logger.Info("human check on for sign-in and the forgotten-password form", "siteKey", humanCheckVerifier.SiteKey())
-		pagePolicy = append(pagePolicy, web.WithHumanCheck())
 	}
 
 	// One resolver (configuration, then discovery, cached per domain) for
@@ -197,6 +192,10 @@ func main() {
 	// database is up, then put in force through operatorConfig, which every
 	// part of the server reads.
 	operatorSettings := settings.NewStore(operatorConfig, keyring)
+	// The human check for sign-in and the forgotten-password form, as the
+	// admin app or the file sets it, read on each use.
+	humanCheckLive := turnstile.NewLive(operatorSettings.HumanCheck)
+	pagePolicy := []web.Option{web.WithHumanCheck(humanCheckLive.On)}
 	domainSenders := bundled.domainSender()
 	systemMail := newSystemMailer(operatorConfig, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders)
 	authOpts = append(authOpts, accountAccessOptions(operatorConfig, logger, brands.BrandForPerson, systemMail)...)
@@ -335,7 +334,7 @@ func main() {
 		// connections from a trustProxy range.
 		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithTrustedProxies(operatorConfig.TrustedProxies()), api.WithBrands(brands.BrandForPerson), api.WithWebmail(operatorConfig.Webmail),
 			// Sign-in on the admin app's host admits administrators only.
-			api.WithAdminHost(operatorConfig.IsAdminHost), api.WithHumanCheck(humanCheckVerifier)))
+			api.WithAdminHost(operatorConfig.IsAdminHost), api.WithHumanCheck(humanCheckLive.Verifier)))
 
 		// Every access-token request is checked against the rules in force;
 		// a refused User's sessions end. Session lookups get the same check
@@ -393,7 +392,7 @@ func main() {
 		// when the operator configured a provider.
 		providerHandlers := mountProviderRoutes(mux, logger, providerSet, operatorConfig, rules, authService, keyring, grants, secureCookies())
 
-		accountRecoveryHandler := api.NewAccountRecoveryHandlers(authService, secureCookies(), providerSet.Names, rules, operatorConfig.IsAdminHost, humanCheckVerifier, operatorConfig.TrustedProxies()...)
+		accountRecoveryHandler := api.NewAccountRecoveryHandlers(authService, secureCookies(), providerSet.Names, rules, operatorConfig.IsAdminHost, humanCheckLive.Verifier, operatorConfig.TrustedProxies()...)
 		mux.Handle("GET /api/v1/auth/options", accountRecoveryHandler)
 		mux.Handle("POST /api/v1/auth/password/forgot", accountRecoveryHandler)
 		mux.Handle("POST /api/v1/auth/password/reset", accountRecoveryHandler)

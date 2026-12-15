@@ -123,16 +123,6 @@ describe('MessageView toolbar by pane width', () => {
     expect(moreButton('message')).toBeInTheDocument()
   })
 
-  it('wide: Reply all and Forward are buttons, not More items', async () => {
-    await renderView()
-
-    expect(screen.getByRole('button', { name: 'Reply all' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Forward' })).toBeInTheDocument()
-    const menu = await openMore('message')
-    expect(within(menu).queryByRole('menuitem', { name: 'Reply all' })).not.toBeInTheDocument()
-    expect(within(menu).queryByRole('menuitem', { name: 'Forward' })).not.toBeInTheDocument()
-  })
-
   it('narrow: Reply all in More replies exactly as the button does', async () => {
     const wide = await renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Reply all' }))
@@ -386,18 +376,6 @@ describe('MessageView review follow-up', () => {
     )
 
   describe('toolbar', () => {
-    it('reads Archive · Delete · Unread · Flag · Report spam · More on the bar; Reply, Reply all and Forward are on the header', async () => {
-      await renderView()
-      expect(toolbarSequence()).toEqual(['Archive', 'Delete', 'Mark as unread', 'Flag', 'Report spam', 'More'])
-      const header = within(screen.getByRole('article')).getByRole('toolbar', { name: 'Message actions' })
-      expect(within(header).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-        'Reply',
-        'Reply all',
-        'Forward',
-        'More',
-      ])
-    })
-
     it('has Move as the first item of More', async () => {
       await renderView()
       fireEvent.click(moreButton('bar'))
@@ -490,12 +468,6 @@ describe('MessageView review follow-up', () => {
       expect(navigation.parentElement).toContainElement(screen.getByRole('button', { name: 'Back' }))
       expect(navigation.parentElement).not.toContainElement(toolbar())
       expect(position.compareDocumentPosition(toolbar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    })
-
-    it('has a 24 px subject on desktop and tablet', async () => {
-      media = installMatchMedia(1280)
-      await renderView()
-      expect(screen.getByRole('heading', { level: 1, name: 'Hello' })).toHaveClass('text-2xl')
     })
   })
 

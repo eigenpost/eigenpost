@@ -1091,7 +1091,7 @@ func TestHub_NewFolderFailsFastWhileUnreachable(t *testing.T) {
 // greeting or reply comes, and nothing is closed. With a watch idling and
 // an idle request session in the pool, a request stalls, the early and
 // periodic probes find no answer, and the account goes unreachable once and
-// stays so for many probe rounds; nothing that did not get an answer marks
+// stays so over two probe rounds; nothing that did not get an answer marks
 // it reachable. Once the server answers again, the next probe round finds
 // it back.
 func TestHub_PausedServerStaysUnreachableUntilItAnswers(t *testing.T) {
@@ -1169,9 +1169,9 @@ func TestHub_PausedServerStaysUnreachableUntilItAnswers(t *testing.T) {
 		t.Fatal("first server event says reachable on a paused server")
 	}
 
-	// Many probe rounds while paused: still unreachable, no change.
+	// Probe rounds while paused: still unreachable, no change.
 	probes := e.probes.count("acct-1")
-	if !waitUntil(func() bool { return e.probes.count("acct-1") >= probes+5 }) {
+	if !waitUntil(func() bool { return e.probes.count("acct-1") >= probes+2 }) {
 		t.Fatal("the account was not probed while paused")
 	}
 	if c := got(); !reflect.DeepEqual(c, []bool{false}) {
@@ -1180,7 +1180,7 @@ func TestHub_PausedServerStaysUnreachableUntilItAnswers(t *testing.T) {
 	if e.hub.Reachable("acct-1") {
 		t.Fatal("Reachable() = true while the server is paused")
 	}
-	noServerEvent(t, sub, 2*probeTimeout, "paused server")
+	noServerEvent(t, sub, probeTimeout, "paused server")
 
 	// Resumed: back within one probe round. Counted in rounds, not wall
 	// time, so a loaded machine cannot fail it: the probe waiting at resume

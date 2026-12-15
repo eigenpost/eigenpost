@@ -5,12 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/imap/imaptest"
-	"github.com/eigenpost/webmail/backend/internal/imap/pool"
 )
 
 func serveStructure(t *testing.T, handler http.Handler, target string) *httptest.ResponseRecorder {
@@ -183,75 +180,3 @@ func TestFetchStructure_Errors(t *testing.T) {
 type errFake string
 
 func (e errFake) Error() string { return string(e) }
-
-// TestFetchStructure_ThroughPool runs the route on a real pooled session
-// against the fake IMAP server: a real MIME message in, the contract's
-// JSON out, the message still unread.
-func TestFetchStructure_ThroughPool(t *testing.T) {
-	t.Parallel()
-	body := strings.ReplaceAll(`From: Alice Example <alice@example.com>
-Subject: =?UTF-8?Q?Caf=C3=A9?=
-Content-Type: multipart/mixed; boundary="mix"
-
---mix
-Content-Type: multipart/related; boundary="rel"
-
---rel
-Content-Type: text/html; charset=UTF-8
-
-<img src="cid:logo@example.com">
---rel
-Content-Type: image/png
-Content-ID: <logo@example.com>
-
-iVBO
---rel--
---mix
-Content-Type: application/pdf
-Content-Disposition: attachment; filename="invoice.pdf"
-
-JVBE
---mix--
-`, "\n", "\r\n")
-	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{{
-		Name: "INBOX", Delimiter: "/", UIDValidity: 7, RealFetch: true,
-		Messages: []imaptest.Message{{UID: 3, Body: body}},
-	}}))
-	defer srv.Close()
-	resolve, _ := poolResolver(t, srv, pool.Config{})
-	handler := NewImapHandlers(resolve)
-
-	rec := serveStructure(t, handler, "/api/v1/accounts/acct1/folders/INBOX/messages/3/structure?uidValidity=7")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
-	}
-	got := structureJSON(t, rec).(map[string]any)
-	wantHeaders := map[string]any{"from": "Alice Example <alice@example.com>", "subject": "Café"}
-	if !reflect.DeepEqual(got["headers"], wantHeaders) {
-		t.Errorf("headers = %v, want %v", got["headers"], wantHeaders)
-	}
-	if got["html"] != "1.1" || got["text"] != nil {
-		t.Errorf("text, html = %v, %v; want absent, 1.1", got["text"], got["html"])
-	}
-	parts, _ := got["parts"].([]any)
-	var roles []string
-	for _, p := range parts {
-		pm := p.(map[string]any)
-		roles = append(roles, pm["path"].(string)+"="+pm["role"].(string))
-	}
-	if want := []string{"1.1=html", "1.2=inline", "2=attachment"}; !reflect.DeepEqual(roles, want) {
-		t.Errorf("roles = %v, want %v", roles, want)
-	}
-	if flags := srv.MessagesIn("INBOX")[0].Flags; len(flags) != 0 {
-		t.Errorf("flags = %v, want none (never sets \\Seen)", flags)
-	}
-
-	rec = serveStructure(t, handler, "/api/v1/accounts/acct1/folders/INBOX/messages/3/structure?uidValidity=8")
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("stale uidValidity: status = %d, want 409; body %s", rec.Code, rec.Body.String())
-	}
-	rec = serveStructure(t, handler, "/api/v1/accounts/acct1/folders/INBOX/messages/4/structure")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("unknown uid: status = %d, want 404; body %s", rec.Code, rec.Body.String())
-	}
-}

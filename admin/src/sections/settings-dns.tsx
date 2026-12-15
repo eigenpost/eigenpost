@@ -130,9 +130,9 @@ export function DnsSettingsSection() {
   const certificates = summary.data?.certificates
   const summaryFailed = summary.error !== null && summary.data === null
   const isDomain = (zone: string) => domains.data?.some((item) => item.domain === zone) === true
-  // One zone short of records: the facts about records go straight to that domain's checks.
+  // One zone short of records: the facts about records go straight to that domain's DNS tab.
   const short = zones.filter((zone) => zone.inPlace < zone.records)
-  const recordsTo = short.length === 1 && short[0] !== undefined && isDomain(short[0].zone) ? domainPath(short[0].zone, 'checks') : '#zones'
+  const recordsTo = short.length === 1 && short[0] !== undefined && isDomain(short[0].zone) ? domainPath(short[0].zone, 'dns') : '#zones'
 
   return (
     <Page width="wide">
@@ -231,7 +231,7 @@ export function DnsSettingsSection() {
                   label: zone.zone,
                   name: isDomain(zone.zone) ? (
                     <Link
-                      to={domainPath(zone.zone, 'checks')}
+                      to={domainPath(zone.zone, 'dns')}
                       className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <EntryName match={zone.zone} />

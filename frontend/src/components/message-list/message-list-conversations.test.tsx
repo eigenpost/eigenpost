@@ -1,9 +1,10 @@
-/** The message list with conversations on: the rows, and actions on their members. */
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import type { ReactNode } from 'react'
+/** The message list with conversations on: the rows, actions on their members, and Mute. */
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createRef, type ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MessageList } from '@/components/message-list'
+import { MessageList, type MessageListHandle } from '@/components/message-list'
 import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import type { ConversationListResponse, ConversationRow, Folder, MessageSummary } from '@eigenpost/api/types'
 
@@ -93,20 +94,23 @@ const folders: Folder[] = ['INBOX', 'Archive', 'Projects', 'Sent', 'Trash'].map(
   uidNext: 1,
 }))
 
-function renderList() {
-  return render(
+function renderList({ keywords = true } = {}) {
+  const handle = createRef<MessageListHandle>()
+  render(
     <MessageList
+      ref={handle}
       accountId="test"
       folder="INBOX"
       selectedKey={null}
       onSelectMessage={vi.fn()}
       specialFolders={{ trash: 'Trash', archive: 'Archive' }}
-      folders={folders}
+      folders={keywords ? folders : folders.map((folder) => ({ ...folder, keywords: false }))}
       conversations
       ownAddresses={['alice@example.com']}
     />,
     { wrapper: Providers },
   )
+  return handle
 }
 
 const planCheckbox = () => screen.getByRole('checkbox', { name: 'Select conversation from Bob, team@example.org, me: Re: Plan' })
@@ -349,6 +353,152 @@ describe('MessageList with conversations', () => {
       expect(mockedBulk).toHaveBeenCalledWith('test', { action: 'spam', targets: [ref('INBOX', 25), ref('INBOX', 30)] })
       await waitFor(() => expect(screen.queryByText('Re: Plan')).not.toBeInTheDocument())
       expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    })
+  })
+})
+
+describe('Mute', () => {
+  /** Two members, one of them the person's own copy in Sent. */
+  function mutable(muted: boolean): ConversationRow {
+    return {
+      latest: latest(30, 'Plan', ['\\Seen']),
+      count: 2,
+      participants: [{ name: 'Bob Example', address: 'bob@example.com' }],
+      unread: false,
+      flagged: false,
+      muted,
+      hasAttachments: false,
+      members: [ref('Sent', 4, 3), ref('INBOX', 30)],
+    }
+  }
+
+  const muteRow = () => screen.getByText('Plan').closest('li') as HTMLElement
+  const allDone = { results: [{ folder: 'Sent', uid: 4, error: null }, { folder: 'INBOX', uid: 30, error: null }] }
+
+  function setFlags(add: string[], remove: string[]) {
+    return { action: 'set_flags', targets: [ref('Sent', 4, 3), ref('INBOX', 30)], add, remove }
+  }
+
+  beforeEach(() => {
+    mockedListConversations.mockImplementation(() => Promise.resolve(page([mutable(false)])))
+  })
+
+  it('mutes from the row menu: every member gets $Muted, the row shows it, and Undo takes it off', async () => {
+    mockedBulk.mockResolvedValue(allDone)
+    renderList()
+    await screen.findByText('Plan')
+    expect(within(muteRow()).queryByRole('img', { name: 'Muted' })).not.toBeInTheDocument()
+
+    fireEvent.contextMenu(muteRow())
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Mute' }))
+
+    expect(await screen.findByText('Muted', { selector: ':not([role=img])' })).toBeInTheDocument()
+    expect(mockedBulk).toHaveBeenCalledWith('test', setFlags(['$Muted'], []))
+    expect(within(muteRow()).getByRole('img', { name: 'Muted' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    await waitFor(() => expect(mockedBulk).toHaveBeenLastCalledWith('test', setFlags([], ['$Muted'])))
+    await waitFor(() => expect(within(muteRow()).queryByRole('img', { name: 'Muted' })).not.toBeInTheDocument())
+    // Undo says nothing of its own.
+    expect(screen.queryByText('Unmuted')).not.toBeInTheDocument()
+  })
+
+  it('offers Unmute on a muted conversation, and says Unmuted', async () => {
+    mockedListConversations.mockImplementation(() => Promise.resolve(page([mutable(true)])))
+    mockedBulk.mockResolvedValue(allDone)
+    renderList()
+    await screen.findByText('Plan')
+    expect(within(muteRow()).getByRole('img', { name: 'Muted' })).toBeInTheDocument()
+
+    fireEvent.contextMenu(muteRow())
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Unmute' }))
+
+    expect(await screen.findByText('Unmuted')).toBeInTheDocument()
+    expect(mockedBulk).toHaveBeenCalledWith('test', setFlags([], ['$Muted']))
+  })
+
+  it('mutes the ticked conversations from the selection bar', async () => {
+    mockedBulk.mockResolvedValue(allDone)
+    renderList()
+    await screen.findByText('Plan')
+
+    fireEvent.click(within(muteRow()).getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
+
+    await waitFor(() => expect(mockedBulk).toHaveBeenCalledWith('test', setFlags(['$Muted'], [])))
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  })
+
+  it('M acts on the ticked conversations first, else the row asked for', async () => {
+    mockedBulk.mockResolvedValue(allDone)
+    const handle = renderList()
+    await screen.findByText('Plan')
+
+    let ran: boolean | undefined
+    act(() => {
+      ran = handle.current?.muteSelection()
+    })
+    expect(ran).toBe(false)
+
+    act(() => {
+      ran = handle.current?.rowAction('toggleMute', { folder: 'INBOX', uid: 30 })
+    })
+    expect(ran).toBe(true)
+    await waitFor(() => expect(mockedBulk).toHaveBeenCalledWith('test', setFlags(['$Muted'], [])))
+    await waitFor(() => expect(within(muteRow()).getByRole('img', { name: 'Muted' })).toBeInTheDocument())
+
+    fireEvent.click(within(muteRow()).getByRole('checkbox'))
+    act(() => {
+      ran = handle.current?.muteSelection()
+    })
+    expect(ran).toBe(true)
+    // Every ticked one is muted, so M unmutes.
+    await waitFor(() => expect(mockedBulk).toHaveBeenLastCalledWith('test', setFlags([], ['$Muted'])))
+  })
+
+  it('puts the row back and says so when the server refuses', async () => {
+    mockedBulk.mockRejectedValue(new Error('boom'))
+    renderList()
+    await screen.findByText('Plan')
+
+    fireEvent.contextMenu(muteRow())
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Mute' }))
+
+    await waitFor(() => expect(mockedBulk).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(within(muteRow()).queryByRole('img', { name: 'Muted' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+
+  describe('in a folder that keeps no keywords', () => {
+    const REASON = 'Not supported by this mail server'
+
+    it('shows Mute on the row menu disabled, with the reason', async () => {
+      renderList({ keywords: false })
+      await screen.findByText('Plan')
+
+      fireEvent.contextMenu(muteRow())
+      const item = await screen.findByRole('menuitem', { name: /Mute/ })
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(item).toHaveTextContent(REASON)
+    })
+
+    it('shows Mute in the selection bar disabled, and M sends nothing', async () => {
+      const handle = renderList({ keywords: false })
+      await screen.findByText('Plan')
+
+      fireEvent.click(within(muteRow()).getByRole('checkbox'))
+      const mute = screen.getByRole('button', { name: 'Mute' })
+      expect(mute).toHaveAttribute('aria-disabled', 'true')
+      expect(mute).toHaveAttribute('aria-description', REASON)
+      fireEvent.click(mute)
+      act(() => {
+        handle.current?.muteSelection()
+        handle.current?.rowAction('toggleMute', { folder: 'INBOX', uid: 30 })
+      })
+
+      await act(async () => {})
+      expect(mockedBulk).not.toHaveBeenCalled()
     })
   })
 })
