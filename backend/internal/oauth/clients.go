@@ -12,10 +12,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/eigenpost/webmail/backend/internal/ttlcache"
 )
 
 // Client limits. A name is kept whole for the consent page; the connection made from it is cut
@@ -168,17 +169,14 @@ func checkDocumentURL(id string) error {
 // documents fetches client metadata documents and keeps each an hour. A failure is kept a
 // minute, so a burst of sign-ins naming a broken document costs one fetch.
 type documents struct {
-	http *http.Client
-	now  func() time.Time
-
-	mu    sync.Mutex
-	cache map[string]cachedDocument
+	http  *http.Client
+	now   func() time.Time
+	cache *ttlcache.Cache[string, cachedDocument]
 }
 
 type cachedDocument struct {
-	client  Client
-	err     error
-	expires time.Time
+	client Client
+	err    error
 }
 
 // newDocuments fetches through dial, which must refuse private and loopback addresses. No
@@ -203,19 +201,16 @@ func newDocuments(dial DialFunc, now func() time.Time) *documents {
 			},
 		},
 		now:   now,
-		cache: map[string]cachedDocument{},
+		cache: ttlcache.New[string, cachedDocument](maxCachedClients),
 	}
 }
 
 // get returns the client the document at id describes, else an error wrapping ErrClientNotFound.
 func (d *documents) get(ctx context.Context, id string) (Client, error) {
 	now := d.now()
-	d.mu.Lock()
-	if e, ok := d.cache[id]; ok && now.Before(e.expires) {
-		d.mu.Unlock()
+	if e, ok := d.cache.Get(id, now); ok {
 		return e.client, e.err
 	}
-	d.mu.Unlock()
 
 	c, err := d.fetch(ctx, id)
 	if err != nil && ctx.Err() != nil {
@@ -227,28 +222,8 @@ func (d *documents) get(ctx context.Context, id string) (Client, error) {
 		err = fmt.Errorf("%w: %w", ErrClientNotFound, err)
 		ttl = documentFailedTTL
 	}
-	d.mu.Lock()
-	d.store(id, cachedDocument{client: c, err: err, expires: now.Add(ttl)}, now)
-	d.mu.Unlock()
+	d.cache.Put(id, cachedDocument{client: c, err: err}, now, ttl)
 	return c, err
-}
-
-// store caches e, first dropping expired entries when the cache is full, then any one.
-func (d *documents) store(id string, e cachedDocument, now time.Time) {
-	if len(d.cache) >= maxCachedClients {
-		for k, v := range d.cache {
-			if !now.Before(v.expires) {
-				delete(d.cache, k)
-			}
-		}
-		for k := range d.cache {
-			if len(d.cache) < maxCachedClients {
-				break
-			}
-			delete(d.cache, k)
-		}
-	}
-	d.cache[id] = e
 }
 
 type clientDocument struct {
