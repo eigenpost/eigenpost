@@ -1623,6 +1623,19 @@ export interface AdminBrandAssignments {
   users: string[]
 }
 
+/** `POST /api/v1/admin/brands/{id}/mail/preview` and `…/mail/send`: a kind the brand's `mail` lists; `language` left out is the brand's, else English. */
+export interface BrandMailRequest {
+  kind: string
+  language?: string
+}
+
+/** A brand's system mail as its recipient reads it: `html` is a whole document, for a sandboxed frame. */
+export interface BrandMailPreview {
+  subject: string
+  text: string
+  html: string
+}
+
 /** `GET /api/v1/admin/providers`, one entry. */
 export interface AdminProvider {
   provider: SignInProvider
