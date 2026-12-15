@@ -71,7 +71,6 @@ import {
   DropdownMenuTrigger,
 } from '@eigenpost/ui/components/dropdown-menu'
 import { ActionSheet } from '@/components/action-sheet'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { needingServer, useOfflineReason } from '@/context/connection-context'
 import { useLayoutMode } from '@/hooks/use-layout-mode'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
@@ -80,6 +79,7 @@ import type { SwipeAction } from '@/lib/preferences'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
 import { describeSearchError } from './helpers'
+import { ListSkeleton } from './list-skeleton'
 import { rowKey, type ConversationInfo, type ListRow } from './list-state'
 import { MessageRow, type RowSwipe } from './row'
 import { prefersLessMotion, useRowMotion, type RowMotion } from './row-motion'
@@ -683,18 +683,7 @@ export function MessageListBody({
         </div>
       )
     } else if (searchLoading && searchResultsList.length === 0) {
-      body = (
-        <div className={cn('flex flex-col gap-1 p-2', FADE_IN)} role="status">
-          <span className="sr-only">{t('list.body.searching')}</span>
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-1.5 rounded-lg px-2.5 py-1.5">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          ))}
-        </div>
-      )
+      body = <ListSkeleton label={t('list.body.searching')} />
     } else if (searchResultsList.length === 0) {
       body = (
         <div className="flex flex-col items-start gap-2 p-3 text-sm text-muted-foreground">
@@ -747,18 +736,7 @@ export function MessageListBody({
         </div>
       )
     } else if (loading && !keptEmpty) {
-      body = (
-        <div className={cn('flex flex-col gap-1 p-2', FADE_IN)} role="status">
-          <span className="sr-only">{t('list.body.loadingMessages')}</span>
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-1.5 rounded-lg px-2.5 py-1.5">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          ))}
-        </div>
-      )
+      body = <ListSkeleton label={t('list.body.loadingMessages')} />
     } else {
       body = (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
