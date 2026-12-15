@@ -18,7 +18,7 @@ import { setCacheUser, wipeCaches } from '@/lib/mail-cache/db'
 import { clearOfflineSession, readOfflineSession, writeOfflineSession } from '@/lib/offline-session'
 import { rememberAccount, resolveAccount, setTabAccount } from '@/lib/tab-account'
 
-export type { SessionState, SignedInUser } from '@eigenpost/session/session-state'
+export type { SessionState } from '@eigenpost/session/session-state'
 
 export interface SessionContextValue extends SharedSessionContextValue {
   /** The account this tab shows. `null` until `adoptAccounts` has seen the account list. */

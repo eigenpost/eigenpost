@@ -21,10 +21,10 @@ import {
   Trash2Icon,
   Undo2Icon,
 } from 'lucide-react'
-import { ApiError, isUidValidityChanged, moveMessage, permanentlyDeleteMessage, setMessageFlags } from '@/lib/api'
+import { isUidValidityChanged, moveMessage, permanentlyDeleteMessage, setMessageFlags } from '@/lib/api'
 import { usePreference } from '@/hooks/use-preference'
 import { ConversationView, type ItemActions } from '@/components/conversation-view'
-import { useEnsureFolder, type EnsurableRole } from '@/hooks/use-ensure-folder'
+import { useEnsureFolder } from '@/hooks/use-ensure-folder'
 import { LOCAL_MESSAGE_ACTIONS, paneCommand, type PaneAction } from '@/components/pane-action'
 import {
   AlertDialog,
@@ -50,6 +50,7 @@ import {
 } from '@/lib/folder-role'
 import { rowKey } from '@/components/message-list/list-state'
 import { ConfirmDeleteDialog } from '@/components/message-list/bulk-actions'
+import { isUndoTargetGone } from '@/components/message-list/conversation-actions'
 import {
   clearJunkKeyword,
   describeActionError,
@@ -215,11 +216,6 @@ interface PaneMove {
   destUidValidity?: number
 }
 
-/** The Undo can never succeed: the message is no longer at its destination UID. */
-function isUndoTargetGone(err: unknown): boolean {
-  return (err instanceof ApiError && err.code === 'not_found') || isUidValidityChanged(err)
-}
-
 export function MessageView({
   ref,
   accountId,
@@ -266,7 +262,7 @@ export function MessageView({
   const offlineReason = useOfflineReason()
   // Z pressed while a move is in flight undoes it once its reply arrives.
   const undoKey = useUndoKey()
-  const ensureFolder = useEnsureFolder(accountId, onFoldersChanged)
+  const folderFor = useEnsureFolder(accountId, onFoldersChanged, showActionError)
   const lastNotice = useRef<(() => void) | null>(null)
   function report(input: NotifyInput) {
     lastNotice.current = notify(input)
@@ -339,27 +335,15 @@ export function MessageView({
       await moveOpenMessage(spamMove.destFolder, spamMove.kind)
       return
     }
-    const junk = await folderFor('junk', null)
+    const junk = await folderFor('junk')
     if (junk) await moveOpenMessage(junk, 'spam')
   }
 
   async function handleArchiveToggle() {
     // Straight on when the folder is there; only a missing one waits to be made.
-    const destFolder = isViewingArchive ? 'INBOX' : (specialFolders?.archive ?? (await folderFor('archive', null)))
+    const destFolder = isViewingArchive ? 'INBOX' : (specialFolders?.archive ?? (await folderFor('archive')))
     if (!destFolder) return
     await moveOpenMessage(destFolder, isViewingArchive ? 'unarchived' : 'archived')
-  }
-
-  /** The folder for `role`, made first when the account has none; `null` once the
-   * reason it couldn't be is shown. */
-  async function folderFor(role: EnsurableRole, known: string | null | undefined): Promise<string | null> {
-    const startedAt = Date.now()
-    try {
-      return await ensureFolder(role, known)
-    } catch (err) {
-      showActionError(err, startedAt)
-      return null
-    }
   }
 
   /** Moves the open message to `destFolder` (archive, unarchive, delete) and reports
@@ -475,7 +459,7 @@ export function MessageView({
   }
 
   async function handleDelete() {
-    const trash = specialFolders?.trash ?? (await folderFor('trash', null))
+    const trash = specialFolders?.trash ?? (await folderFor('trash'))
     if (trash) await moveOpenMessage(trash, 'deleted')
   }
 

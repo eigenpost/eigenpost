@@ -5,32 +5,33 @@
  */
 
 import { isShipped } from '@/i18n'
+import { inLocal, readStored, readStoredJson, writeStored } from '@/lib/stored'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type Density = 'comfortable' | 'compact'
-export type Clock = 'locale' | '12h' | '24h'
+type Clock = 'locale' | '12h' | '24h'
 export type TextSize = 'small' | 'default' | 'large'
-export type ReadingPane = 'right' | 'off'
+type ReadingPane = 'right' | 'off'
 export type Contrast = 'standard' | 'high'
 export type ReduceMotion = 'system' | 'always'
 /** `delay` = after `markReadSeconds`. */
-export type MarkRead = 'open' | 'delay' | 'manual'
+type MarkRead = 'open' | 'delay' | 'manual'
 export type AfterMove = 'next' | 'previous' | 'list'
-export type RemoteImages = 'ask' | 'always'
-export type PlainTextFont = 'proportional' | 'monospace'
+type RemoteImages = 'ask' | 'always'
+type PlainTextFont = 'proportional' | 'monospace'
 /** `last` = the last folder opened on this device. */
-export type StartFolder = 'inbox' | 'last'
+type StartFolder = 'inbox' | 'last'
 export type ConfirmDelete = 'always' | 'several' | 'never'
-export type UndoSeconds = 5 | 10 | 20
+type UndoSeconds = 5 | 10 | 20
 export type SwipeAction = 'none' | 'archive' | 'delete' | 'read' | 'flag'
 /** What a notification names. `none` is "New mail" with the account. */
 export type NotifyDetail = 'full' | 'sender' | 'none'
 /** How compose writes: formatted, or plain text as before. */
-export type ComposeFormat = 'rich' | 'plain'
+type ComposeFormat = 'rich' | 'plain'
 /** The expanded calendar's view. */
 export type CalendarView = 'week' | 'month'
 /** The day calendars start their weeks on. */
-export type CalendarWeekStart = 'monday' | 'sunday' | 'saturday'
+type CalendarWeekStart = 'monday' | 'sunday' | 'saturday'
 
 export interface KnownPreferences {
   theme?: Theme
@@ -222,7 +223,7 @@ export function isValidPreference(field: PreferenceField, value: unknown): boole
 }
 
 /** One field per mail account: the person's own folders, in the order they chose. */
-export const FOLDER_ORDER_PREFIX = 'folderOrder:'
+const FOLDER_ORDER_PREFIX = 'folderOrder:'
 
 export function folderOrderKey(accountId: string): string {
   return `${FOLDER_ORDER_PREFIX}${accountId}`
@@ -247,10 +248,10 @@ export function folderOrderOf(prefs: Preferences, accountId: string): string[] |
 
 /** One field per mail account: the folders whose new mail notifies. Absent is the Inbox
  * alone; `[]` is none. */
-export const NOTIFY_FOLDERS_PREFIX = 'notifyFolders:'
+const NOTIFY_FOLDERS_PREFIX = 'notifyFolders:'
 
 /** What an account notifies for when it has no choice stored. */
-export const DEFAULT_NOTIFY_FOLDERS: readonly string[] = ['INBOX']
+const DEFAULT_NOTIFY_FOLDERS: readonly string[] = ['INBOX']
 
 export function notifyFoldersKey(accountId: string): string {
   return `${NOTIFY_FOLDERS_PREFIX}${accountId}`
@@ -289,12 +290,12 @@ function isCalendarId(value: unknown): value is string {
 }
 
 /** The contract's rule: a calendar id. */
-export function isValidCalendarDefault(value: unknown): value is string {
+function isValidCalendarDefault(value: unknown): value is string {
   return isCalendarId(value)
 }
 
 /** The contract's rule: up to 100 calendar ids. */
-export function isValidCalendarHidden(value: unknown): value is string[] {
+function isValidCalendarHidden(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= 100 && value.every(isCalendarId)
 }
 
@@ -420,27 +421,14 @@ export function withChange(copy: LocalCopy, patch: PreferencesPatch, owner: stri
  */
 export function readLocalCopy(): LocalCopy {
   if (typeof window === 'undefined') return emptyCopy()
-  let raw: string | null
-  let legacy: string | null
-  try {
-    raw = window.localStorage.getItem(LOCAL_KEY)
-    legacy = window.localStorage.getItem(LEGACY_THEME_KEY)
-  } catch {
-    return emptyCopy()
-  }
+  const stored = readStoredJson(inLocal, LOCAL_KEY)
+  const legacy = readStored(inLocal, LEGACY_THEME_KEY)
   let copy = emptyCopy()
-  if (raw !== null) {
-    try {
-      const stored: unknown = JSON.parse(raw)
-      if (isRecord(stored)) {
-        copy = {
-          prefs: parsePreferences(stored.prefs),
-          pending: parsePending(stored.pending),
-          owner: typeof stored.owner === 'string' ? stored.owner : null,
-        }
-      }
-    } catch (err) {
-      console.warn('Ignoring an unreadable preferences copy', err)
+  if (isRecord(stored)) {
+    copy = {
+      prefs: parsePreferences(stored.prefs),
+      pending: parsePending(stored.pending),
+      owner: typeof stored.owner === 'string' ? stored.owner : null,
     }
   }
   if (legacy !== null) {
@@ -452,24 +440,14 @@ export function readLocalCopy(): LocalCopy {
     ) {
       copy = withChange(copy, { theme: legacy }, null)
     }
-    if (writeLocalCopy(copy, false)) {
-      try {
-        window.localStorage.removeItem(LEGACY_THEME_KEY)
-      } catch (err) {
-        console.warn('Removing the old theme key failed', err)
-      }
-    }
+    if (writeLocalCopy(copy, false)) writeStored(inLocal, LEGACY_THEME_KEY, null)
   }
   return copy
 }
 
 /** Writes the copy; false when storage is blocked. `notify` fires `PREFERENCES_EVENT`. */
 export function writeLocalCopy(copy: LocalCopy, notify = true): boolean {
-  try {
-    window.localStorage.setItem(LOCAL_KEY, JSON.stringify(copy))
-  } catch {
-    return false
-  }
+  if (!writeStored(inLocal, LOCAL_KEY, JSON.stringify(copy))) return false
   if (notify) window.dispatchEvent(new Event(PREFERENCES_EVENT))
   return true
 }
@@ -480,7 +458,7 @@ export function systemPrefersDark(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-export function resolveTheme(theme: Theme): 'light' | 'dark' {
+function resolveTheme(theme: Theme): 'light' | 'dark' {
   return theme === 'system' ? (systemPrefersDark() ? 'dark' : 'light') : theme
 }
 

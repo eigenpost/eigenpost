@@ -4,6 +4,7 @@
  * from a different one that took its UID. Kept per tab (a window opened from the tab gets a copy) and
  * capped, oldest dropped first.
  */
+import { inSession, readStoredJson, writeStored } from '@/lib/stored'
 
 export const OPENED_KEY = 'eigenpost-opened-uidvalidity'
 const OPENED_MAX = 100
@@ -13,14 +14,8 @@ function openedKey(accountId: string, folder: string, uid: number): string {
 }
 
 function readOpened(): Record<string, number> {
-  try {
-    const text = window.sessionStorage.getItem(OPENED_KEY)
-    const parsed: unknown = text === null ? null : JSON.parse(text)
-    return parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
-  } catch (err) {
-    console.warn('Could not read the opened messages', err)
-    return {}
-  }
+  const parsed = readStoredJson(inSession, OPENED_KEY)
+  return parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
 }
 
 /** The UIDVALIDITY this tab saw `uid` in `folder` with, or `null` when it never opened it. */
@@ -37,9 +32,5 @@ export function rememberUidValidity(accountId: string, folder: string, uid: numb
   opened[key] = uidValidity
   const keys = Object.keys(opened)
   for (const old of keys.slice(0, Math.max(0, keys.length - OPENED_MAX))) delete opened[old]
-  try {
-    window.sessionStorage.setItem(OPENED_KEY, JSON.stringify(opened))
-  } catch (err) {
-    console.warn('Could not save the opened message', err)
-  }
+  writeStored(inSession, OPENED_KEY, JSON.stringify(opened))
 }

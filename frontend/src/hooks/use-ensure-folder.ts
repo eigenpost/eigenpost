@@ -6,12 +6,17 @@ import { ensureSpecialFolder } from '@/lib/api'
 
 export type EnsurableRole = 'archive' | 'trash' | 'junk'
 
-/** `known` when the account has the folder, else the server makes it and names it. */
-export function useEnsureFolder(accountId: string, onCreated?: () => void) {
-  return async (role: EnsurableRole, known: string | null | undefined): Promise<string> => {
-    if (known) return known
-    const name = await ensureSpecialFolder(accountId, role)
-    onCreated?.()
-    return name
+/** Has the server make the folder for `role` and name it; `null` once `onError` showed why it couldn't. */
+export function useEnsureFolder(accountId: string, onCreated: (() => void) | undefined, onError: (err: unknown, startedAt: number) => void) {
+  return async (role: EnsurableRole): Promise<string | null> => {
+    const startedAt = Date.now()
+    try {
+      const name = await ensureSpecialFolder(accountId, role)
+      onCreated?.()
+      return name
+    } catch (err) {
+      onError(err, startedAt)
+      return null
+    }
   }
 }

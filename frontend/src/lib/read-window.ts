@@ -12,7 +12,7 @@ export interface ReadRoute {
   uid: number | null
 }
 
-export function readPath(folder: string, uid: number): string {
+function readPath(folder: string, uid: number): string {
   return `/read/${encodeURIComponent(folder)}/${uid}`
 }
 
@@ -64,7 +64,7 @@ export function openMessageWindow(target: WindowTarget, inThisTab: (path: string
  * Compose in a browser window of its own: `/compose` for a new message, `/compose/draft/<uid>` for the
  * draft with that UID in the account's Drafts folder. Like the read address it names no account.
  */
-export const COMPOSE_PATH = '/compose'
+const COMPOSE_PATH = '/compose'
 
 export function composeDraftPath(uid: number): string {
   return `${COMPOSE_PATH}/draft/${uid}`
@@ -151,7 +151,7 @@ export function openPendingComposeWindow(provisionalName: string): PendingCompos
   }
 }
 
-export function composeWindowName(accountId: string, uid: number): string {
+function composeWindowName(accountId: string, uid: number): string {
   return `eigenpost-compose-${encodeURIComponent(accountId)}-${uid}`
 }
 

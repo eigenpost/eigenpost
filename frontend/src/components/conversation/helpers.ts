@@ -5,7 +5,7 @@ import { rowKey } from '@/components/message-list/list-state'
 
 /** Past this many messages, the folded ones between the second and the last fold into one
  * "N earlier messages" line. */
-export const FOLD_PAST = 4
+const FOLD_PAST = 4
 
 /** A member's key: `rowKey(folder, uid)`. */
 export function memberKey(member: { folder: string; uid: number }): string {

@@ -18,7 +18,7 @@ export function formatAddressName(addr: EnvelopeAddress): string {
 }
 
 /** "Name <email>" when a name is present (and distinct from the email), else just the email — the form a From/To header line renders one address as. */
-export function formatAddressWithEmail(addr: EnvelopeAddress): string {
+function formatAddressWithEmail(addr: EnvelopeAddress): string {
   const name = addr.name ? decodeEncodedWords(addr.name) : ''
   if (!name || name === addr.email) return addr.email
   return `${name} <${addr.email}>`

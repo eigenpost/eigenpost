@@ -14,7 +14,7 @@ export type RowsView = 'conversations' | 'messages'
 
 /** `size` is the entry's stored bytes (approximate outside `parts`), indexed so the total
  * can be summed without reading the entries. */
-export interface FoldersEntry {
+interface FoldersEntry {
   accountId: string
   reply: FoldersResponse
   size: number
@@ -31,7 +31,7 @@ export interface RowsEntry {
   savedAt: number
 }
 
-export interface ConversationEntry {
+interface ConversationEntry {
   accountId: string
   folder: string
   uid: number
@@ -40,7 +40,7 @@ export interface ConversationEntry {
   size: number
 }
 
-export interface StructureEntry {
+interface StructureEntry {
   accountId: string
   folder: string
   uidValidity: number
@@ -50,7 +50,7 @@ export interface StructureEntry {
   readAt: number
 }
 
-export interface PartEntry {
+interface PartEntry {
   accountId: string
   folder: string
   uidValidity: number
@@ -63,13 +63,13 @@ export interface PartEntry {
 }
 
 /** Whole replies that aren't per account, by name. */
-export interface MetaEntry {
+interface MetaEntry {
   key: 'accounts'
   reply: AccountListItem[]
   savedAt: number
 }
 
-export interface CacheSchema extends DBSchema {
+interface CacheSchema extends DBSchema {
   folders: { key: string; value: FoldersEntry; indexes: { size: number } }
   rows: { key: [string, string, RowsView]; value: RowsEntry; indexes: { size: number } }
   conversations: { key: [string, string, number, number]; value: ConversationEntry; indexes: { size: number } }

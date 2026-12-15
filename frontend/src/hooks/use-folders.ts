@@ -36,7 +36,7 @@ import { PreferencesContext } from '@/context/preferences-context'
 import { readFolders, saveFolders } from '@/lib/mail-cache/store'
 
 /** How long after an unreachable-server failure the folder list is fetched again. */
-export const FOLDER_RETRY_MS = 10_000
+const FOLDER_RETRY_MS = 10_000
 
 /** A failure that a later attempt can fix on its own: the mail server or the network
  * was down. */

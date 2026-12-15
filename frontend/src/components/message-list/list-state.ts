@@ -52,7 +52,7 @@ export interface ConversationInfo {
   members: MessageRef[]
 }
 
-export interface PagesState {
+interface PagesState {
   /** Cursor of the last loaded page: its last row's uid and date. */
   before: number | null
   beforeDate: string | null

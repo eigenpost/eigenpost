@@ -27,6 +27,7 @@ import { useAccounts } from '@/hooks/use-accounts'
 import { useSession } from '@/hooks/use-session'
 import { accountAddress } from '@/lib/account-address'
 import { ApiError, listCalendarLinks, listCalendars, listCalendarSubscriptions } from '@/lib/api'
+import { inSession, readStored, writeStored } from '@/lib/stored'
 import { EventEditor } from './event-editor'
 import { Reminders } from './reminders'
 import { withViewTransition } from '@eigenpost/ui/lib/view-transition'
@@ -34,22 +35,12 @@ import { withViewTransition } from '@eigenpost/ui/lib/view-transition'
 export const SHEET_KEY = 'eigenpost-sheet'
 
 function readSheetOpen(): boolean {
-  try {
-    return window.sessionStorage.getItem(SHEET_KEY) === 'calendar'
-  } catch (err) {
-    console.warn('Reading the sheet state failed', err)
-    return false
-  }
+  return readStored(inSession, SHEET_KEY) === 'calendar'
 }
 
 function storeSheetOpen(open: boolean) {
-  try {
-    if (open) window.sessionStorage.setItem(SHEET_KEY, 'calendar')
-    else window.sessionStorage.removeItem(SHEET_KEY)
-  } catch (err) {
-    // The sheet still opens and closes; only a reload forgets it.
-    console.warn('Saving the sheet state failed', err)
-  }
+  // Refused storage: the sheet still opens and closes; only a reload forgets it.
+  writeStored(inSession, SHEET_KEY, open ? 'calendar' : null)
 }
 
 /** Hands the account list up; mounted per signed-in user so the list is fetched for them alone. */

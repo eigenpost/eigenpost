@@ -11,7 +11,7 @@ export const MAX_CONDITIONS = 10
 export const MAX_ACTIONS = 6
 export const MAX_RULES = 200
 export const MAX_NAME = 100
-export const MAX_VALUE = 500
+const MAX_VALUE = 500
 
 export const CONDITION_FIELDS: readonly ConditionField[] = ['from', 'to_cc', 'subject', 'list']
 export const CONDITION_OPS: readonly ConditionOp[] = ['contains', 'not_contains', 'is']

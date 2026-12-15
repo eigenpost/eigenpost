@@ -8,8 +8,8 @@ import type { MessagePart, MessageStructure } from '@eigenpost/api/types'
 import { normalizeCid } from '@/lib/sanitize-mail'
 
 /** Embedded images per message, and their total encoded size. */
-export const INLINE_IMAGE_LIMIT = 100
-export const INLINE_BYTES_LIMIT = 10 * 1024 * 1024
+const INLINE_IMAGE_LIMIT = 100
+const INLINE_BYTES_LIMIT = 10 * 1024 * 1024
 /** Embedded images fetched at once. */
 export const INLINE_CONCURRENCY = 4
 

@@ -46,11 +46,6 @@ export function leaves<T extends Owner>(node: TileNode<T> | null): T[] {
   return node.kind === 'leaf' ? [node.owner] : [...leaves(node.a), ...leaves(node.b)]
 }
 
-/** Whether `node` has room for one more tile. */
-export function canAdd<T extends Owner>(node: TileNode<T> | null): boolean {
-  return leaves(node).length < MAX_TILES
-}
-
 /** `node` without `owner`'s tile: its sibling takes the parent's place. */
 export function removeTile<T extends Owner>(node: TileNode<T> | null, owner: T): TileNode<T> | null {
   if (node === null) return null

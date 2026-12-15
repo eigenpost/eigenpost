@@ -160,7 +160,7 @@ export interface OriginalAttachment extends MessageRef {
 }
 
 /** An account compose can send from (the From picker). */
-export interface FromAccount {
+interface FromAccount {
   id: string
   address: string
   /** Its default signatures, `null` for none. */
