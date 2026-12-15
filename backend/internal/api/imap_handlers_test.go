@@ -939,40 +939,17 @@ func TestMoveMessage_OK_ReturnsNewUID(t *testing.T) {
 	}
 }
 
-func TestSearch_MissingFolder_FolderScope_BadRequest(t *testing.T) {
+// A folder-scoped search needs a folder, the scope omitted or explicit.
+func TestSearch_MissingFolder_BadRequest(t *testing.T) {
 	t.Parallel()
-	engine := &fakeEngine{}
-	handler := NewImapHandlers(fixedImapResolver(engine))
-
-	// scope omitted -- defaults to "folder",
-	// so a missing folder must still be rejected.
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts/acct1/search?q=invoice", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
-	var body apiErrorBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("json.Unmarshal: %v; body = %s", err, rec.Body.String())
-	}
-	if body.Error != "bad_request" {
-		t.Errorf("error code = %q, want %q", body.Error, "bad_request")
-	}
-}
-
-func TestSearch_MissingFolder_ExplicitFolderScope_BadRequest(t *testing.T) {
-	t.Parallel()
-	engine := &fakeEngine{}
-	handler := NewImapHandlers(fixedImapResolver(engine))
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts/acct1/search?q=invoice&scope=folder", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
+	for _, query := range []string{"q=invoice", "q=invoice&scope=folder"} {
+		rec := serve(NewImapHandlers(fixedImapResolver(&fakeEngine{})), http.MethodGet, "/api/v1/accounts/acct1/search?"+query, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status = %d, want 400; body = %s", query, rec.Code, rec.Body.String())
+		}
+		if got := decodeBody(t, rec)["error"]; got != "bad_request" {
+			t.Errorf("%s: error = %v, want bad_request", query, got)
+		}
 	}
 }
 

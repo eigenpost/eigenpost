@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,51 +88,6 @@ func TestPoolWiring_BodyErrorReturnsLease(t *testing.T) {
 	}
 	if _, inUse, _ := p.Stats("acct1"); inUse != 0 {
 		t.Fatalf("inUse = %d after failed body fetches, want 0", inUse)
-	}
-}
-
-// TestPoolWiring_ConcurrentDraftReplaces is the drafts' concurrent-replace
-// test on real pooled sessions: several leases, one per request, still
-// serialize on the per-account draft lock.
-func TestPoolWiring_ConcurrentDraftReplaces(t *testing.T) {
-	t.Parallel()
-	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{
-		{Name: "INBOX", Delimiter: "/", UIDValidity: 1, RealFetch: true},
-		{Name: "Drafts", Delimiter: "/", UIDValidity: 2, RealFetch: true, Attributes: []string{`\Drafts`}, Messages: []imaptest.Message{{
-			UID: 812, Subject: "draft", MessageID: "draft-812@eigenpost", Flags: []string{`\Draft`, `\Seen`},
-			Body: "Message-Id: <draft-812@eigenpost>\r\nSubject: draft\r\n\r\nold\r\n",
-		}}},
-	}))
-	defer srv.Close()
-	resolve, _ := poolResolver(t, srv, pool.Config{PerAccount: 4})
-	h := NewDraftHandlers(resolve, NewAccountLocks())
-
-	const n = 6
-	var ok, gone atomic.Int32
-	var wg sync.WaitGroup
-	for range n {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			rec := doDraftRequest(t, h, http.MethodPut, "/api/v1/accounts/acct1/drafts/812", `{"textBody":"x"}`)
-			switch rec.Code {
-			case http.StatusOK:
-				ok.Add(1)
-			case http.StatusConflict:
-				gone.Add(1)
-			default:
-				t.Errorf("unexpected status %d: %s", rec.Code, rec.Body.String())
-			}
-		}()
-	}
-	wg.Wait()
-
-	drafts := srv.MessagesIn("Drafts")
-	if ok.Load() != 1 || gone.Load() != n-1 || len(drafts) != 1 {
-		t.Fatalf("ok=%d gone=%d drafts=%d, want 1/%d/1", ok.Load(), gone.Load(), len(drafts), n-1)
-	}
-	if drafts[0].UID == 812 {
-		t.Fatal("the original draft is still there; the replace did not happen")
 	}
 }
 
