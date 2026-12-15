@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ComposeView, type ComposeHandle, type ComposeInitialValues } from '@/components/compose-view'
 import { NoticeSlot } from '@eigenpost/ui/components/notice-host'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { useFolders } from '@/hooks/use-folders'
 import { useSignatures } from '@/hooks/use-signatures'
@@ -175,7 +176,8 @@ function ComposeOnlyWindowView({ accounts, accountId, draftUid }: ComposeOnlyWin
   } else if (draftUid !== undefined && initialValues === null) {
     view = (
       <div role="status" className="flex flex-1 items-center justify-center">
-        <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+        <span className="sr-only">{t('common.loading')}</span>
+        <Spinner className="size-6 text-muted-foreground" />
       </div>
     )
   } else {

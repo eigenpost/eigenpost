@@ -11,7 +11,7 @@ import type { SetupState } from '@eigenpost/api/types'
 import { LoginScreen } from '@eigenpost/session/login-screen'
 import { useSession } from '@eigenpost/session/use-session'
 import { Button } from '@eigenpost/ui/components/button'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { PageSpinner } from '@eigenpost/ui/components/spinner'
 import { CodeStep } from '@/setup/code-step'
 import { ServerStep } from '@/setup/server-step'
 import { AdministratorStep } from '@/setup/administrator-step'
@@ -24,16 +24,6 @@ import { codeErrorText, isSetupOver } from '@/setup/setup-errors'
 import { useT } from '@/i18n'
 
 type GateState = { status: 'loading' } | { status: 'failed' } | { status: 'done' } | { status: 'needed'; setup: SetupState }
-
-function Loading() {
-  const t = useT()
-  return (
-    <div className="flex h-app items-center justify-center" role="status">
-      <span className="sr-only">{t('common.loading')}</span>
-      <Skeleton className="size-10 rounded-lg" />
-    </div>
-  )
-}
 
 export function SetupGate({ children }: { children: ReactNode }) {
   const t = useT()
@@ -61,7 +51,7 @@ export function SetupGate({ children }: { children: ReactNode }) {
     }
   }, [round])
 
-  if (state.status === 'loading') return <Loading />
+  if (state.status === 'loading') return <PageSpinner />
   if (state.status === 'failed') {
     return (
       <div className="flex h-app flex-col items-center justify-center gap-4" role="alert">
@@ -168,7 +158,7 @@ function SetupFlow({ setup, onFinished }: { setup: SetupState; onFinished: () =>
     setScreen('code')
   }
 
-  if (link.status === 'checking') return <Loading />
+  if (link.status === 'checking') return <PageSpinner />
 
   switch (screen) {
     case 'code':
@@ -203,7 +193,7 @@ function SetupFlow({ setup, onFinished }: { setup: SetupState; onFinished: () =>
   }
 
   // The rest is done as the administrator, through the admin routes.
-  if (session.status === 'loading') return <Loading />
+  if (session.status === 'loading') return <PageSpinner />
   if (!signedIn) return <LoginScreen forgotPassword={false} providers={false} />
 
   switch (screen) {

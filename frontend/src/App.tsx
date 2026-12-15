@@ -11,6 +11,7 @@ import {
 import { ConnectionBanner } from '@/components/connection-banner'
 import { LoginScreen } from '@eigenpost/session/login-screen'
 import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
+import { PageSpinner } from '@eigenpost/ui/components/spinner'
 import { Notifier } from '@/components/notifier'
 import { AcceptInvitationScreen } from '@/components/accept-invitation-screen'
 import { AssistantConsentScreen } from '@/components/assistant-consent-screen'
@@ -47,15 +48,6 @@ import { MessageWindow } from '@/components/message-window'
 import { CalendarProvider } from '@/components/calendar/calendar-provider'
 import { CalendarPage } from '@/components/calendar/calendar-page'
 import { ComposeOnlyWindow } from '@/components/compose-only-window'
-
-function Loading() {
-  const t = useT()
-  return (
-    <div className="flex h-app items-center justify-center">
-      <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
-    </div>
-  )
-}
 
 function AccountsError({ error }: { error: Error }) {
   const t = useT()
@@ -102,10 +94,10 @@ function MailRedirect() {
 
   if (returnTo !== null) return <Navigate to={returnTo} replace />
   // Accounts from the cache still open the mail screen when the request failed (offline).
-  if (accounts === null) return error ? <AccountsError error={error} /> : <Loading />
+  if (accounts === null) return error ? <AccountsError error={error} /> : <PageSpinner />
   if (accounts.length === 0) return <NoAccounts />
-  if (accountId === null) return <Loading />
-  if (remembered !== null && folders === null && foldersError === null) return <Loading />
+  if (accountId === null) return <PageSpinner />
+  if (remembered !== null && folders === null && foldersError === null) return <PageSpinner />
   const folder = remembered !== null && folders?.some((f) => f.name === remembered) ? remembered : 'INBOX'
   return <Navigate to={mailPath(folder)} replace />
 }
@@ -139,10 +131,10 @@ function MailEntry() {
   }, [rewriteTo, state, navigate])
 
   if (route === null) return <Navigate to="/" replace />
-  if (rewriteTo !== undefined) return <Loading />
-  if (accounts === null) return error ? <AccountsError error={error} /> : <Loading />
+  if (rewriteTo !== undefined) return <PageSpinner />
+  if (accounts === null) return error ? <AccountsError error={error} /> : <PageSpinner />
   if (accounts.length === 0) return <NoAccounts />
-  if (accountId === null) return <Loading />
+  if (accountId === null) return <PageSpinner />
   return <Mailbox accounts={accounts} accountId={accountId} route={route} />
 }
 
@@ -159,9 +151,9 @@ function ReadEntry() {
 
   if (route === null) return <Navigate to="/" replace />
   if (route.uid === null) return <Navigate to={mailPath(route.folder)} replace />
-  if (accounts === null) return error ? <AccountsError error={error} /> : <Loading />
+  if (accounts === null) return error ? <AccountsError error={error} /> : <PageSpinner />
   if (accounts.length === 0) return <NoAccounts />
-  if (accountId === null) return <Loading />
+  if (accountId === null) return <PageSpinner />
   return <MessageWindow accounts={accounts} accountId={accountId} folder={route.folder} uid={route.uid} />
 }
 
@@ -178,9 +170,9 @@ function ComposeEntry() {
 
   if (route === null) return <Navigate to="/" replace />
   if (route.draftUid === null) return <Navigate to={mailPath('INBOX')} replace />
-  if (accounts === null) return error ? <AccountsError error={error} /> : <Loading />
+  if (accounts === null) return error ? <AccountsError error={error} /> : <PageSpinner />
   if (accounts.length === 0) return <NoAccounts />
-  if (accountId === null) return <Loading />
+  if (accountId === null) return <PageSpinner />
   return <ComposeOnlyWindow accounts={accounts} accountId={accountId} draftUid={route.draftUid} />
 }
 
@@ -188,9 +180,9 @@ function ComposeEntry() {
 function CalendarEntry() {
   const { accounts, error } = useEntryAccounts()
   const accountId = useTabAccount(accounts)
-  if (accounts === null) return error ? <AccountsError error={error} /> : <Loading />
+  if (accounts === null) return error ? <AccountsError error={error} /> : <PageSpinner />
   if (accounts.length === 0) return <NoAccounts />
-  if (accountId === null) return <Loading />
+  if (accountId === null) return <PageSpinner />
   return <CalendarPage accountId={accountId} />
 }
 
