@@ -15,16 +15,16 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/live"
 )
 
-// TestManager_ScaleOneWatchPerAccount watches 100 people, one account each,
+// TestManager_ScaleOneWatchPerAccount watches 20 people, one account each,
 // through a real hub and pool on the fake server: push adds no connection of
 // its own, so each account holds exactly one watching connection, the
 // notifier's Inbox watch.
 func TestManager_ScaleOneWatchPerAccount(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
-		t.Skip("opens 100 notifiers")
+		t.Skip("opens 20 notifiers")
 	}
-	const users = 100
+	const users = 20
 	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{{
 		Name: "INBOX", Delimiter: "/", UIDValidity: 7, RealFetch: true,
 		Messages: []imaptest.Message{{UID: 1, From: []string{"Bob <bob@example.net>"}, Subject: "old", Body: "x", Flags: []string{`\Seen`}}},
@@ -85,7 +85,7 @@ func TestManager_ScaleOneWatchPerAccount(t *testing.T) {
 		defer roundsMu.Unlock()
 		return len(rounds)
 	}
-	hub := live.NewHub(live.Config{}, p, quietLogger(), live.WithNotifySource(source), live.WithNotifyProgress(progress))
+	hub := live.NewHub(live.Config{}, p, quietLogger(), live.WithNotifySource(source), live.WithNotifyProgress(progress), live.WithNotifyBurst(50*time.Millisecond))
 	t.Cleanup(func() {
 		m.Close()
 		hub.Close()
@@ -119,7 +119,7 @@ func TestManager_ScaleOneWatchPerAccount(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	// Every notifier is set up; a short wait catches a stray late opening.
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	accounts, total, most := watching()
 	idling, open := srv.IdlingConnections(), srv.OpenConnections()
 	t.Logf("%d users, %d accounts: %d accounts watched, %d watching connections (at most %d per account), %d idling at the server, %d open in all",

@@ -192,7 +192,7 @@ func (s *Session) connectLocked(ctx context.Context, cfg SessionConfig) error {
 	// since s.mu is held meanwhile.
 	var token string
 	if cfg.Token != nil {
-		tctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+		tctx, cancel := context.WithTimeout(ctx, cfg.handshakeTimeout())
 		t, err := cfg.Token(tctx)
 		cancel()
 		if err != nil {
@@ -205,9 +205,9 @@ func (s *Session) connectLocked(ctx context.Context, cfg SessionConfig) error {
 	// must finish by this deadline; s.mu is held throughout, so without it a
 	// server that accepts TCP and goes silent would hold this session (and
 	// its pool slot) for as long as it liked.
-	deadline := time.Now().Add(handshakeTimeout)
+	deadline := time.Now().Add(cfg.handshakeTimeout())
 	greeting := &greetingRecorder{}
-	client, conn, err := dialRecordingGreeting(ctx, deadline, cfg.Dial, cfg.TLSMode, cfg.Host, addr, greeting, s.unilateralHandler())
+	client, conn, err := dialRecordingGreeting(ctx, deadline, cfg.commandTimeout(), cfg.Dial, cfg.TLSMode, cfg.Host, addr, greeting, s.unilateralHandler())
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			s.logger().Info("imap: connect: dial canceled", "accountID", cfg.AccountID, "error", err)
@@ -451,7 +451,7 @@ func (s *Session) disarm(wire *setupConn) {
 // connection, so it is closed here too (a no-op then) and err is reported
 // as ErrUnavailable. noteResultLocked then marks the session broken.
 func (s *Session) commandTimedOut(client *imapclient.Client, err error) error {
-	s.logger().Warn("imap: server stopped answering; dropping the connection", "accountID", s.AccountID, "host", s.Host, "timeout", commandTimeout, "error", err)
+	s.logger().Warn("imap: server stopped answering; dropping the connection", "accountID", s.AccountID, "host", s.Host, "timeout", s.cfg.commandTimeout(), "error", err)
 	closeClient(s.logger(), client, "imap: close after command timeout", "accountID", s.AccountID)
 	return &ErrUnavailable{Err: fmt.Errorf("%w: %w", errCommandTimeout, err)}
 }
@@ -464,17 +464,32 @@ func isCtxErr(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// handshakeTimeout bounds connection setup: dial, TLS, greeting, STARTTLS,
-// LOGIN and CAPABILITY together. A variable so
-// tests can shorten it.
-var handshakeTimeout = 15 * time.Second
+// defaultHandshakeTimeout bounds connection setup: dial, TLS, greeting,
+// STARTTLS, LOGIN and CAPABILITY together.
+const defaultHandshakeTimeout = 15 * time.Second
 
-// commandTimeout bounds how long a command on an established connection
+// defaultCommandTimeout bounds how long a command on an established connection
 // may go without the server sending anything, so a silent server can't
 // hang a request: it is an inactivity limit, renewed on every read, so a large body
 // that keeps arriving is never cut off. IDLE's wait for news is exempt. A
-// variable so tests can shorten it; a session takes it when it connects.
-var commandTimeout = 30 * time.Second
+// session takes it when it connects.
+const defaultCommandTimeout = 30 * time.Second
+
+// handshakeTimeout is c.HandshakeTimeout, or the default when unset.
+func (c SessionConfig) handshakeTimeout() time.Duration {
+	if c.HandshakeTimeout > 0 {
+		return c.HandshakeTimeout
+	}
+	return defaultHandshakeTimeout
+}
+
+// commandTimeout is c.CommandTimeout, or the default when unset.
+func (c SessionConfig) commandTimeout() time.Duration {
+	if c.CommandTimeout > 0 {
+		return c.CommandTimeout
+	}
+	return defaultCommandTimeout
+}
 
 // errCommandTimeout is reported (inside ErrUnavailable) when a command on
 // an established connection got no answer within commandTimeout.
@@ -505,7 +520,7 @@ func setupErr(err error) error {
 // through the returned setupConn, which caps every I/O deadline at
 // deadline until endSetup. The caller runs LOGIN and CAPABILITY on the
 // returned client with the cap still in force, then calls endSetup.
-func dialRecordingGreeting(ctx context.Context, deadline time.Time, dial DialFunc, mode TLSMode, host, addr string, greeting *greetingRecorder, unilateral *imapclient.UnilateralDataHandler) (*imapclient.Client, *setupConn, error) {
+func dialRecordingGreeting(ctx context.Context, deadline time.Time, idle time.Duration, dial DialFunc, mode TLSMode, host, addr string, greeting *greetingRecorder, unilateral *imapclient.UnilateralDataHandler) (*imapclient.Client, *setupConn, error) {
 	dialCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 
@@ -533,7 +548,7 @@ func dialRecordingGreeting(ctx context.Context, deadline time.Time, dial DialFun
 		raw = tc
 	}
 
-	conn := &setupConn{Conn: raw, rec: greeting, idle: commandTimeout}
+	conn := &setupConn{Conn: raw, rec: greeting, idle: idle}
 	if err := conn.startSetup(deadline); err != nil {
 		return nil, nil, errors.Join(err, raw.Close())
 	}

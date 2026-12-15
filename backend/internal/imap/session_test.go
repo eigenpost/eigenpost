@@ -399,15 +399,6 @@ func silentServer(t *testing.T, greeting string) string {
 	return ln.Addr().String()
 }
 
-// shortenHandshakeTimeout sets handshakeTimeout to d for the rest of the
-// test. Tests using it must not run in parallel.
-func shortenHandshakeTimeout(t *testing.T, d time.Duration) {
-	t.Helper()
-	old := handshakeTimeout
-	handshakeTimeout = d
-	t.Cleanup(func() { handshakeTimeout = old })
-}
-
 // connectWithin runs Connect and fails the test if it has not returned
 // within limit, so a hang shows up as a failure rather than a stuck test.
 func connectWithin(ctx context.Context, t *testing.T, s *Session, cfg SessionConfig, limit time.Duration) (time.Duration, error) {
@@ -436,7 +427,7 @@ func connectWithin(ctx context.Context, t *testing.T, s *Session, cfg SessionCon
 // or no TLS handshake) must fail Connect with ErrUnavailable once the
 // handshake deadline passes, even when ctx has no deadline of its own.
 func TestSession_Connect_SilentServerTimesOut(t *testing.T) {
-	shortenHandshakeTimeout(t, 200*time.Millisecond)
+	t.Parallel()
 
 	tests := []struct {
 		name     string
@@ -451,8 +442,10 @@ func TestSession_Connect_SilentServerTimesOut(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			cfg := testSessionConfig(silentServer(t, tt.greeting))
 			cfg.TLSMode = tt.mode
+			cfg.HandshakeTimeout = 200 * time.Millisecond
 
 			s := &Session{}
 			elapsed, err := connectWithin(context.Background(), t, s, cfg, 3*time.Second)
@@ -494,14 +487,16 @@ func TestSession_Connect_CtxEndsSilentStartTLS(t *testing.T) {
 // TestSession_HandshakeDeadlineLiftedAfterConnect: the handshake deadline
 // covers only connection setup; an idle connected session outlives it.
 func TestSession_HandshakeDeadlineLiftedAfterConnect(t *testing.T) {
-	shortenHandshakeTimeout(t, 100*time.Millisecond)
+	t.Parallel()
 	srv := newFakeIMAPServer(t)
 	defer srv.Close()
 
 	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
+	cfg := testSessionConfig(srv.Addr())
+	cfg.HandshakeTimeout = 100 * time.Millisecond
+	if err := s.Connect(ctx, cfg); err != nil {
 		t.Fatalf("Connect() error = %v", err)
 	}
 	defer s.Close(context.Background())

@@ -170,6 +170,12 @@ func WithResolver(resolve Resolver) HubOption {
 	return func(h *Hub) { h.resolve = resolve }
 }
 
+// WithNotifyBurst sets how close together arrivals make one notification
+// (2 s by default); tests of other packages shorten it.
+func WithNotifyBurst(d time.Duration) HubOption {
+	return func(h *Hub) { h.notifyBurst = d }
+}
+
 // subscriberBuffer is how many events a slow stream may fall behind before
 // it is ended; it reconnects with Last-Event-ID and gets them replayed.
 const subscriberBuffer = 64
