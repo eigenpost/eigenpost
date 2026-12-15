@@ -52,7 +52,7 @@ func loadProviders(t *testing.T) []provider {
 	t.Helper()
 	names := os.Getenv("EIGENPOST_PROVIDERS")
 	if names == "" {
-		names = "GMAIL,STALWART"
+		names = "GMAIL"
 	}
 
 	var out []provider
@@ -1071,10 +1071,11 @@ func hasUID(e sseEvent, uid uint32) bool {
 }
 
 // testLiveNewMail: with the inbox stream open, mail sent from the other
-// provider arrives as a "new" event within 10 s of reaching the mailbox.
+// provider, or the account itself when only one is set, arrives as a "new"
+// event within 10 s of reaching the mailbox.
 func (h *harness) testLiveNewMail(t *testing.T) {
-	if h.recipient.name == h.p.name || h.recipient.smtp.Host == "" || !h.p.checkInbox {
-		t.Skip("needs a second provider to send from")
+	if h.recipient.smtp.Host == "" || !h.p.checkInbox {
+		t.Skip("needs SMTP to send from and an inbox that receives it")
 	}
 	stream := h.openEvents(t, "INBOX", "")
 
