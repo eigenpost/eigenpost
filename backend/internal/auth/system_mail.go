@@ -454,6 +454,15 @@ func RenderSystemMail(kind, lang string, values map[string]string, look MailLook
 	return RenderedMail{Subject: m.Subject, Text: m.Text(), HTML: html}, nil
 }
 
+// NewSystemMessage makes a message of kind in lang, a shipped language, from
+// values; ErrUnknownMailKind for a kind the webmail doesn't make.
+func NewSystemMessage(kind, lang string, values map[string]string) (SystemMessage, error) {
+	if _, ok := mailKinds[kind]; !ok {
+		return SystemMessage{}, ErrUnknownMailKind
+	}
+	return newSystemMessage(kind, lang, values), nil
+}
+
 func resetMessage(lang, link string) SystemMessage {
 	return newSystemMessage("reset", lang, map[string]string{"link": link})
 }
