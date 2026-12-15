@@ -25,7 +25,7 @@ export function contrast(a: string, b: string): number {
 export const MIN_TEXT_CONTRAST = 4.5
 
 /** An accent is used in a mode only when it stands out this much from the page, as the server decides. */
-export const MIN_ACCENT_CONTRAST = 3
+const MIN_ACCENT_CONTRAST = 3
 
 export type BrandMode = 'light' | 'dark'
 
