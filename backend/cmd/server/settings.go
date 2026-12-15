@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/access"
@@ -35,6 +37,22 @@ type systemMailer struct {
 	// domains sends mail about a domain's mailboxes from its own noreply, on
 	// the bundled server; nil without one.
 	domains *domainSender
+	// server, when set, is the bundled server, which makes and sends all of
+	// it instead.
+	server *serverMail
+}
+
+// newSystemMailer sends Eigenpost's own mail. The sender is read at each
+// send, so the admin app can set it up, change it or take it away without a
+// restart. brandFor gives the brand of the person signing in with an
+// address; store keeps the sender's password; domains sends from the bundled
+// server's domains' own noreply, nil without one.
+func newSystemMailer(cfg *config.Config, dialFor auth.DialPolicy, logger *slog.Logger, brandFor func(address string) *config.Brand, store *settings.Store, domains *domainSender) *systemMailer {
+	return &systemMailer{
+		cfg: cfg, settings: store, client: &smtp.Client{Logger: logger}, dialFor: dialFor,
+		brandLook: func(address string) auth.MailLook { return mailLook(brandFor(address)) },
+		domains:   domains,
+	}
 }
 
 // MailOn implements auth.SwitchableMailer.
@@ -48,6 +66,9 @@ func (m *systemMailer) SendSystemMail(ctx context.Context, to string, msg auth.S
 	mailbox, ok := m.cfg.SystemMailbox()
 	if !ok {
 		return auth.ErrSystemMailOff
+	}
+	if m.server != nil {
+		return m.server.send(ctx, to, msg, "")
 	}
 	if sent, err := m.sendFromDomain(ctx, mailbox, to, msg); sent {
 		return err
@@ -68,6 +89,9 @@ func (m *systemMailer) SendInvitationMail(ctx context.Context, to string, msg au
 	mailbox, ok := m.cfg.SystemMailbox()
 	if !ok {
 		return auth.ErrSystemMailOff
+	}
+	if m.server != nil {
+		return m.server.send(ctx, to, msg, "")
 	}
 	if sent, err := m.sendFromDomain(ctx, mailbox, to, msg); sent {
 		return err
@@ -109,11 +133,17 @@ func (m *systemMailer) send(ctx context.Context, sender config.SystemMail, secre
 // trialSender makes the sender the system mail test tries, before it is
 // kept. A host the operator configuration names is dialled as every send to
 // it is; any other was named by the administrator, so, as for the mail
-// server test, it may be on a private network.
-func trialSender(cfg *config.Config, dialFor auth.DialPolicy, brandFor func(address string) *config.Brand, logger *slog.Logger) api.SystemMailSenderFor {
+// server test, it may be on a private network. A sender on the bundled
+// server is tried there, as it will send.
+func trialSender(cfg *config.Config, dialFor auth.DialPolicy, brandFor func(address string) *config.Brand, logger *slog.Logger, bundled *bundledServer) api.SystemMailSenderFor {
 	client := &smtp.Client{Logger: logger}
 	return func(trial settings.SystemMailTrial) auth.SystemMailer {
 		host := trial.Mailbox.Server.Host
+		if server := bundled.serverMail(); server != nil && strings.EqualFold(host, bundled.config.SMTP.Host) {
+			if from, err := mail.ParseAddress(trial.Mailbox.From); err == nil {
+				return serverSender{mail: server, from: from.Address}
+			}
+		}
 		var dial imap.DialFunc
 		if cfg.TrustedHost(host) {
 			dial = dialFor(host)
@@ -132,6 +162,17 @@ func trialSender(cfg *config.Config, dialFor auth.DialPolicy, brandFor func(addr
 			From:      trial.Mailbox.From,
 			BrandLook: func(address string) auth.MailLook { return mailLook(brandFor(address)) },
 		}
+	}
+}
+
+// systemMailChanged hands the bundled server its System emails sender again
+// when it changes, then lets next hear of the change.
+func systemMailChanged(server *serverMail, next func(ctx context.Context, key string) bool) func(ctx context.Context, key string) bool {
+	return func(ctx context.Context, key string) bool {
+		if key == config.KeySystemMail {
+			server.handOverLooks()
+		}
+		return next(ctx, key)
 	}
 }
 
@@ -271,9 +312,9 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 	}
 	settingsHandler := d.requireUser(api.NewSettingsAdminHandlers(api.SettingsAdmin{
 		Auth: d.service, Settings: d.settings, Activity: d.activity, Test: testServer(d.logger),
-		AdminHosts: adminHosts, Changed: setupSteps(d.state, d.logger), Keys: d.keys,
+		AdminHosts: adminHosts, Changed: systemMailChanged(d.bundled.serverMail(), setupSteps(d.state, d.logger)), Keys: d.keys,
 		Discover: discoverServer(d.resolver), LookupHost: lookupHost, PublicAddresses: d.publicAddresses.Get,
-		MailTest: d.service, SenderFor: trialSender(d.cfg, d.dialFor, d.brandFor, d.logger),
+		MailTest: d.service, SenderFor: trialSender(d.cfg, d.dialFor, d.brandFor, d.logger, d.bundled),
 		Users: d.service, Access: &d.access,
 		SystemMailboxes: systemMailboxes,
 		DNSCheck:        dnsTokenCheck(d.bundled.server()), DNSWrite: dnsWriteCheck(d.bundled.server()), DNS: d.dns,

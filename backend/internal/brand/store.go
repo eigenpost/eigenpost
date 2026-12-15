@@ -121,6 +121,8 @@ type Store struct {
 	logos    map[string]servedFile
 	icons    map[string][]byte
 	favicons map[string]servedFile
+	// changed hears of the brands read again; nil for none.
+	changed func()
 }
 
 // servedFile is a stored file with its type.
@@ -217,8 +219,36 @@ func (s *Store) reload(ctx context.Context) error {
 	s.mu.Lock()
 	s.stored, s.brands, s.hosts, s.domains, s.users = stored, brands, hosts, domains, users
 	s.logos, s.icons, s.favicons = logos, icons, favicons
+	changed := s.changed
 	s.mu.Unlock()
+	if changed != nil {
+		changed()
+	}
 	return nil
+}
+
+// OnChange has f called each time the brands are read: at Open and after
+// each change. f must not wait on the Store.
+func (s *Store) OnChange(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.changed = f
+}
+
+// Given returns the brands given to mail domains, by domain, and to people,
+// by sign-in address: what system mail is made in.
+func (s *Store) Given() map[string]*config.Brand {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]*config.Brand, len(s.domains)+len(s.users))
+	for _, given := range []map[string]string{s.domains, s.users} {
+		for key, id := range given {
+			if b := s.brands[id]; b != nil {
+				out[key] = b
+			}
+		}
+	}
+	return out
 }
 
 func (s *Store) database() Rows {

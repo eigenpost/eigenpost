@@ -67,7 +67,16 @@ func runInviteCommand(args []string, stdout, stderr io.Writer) int {
 	// The invitation is sent in the invited person's brand, read once the database is open.
 	brands := brand.NewStore(cfg)
 	domainSenders := bundled.domainSender()
-	pool, service, _, _, _, ok := setupAuth(logger, keyring, resolver, append(accountAccessOptions(cfg, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders), bundled.authOptions(resolver)...)...)
+	mailer := newSystemMailer(cfg, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders)
+	// On the bundled server with its identity service, the server makes and
+	// sends the invitation, as in the server.
+	if _, _, err := bundled.identityTokens(logger, keyring); err != nil {
+		fmt.Fprintf(stderr, "%v\n", err)
+		return 1
+	}
+	bundled.useServerMail(cfg, brands.Given, logger)
+	mailer.server = bundled.serverMail()
+	pool, service, _, _, _, ok := setupAuth(logger, keyring, resolver, append(accountAccessOptions(cfg, logger, brands.BrandForPerson, mailer), bundled.authOptions(resolver)...)...)
 	if !ok {
 		fmt.Fprintln(stderr, "could not reach the database (EIGENPOST_DATABASE_URL, EIGENPOST_MASTER_KEY)")
 		return 1

@@ -197,7 +197,8 @@ func main() {
 	humanCheckLive := turnstile.NewLive(operatorSettings.HumanCheck)
 	pagePolicy := []web.Option{web.WithHumanCheck(humanCheckLive.On)}
 	domainSenders := bundled.domainSender()
-	authOpts = append(authOpts, accountAccessOptions(operatorConfig, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders)...)
+	systemMail := newSystemMailer(operatorConfig, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders)
+	authOpts = append(authOpts, accountAccessOptions(operatorConfig, logger, brands.BrandForPerson, systemMail)...)
 	authOpts = append(authOpts, bundled.authOptions(resolver)...)
 	// With the bundled server's identity service, its mailboxes sign in with
 	// tokens and keep no password; idStore gets the database below.
@@ -206,6 +207,11 @@ func main() {
 		logger.Error("could not set up the bundled mail server's identity service", "error", err)
 		os.Exit(1)
 	}
+	// With it, the bundled server makes and sends Eigenpost's own mail, in
+	// the looks and languages handed to it.
+	bundled.useServerMail(operatorConfig, brands.Given, logger)
+	systemMail.server = bundled.serverMail()
+	brands.OnChange(bundled.serverMail().handOverLooks)
 	// dataMove moves the data the webmail kept for the people on the bundled
 	// mox to it; set below, before the server starts, when there is one.
 	var dataMove *datamove.Job
@@ -282,6 +288,7 @@ func main() {
 		if idStore != nil {
 			idStore.store = store
 		}
+		bundled.serverMail().useDatabase(dbPool)
 		// Brands live in the admin app; the operator file's are copied in once.
 		if err := brands.Open(context.Background(), &brand.PostgresRows{Pool: dbPool}); err != nil {
 			logger.Error("could not read the brands; none is shown until a restart reads them", "error", err)
@@ -314,6 +321,7 @@ func main() {
 		// Push's stream for the user, ended by turning notifications off,
 		// opens again so it sees whether they are back on.
 		choicesChanged := api.AfterChange(func(userID string) {
+			bundled.serverMail().languageChanged(userID)
 			if hub != nil {
 				hub.ChoicesChanged(userID)
 			}
@@ -500,6 +508,13 @@ func main() {
 		}))
 		for _, pattern := range api.BrandAdminRoutes {
 			mux.Handle(pattern, brandAdminHandler)
+		}
+		// The brand editor's mail preview, made as the install makes mail.
+		brandMailHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewBrandMailHandlers(api.BrandMail{
+			Auth: authService, Brands: brands, Mailer: brandMail{server: bundled.serverMail(), mailer: systemMail},
+		}))
+		for _, pattern := range api.BrandMailRoutes {
+			mux.Handle(pattern, brandMailHandler)
 		}
 		providerAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewProviderAdminHandlers(api.ProviderAdmin{
 			Auth: authService, Providers: providerSettings, Webmails: operatorConfig.WebmailAddresses, Activity: activity,

@@ -29,6 +29,7 @@ administrator_required` otherwise). Without a `bundled` block, the mail routes a
 | `POST brands` | multipart: fields + optional `logo` → 201 with the brand |
 | `PUT brands/{id}` | multipart, same fields → 200; `DELETE brands/{id}` → 204 |
 | `PUT brands/{id}/assignments` | `{hosts[], domains[], users[]}` → 200 with the brand |
+| `GET brands/{id}/mail`, `POST brands/{id}/mail/preview`, `POST brands/{id}/mail/send` | The brand's system mail preview: see [system-mail.md](system-mail.md#brand-editor-preview) |
 
 | `GET providers` | `[{provider, configured, source: "dashboard"\|"file"\|"none", clientId, tenant, secretSetAt, redirectUris[], consoleUrl}]` |
 | `POST providers/{provider}/test` | `{clientId, secret, tenant, directoryId?}` → `{ok, problem: "client_id"\|"secret"\|"unreachable"\|null}` |

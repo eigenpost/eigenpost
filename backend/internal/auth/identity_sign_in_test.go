@@ -572,6 +572,10 @@ func TestIdentityReset(t *testing.T) {
 		t.Error("the server's password didn't change")
 	}
 	f.assertSession(t, f.primary(t, userID), "sid-2")
+	// The server tells bob his password changed; the webmail doesn't too.
+	if sent := mailer.all(); len(sent) != 1 || sent[0].subject != "Reset your password" {
+		t.Errorf("mailed %v, want the reset link only", sent)
+	}
 	f.store.mu.Lock()
 	defer f.store.mu.Unlock()
 	for _, s := range f.store.sessions {

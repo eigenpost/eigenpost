@@ -159,12 +159,5 @@ func (s *service) signOutHolders(ctx context.Context, log *slog.Logger, mailbox 
 }
 
 func setPasswordMessage(lang, mailbox, link string) SystemMessage {
-	values := map[string]any{"address": mailbox}
-	return SystemMessage{
-		Subject: mailText(lang, "setPassword", "subject", values),
-		Lead:    mailText(lang, "setPassword", "lead", values),
-		Button:  mailText(lang, "setPassword", "button", nil), URL: link,
-		Foot: mailText(lang, "setPassword", "foot", nil),
-		Lang: lang,
-	}
+	return newSystemMessage("setPassword", lang, map[string]string{"address": mailbox, "link": link})
 }

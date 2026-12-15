@@ -13,6 +13,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/discovery"
+	"github.com/eigenpost/webmail/backend/internal/identity"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
 	"github.com/eigenpost/webmail/backend/internal/publicaddr"
 )
@@ -22,6 +23,10 @@ import (
 type bundledServer struct {
 	config config.Bundled
 	mox    *mailadmin.Mox
+	// identity is its identity service as Eigenpost's client, and mail the
+	// system mail it makes; nil without the service.
+	identity *identity.Client
+	mail     *serverMail
 }
 
 // newBundled returns the operator file's bundled server, nil when it names none.
@@ -35,6 +40,15 @@ func newBundled(cfg *config.Config) (*bundledServer, error) {
 		return nil, fmt.Errorf("bundled server: %w", err)
 	}
 	return &bundledServer{config: b, mox: mox}, nil
+}
+
+// useServerMail has the bundled server make Eigenpost's own mail when it has
+// its identity service: in the brands brandsOf gives, by domain and address.
+func (b *bundledServer) useServerMail(cfg *config.Config, brandsOf func() map[string]*config.Brand, logger *slog.Logger) {
+	if b == nil || b.identity == nil {
+		return
+	}
+	b.mail = &serverMail{client: b.identity, cfg: cfg, brandsOf: brandsOf, imapHost: b.config.IMAP.Host, logger: logger}
 }
 
 // resolverOptions routes the bundled server's domains to it; none without one.

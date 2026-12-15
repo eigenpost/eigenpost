@@ -52,6 +52,7 @@ func (b *bundledServer) identityTokens(logger *slog.Logger, keyring *secrets.Key
 	if err != nil {
 		return nil, nil, fmt.Errorf("bundled server identity service: %w", err)
 	}
+	b.identity = client
 	store := &identityStore{keyring: keyring}
 	tokens := identity.NewTokens(client, store, identity.WithLogger(logger), identity.WithVisitor(visitor))
 	logger.Info("mailboxes on the bundled server sign in with tokens", "identity", b.config.Identity.URL, "clientId", b.config.Identity.ClientID)

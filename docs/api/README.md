@@ -30,6 +30,7 @@ the app manifest, icons) are in [pages-and-branding.md](pages-and-branding.md).
 | [access.md](access.md) | Who may sign in and who may be added: one set of rules over own domains, outside services, addresses and everything else |
 | [external-accounts.md](external-accounts.md) | Mail services outside the install (Google, Microsoft, Yahoo and others): which may sign in where, and which may be added |
 | [setup-and-settings.md](setup-and-settings.md) | Setup in the browser on first start, the settings that replace the operator file, and keys |
+| [system-mail.md](system-mail.md) | Eigenpost's own mail: its kinds, the brand editor's preview, the bundled server's system mail endpoints, and the shared vectors |
 | [moving-in.md](moving-in.md) | Copying another IMAP server's mailboxes, contacts and passwords into the bundled mail server |
 | [server-config.md](server-config.md) | The operator settings that change what the API answers, with their test vectors |
 | [errors.md](errors.md) | Every error code, its status and its fixed message |
