@@ -279,10 +279,12 @@ func (s *service) ResetPassword(ctx context.Context, req PasswordReset) error {
 		// no longer works, as after a set-password link.
 		s.signOutHolders(ctx, log, account.IMAPUsername)
 	}
-	notice := resetNoticeMessage(s.personLanguage(ctx, user.ID, user.SignInSubject()))
-	notice.Account = user.SignInSubject()
-	if err := s.mailer.SendSystemMail(ctx, user.SignInSubject(), notice); err != nil {
-		log.ErrorContext(ctx, "auth: password reset, but the notice wasn't sent", "error", err)
+	if !s.serverAlerts(account.IMAPUsername) {
+		notice := resetNoticeMessage(s.personLanguage(ctx, user.ID, user.SignInSubject()))
+		notice.Account = user.SignInSubject()
+		if err := s.mailer.SendSystemMail(ctx, user.SignInSubject(), notice); err != nil {
+			log.ErrorContext(ctx, "auth: password reset, but the notice wasn't sent", "error", err)
+		}
 	}
 	log.InfoContext(ctx, "auth: password reset")
 	return nil

@@ -318,6 +318,14 @@ func (s *service) noticeLanguage(ctx context.Context, userID string) string {
 	return s.personLanguage(ctx, userID, user.SignInSubject())
 }
 
+// serverAlerts reports whether the bundled server tells the person of the
+// mailbox at address itself that its password changed, as it does for its
+// own mailboxes when its identity service is on: then the webmail doesn't,
+// so the change mails once.
+func (s *service) serverAlerts(address string) bool {
+	return s.identity != nil && s.bundledFor(domainOf(strings.ToLower(address))) != nil
+}
+
 // WithBackground bounds work that outlives its request, such as sending a
 // reset link: it stops when ctx ends.
 func WithBackground(ctx context.Context) ServiceOption {
