@@ -62,14 +62,9 @@ All optional; the defaults suit most servers.
 
 | Name | Default | What it does |
 |---|---|---|
-| `EIGENPOST_IMAP_POOL` | `on` | Keeps signed-in IMAP connections open and reuses them across requests. `off` opens a connection per request and turns live updates off. |
 | `EIGENPOST_IMAP_POOL_PER_ACCOUNT` | `4` | Most connections one mailbox may hold at once, the one watching the open folder included. At least 2. Some providers cap connections per mailbox across all of a person's mail apps (Gmail at 15), so keep it small. |
-| `EIGENPOST_IMAP_POOL_MAX` | `200` | Most connections across all mailboxes. At the limit, the least recently used idle one closes first. |
-| `EIGENPOST_IMAP_POOL_IDLE` | `5m` | Closes a connection idle this long. A Go duration: `90s`, `5m`, `1h`. |
-| `EIGENPOST_LIVE_POLL_INTERVAL` | `60s` | How often an open folder is checked for changes on a server without IMAP IDLE. |
-| `EIGENPOST_LIVE_RECOVERY_WINDOW` | `10m` | How long missed live events are kept, so a browser that reconnects within it catches up without reloading the folder. |
 
-An invalid value in any of these stops the backend with the variable's name.
+An invalid value stops the backend with the variable's name.
 
 ### Set by the compose file or the image
 
