@@ -67,6 +67,7 @@ import {
   inboxFolderName,
   junkFolderName,
   rejectsFolder,
+  sameFolder,
 } from '@/lib/folder-role'
 import { mailPath } from '@/lib/mail-route'
 import { openMessageWindow } from '@/lib/read-window'
@@ -524,7 +525,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
    * later reports for a generation it has left. */
   function reloadStale(gens: Generations, fromSearch: boolean, rowFolders: string[]) {
     if (fromSearch) searchDispatch({ type: 'uidValidityChanged', generation: gens.search })
-    if (!fromSearch || rowFolders.some((rowFolder) => rowFolder === folder)) {
+    if (!fromSearch || rowFolders.some((rowFolder) => folder !== null && sameFolder(rowFolder, folder))) {
       listDispatch({ type: 'uidValidityChanged', generation: gens.list })
     }
   }
@@ -638,12 +639,12 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     const touched = (uid: number) => uids === undefined || uids.some(([first, last]) => uid >= first && uid <= last)
     const add = read ? ['\\Seen'] : []
     const remove = read ? [] : ['\\Seen']
-    if (grouped && changedFolder === folder) requestFirstPage()
+    if (grouped && folder !== null && sameFolder(changedFolder, folder)) requestFirstPage()
     else {
-      const keys = list.rows.filter((row) => row.folder === changedFolder && touched(row.message.uid)).map(keyOf)
+      const keys = list.rows.filter((row) => sameFolder(row.folder, changedFolder) && touched(row.message.uid)).map(keyOf)
       if (keys.length > 0) listDispatch({ type: 'flagsSet', keys, add, remove })
     }
-    const searchKeys = search.rows.filter((row) => row.folder === changedFolder && touched(row.message.uid)).map(keyOf)
+    const searchKeys = search.rows.filter((row) => sameFolder(row.folder, changedFolder) && touched(row.message.uid)).map(keyOf)
     if (searchKeys.length > 0) searchDispatch({ type: 'flagsSet', keys: searchKeys, add, remove })
     onFoldersChanged?.()
   }
@@ -702,7 +703,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     dropOn,
     uidValidityChanged: (changedFolder) => {
       const gens = currentGenerations()
-      if (changedFolder === undefined || changedFolder === folder) {
+      if (changedFolder === undefined || (folder !== null && sameFolder(changedFolder, folder))) {
         listDispatch({ type: 'uidValidityChanged', generation: gens.list })
       }
       if (isShowingSearchResults) searchDispatch({ type: 'uidValidityChanged', generation: gens.search })
@@ -813,7 +814,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
 
   // Mute is a keyword on the messages: a folder that can't keep keywords can't hold it.
   const muteUnavailableReason =
-    folders?.find((candidate) => candidate.name === folder)?.keywords === false
+    folders?.find((candidate) => folder !== null && sameFolder(candidate.name, folder))?.keywords === false
       ? t('notices.unavailable.noKeywords')
       : undefined
 
@@ -1301,7 +1302,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   const isViewingSpam = folder !== null && holdsSpam(folder, spamFolder, specialFolders)
   // The open folder as the folder list has it: its total (`exists`, kept current by live
   // events) and the snapshot Delete all takes.
-  const openFolder = folder === null ? undefined : folders?.find((candidate) => candidate.name === folder)
+  const openFolder = folder === null ? undefined : folders?.find((candidate) => sameFolder(candidate.name, folder))
   const folderTotal = openFolder?.exists
   // The header's number means what the folder list's does beside the same folder: unread mail in
   // Inbox and the person's own folders, how many drafts in Drafts, none elsewhere or when off.

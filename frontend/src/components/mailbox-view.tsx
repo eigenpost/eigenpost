@@ -45,7 +45,7 @@ import { useSession } from '@/hooks/use-session'
 import { useSignatures } from '@/hooks/use-signatures'
 import { useWarmFolders } from '@/hooks/use-warm-folders'
 import { isUidValidityChanged, setConnectionReporter, setMessageFlags } from '@/lib/api'
-import { folderGroupsConversations, folderIgnoresReadState, folderRole } from '@/lib/folder-role'
+import { folderGroupsConversations, folderIgnoresReadState, folderRole, sameFolder } from '@/lib/folder-role'
 import { loadDraft } from '@/lib/draft-loader'
 import { sidebarOpenFromCookie } from '@/lib/sidebar-state'
 import { accountProvider } from '@/lib/provider-features'
@@ -576,7 +576,7 @@ function MailboxView({
   // place, so new mail appears without a refresh and the scroll position and the
   // open message stay put. Events name messages of `selectedFolder` only, so they touch
   // the open message only when it lives there (a search result may not).
-  const openIsInFolder = selectedMessage !== null && selectedMessage.folder === selectedFolder
+  const openIsInFolder = selectedMessage !== null && sameFolder(selectedMessage.folder, selectedFolder)
   // A new-mail notification's click opens its message here, by this screen's rules.
   // Clicks come long after the render that registered: always the latest function.
   const openFromOutsideRef = useRef<MailOpener>(() => {})
@@ -598,9 +598,9 @@ function MailboxView({
       else refreshConversation()
       // A tile on a message removed elsewhere says so, as the reading pane does.
       setMessageTiles((prev) =>
-        prev.some((tile) => !tile.gone && tile.row.folder === selectedFolder && uids.includes(tile.row.message.uid))
+        prev.some((tile) => !tile.gone && sameFolder(tile.row.folder, selectedFolder) && uids.includes(tile.row.message.uid))
           ? prev.map((tile) =>
-              tile.row.folder === selectedFolder && uids.includes(tile.row.message.uid) ? { ...tile, gone: true } : tile,
+              sameFolder(tile.row.folder, selectedFolder) && uids.includes(tile.row.message.uid) ? { ...tile, gone: true } : tile,
             )
           : prev,
       )
@@ -1080,8 +1080,8 @@ function MailboxView({
     currentMessageIndex,
     orderIsSearch
       ? messageOrder.length
-      : selectedMessage !== null && selectedMessage.folder === selectedFolder && !listGroups
-        ? folders?.find((f) => f.name === selectedFolder)?.exists
+      : selectedMessage !== null && sameFolder(selectedMessage.folder, selectedFolder) && !listGroups
+        ? folders?.find((f) => sameFolder(f.name, selectedFolder))?.exists
         : undefined,
     messageOrder.length,
   )
@@ -1486,7 +1486,7 @@ function MailboxView({
           anchor={{ folder: row.folder, uid: row.message.uid, uidValidity: row.uidValidity }}
           envelope={row.message.envelope}
           memberCount={row.conversation?.count}
-          refreshKey={row.folder === selectedFolder ? conversationRefresh : 0}
+          refreshKey={sameFolder(row.folder, selectedFolder) ? conversationRefresh : 0}
           specialFolders={specialFolders}
           folders={folders}
           ownAddresses={ownAddresses}

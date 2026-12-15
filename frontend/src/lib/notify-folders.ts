@@ -20,8 +20,3 @@ export function offeredForNotifying(folder: Folder, rejects: string | null): boo
   const role = folderRole(folder.name, folder.attributes, rejects)
   return role !== 'junk' && role !== 'rejects' && role !== 'reports' && role !== 'trash' && role !== 'sent' && role !== 'drafts' && role !== 'scheduled'
 }
-
-/** The same folder: INBOX in any case, other names exactly. */
-export function sameFolder(a: string, b: string): boolean {
-  return a === b || (a.toUpperCase() === 'INBOX' && b.toUpperCase() === 'INBOX')
-}
