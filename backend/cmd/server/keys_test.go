@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/push"
 	"github.com/eigenpost/webmail/backend/internal/secrets"
 	"github.com/eigenpost/webmail/backend/internal/secrets/secretstest"
+	"github.com/eigenpost/webmail/backend/migrations"
 )
 
 // withMasterKey sets EIGENPOST_MASTER_KEY to a fresh test-only key and returns it.
@@ -161,33 +164,79 @@ func TestKeysUsage(t *testing.T) {
 	}
 }
 
+// TestSealedColumnsCoverEverySecret reads every sealed column the migrations
+// create and requires each in sealedColumns, which keys rotate re-seals, or in
+// notRotated with its reason: a column left out keeps values only the old key
+// opens, so retiring that key would make them unreadable.
 func TestSealedColumnsCoverEverySecret(t *testing.T) {
-	want := map[string]bool{
-		"mail_accounts.imap_secret_encrypted":             true,
-		"mail_accounts.smtp_secret_encrypted":             true,
-		"mail_accounts.sieve_secret_encrypted":            true,
-		"mail_accounts.provider_grant_encrypted":          true,
-		"mail_accounts.identity_refresh_encrypted":        true,
-		"two_factor_credentials.totp_secret_encrypted":    true,
-		"two_factor_credentials.pending_secret_encrypted": true,
-		"push_keys.private_key_encrypted":                 true,
-		"provider_settings.secret_sealed":                 true,
-		"operator_settings.sealed":                        true,
-		"operator_settings.invitations_sealed":            true,
-		"import_mailboxes.password_sealed":                true,
-		"calendar_links.password_encrypted":               true,
-		"acme_accounts.key_sealed":                        true,
+	notRotated := map[string]string{
+		// Its AD is the link's token hash, not a row id, and a row lives ten
+		// minutes: a link made just before a key is retired is made again.
+		"device_setup_links.profile_encrypted": "rows live ten minutes",
 	}
-	cols := sealedColumns()
-	if len(cols) != len(want) {
-		t.Fatalf("%d columns, want %d", len(cols), len(want))
+	migrated := migratedSealedColumns(t)
+	listed := make(map[string]bool)
+	for _, c := range sealedColumns() {
+		listed[c.String()] = true
+		if !migrated[c.String()] {
+			t.Errorf("sealedColumns names %s, which no migration creates", c)
+		}
 	}
-	for _, c := range cols {
-		if !want[c.String()] {
-			t.Errorf("unexpected column %s", c)
+	for c := range migrated {
+		if !listed[c] && notRotated[c] == "" {
+			t.Errorf("%s is sealed but keys rotate skips it: add it to sealedColumns, or to notRotated with the reason", c)
+		}
+	}
+	for c := range notRotated {
+		if !migrated[c] {
+			t.Errorf("notRotated names %s, which no migration creates", c)
 		}
 	}
 	if got := string(push.PrivateKeyColumn.AD("1")); got != "push_keys.private_key_encrypted:1" {
 		t.Errorf("push AD = %q", got)
 	}
+}
+
+// migratedSealedColumns returns "table.column" for every BYTEA column named
+// sealed, *_sealed or *_encrypted that the up migrations leave in place.
+func migratedSealedColumns(t *testing.T) map[string]bool {
+	t.Helper()
+	table := regexp.MustCompile(`(?i)^\s*(?:CREATE|ALTER) TABLE (?:IF NOT EXISTS )?(\w+)`)
+	column := regexp.MustCompile(`(?i)(?:^\s*|ADD COLUMN (?:IF NOT EXISTS )?)(sealed|\w+_sealed|\w+_encrypted)\s+BYTEA\b`)
+	dropTable := regexp.MustCompile(`(?i)^\s*DROP TABLE (?:IF EXISTS )?(\w+)`)
+	dropColumn := regexp.MustCompile(`(?i)DROP COLUMN (?:IF EXISTS )?(\w+)`)
+	files, err := fs.Glob(migrations.Files, "*.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[string]bool)
+	for _, name := range files { // Glob returns them sorted, so in order
+		body, err := fs.ReadFile(migrations.Files, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		current := ""
+		for _, line := range strings.Split(string(body), "\n") {
+			if m := table.FindStringSubmatch(line); m != nil {
+				current = m[1]
+			}
+			if m := dropTable.FindStringSubmatch(line); m != nil {
+				for c := range out {
+					if strings.HasPrefix(c, m[1]+".") {
+						delete(out, c)
+					}
+				}
+			}
+			if m := dropColumn.FindStringSubmatch(line); m != nil {
+				delete(out, current+"."+m[1])
+			}
+			if m := column.FindStringSubmatch(line); m != nil {
+				out[current+"."+m[1]] = true
+			}
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("no sealed column found in the migrations")
+	}
+	return out
 }
