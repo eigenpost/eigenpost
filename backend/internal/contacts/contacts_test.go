@@ -3,6 +3,7 @@ package contacts
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/emersion/go-vcard"
+	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/carddav"
 )
 
@@ -114,9 +116,12 @@ func (b *memoryBackend) ListAddressObjects(_ context.Context, _ string, _ *cardd
 func (b *memoryBackend) QueryAddressObjects(ctx context.Context, p string, _ *carddav.AddressBookQuery) ([]carddav.AddressObject, error) {
 	return b.ListAddressObjects(ctx, p, nil)
 }
-func (b *memoryBackend) PutAddressObject(_ context.Context, p string, card vcard.Card, _ *carddav.PutAddressObjectOptions) (*carddav.AddressObject, error) {
+func (b *memoryBackend) PutAddressObject(_ context.Context, p string, card vcard.Card, opts *carddav.PutAddressObjectOptions) (*carddav.AddressObject, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if _, ok := b.objects[p]; ok && opts.IfNoneMatch.IsWildcard() {
+		return nil, webdav.NewHTTPError(http.StatusPreconditionFailed, errors.New("exists"))
+	}
 	b.objects[p] = card
 	return &carddav.AddressObject{Path: p, Card: card}, nil
 }
@@ -162,5 +167,52 @@ func TestCardDAVBook(t *testing.T) {
 	}
 	if list, _ := b.List(ctx); len(list) != 1 {
 		t.Fatalf("after delete: %d contacts", len(list))
+	}
+}
+
+// A mailbox on Eigenpost's own mail server signs in with its access token, and the move adds what
+// the book hasn't got, leaving its own copies as they are.
+func TestCardDAVBookWithTokenAdd(t *testing.T) {
+	backend := &memoryBackend{objects: map[string]vcard.Card{path.Join(book, "abc.vcf"): readOne(t, phoneCard)}}
+	handler := &carddav.Handler{Backend: backend}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	ctx := context.Background()
+
+	b, err := NewCardDAVBookWithToken(ctx, server.URL+"/.well-known/carddav", "token@example.org", func(context.Context) (string, error) { return "tok", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := New("Alice Changed", []string{"alice@example.org"}, "")
+	mine.ID = "abc"
+	if added, err := b.Add(ctx, mine); err != nil || added {
+		t.Fatalf("Add over the server's card = %v, %v; want skipped", added, err)
+	}
+	if backend.objects[path.Join(book, "abc.vcf")].PreferredValue(vcard.FieldFormattedName) == "Alice Changed" {
+		t.Error("Add replaced the server's card")
+	}
+	odd := New("Carol", []string{"carol@example.net"}, "")
+	odd.ID = "a/b c"
+	if added, err := b.Add(ctx, odd); err != nil || !added {
+		t.Fatalf("Add = %v, %v", added, err)
+	}
+	list, err := b.List(ctx)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("List = %+v, %v", list, err)
+	}
+	for _, c := range list {
+		if c.Name == "Carol" && c.ID != "a/b c" {
+			t.Errorf("Carol's id = %q, want the one she was added with", c.ID)
+		}
+	}
+
+	if _, err := NewCardDAVBookWithToken(ctx, server.URL+"/.well-known/carddav", "other@example.org", func(context.Context) (string, error) { return "", errors.New("no grant") }); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("without a token: %v, want ErrUnavailable", err)
 	}
 }

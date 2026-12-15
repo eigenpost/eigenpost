@@ -2,10 +2,13 @@ package contacts
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +32,20 @@ var bookPaths sync.Map
 // NewCardDAVBook opens username's first address book at url. It follows a redirect only on the same
 // server, so the password never goes anywhere else; servers send /.well-known/carddav on that way.
 func NewCardDAVBook(ctx context.Context, url, username, password string) (*CardDAVBook, error) {
-	httpClient := webdav.HTTPClientWithBasicAuth(&http.Client{Timeout: 20 * time.Second, CheckRedirect: sameServer}, username, password)
+	return openCardDAVBook(ctx, url, username, webdav.HTTPClientWithBasicAuth(newHTTPClient(), username, password))
+}
+
+// NewCardDAVBookWithToken opens username's first address book at url, signing in with the access
+// token from token instead of a password: a mailbox on Eigenpost's own mail server.
+func NewCardDAVBookWithToken(ctx context.Context, url, username string, token func(context.Context) (string, error)) (*CardDAVBook, error) {
+	return openCardDAVBook(ctx, url, username, bearerClient{c: newHTTPClient(), token: token})
+}
+
+func newHTTPClient() statusClient {
+	return statusClient{&http.Client{Timeout: 20 * time.Second, CheckRedirect: sameServer}}
+}
+
+func openCardDAVBook(ctx context.Context, url, username string, httpClient webdav.HTTPClient) (*CardDAVBook, error) {
 	client, err := carddav.NewClient(httpClient, url)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
@@ -55,6 +71,43 @@ func NewCardDAVBook(ctx context.Context, url, username, password string) (*CardD
 	}
 	bookPaths.Store(key, books[0].Path)
 	return &CardDAVBook{client: client, book: books[0].Path}, nil
+}
+
+// statusError is an answer other than a success; go-webdav's own error type is internal.
+type statusError struct{ code int }
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("contacts: the server answered %d %s", e.code, http.StatusText(e.code))
+}
+
+// statusClient turns every answer but a success into a statusError.
+type statusClient struct{ c *http.Client }
+
+func (s statusClient) Do(req *http.Request) (*http.Response, error) {
+	resp, err := s.c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		resp.Body.Close()
+		return nil, &statusError{code: resp.StatusCode}
+	}
+	return resp, nil
+}
+
+// bearerClient signs each request with an access token instead of a password.
+type bearerClient struct {
+	c     webdav.HTTPClient
+	token func(ctx context.Context) (string, error)
+}
+
+func (b bearerClient) Do(req *http.Request) (*http.Response, error) {
+	token, err := b.token(req.Context())
+	if err != nil {
+		return nil, fmt.Errorf("contacts: no access token: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	return b.c.Do(req)
 }
 
 func sameServer(req *http.Request, via []*http.Request) error {
@@ -104,6 +157,34 @@ func (b *CardDAVBook) Save(ctx context.Context, c Contact) (Contact, error) {
 	saved, _ := FromCard(card)
 	saved.href = object.Path
 	return saved, nil
+}
+
+// Add puts c in the book unless it has it already, under the same id or another card with its UID,
+// and reports whether it did. The book's own copy is never replaced.
+func (b *CardDAVBook) Add(ctx context.Context, c Contact) (bool, error) {
+	href := path.Join(b.book, hrefName(c.ID)+".vcf")
+	_, err := b.client.PutAddressObject(ctx, href, c.Card(), &carddav.PutAddressObjectOptions{IfNoneMatch: webdav.ConditionalMatch("*")})
+	var se *statusError
+	if errors.As(err, &se) && (se.code == http.StatusPreconditionFailed || se.code == http.StatusConflict) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	return true, nil
+}
+
+// safeName is what an id may hold to name its card on the server as it is.
+var safeName = regexp.MustCompile(`^[A-Za-z0-9._:@-]{1,200}$`)
+
+// hrefName is the card's name on the server: its id, or for an id another server gave that a URL
+// can't carry as it is, a hash of it, the same each time.
+func hrefName(id string) string {
+	if safeName.MatchString(id) {
+		return id
+	}
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:16])
 }
 
 // Delete implements Book.

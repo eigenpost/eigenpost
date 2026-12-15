@@ -592,7 +592,9 @@ func main() {
 		// --- Contacts ---
 		//
 		// Per signed-in User, like trusted senders: the address book is the person's own.
-		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool)))
+		// On the bundled mox it is kept there, over CardDAV.
+		contactsOnMox := newMoxContacts(operatorConfig, store, creds, dbPool, dataMoves)
+		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool, contactsOnMox)))
 		for _, route := range []string{
 			"GET /api/v1/contacts/source", "GET /api/v1/contacts", "POST /api/v1/contacts",
 			"PUT /api/v1/contacts/{id}", "DELETE /api/v1/contacts/{id}",
@@ -904,14 +906,15 @@ func main() {
 
 		// --- Data moved to the bundled mox ---
 		//
-		// Waiting scheduled messages and trusted senders kept here before mox
-		// could keep them are handed to it, for everyone, in the background.
+		// Waiting scheduled messages, trusted senders and contacts kept here
+		// before mox could keep them are handed to it, for everyone, in the
+		// background.
 		if idTokens != nil {
 			var held datamove.Scheduled
 			if scheduler != nil {
 				held = scheduler
 			}
-			dataMove = datamove.New(dataMoves, held, trustedSenders, logger)
+			dataMove = datamove.New(dataMoves, held, trustedSenders, contactsOnMox, logger)
 			go dataMove.Run(jobs)
 		}
 

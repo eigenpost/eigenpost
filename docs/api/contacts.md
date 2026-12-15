@@ -8,6 +8,37 @@ Eigenpost's database. Every route needs the access token and acts on the caller'
 `GET /api/v1/contacts/source` → `200 {"kind": "server" | "eigenpost", "available": true}`, or with `"available": false`
 a `reason` naming why (`server_unreachable`). `eigenpost` (Eigenpost's own address book) is a stored name.
 
+### On Eigenpost's own mail server
+
+A person whose primary mailbox is on the bundled mox and signs in with tokens keeps their address book in mox, over
+CardDAV at `bundled.contacts` (default: the admin address's origin + `/dav/card/`), signed in with the mailbox's
+access token. `kind` is `server`. Phones and desktop apps reach the same address book with an app password of scope
+`calendar` or `both`.
+
+- **The move.** Their contacts kept in Eigenpost's database are copied to mox once: by a background job at start, or
+  at their first use of the address book. A card mox has already (same id, or another card with its UID) stays as mox
+  has it. The move is recorded per person (`data_moves`, kind `contacts`, with how many the database held); the
+  database rows stay, unused, for the release before this one to read.
+- **Imports.** Cards an import holds for their address go straight to mox at the next use, also after the move.
+- **Until the move.** When mox can't be reached before their contacts were moved, the address book is Eigenpost's own
+  (`kind: eigenpost`) and the move is tried again at the next use, start or sign-in. Once moved, mox is the only copy:
+  an unreachable mox is `502 contacts_unavailable`.
+- Every other server (Stalwart, Google, any IMAP host) keeps today's path, untouched.
+
+### Test vectors: where the address book is
+
+| Primary account | Moved | mox's CardDAV | `kind` | Read from |
+|---|---|---|---|---|
+| Mailbox on the bundled mox, tokens | no | reachable | `server` | mox, after copying the database's contacts |
+| Mailbox on the bundled mox, tokens | no | unreachable | `eigenpost` | the database |
+| Mailbox on the bundled mox, tokens | yes | unreachable | `server` | `502 contacts_unavailable` |
+| Google account | — | — | `eigenpost` | the database |
+| Password account, `servers` entry with `contacts` | — | — | `server` | that server, with the password |
+| Password account elsewhere | — | — | `eigenpost` | the database |
+
+Database `Bob <bob@example.com>` (id `b1`), `Carol <carol@example.org>` (id `c1`); mox already holds a card with UID
+`c1` and `Erin <erin@example.org>` → after the move mox holds Bob, its own `c1` and Erin; recorded count `2`.
+
 ## List and search
 
 `GET /api/v1/contacts?q=` →

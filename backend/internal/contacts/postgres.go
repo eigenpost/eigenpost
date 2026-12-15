@@ -79,3 +79,18 @@ func (b *PostgresBook) Delete(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+// MoveStored copies userID's contacts in pool into book on their mail server, leaving any it has
+// already as it has them, and returns how many pool holds. The rows stay.
+func MoveStored(ctx context.Context, pool *pgxpool.Pool, userID string, book *CardDAVBook) (int, error) {
+	list, err := NewPostgresBook(pool, userID).List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, c := range list {
+		if _, err := book.Add(ctx, c); err != nil {
+			return 0, err
+		}
+	}
+	return len(list), nil
+}
