@@ -91,8 +91,8 @@ func TestDataMove_Integration(t *testing.T) {
 	}
 	book, noCardDAV := r.moxBook(ctx, account)
 	if noCardDAV == nil {
-		if _, err := book.Add(ctx, contacts.New("Erin", []string{"erin@example.org"}, "")); err != nil {
-			t.Fatal(err)
+		if added, err := book.Add(ctx, contacts.New("Erin", []string{"erin@example.org"}, "")); err != nil || !added {
+			t.Fatalf("add Erin on mox: %v, %v", added, err)
 		}
 	}
 
