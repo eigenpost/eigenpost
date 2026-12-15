@@ -46,7 +46,7 @@ added, every route except the factor routes, `GET /api/v1/auth/session` and sign
 
 **Errors**:
 
-- `401 invalid_credentials`: a wrong password, an address the sign-in lists refuse, or a domain with no servers found.
+- `401 invalid_credentials`: a wrong password, an address the [access rules](access.md) refuse, or a domain with no servers found.
   One generic message; the server log says which.
 - `429 too_many_attempts`, `Retry-After: <seconds>`: the sign-in limit for this address or client is reached.
 - `403 human_check_failed`: the human check is on and the token is missing or Cloudflare refused it. Checked first,
@@ -241,7 +241,7 @@ minutes), `too_many_attempts`, `external_account_off` (adding a service an admin
 
 ### Refused users
 
-Any request from a user the sign-in lists (as loaded at start) refuse answers `401 unauthenticated` and deletes the
+Any request from a user the access rules now refuse answers `401 unauthenticated` and deletes the
 session.
 
 ### Test vectors: sign-in address
@@ -321,7 +321,7 @@ On the bundled mail server only, the person's own junk handling there.
 {"email": "alice@example.org", "password": "…"}
 ```
 
-with the servers found as at sign-in (under the add-account lists), or the full settings:
+with the servers found as at sign-in (under the access rules), or the full settings:
 
 ```json
 {
@@ -337,7 +337,7 @@ with the servers found as at sign-in (under the add-account lists), or the full 
 
 **Errors**:
 
-- `403 account_not_allowed`: the add-account lists refuse the address (checked before any connection). Mailboxes
+- `403 account_not_allowed`: the access rules refuse the address (checked before any connection). Mailboxes
   already added are not re-checked.
 - `403 external_account_off` with `service`: the address belongs to an external service an administrator turned
   off for adding ([external-accounts.md](external-accounts.md)). Checked before any connection.
@@ -646,11 +646,11 @@ Administrators only: anyone else gets `403 administrator_required`. `404 unsuppo
 
 - `GET /api/v1/admin/invitations` →
   `200 {"invitations": [{"id", "address", "recoveryAddress", "createdAt", "expiresAt", "state": "pending|accepted|expired"}], "domains": ["example.org", …]}`.
-  `domains` are the sorted literal domains of server entries with invitations enabled that the sign-in lists allow
+  `domains` are the sorted literal domains of server entries with invitations enabled that the access rules let sign in
   (wildcard entries aren't listed); empty when invitations aren't set up.
 - `POST /api/v1/admin/invitations` with `{"address", "recoveryAddress"}` → `201`. Any administrator may invite for any
   listed domain from any host. `422 invalid_address`, `409 address_taken`, `422 domain_not_allowed` (not in `domains`:
-  not on the mail server, or the sign-in lists refuse it).
+  not on the mail server, or the access rules refuse it).
 - `POST /api/v1/admin/invitations/{id}/resend` → `204`, with a new link and expiry; the old link stops working.
 - `DELETE /api/v1/admin/invitations/{id}` → `204`.
 

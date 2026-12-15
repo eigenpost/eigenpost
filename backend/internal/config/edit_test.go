@@ -47,10 +47,10 @@ func mustLoad(t *testing.T, path string) *Config {
 const commented = `# Operator configuration.
 # Second header line.
 
-# Who may sign in.
-signin:
-  allow: ["example.com"] # the main domain
-  block: ["bob@example.com"]
+# Sign-in limits.
+limits:
+  signin: {attempts: 5} # the default
+  twoFactor: {window: 1h}
 
 # Mail servers.
 servers:
@@ -138,16 +138,6 @@ func TestEditInvalidFileRefused(t *testing.T) {
 		t.Errorf("code %d, stderr %q; want the validation error", code, errOut)
 	}
 	if got := readFile(t, p); got != bad {
-		t.Errorf("file changed:\n%s", got)
-	}
-
-	// An older list key holding the wrong kind of value is refused too.
-	scalar := "signin: open\n"
-	p = writeConfig(t, scalar)
-	if code, _, _ := runCmd(t, p, "server-remove", "example.org"); code == 0 {
-		t.Error("signin: <scalar> accepted")
-	}
-	if got := readFile(t, p); got != scalar {
 		t.Errorf("file changed:\n%s", got)
 	}
 }
@@ -404,8 +394,7 @@ func TestServerRemoveStillMatched(t *testing.T) {
 }
 
 func TestServerRemoveLastEntry(t *testing.T) {
-	p := writeConfig(t, `signin:
-  allow: ["example.com"]
+	p := writeConfig(t, `trustProxy: ["172.16.0.0/12"]
 servers:
   - domains: ["example.com"]
     imap: {host: "old.example.net", port: 993, tls: "tls"}
@@ -414,7 +403,7 @@ servers:
 	if code, _, errOut := runCmd(t, p, "server-remove", "example.com"); code != 0 {
 		t.Fatalf("code %d, stderr %q", code, errOut)
 	}
-	if got, want := readFile(t, p), "signin:\n  allow: [\"example.com\"]\nservers: []\n"; got != want {
+	if got, want := readFile(t, p), "trustProxy: [\"172.16.0.0/12\"]\nservers: []\n"; got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 	if _, ok := mustLoad(t, p).ServerFor("example.com"); ok {

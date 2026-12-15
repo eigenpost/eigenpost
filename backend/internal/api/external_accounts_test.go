@@ -86,18 +86,14 @@ func TestOptionsOnTheAdminHost(t *testing.T) {
 // The options against the real rules: the contract's example.
 func TestOptionsWithPolicy(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte(`
-signin:
-  allow: ["example.org"]
-externalAccounts:
-  services:
-    microsoft: {signIn: false}
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := storedRules(t, []config.AccessRuleInput{
+		{Match: "service:google", SignIn: false, AddAccount: true},
+		{Match: "service:microsoft", SignIn: false, AddAccount: true},
+		{Match: "example.org", SignIn: true, AddAccount: true},
+		{Match: "*", SignIn: false, AddAccount: true},
+	})
 	// example.org's mail is at Google, so its rule lets Google sign in;
-	// Microsoft is refused by its rule (and by the lists).
+	// Microsoft is refused by its rule.
 	mx := &tableMX{records: map[string][]*net.MX{"example.org": {{Host: "aspmx.l.google.com.", Pref: 1}}}}
 	handler := NewAccountRecoveryHandlers(&fakeAuthService{}, false, func() []string { return []string{"google", "microsoft"} },
 		access.Evaluator{Config: cfg, Resolver: mx}, nil, nil)
@@ -115,20 +111,18 @@ externalAccounts:
 	}
 }
 
-// Lists read into rules: an allow list naming only a company domain whose MX
-// is elsewhere leaves Google out of signIn, an address at hotmail.com lets
-// Microsoft in, and a block of everything leaves both out of addAccount.
+// Rules letting in only a company domain whose MX is elsewhere leave Google
+// out of signIn, an address at hotmail.com lets Microsoft in, and adding off
+// for everyone leaves both out of addAccount.
 func TestOptionsNarrowedByLists(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte(`
-signin:
-  allow: ["example.org", "alice@hotmail.com"]
-addAccount:
-  block: ["*"]
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := storedRules(t, []config.AccessRuleInput{
+		{Match: "service:google"},
+		{Match: "service:microsoft"},
+		{Match: "example.org", SignIn: true},
+		{Match: "alice@hotmail.com", SignIn: true},
+		{Match: "*"},
+	})
 	mx := &tableMX{records: map[string][]*net.MX{"example.org": {{Host: "mail.example.org.", Pref: 10}}}}
 	handler := NewAccountRecoveryHandlers(&fakeAuthService{}, false, func() []string { return []string{"google", "microsoft"} },
 		access.Evaluator{Config: cfg, Resolver: mx}, nil, nil)
@@ -244,14 +238,7 @@ func TestProviderAddRefusedByExternalRules(t *testing.T) {
 // or connection, in both shapes.
 func TestAddAccountRefusedByExternalRules(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte(`
-externalAccounts:
-  services:
-    yahoo: {addAccount: false}
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := storedRules(t, []config.AccessRuleInput{{Match: "service:yahoo", SignIn: true}})
 	rig := newAddAccountRig(t, auth.WithAccess(access.Evaluator{Config: cfg}))
 	for name, body := range map[string]string{
 		"short shape": `{"email": "Alice@Yahoo.co.uk", "password": "hunter3"}`,

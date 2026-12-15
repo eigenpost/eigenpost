@@ -1,9 +1,8 @@
 # Who may use this webmail
 
 One set of rules decides, for every address, whether it may **sign in** to the webmail and whether it may be
-**added** as another account. It replaces reading the sign-in lists, the add-account lists and the outside
-services' rules ([external-accounts.md](external-accounts.md)) side by side: those are still read from the
-operator file and older stored values, as rules ([Older values](#older-values)).
+**added** as another account. It replaced the sign-in lists, the add-account lists and the outside services' rules
+([external-accounts.md](external-accounts.md)) of earlier releases ([Older values](#older-values)).
 
 ## The setting
 
@@ -32,7 +31,7 @@ every service in the table order of external-accounts.md, the pattern rules in t
 built-in rule not stored has both true. **`PUT`** takes any rules; a built-in rule left out takes both true.
 `400 invalid_request` with `field: "rules[i]"` for a pattern that doesn't parse, an unknown service, `own` without
 a bundled server, a pattern covering everyone other than `*` itself (`*@*`), or a `match` given twice (patterns
-compared lower-cased). `DELETE` drops the stored rules, back to [Older values](#older-values). Activity:
+compared lower-cased). `DELETE` drops the stored rules, back to the built-in rules, every use on. Activity:
 `settings.access`.
 
 ## The blocklist
@@ -197,22 +196,8 @@ Add to the above: `example.org` with `blocklist` `["bob@example.org", "example.e
 ## Older values
 
 Earlier releases decided by `signIn`, `addAccount` and `externalAccounts`, set in the operator file or stored by
-the admin app. At start, when no `access` is stored, the server reads those (the stored ones over the file's)
-into rules once and stores them as `access`; from then on only the stored `access` decides, and the three keys
-are no longer settings. Without a database the rules are read this way at each start. `DELETE access` reads them
-again the same way. The reading:
-
-- `*`: a use is on when its list's `allow` is empty (or holds an entry covering everyone) and no `block` entry
-  covers everyone;
-- `own` (with a bundled server): as if named in both `allow` lists, so a `block` entry covering everyone turns it
-  off;
-- each pattern of `allow` or `block` of either list, once, in that order: a use is on when the pattern is in that
-  list's `allow` (or the `allow` is empty), not in its `block`, and no `block` entry of that list covers everyone;
-- each service: its rule, a use on only where `*`'s is (the lists had to allow a service's address too).
-
-Read this way, `blocklist` is `[]`, and the rules decide as the lists did except where the older reading was "a
-block entry always wins" or "the lists and the service must both allow": now the more specific rule decides (an
-allowed `alice@example.org` beside a blocked `example.org`, or an allowed `example.com` hosted at Google with
-Google's sign-in off, now pass).
+the admin app; 0.14 and 0.15 read them into a stored `access` once. They are no longer read: a file that still holds
+them starts and logs each as ignored, and values an older admin app stored stay in the database unread. Without a
+stored `access`, the built-in rules serve, every use on.
 
 `GET /api/v1/admin/settings/externalAccounts/effect` is gone: nothing else decides beside the rules.

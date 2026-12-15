@@ -105,7 +105,7 @@ run of characters within its part; case doesn't matter.
 
 Who may sign in and which further mailboxes people may add is set on the admin app's Access page, not
 here. A file from an earlier release may still hold `signin`, `addAccount` and `externalAccounts`: they
-are read once, at the first start without Access rules stored, into those rules, and ignored after.
+are no longer read, and each is logged once at start as ignored.
 
 ### `assistants`
 
@@ -137,8 +137,8 @@ steps). Off unless set.
 | `providers.microsoft.clientSecretFile` | A file holding the client secret value |
 | `providers.microsoft.tenant` | `common` (default: work and personal accounts), `organizations`, `consumers`, or one tenant ID |
 
-A provider with a client ID but no readable, non-empty secret file stops start-up, naming the setting. The sign-in
-and add-account lists apply to their addresses as to any other. Read at start: restart after a change.
+A provider with a client ID but no readable, non-empty secret file stops start-up, naming the setting. The access
+rules apply to their addresses as to any other. Read at start: restart after a change.
 
 ### `servers`
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 
@@ -188,12 +187,7 @@ func TestLookupsOnlyWhenTheyCouldDecide(t *testing.T) {
 
 	// Yahoo off asks nothing either; Google off for adding asks, once, when
 	// adding.
-	e.Config = parse(t, `
-externalAccounts:
-  services:
-    yahoo: {signIn: false, addAccount: false}
-    google: {addAccount: false}
-`)
+	e = e.WithRules(rules(t, false, rule("service:yahoo", false, false), rule("service:google", true, false)))
 	if e.SignIn(ctx, "alice@yahoo.com", "") {
 		t.Error("yahoo signs in while off")
 	}
@@ -254,148 +248,6 @@ func TestKnownService(t *testing.T) {
 	}
 	if e.SignIn(ctx, "alice@example.com", "") {
 		t.Error("without the page, the address isn't Microsoft's")
-	}
-}
-
-// Older values read into rules: the lists, own and the services, and the
-// decisions that come of them match the lists' vectors for the bundled
-// server.
-func TestOlderValues(t *testing.T) {
-	bundled := `
-bundled:
-  imap: {host: "mail.example.com", port: 993, tls: "tls"}
-  smtp: {host: "mail.example.com", port: 465, tls: "tls"}
-  admin: "http://mail.example.com:1080/admin/"
-  adminPasswordFile: /dev/null
-`
-	type r struct {
-		match       string
-		signIn, add bool
-	}
-	for _, tc := range []struct {
-		name, yaml string
-		want       []r
-	}{
-		{"nothing set", ``, []r{{"*", true, true}}},
-		{"sign-in allow and block", `
-signin: {allow: ["example.com"], block: ["bob@example.com"]}
-`, []r{{"service:google", false, true}, {"example.com", true, true}, {"bob@example.com", false, true}, {"*", false, true}}},
-		{"both lists", `
-signin: {allow: ["example.com"]}
-addAccount: {allow: ["example.net"], block: ["example.com"]}
-`, []r{{"example.com", true, false}, {"example.net", false, true}, {"*", false, false}}},
-		{"block everyone", `
-signin: {block: ["*"]}
-`, []r{{"service:yahoo", false, true}, {"*", false, true}}},
-		{"allow everyone", `
-signin: {allow: ["*"], block: ["bob@example.com"]}
-`, []r{{"bob@example.com", false, true}, {"*", true, true}}},
-		{"a service", `
-externalAccounts:
-  services:
-    google: {signIn: false}
-`, []r{{"service:google", false, true}, {"*", true, true}}},
-		{"bundled", bundled + `
-signin: {allow: ["example.com"]}
-`, []r{{"own", true, true}, {"example.com", true, true}, {"*", false, true}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := parse(t, tc.yaml).AccessRules()
-			for _, w := range tc.want {
-				i := slices.IndexFunc(got, func(x config.AccessRule) bool { return x.Match == w.match })
-				if i < 0 || got[i].SignIn != w.signIn || got[i].AddAccount != w.add {
-					t.Errorf("%s: got %+v, want %+v", w.match, got, w)
-				}
-			}
-			var patterns []string
-			for _, x := range got {
-				if x.IsPattern() {
-					patterns = append(patterns, x.Match)
-				}
-			}
-			var wantPatterns []string
-			for _, w := range tc.want {
-				if w.match != "*" && w.match != "own" && !strings.HasPrefix(w.match, "service:") {
-					wantPatterns = append(wantPatterns, w.match)
-				}
-			}
-			if !slices.Equal(patterns, wantPatterns) {
-				t.Errorf("patterns %v, want %v", patterns, wantPatterns)
-			}
-			if got[len(got)-1].Match != "*" {
-				t.Errorf("* is not last: %+v", got)
-			}
-		})
-	}
-
-	// The lists' vectors for the bundled server, through the rules read
-	// from them.
-	for _, tc := range []struct {
-		block   string
-		bundled bool
-		address string
-		allowed bool
-	}{
-		{"", true, "alice@example.org", true},
-		{"", true, "Alice@Example.ORG", true},
-		{"", true, "alice@sub.example.org", false},
-		{"", true, "alice@example.net", false},
-		{"bob@example.org", true, "bob@example.org", false},
-		{"bob@example.org", true, "alice@example.org", true},
-		{"example.org", true, "alice@example.org", false},
-		{"", false, "alice@example.org", false},
-	} {
-		yaml := "signin: {allow: [\"example.com\"]"
-		if tc.block != "" {
-			yaml += ", block: [\"" + tc.block + "\"]"
-		}
-		yaml += "}\n"
-		e := Evaluator{Config: parse(t, yaml)}
-		if tc.bundled {
-			e = Evaluator{Config: parse(t, bundled+yaml), Bundled: servesExampleOrg}
-		}
-		if got := e.SignIn(context.Background(), tc.address, ""); got != tc.allowed {
-			t.Errorf("block %q, bundled %v, %s: %v, want %v", tc.block, tc.bundled, tc.address, got, tc.allowed)
-		}
-	}
-}
-
-// Read from older values, the rules decide as the lists and the services
-// did, except where a block always won or both had to allow: now the more
-// specific rule decides.
-func TestOlderValuesDecide(t *testing.T) {
-	ctx := context.Background()
-	mx := googleMX("example.com")
-	for _, tc := range []struct {
-		name, yaml, address string
-		use                 Use
-		allowed             bool
-	}{
-		{"an allow list keeps outside services out", `signin: {allow: ["example.org"]}`, "alice@gmail.com", SignIn, false},
-		{"and lets its own domain in", `signin: {allow: ["example.org"]}`, "alice@example.org", SignIn, true},
-		{"adding everything blocked", `addAccount: {block: ["*"]}`, "alice@gmail.com", Add, false},
-		{"a pattern of the other list doesn't open adding", "signin: {allow: [\"example.org\"]}\naddAccount: {block: [\"*\"]}", "alice@example.org", Add, false},
-		{"a service turned off", "externalAccounts: {services: {yahoo: {signIn: false}}}", "alice@yahoo.com", SignIn, false},
-		{"an allowed address beside a blocked domain now passes", `signin: {allow: ["alice@example.org"], block: ["example.org"]}`, "alice@example.org", SignIn, true},
-		{"its neighbour doesn't", `signin: {allow: ["alice@example.org"], block: ["example.org"]}`, "bob@example.org", SignIn, false},
-		{"an allowed domain at Google with Google off now passes", "signin: {allow: [\"example.com\"]}\nexternalAccounts: {services: {google: {signIn: false}}}", "alice@example.com", SignIn, true},
-	} {
-		e := Evaluator{Config: parse(t, tc.yaml), Resolver: mx}
-		if got := e.Decide(ctx, tc.address, tc.use, ""); got.Allowed != tc.allowed {
-			t.Errorf("%s: %s %s %v by %q, want %v", tc.name, tc.address, tc.use, got.Allowed, got.Rule.Match, tc.allowed)
-		}
-	}
-}
-
-// A stored access alone decides, over the lists.
-func TestStoredRulesDecide(t *testing.T) {
-	cfg := parse(t, "signin: {allow: [\"example.com\"]}\n")
-	stored := rules(t, false, rule("*", true, true))
-	if err := cfg.Apply(config.Overrides{Access: &stored}); err != nil {
-		t.Fatal(err)
-	}
-	if !(Evaluator{Config: cfg}).SignIn(context.Background(), "alice@example.org", "") {
-		t.Error("the lists still decide beside a stored access")
 	}
 }
 

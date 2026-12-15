@@ -146,11 +146,13 @@ func (s *Store) reload(ctx context.Context) error {
 	}
 	stored, values := map[string]Row{}, map[string]any{}
 	var o config.Overrides
-	accessKept := false
 	for _, row := range list {
-		// Kept even when it no longer passes: never replaced by older lists.
-		accessKept = accessKept || row.Key == config.KeyAccess
 		p, err := s.parse(row.Key, row.Value, true)
+		if errors.Is(err, ErrUnknownKey) {
+			// Kept by an older version, such as the sign-in lists: left in place, unread.
+			slog.Default().WarnContext(ctx, "settings: ignoring a stored setting this version no longer reads", "key", row.Key)
+			continue
+		}
 		if err != nil {
 			slog.Default().WarnContext(ctx, "settings: a stored setting no longer passes its checks; the file's serves", "key", row.Key, "error", err)
 			continue
@@ -169,33 +171,6 @@ func (s *Store) reload(ctx context.Context) error {
 		return nil
 	}
 	s.stored, s.values = stored, values
-	if accessKept || !s.file.OlderAccessSet() {
-		return nil
-	}
-	return s.keepOlderAccess(ctx, o)
-}
-
-// keepOlderAccess stores the rules read from the older lists and services'
-// rules, the file's and those older admin apps kept, as the access setting:
-// from then on only stored rules decide. o is the settings in force. Called
-// with mu held.
-func (s *Store) keepOlderAccess(ctx context.Context, o config.Overrides) error {
-	value, err := json.Marshal(accessOf(s.file.AccessRules(), nil, nil))
-	if err != nil {
-		return fmt.Errorf("settings: encode the access rules: %w", err)
-	}
-	p, err := s.parse(config.KeyAccess, value, true)
-	if err != nil {
-		return fmt.Errorf("settings: read the older lists into access rules: %w", err)
-	}
-	if err := s.rows.PutSetting(ctx, Row{Key: config.KeyAccess, Value: value}); err != nil {
-		return fmt.Errorf("settings: keep the access rules: %w", err)
-	}
-	p.apply(&o)
-	if err := s.file.Apply(o); err != nil {
-		return fmt.Errorf("settings: %w", err)
-	}
-	s.stored[config.KeyAccess], s.values[config.KeyAccess] = Row{Key: config.KeyAccess, Value: value}, p.value
 	return nil
 }
 

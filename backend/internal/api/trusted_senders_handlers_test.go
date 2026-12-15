@@ -250,7 +250,7 @@ func TestTrustedSenders_SignInListsApply(t *testing.T) {
 	t.Parallel()
 	ended := &endedSessions{}
 	enc, do := trustedSendersServer(t, newMemTrustedSenders(), AccessCheck{
-		Access:  parseLists(t, `signin: {allow: ["example.com"], block: ["alice@example.com"]}`),
+		Access:  parseLists(t, signInOnly([]string{"example.com"}, "alice@example.com")),
 		Service: ended.service(),
 	})
 	rec := do(accessTokenFor(t, enc, "user-1", "alice@example.com"), http.MethodGet, "/api/v1/trusted-senders", "")

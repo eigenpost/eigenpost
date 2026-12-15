@@ -14,10 +14,6 @@ import (
 // field left nil keeps the file's value. They are swapped whole (Apply), so
 // every reader of the Config sees a change at once, without a restart.
 type Overrides struct {
-	// SignIn, AddAccount and ExternalAccounts are what older admin apps
-	// stored, read only into the access rules until those are stored.
-	SignIn     *AccessList
-	AddAccount *AccessList
 	// Assistants replaces the switch; the rate and how long activity is
 	// kept stay the file's.
 	Assistants  *AssistantAccess
@@ -27,8 +23,6 @@ type Overrides struct {
 	AdminHosts  *[]string
 	// DNS is the DNS provider, Provider "" for none even when the file names one.
 	DNS *DNS
-	// Each service ExternalAccounts names wins over the file's for it.
-	ExternalAccounts ExternalAccounts
 	// Access is the stored rules, which alone decide who may sign in and be
 	// added. Nil reads the older lists into rules, only until the settings
 	// store keeps them.
@@ -61,8 +55,6 @@ type DomainServer struct {
 
 // The settings the admin app can set, by the name the API gives them.
 const (
-	KeySignIn      = "signIn"
-	KeyAddAccount  = "addAccount"
 	KeyAssistants  = "assistants"
 	KeyMailServers = "mailServers"
 	KeyWebmail     = "webmail"
@@ -142,7 +134,6 @@ func (o Overrides) clone() Overrides {
 		hosts := slices.Clone(*o.AdminHosts)
 		o.AdminHosts = &hosts
 	}
-	o.ExternalAccounts = o.ExternalAccounts.clone()
 	if o.Access != nil {
 		rules := slices.Clone(*o.Access)
 		o.Access = &rules
@@ -222,26 +213,6 @@ func (c *Config) FileSystemMail() (SystemMail, bool) {
 
 // FileAdminHosts is the operator file's admin app hosts.
 func (c *Config) FileAdminHosts() []string { return slices.Clone(c.adminHosts) }
-
-// NewAccessList builds lists from patterns as the file takes them. The error
-// is a *SettingError naming the entry, such as "allow[1]".
-func NewAccessList(key string, allow, block []string) (AccessList, error) {
-	var l AccessList
-	for _, part := range []struct {
-		name    string
-		entries []string
-		into    *[]Pattern
-	}{{"allow", allow, &l.allow}, {"block", block, &l.block}} {
-		for i, s := range part.entries {
-			p, err := ParsePattern(s)
-			if err != nil {
-				return AccessList{}, &SettingError{Key: key, Field: fmt.Sprintf("%s[%d]", part.name, i), Reason: err.Error()}
-			}
-			*part.into = append(*part.into, p)
-		}
-	}
-	return l, nil
-}
 
 // NewEndpoint checks one server address as the file does.
 func NewEndpoint(host string, port int, tls string) (Endpoint, error) {

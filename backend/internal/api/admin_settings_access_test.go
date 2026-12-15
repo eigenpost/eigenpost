@@ -80,16 +80,15 @@ func matches(t *testing.T, entry any) []string {
 
 const services = "service:google,service:microsoft,service:yahoo,service:icloud,service:fastmail,service:zoho,service:aol,service:gmx"
 
-// GET answers the rules in their order, built-in ones filled in; the file's
-// older lists are stored as rules at start. PUT keeps them, DELETE goes back
-// to the rules read from the older lists, stored again.
+// GET answers the rules in their order, built-in ones filled in. PUT keeps
+// them, DELETE goes back to the built-in rules.
 func TestSettingsAccessRoundTrip(t *testing.T) {
 	t.Parallel()
-	r := newAccessRig(t, bundledYAML+"signin: {allow: [\"example.com\"]}\n", "alice@example.org")
+	r := newAccessRig(t, bundledYAML, "alice@example.org")
 	_, all := r.do(t, http.MethodGet, "")
 	entry := all["access"].(map[string]any)
-	if got := strings.Join(matches(t, entry), ","); got != "own,"+services+",example.com,*" || entry["source"] != "dashboard" || entry["fileSet"] != false {
-		t.Errorf("older values: %s, source %v, fileSet %v", got, entry["source"], entry["fileSet"])
+	if got := strings.Join(matches(t, entry), ","); got != "own,"+services+",*" || entry["source"] != "default" || entry["fileSet"] != false {
+		t.Errorf("built-in rules: %s, source %v, fileSet %v", got, entry["source"], entry["fileSet"])
 	}
 
 	code, out := r.do(t, http.MethodPut, `{"rules":[
@@ -109,7 +108,7 @@ func TestSettingsAccessRoundTrip(t *testing.T) {
 	}
 
 	code, out = r.do(t, http.MethodDelete, "")
-	if code != http.StatusOK || out["source"] != "dashboard" || strings.Join(matches(t, out), ",") != "own,"+services+",example.com,*" {
+	if code != http.StatusOK || out["source"] != "default" || strings.Join(matches(t, out), ",") != "own,"+services+",*" {
 		t.Errorf("DELETE: %d %v", code, out)
 	}
 }

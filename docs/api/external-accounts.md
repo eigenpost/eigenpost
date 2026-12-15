@@ -41,9 +41,7 @@ external account.
 ## The setting
 
 Each service is a `service:<name>` rule of the [`access`](access.md) setting. The `externalAccounts` key of earlier
-releases (`{services: {<service>: {signIn, addAccount}}}`, or the earliest shape `{enabled, signIn: {mode,
-domains}, addAccount}`, read as `signIn: enabled && mode != "none"`, `addAccount: enabled && addAccount`) is read
-into those rules once, as in [access.md](access.md#older-values), and is no longer a setting.
+releases is no longer read ([access.md](access.md#older-values)).
 
 A failed MX lookup (other than "no such domain") counts as no service, so DNS trouble never shuts anyone out.
 
@@ -65,7 +63,7 @@ as the rules do for everyone ([access.md](access.md#where-it-applies)).
   `providers` but not in `addAccount`, with "Turned off by your administrator".
 - **The server enforces it** whatever the page shows:
   - password sign-in (`POST /api/v1/auth/login`) for an address of a service that may not sign in:
-    `401 invalid_credentials`, the answer the sign-in lists give;
+    `401 invalid_credentials`, the answer any refused address gets;
   - `GET /api/v1/auth/providers/{provider}/start` with `intent=signin`, and its callback, for a provider that may not
     sign in: the callback's `/login?error=invalid_credentials` (start answers `302` there too);
   - adding an account of a service with `addAccount` false: `POST /api/v1/accounts` answers `403
