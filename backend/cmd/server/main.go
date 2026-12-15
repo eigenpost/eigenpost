@@ -547,10 +547,7 @@ func main() {
 			if err != nil {
 				return nil, err
 			}
-			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return nil, errStoredPasswordRefused
-			}
-			cfg, err := imapSessionConfig(creds, dialFor, account)
+			cfg, err := mailboxConfig(creds, dialFor, account)
 			if err != nil {
 				return nil, err
 			}
@@ -638,40 +635,35 @@ func main() {
 			return api.RequireAccessToken(tokens, accessCheck)(api.RequireAccountOwnership(checkOwnership)(h))
 		}
 
-		// resolveIMAPConfig returns the caller's account and its IMAP
+		// resolveIMAPConfig returns the caller and their account's IMAP
 		// settings; shared by the request resolver and the live-events
 		// stream below. fresh forces a Store lookup instead of the account
 		// the ownership middleware put in the request context: the live
 		// stream outlives its request, so it reads current credentials.
-		resolveIMAPConfig := func(ctx context.Context, accountID string, fresh bool) (auth.User, auth.MailAccount, imap.SessionConfig, error) {
+		resolveIMAPConfig := func(ctx context.Context, accountID string, fresh bool) (auth.User, imap.SessionConfig, error) {
 			user, ok := api.UserFromContext(ctx)
 			if !ok {
-				return auth.User{}, auth.MailAccount{}, imap.SessionConfig{}, fmt.Errorf("auth: no authenticated user in request context")
+				return auth.User{}, imap.SessionConfig{}, fmt.Errorf("auth: no authenticated user in request context")
 			}
 			account, ok := requestAccount(ctx, accountID)
 			if fresh || !ok {
 				var err error
 				account, err = store.GetMailAccount(ctx, user.ID, accountID)
 				if err != nil {
-					return auth.User{}, auth.MailAccount{}, imap.SessionConfig{}, err
+					return auth.User{}, imap.SessionConfig{}, err
 				}
 			}
-			cfg, err := imapSessionConfig(creds, dialFor, account)
+			cfg, err := mailboxConfig(creds, dialFor, account)
 			if err != nil {
-				return auth.User{}, auth.MailAccount{}, imap.SessionConfig{}, err
+				return auth.User{}, imap.SessionConfig{}, err
 			}
-			return user, account, cfg, nil
+			return user, cfg, nil
 		}
 
 		resolveIMAPEngine := func(ctx context.Context, accountID string) (imap.Engine, error) {
-			user, account, cfg, err := resolveIMAPConfig(ctx, accountID, false)
+			user, cfg, err := resolveIMAPConfig(ctx, accountID, false)
 			if err != nil {
 				return nil, err
-			}
-			// The account was just read for this request: a stored password
-			// the server refused isn't sent again.
-			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return nil, errStoredPasswordRefused
 			}
 			lease, err := imapPool.Lease(ctx, user.ID, cfg)
 			if err != nil {
@@ -773,10 +765,7 @@ func main() {
 			pushManager.Start(context.Background(), hub)
 		}
 		resolveLiveConfig := func(ctx context.Context, accountID string) (string, imap.SessionConfig, error) {
-			user, account, cfg, err := resolveIMAPConfig(ctx, accountID, true)
-			if err == nil && account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return "", imap.SessionConfig{}, errStoredPasswordRefused
-			}
+			user, cfg, err := resolveIMAPConfig(ctx, accountID, true)
 			return user.ID, cfg, err
 		}
 		mux.Handle("GET /api/v1/accounts/{accountID}/events", requireAuth(api.NewEventsHandler(hub, resolveLiveConfig)))
