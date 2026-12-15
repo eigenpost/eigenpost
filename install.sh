@@ -468,6 +468,15 @@ stop_install() {
 	if [ -n "$ids" ]; then printf '%s\n' "$ids" | xargs "$ENGINE" stop >/dev/null || return 1; fi
 	compose stop >/dev/null 2>&1 || return 1
 }
+# Removes the install's containers whose service the compose file no longer names.
+remove_unnamed_services() {
+	named=$(compose config --services) || return 1
+	"$ENGINE" ps -a --filter "label=com.docker.compose.project.working_dir=$DIR" \
+		--format '{{.ID}} {{.Label "com.docker.compose.service"}}' |
+		while read -r id service; do
+			printf '%s\n' "$named" | grep -qx "$service" || "$ENGINE" rm -f "$id" >/dev/null || return 1
+		done
+}
 # The install's files from snapshot $1, keys/ too with $2 = keys (the keys go with the database). What
 # they replace goes to $REPLACED.
 put_back_files() {
@@ -580,6 +589,9 @@ undo_upgrade() {
 	if [ -z "$STARTED" ]; then
 		# Nothing new has run: only files changed, and mox reloads its own when they change back.
 		put_back_files "$SNAP" || restore_failed "putting the install's files back"
+		# A service this upgrade added may have started on its own (the resolver does); the put-back
+		# compose file doesn't name it, so it goes by its label.
+		remove_unnamed_services || restore_failed "removing services the upgrade added"
 		if ! diff -r "$SNAP/files/mox-config" "$DIR/mox/config" >/dev/null 2>&1; then
 			put_back_mox_config "$SNAP" || restore_failed "putting mox's configuration back"
 			compose restart mox >/dev/null || restore_failed "restarting mox"
@@ -1107,7 +1119,8 @@ until compose exec -T resolver unbound-control status >/dev/null 2>&1; do
 done
 if [ -n "${EIGENPOST_RESOLVER_FORWARD:-}" ]; then
 	say "mox's resolver asks $EIGENPOST_RESOLVER_FORWARD and checks no signatures"
-elif compose exec -T resolver unbound-host -r -D -t NS com. 2>&1 | grep -q '(secure)$'; then
+# -v: unbound-host marks an answer (secure) only when asked to say how it checked.
+elif compose exec -T resolver unbound-host -v -r -D -t NS com. 2>&1 | grep -q '(secure)$'; then
 	say "mox's resolver checks DNSSEC signatures"
 else
 	die "mox's DNS resolver could not look up and check com.; outbound DNS (UDP and TCP port 53) may be blocked"
