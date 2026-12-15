@@ -1,5 +1,5 @@
 /** Import mail: starting an import each way through the wizard, what the form refuses, the running job, Stop, and the passwords to set. */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, listDomains, listImports, probeImport, startImport, stopImport } from '@eigenpost/api'
@@ -429,14 +429,16 @@ describe('Import mail: the job', () => {
   })
 
   it('asks again every five seconds while the job runs, and stops once it has ended', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // The clock stands still until advanced: only setTimeout is faked.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.mocked(listImports).mockResolvedValue([job()])
     renderPage(<ImportSection />, PATH, ROUTE)
-    await screen.findByRole('table', { name: 'Mailboxes' })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByRole('table', { name: 'Mailboxes' })).toBeInTheDocument()
     expect(listImports).toHaveBeenCalledTimes(1)
     vi.mocked(listImports).mockResolvedValue([job({ state: 'finished', finishedAt: '2026-12-01T21:00:00Z' })])
-    await vi.advanceTimersByTimeAsync(5000)
-    await waitFor(() => expect(screen.getByText('Finished')).toBeInTheDocument())
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByText('Finished')).toBeInTheDocument()
     expect(listImports).toHaveBeenCalledTimes(2)
     await vi.advanceTimersByTimeAsync(15000)
     expect(listImports).toHaveBeenCalledTimes(2)

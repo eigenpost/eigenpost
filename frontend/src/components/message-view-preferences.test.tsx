@@ -175,12 +175,12 @@ describe('MessageView preferences', () => {
     mockedMoveMessage.mockResolvedValueOnce({ newUid: 501 })
     renderWith({ undoSeconds: 20 })
     await screen.findByText('Body.')
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
-    await screen.findByRole('button', { name: 'Undo' })
-    // The bottom message's timer starts in an effect.
-    await act(async () => {})
+    // The clock stands still until advanced: only setTimeout is faked.
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
 
     act(() => {
       vi.advanceTimersByTime(19_000)
