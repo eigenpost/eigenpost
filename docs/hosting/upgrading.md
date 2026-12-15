@@ -101,6 +101,21 @@ certificates (wildcards included), choose **Connect a provider**: Cloudflare, He
 DigitalOcean, deSEC, or your own DNS server over RFC 2136. **Check** tries the key before anything is saved. The
 install script takes the same with `--dns <provider>`; see [Configuration](configuration.md#dns).
 
+## To 0.16: contacts and system mail on mox
+
+0.16 goes with [Eigenpost's mox](https://github.com/eigenpost/mox) `v0.0.15.8`. Upgrade them together; if the
+[install script](server.md) set your server up, run the 0.16 script again instead. Upgrade from 0.15.
+
+When 0.16 starts, it copies the contacts of everyone on the bundled mox to their mailbox's address book; someone
+whose sign-in has run out is moved when they next use their contacts. The webmail's database keeps its copies, so
+going back to 0.15 still works. Eigenpost's own mail (reset links, invitations, codes, notices) is then made and
+sent by mox, in each brand's look.
+
+0.16 no longer reads these, and says so in its log when they are still set: `EIGENPOST_IMAP_POOL`,
+`EIGENPOST_IMAP_POOL_MAX`, `EIGENPOST_IMAP_POOL_IDLE`, `EIGENPOST_LIVE_POLL_INTERVAL`,
+`EIGENPOST_LIVE_RECOVERY_WINDOW`, and the operator file's `signin`, `addAccount` and `externalAccounts` lists.
+Since 0.14 the admin app's Access page keeps those rules; remove the old entries when convenient.
+
 ## Going back
 
 Migrations only move forward, and an older version's `migrate` refuses a database a newer one has changed,
