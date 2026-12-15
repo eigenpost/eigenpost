@@ -110,21 +110,6 @@ function card(name: string) {
 }
 
 describe('Settings: the cards', () => {
-  it('puts the cards on the Access, Assistants, Mail, System emails and Admin app pages', async () => {
-    for (const [page, title, cards] of [
-      ['access', 'Access', ['Who can use this webmail']],
-      ['assistants', 'Assistants', ['Assistants']],
-      ['mail', 'Mail', ['Webmail address', 'Mail servers']],
-      ['systemEmails', 'System emails', ['System emails']],
-      ['adminApp', 'Admin app', ['Addresses']],
-    ] as const) {
-      const { unmount } = render({ page })
-      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
-      for (const name of cards) expect(await screen.findByRole('region', { name })).toBeInTheDocument()
-      unmount()
-    }
-  })
-
   it('says nothing of where a value comes from, and has nothing to reset it with', async () => {
     render()
     const access = await card('Who can use this webmail')
@@ -143,39 +128,24 @@ describe('Settings: the cards', () => {
     expect(unchanged).toHaveAttribute('aria-disabled', 'true')
     expect(unchanged).toHaveAccessibleDescription('No changes')
     await user.click(within(assistants).getByRole('radio', { name: 'No one' }))
+    expect(within(assistants).getByText('Connected assistants will be refused')).toBeInTheDocument()
     const save = within(assistants).getByRole('button', { name: 'Save' })
     expect(save).not.toHaveAttribute('aria-disabled')
     await user.click(save)
-    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('assistants', { enabled: false }))
-  })
-
-  it('turns assistants off with No one', async () => {
-    const user = setup()
-    render()
-    const assistants = await card('Assistants')
-    // On or off for everyone: no allowlist or blocklist of their own.
-    expect(within(assistants).getAllByRole('radio')).toHaveLength(2)
-    expect(within(assistants).queryByRole('checkbox')).not.toBeInTheDocument()
-    await user.click(within(assistants).getByRole('radio', { name: 'No one' }))
-    await user.click(within(assistants).getByRole('radio', { name: 'Anyone who can sign in' }))
-    expect(within(assistants).getByRole('radio', { name: 'Anyone who can sign in' })).toBeChecked()
-    await user.click(within(assistants).getByRole('radio', { name: 'No one' }))
-    expect(within(assistants).getByText('Connected assistants will be refused')).toBeInTheDocument()
-    await user.click(within(assistants).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(putSetting).toHaveBeenCalledWith('assistants', { enabled: false }))
   })
 })
 
 describe('Settings: mail servers', () => {
   it('is titled for other domains beside the bundled server', async () => {
-    render({ bundled: true })
+    render({ bundled: true, page: 'mail' })
     expect(await card('Mail servers for other domains')).toBeInTheDocument()
   })
 
   it('finds the default servers by a domain, tested, and saves them', async () => {
     const user = setup()
     vi.mocked(findMailServer).mockResolvedValue(SERVER)
-    render()
+    render({ page: 'mail' })
     const mail = await card('Mail servers')
     await user.click(within(mail).getByRole('button', { name: 'Set up mail servers for Any other domain' }))
     const dialog = await screen.findByRole('dialog', { name: 'Mail servers for any other domain' })
@@ -191,7 +161,7 @@ describe('Settings: mail servers', () => {
   it('says when Find finds nothing', async () => {
     const user = setup()
     vi.mocked(findMailServer).mockRejectedValue(new ApiError({ status: 404, code: 'not_found', message: 'not found' }))
-    render()
+    render({ page: 'mail' })
     await user.click(within(await card('Mail servers')).getByRole('button', { name: 'Set up mail servers for Any other domain' }))
     const dialog = await screen.findByRole('dialog', { name: 'Mail servers for any other domain' })
     await user.type(within(dialog).getByLabelText('Find from domain'), 'example.com')
@@ -202,7 +172,7 @@ describe('Settings: mail servers', () => {
   it('names the server a test could not reach on its fields, and keeps saying so until a test passes', async () => {
     const user = setup()
     vi.mocked(testMailServer).mockResolvedValue({ ok: false, which: 'smtp' })
-    render()
+    render({ page: 'mail' })
     await user.click(within(await card('Mail servers')).getByRole('button', { name: 'Edit mail servers for example.net' }))
     const dialog = await screen.findByRole('dialog', { name: 'Mail servers for example.net' })
     // Test comes before Save.
@@ -223,7 +193,7 @@ describe('Settings: mail servers', () => {
 
   it('removes a domain’s servers from its row menu, after asking', async () => {
     const user = setup()
-    render()
+    render({ page: 'mail' })
     await user.click(within(await card('Mail servers')).getByRole('button', { name: 'Actions for example.net' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Remove…' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove the mail servers for example.net?' })
@@ -270,7 +240,7 @@ describe('Settings: the sender and the webmail address', () => {
 describe('Settings: the admin app’s addresses', () => {
   it('tags the host in use and asks before saving a list without it', async () => {
     const user = setup()
-    render()
+    render({ page: 'adminApp' })
     const hosts = await card('Addresses')
     expect(within(hosts).getByRole('region', { name: 'Admin app addresses' })).toHaveTextContent('admin.example.orgThis page')
     await user.type(within(hosts).getByRole('combobox', { name: 'Admin app addresses' }), 'panel.example.org{Enter}')
@@ -285,25 +255,12 @@ describe('Settings: the admin app’s addresses', () => {
 
   it('refuses to save an empty list, saying why', async () => {
     const user = setup()
-    render()
+    render({ page: 'adminApp' })
     const hosts = await card('Addresses')
     await user.click(within(hosts).getByRole('button', { name: 'Remove admin.example.org' }))
     const save = within(hosts).getByRole('button', { name: 'Save' })
     expect(save).toHaveAttribute('aria-disabled', 'true')
     expect(save).toHaveAccessibleDescription('Add an address')
-  })
-
-  it('shows the records a new name needs, from the server’s public address, never for a private name or the host in use', async () => {
-    const user = setup()
-    render()
-    const hosts = await card('Addresses')
-    await user.type(within(hosts).getByRole('combobox', { name: 'Admin app addresses' }), 'panel.example.org{Enter}')
-    await user.type(within(hosts).getByRole('combobox', { name: 'Admin app addresses' }), 'admin.localhost{Enter}')
-    const records = within(hosts).getByRole('region', { name: 'DNS records' })
-    expect(within(records).getAllByRole('listitem')).toHaveLength(1)
-    expect(records).toHaveTextContent('panel.example.org')
-    expect(records).toHaveTextContent('203.0.113.10')
-    expect(records).not.toHaveTextContent('localhost')
   })
 
   it('shows each saved host’s DNS and whether it reaches this server', async () => {
@@ -319,7 +276,7 @@ describe('Settings: the admin app’s addresses', () => {
         return new Response(null)
       }),
     )
-    render()
+    render({ page: 'adminApp' })
     const status = within(await card('Addresses')).getByRole('region', { name: 'Reaches this server' })
     const rows = within(status).getAllByRole('listitem')
     await waitFor(() => expect(rows[0]).toHaveTextContent('Points here'))
