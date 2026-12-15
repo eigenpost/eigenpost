@@ -510,7 +510,7 @@ func main() {
 		}
 		// The brand editor's mail preview, made as the install makes mail.
 		brandMailHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewBrandMailHandlers(api.BrandMail{
-			Auth: authService, Brands: brands, Mailer: brandMail{server: bundled.serverMail(), mailer: systemMail},
+			Auth: authService, Brands: brands, Mailer: brandMail{server: bundled.serverMail(), mailer: systemMail, cfg: operatorConfig},
 		}))
 		for _, pattern := range api.BrandMailRoutes {
 			mux.Handle(pattern, brandMailHandler)

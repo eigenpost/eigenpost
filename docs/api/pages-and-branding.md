@@ -173,7 +173,8 @@ Reset links, codes, confirmations and invitations are sent from `systemMail.from
   `Mail`. The address is always `systemMail.from`'s.
 - The action button uses the brand's light pair, and its dark pair in dark mode. In dark mode the page, card, border,
   code box and text use the brand's surfaces. Corners use its radius. Anything a brand doesn't set keeps the default.
-- No logo: most mail apps won't show an SVG, and embedded images can hurt delivery.
+- The brand's app icon (a PNG, never the logo) shows before the name, linked from the webmail's `/brand/icon/`, never
+  attached. With images blocked, the name still shows.
 - The language is chosen as in [preferences.md](preferences.md#system-mail).
 
 ## Installable app

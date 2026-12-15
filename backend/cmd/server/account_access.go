@@ -88,12 +88,17 @@ func mailAdminKey() (string, error) {
 	return os.Getenv("EIGENPOST_MAIL_ADMIN_KEY"), nil
 }
 
-// mailLook is what a brand changes in system mail.
-func mailLook(b *config.Brand) auth.MailLook {
+// mailLook is what a brand changes in system mail. webmail is the address the
+// mail's links use; its /brand/icon/ serves the brand's app icon to mail apps.
+func mailLook(b *config.Brand, webmail string) auth.MailLook {
 	if b == nil {
 		return auth.MailLook{}
 	}
 	look := auth.MailLook{Name: b.Name, Radius: b.Radius, CardRadius: b.Radius}
+	// Only https: mail apps load nothing else, and the bundled server refuses it.
+	if icon := webmail + b.IconURL(); b.IconURL() != "" && strings.HasPrefix(icon, "https://") && len(icon) <= 300 {
+		look.Icon = icon
+	}
 	if b.Light != nil {
 		look.ButtonColour, look.ButtonText = b.Light.Brand, b.Light.Foreground
 	}

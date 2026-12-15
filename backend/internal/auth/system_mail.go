@@ -76,7 +76,7 @@ var systemMailLayout = template.Must(template.New("mail").Parse(`<!doctype html>
 <body class="m-page" style="margin:0;padding:0;background:{{.LightPage}}">
 <table role="presentation" class="m-page" dir="{{.Dir}}" width="100%" cellpadding="0" cellspacing="0" style="background:{{.LightPage}}"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" dir="{{.Dir}}" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;text-align:start;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b">
-<tr><td class="m-text" style="text-align:start;padding:0 4px 16px;font-size:14px;font-weight:600;color:#18181b">{{.Brand}}</td></tr>
+<tr><td class="m-text" style="text-align:start;padding:0 4px 16px;font-size:14px;font-weight:600;color:#18181b">{{if .Icon}}<img src="{{.Icon}}" width="24" height="24" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:6px">&#160;&#160;<span style="vertical-align:middle">{{.Brand}}</span>{{else}}{{.Brand}}{{end}}</td></tr>
 <tr><td class="m-card" style="text-align:start;background:{{.LightCard}};border:1px solid {{.LightBorder}};border-radius:{{.CardRadius}};padding:32px">
 <h1 class="m-text" style="margin:0 0 8px;font-size:20px;line-height:28px;font-weight:600;color:#18181b">{{.Subject}}</h1>
 <p class="m-lead" style="margin:0;font-size:15px;line-height:24px;color:#3f3f46">{{.Lead}}</p>
@@ -91,7 +91,10 @@ var systemMailLayout = template.Must(template.New("mail").Parse(`<!doctype html>
 // MailLook is how a brand changes system mail. An empty field keeps the default.
 // The bundled server takes it as JSON, with these names.
 type MailLook struct {
-	Name           string `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Icon is the absolute https URL of the brand's square PNG app icon, shown
+	// before the name. Linked, never attached: with images blocked the name stays.
+	Icon           string `json:"icon,omitempty"`
 	ButtonColour   string `json:"buttonColour,omitempty"`
 	ButtonText     string `json:"buttonText,omitempty"`
 	Radius         string `json:"radius,omitempty"`
