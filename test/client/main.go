@@ -45,6 +45,7 @@ const usage = `
     client closed HOST PORT...                       fail if any port answers from outside
     client caldav HOST USER PASSWORD                 require /.well-known/caldav to lead to calendars that
                                                      answer the account's password and refuse a wrong one
+    client carddav HOST USER PASSWORD                the same for /.well-known/carddav and contacts
     client sieve-starttls HOST                       require ManageSieve on 4190 with a valid certificate
                                                      after STARTTLS
     client set-filters TOKEN JSON                    save filter rules through the webmail and make them
@@ -103,6 +104,7 @@ var commands = map[string]func([]string){
 	"expect":            cmdExpect,
 	"closed":            cmdClosed,
 	"caldav":            cmdCaldav,
+	"carddav":           cmdCarddav,
 	"sieve-starttls":    cmdSieveStartTLS,
 	"set-filters":       cmdSetFilters,
 	"set-auto-reply":    cmdSetAutoReply,

@@ -427,6 +427,37 @@ snapshot() {
 	fi
 }
 
+# After an upgrade, the images earlier versions of this install's services left behind go: each one no
+# container of the install uses and no kept snapshot can go back to. Without it every upgrade leaves a
+# full set of images on the disk.
+remove_old_images() {
+	keep=$(
+		snapshots | while IFS= read -r d; do awk '{ print $3 }' "$d/images"; done
+		"$ENGINE" ps -aq --filter "label=com.docker.compose.project.working_dir=$DIR" |
+			xargs -r "$ENGINE" inspect --format '{{.Image}}'
+	)
+	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE; do
+		ref=$(env_value "$key")
+		[ -n "$ref" ] || continue
+		repo=${ref%%@*}
+		case ${repo##*/} in *:*) repo=${repo%:*} ;; esac
+		"$ENGINE" image ls --no-trunc --format '{{.ID}} {{.Repository}}:{{.Tag}}' "$repo"
+	done | sort -u | {
+		removed=0
+		while read -r id name; do
+			if printf '%s\n' "$keep" | grep -qxF "$id"; then continue; fi
+			# A tag goes by its name, which removes the image with its last tag; an untagged one by its ID.
+			case $name in *:\<none\>) target=$id ;; *) target=$name ;; esac
+			if "$ENGINE" image rm "$target" >/dev/null 2>&1; then
+				removed=$((removed + 1))
+			else
+				say "Old image $name kept: $ENGINE could not remove it"
+			fi
+		done
+		[ "$removed" -eq 0 ] || say "Old images removed: $removed"
+	}
+}
+
 # --- Putting a snapshot back ---------------------------------------------------------------------
 
 # Each step returns 1 when it fails; restore_failed then says what is where.
@@ -1174,17 +1205,39 @@ selector_a=${dkim_a%%._domainkey.*}
 selector_b=${dkim_b%%._domainkey.*}
 
 # ManageSieve, for the webmail's filters and auto-reply: on 4190 with STARTTLS for mail apps, and plain
-# on loopback for the webmail, like its IMAP. Calendars over CalDAV: HTTPS on the public listener for
-# phones and calendar apps, plain HTTP on loopback, beside the admin interface, for the webmail.
-caldav_listener() {
-	if [ "$1" = public ]; then
-		say "${T}${T}CalDAVHTTPS:"
-		say "${T}${T}${T}Enabled: true"
-	else
-		say "${T}${T}CalDAVHTTP:"
-		say "${T}${T}${T}Enabled: true"
-		say "${T}${T}${T}Port: 1080"
-	fi
+# on loopback for the webmail, like its IMAP. Calendars over CalDAV and contacts over CardDAV: HTTPS on
+# the public listener for phones and apps, plain HTTP on loopback, beside the admin interface, for the
+# webmail.
+dav_listeners() {
+	for dav in CalDAV CardDAV; do
+		if [ "$1" = public ]; then
+			say "${T}${T}${dav}HTTPS:"
+			say "${T}${T}${T}Enabled: true"
+		else
+			say "${T}${T}${dav}HTTP:"
+			say "${T}${T}${T}Enabled: true"
+			say "${T}${T}${T}Port: 1080"
+		fi
+	done
+}
+# Installs from before contacts were on mox serve CalDAV only: each listener's CalDAV gets a CardDAV
+# beside it, on the same port, at CardDAV's own path. Reads mox.conf $1, writes the result.
+carddav_beside_caldav() {
+	awk '
+	function flush() {
+		if (head != "") {
+			print head
+			for (i = 1; i <= n; i++) if (body[i] !~ /^\t\t\tPath:/) print body[i]
+		}
+		head = ""
+		n = 0
+	}
+	head != "" && /^\t\t\t/ { body[++n] = $0; print; next }
+	{ flush() }
+	/^\t\tCalDAVHTTPS?:$/ { print; head = $0; sub(/CalDAV/, "CardDAV", head); next }
+	{ print }
+	END { flush() }
+	' "$1"
 }
 sieve_listener() {
 	say "${T}${T}ManageSieve:"
@@ -1204,8 +1257,15 @@ if [ -f "$MOXCONF/mox.conf" ]; then
 	# Older installs lack it; one the operator set either way stays as it is.
 	if ! grep -q '^LoopbackUnlimited:' "$MOXCONF/mox.conf"; then
 		loopback_unlimited >>"$MOXCONF/mox.conf"
-		LOOPBACK_ADDED=1
+		MOXCONF_CHANGED=1
 		say "mox.conf: loopback exempt from the per-IP limits"
+	fi
+	if ! grep -q "^${T}${T}CardDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf" &&
+		grep -q "^${T}${T}CalDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf"; then
+		carddav_beside_caldav "$MOXCONF/mox.conf" >"$MOXCONF/mox.conf.new"
+		mv "$MOXCONF/mox.conf.new" "$MOXCONF/mox.conf"
+		MOXCONF_CHANGED=1
+		say "mox.conf: contacts over CardDAV beside calendars"
 	fi
 else
 	{
@@ -1248,7 +1308,7 @@ else
 		sieve_listener public
 		say "${T}${T}AutoconfigHTTPS:"
 		say "${T}${T}${T}Enabled: true"
-		caldav_listener public
+		dav_listeners public
 		say "${T}${T}MTASTSHTTPS:"
 		say "${T}${T}${T}Enabled: true"
 		say "${T}${T}WebserverHTTP:"
@@ -1272,7 +1332,7 @@ else
 		say "${T}${T}${T}Enabled: true"
 		say "${T}${T}${T}Port: 1080"
 		say "${T}${T}${T}Path: /account/"
-		caldav_listener internal
+		dav_listeners internal
 		say "${T}${T}AdminHTTP:"
 		say "${T}${T}${T}Enabled: true"
 		say "${T}${T}${T}Port: 1080"
@@ -1632,7 +1692,7 @@ restart_mox() {
 	await "mox" compose exec -T mox mox config account list
 }
 # mox reads mox.conf only at start, and compose doesn't restart a mox whose image is the same.
-[ -z "${LOOPBACK_ADDED:-}" ] || restart_mox
+[ -z "${MOXCONF_CHANGED:-}" ] || restart_mox
 yaml=$DIR/config/eigenpost.yaml
 # A run interrupted below left its copy of mox.conf: that is the file as it was.
 [ ! -f "$MOXCONF/mox.conf.identity" ] || mv "$MOXCONF/mox.conf.identity" "$MOXCONF/mox.conf"
@@ -1758,6 +1818,7 @@ fi
 step "Done"
 # The upgrade went through; a later failure here would only be in what is printed.
 ARMED=
+remove_old_images
 say "Webmail:        https://$MAIL_HOST (once the records are set)"
 for host in $WEB_ADMIN_HOSTS; do say "Admin app:      https://$host"; done
 for site in $SITES; do

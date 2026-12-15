@@ -384,6 +384,7 @@ cd "$1"
 grep -q '^EIGENPOST_IDENTITY_CLIENT_SECRET=epcs_' .env
 [ "$(grep -c '^Identity:$' mox/config/mox.conf)" = 1 ]
 [ "$(grep -cx 'LoopbackUnlimited: true' mox/config/mox.conf)" = 1 ]
+[ "$(grep -cE '^		CardDAVHTTPS?:$' mox/config/mox.conf)" = 2 ]
 [ "$(grep -c '^		eigenpost-webmail:$' mox/config/mox.conf)" = 1 ]
 [ "$(grep -cxF "  identity: {url: \"http://$2:1080/identity/\", clientId: \"eigenpost-webmail\"}" config/eigenpost.yaml)" = 1 ]
 ! test -e mox/config/mox.conf.identity
@@ -545,6 +546,8 @@ client login alice@example.com "$ALICE_PASSWORD" >/dev/null
 pass "alice refused with 403 administrator_required on both admin hosts; signs in to the webmail"
 client caldav mail.example.com alice@example.com "$ALICE_PASSWORD" >/dev/null
 pass "calendars from outside: /.well-known/caldav leads to CalDAV over HTTPS, alice's password opens it, a wrong one is refused"
+client carddav mail.example.com alice@example.com "$ALICE_PASSWORD" >/dev/null
+pass "contacts from outside: /.well-known/carddav leads to CardDAV over HTTPS, alice's password opens it, a wrong one is refused"
 
 # --- 5 and 6. Mail out and in ---------------------------------------------------------------------
 
@@ -653,8 +656,20 @@ outside_rerun() {
 	refused outside "console.example.org is an admin host" --admin-host console.example.org --redirect console.example.org=https://example.net/
 	pass "a site on an admin host refused, given before or with the host"
 
-	# As an install from before loopback was exempt: the re-run adds it, once, and mox starts with it.
-	sim exec -T outside sed -i '/^LoopbackUnlimited:/d; /webmail connects from loopback/d' /opt/eigenpost/mox/config/mox.conf
+	# As an install from before loopback was exempt and contacts were on mox: the re-run adds both, once,
+	# and mox starts with them.
+	sim exec -T outside sh -c "sed -i '/^LoopbackUnlimited:/d; /webmail connects from loopback/d' /opt/eigenpost/mox/config/mox.conf &&
+		awk '/^\t\tCardDAVHTTPS?:\$/ { skip = 1; next } skip && /^\t\t\t/ { next } { skip = 0; print }' /opt/eigenpost/mox/config/mox.conf >/tmp/mox.conf &&
+		cat /tmp/mox.conf >/opt/eigenpost/mox/config/mox.conf"
+	[ "$(sim exec -T outside grep -cE '^		CardDAVHTTPS?:$' /opt/eigenpost/mox/config/mox.conf)" = 0 ] ||
+		die "the test could not take CardDAV out of mox.conf"
+	# An image an earlier version left: the re-run, an upgrade, removes it and keeps the ones in use.
+	sim exec -T outside sh -s <<'EOF' || die "could not make an old webmail image on outside"
+set -e
+img=$(sed -n 's/^WEBMAIL_IMAGE=//p' /opt/eigenpost/.env)
+repo=${img%%@*}
+printf 'FROM %s\nLABEL eigenpost.test=old\n' "$img" | docker build -q -t "${repo%:*}:0.0.1-old" - >/dev/null
+EOF
 	log "Running the unattended install again with one more admin host and sites"
 	install outside 2 "$SIM_NET.10" --admin-host console.example.org \
 		--redirect www.example.org=https://example.net/welcome --redirect old.example.org=https://example.org/
@@ -662,6 +677,19 @@ outside_rerun() {
 		die "the re-run did not exempt loopback in an older mox.conf"
 	[ "$(sim exec -T outside grep -cx 'LoopbackUnlimited: true' /opt/eigenpost/mox/config/mox.conf)" = 1 ] ||
 		die "the re-run's mox.conf does not exempt loopback once"
+	grep -q '^Old images removed: 1$' "$WORK/outside-2.log" || die "the re-run did not say it removed the old image"
+	sim exec -T outside sh -s <<'EOF' || die "the re-run did not remove only the old webmail image"
+set -e
+img=$(sed -n 's/^WEBMAIL_IMAGE=//p' /opt/eigenpost/.env)
+repo=${img%%@*}
+if docker image inspect "${repo%:*}:0.0.1-old" >/dev/null 2>&1; then exit 1; fi
+docker image inspect "$img" >/dev/null
+EOF
+	grep -q '^mox.conf: contacts over CardDAV beside calendars$' "$WORK/outside-2.log" ||
+		die "the re-run did not add CardDAV to an older mox.conf"
+	[ "$(sim exec -T outside grep -cE '^		CardDAVHTTPS?:$' /opt/eigenpost/mox/config/mox.conf)" = 2 ] ||
+		die "the re-run's mox.conf does not have CardDAV on both listeners once"
+	client carddav mail.example.org bob@example.org "$BOB_PASSWORD" >/dev/null
 	sim exec -T outside grep -qF '"console.example.org"' /opt/eigenpost/config/eigenpost.yaml ||
 		die "the new admin host is not in eigenpost.yaml"
 	grep -q '^Password: *unchanged' "$WORK/outside-2.log" || die "adding an admin host changed the password"
