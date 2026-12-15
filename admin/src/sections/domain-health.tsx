@@ -1,9 +1,9 @@
 /**
- * A domain's DNS health as a list of things to fix: each failing area in one plain line, the records
- * that fix it right under it, ready to copy, and the mail server's own text folded behind Details.
- * What passed folds into one line; every record the domain needs is under All records, each marked by
- * how its area's check went. With a DNS provider connected, the records come from its zone instead, each
- * published, wrong, missing or manual, with Fix and Fix all. Either way the zone's records download as a zone file.
+ * A domain's DNS health as a list of things to fix: each failing area in one plain line and the mail
+ * server's own text folded behind Details; what passed folds into one line. Its records are its DNS tab's:
+ * every record the domain needs, each marked by how its area's check went. With a DNS provider connected,
+ * the records come from its zone instead, each published, wrong, missing or manual, with Fix and Fix all.
+ * Either way the zone's records download as a zone file.
  */
 import { useCallback, useState, type ReactNode } from 'react'
 import { DownloadIcon } from 'lucide-react'
@@ -86,16 +86,9 @@ function PanelSkeleton({ rows }: { rows: number }) {
   )
 }
 
-/** The checks first, then every record. */
-export function DomainHealth({ domain, state, status }: { domain: string; state: CheckState; status?: ReactNode }) {
+/** The checks, what fails first. */
+export function DomainHealth({ state, status }: { state: CheckState; status?: ReactNode }) {
   const t = useT()
-  const load = useCallback(() => getDomainRecords(domain), [domain])
-  const records = useAdminLoad(load)
-  const loadDns = useCallback(() => getDomainDns(domain), [domain])
-  const dns = useAdminLoad(loadDns)
-  // Until the provider's answer is in, it isn't known which list shows.
-  const dnsSettled = dns.data !== null || dns.error !== null
-  const lines = (records.data?.records ?? []).map((line) => parseRecordLine(line, domain)).filter((line) => line !== null)
   const checks = state.data?.checks ?? []
   const checking = state.checking
   // Skeletons only while there is no result at all yet.
@@ -110,39 +103,53 @@ export function DomainHealth({ domain, state, status }: { domain: string; state:
   const okCount = checks.length - problems.length
 
   return (
-    <>
-      <section className="flex flex-col gap-3" aria-labelledby="domain-checks" aria-busy={checking}>
-        <SectionHeading
-          id="domain-checks"
-          title={t('admin.health.title')}
-          count={checks.length > 0 ? t('admin.health.passedOf', { passed: formatCount(okCount), total: formatCount(checks.length) }) : undefined}
-        >
-          {status}
-        </SectionHeading>
-        {state.error !== null && <Notice tone="danger">{adminErrorText(state.error, 'admin.records.checkFailed')}</Notice>}
-        {nothingYet && checking && state.error === null && <PanelSkeleton rows={3} />}
-        {checks.length > 0 && (
-          <ul className={`${FRAME} flex flex-col divide-y`}>
-            {[...problems, ...warnings].map((check) => (
-              <CheckRow key={check.area} check={check} lines={lines.filter((line): line is Extract<RecordLine, { kind: 'record' }> => line.kind === 'record' && line.area === check.area)} />
-            ))}
-            {passed.length > 0 && (
-              <li className="px-3 py-2">
-                <Disclosure label={t('admin.health.passed', { count: passed.length })}>
-                  <ul className="flex flex-wrap gap-1.5 pb-1">
-                    {passed.map((check) => (
-                      <li key={check.area}>
-                        <StatusBadge tone="good">{areaName(check.area, t)}</StatusBadge>
-                      </li>
-                    ))}
-                  </ul>
-                </Disclosure>
-              </li>
-            )}
-          </ul>
-        )}
-      </section>
+    <section className="flex flex-col gap-3" aria-labelledby="domain-checks" aria-busy={checking}>
+      <SectionHeading
+        id="domain-checks"
+        title={t('admin.health.title')}
+        count={checks.length > 0 ? t('admin.health.passedOf', { passed: formatCount(okCount), total: formatCount(checks.length) }) : undefined}
+      >
+        {status}
+      </SectionHeading>
+      {state.error !== null && <Notice tone="danger">{adminErrorText(state.error, 'admin.records.checkFailed')}</Notice>}
+      {nothingYet && checking && state.error === null && <PanelSkeleton rows={3} />}
+      {checks.length > 0 && (
+        <ul className={`${FRAME} flex flex-col divide-y`}>
+          {[...problems, ...warnings].map((check) => (
+            <CheckRow key={check.area} check={check} />
+          ))}
+          {passed.length > 0 && (
+            <li className="px-3 py-2">
+              <Disclosure label={t('admin.health.passed', { count: passed.length })}>
+                <ul className="flex flex-wrap gap-1.5 pb-1">
+                  {passed.map((check) => (
+                    <li key={check.area}>
+                      <StatusBadge tone="good">{areaName(check.area, t)}</StatusBadge>
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  )
+}
 
+/** Every record the domain needs: from the DNS provider's zone with Fix when one is connected, else to copy by hand. */
+export function DomainRecords({ domain, checks }: { domain: string; checks: DomainCheck[] }) {
+  const t = useT()
+  const load = useCallback(() => getDomainRecords(domain), [domain])
+  const records = useAdminLoad(load)
+  const loadDns = useCallback(() => getDomainDns(domain), [domain])
+  const dns = useAdminLoad(loadDns)
+  // Until the provider's answer is in, it isn't known which list shows.
+  const dnsSettled = dns.data !== null || dns.error !== null
+  const lines = (records.data?.records ?? []).map((line) => parseRecordLine(line, domain)).filter((line) => line !== null)
+
+  return (
+    <>
       {dns.data !== null && <ProviderRecords key={`${domain}-${dns.loadedAt?.getTime()}`} domain={domain} loaded={dns.data} />}
       {dns.data === null && (
         <section className="flex flex-col gap-3" aria-labelledby="domain-records">
@@ -175,11 +182,7 @@ export function DomainHealth({ domain, state, status }: { domain: string; state:
             </Notice>
           )}
           {(!dnsSettled || (records.data === null && records.error === null)) && <PanelSkeleton rows={1} />}
-          {dnsSettled && records.data !== null && (
-            <Disclosure label={t('admin.records.all', { count: lines.filter((line) => line.kind === 'record').length })}>
-              <RecordTable lines={lines} checks={checks} />
-            </Disclosure>
-          )}
+          {dnsSettled && records.data !== null && <RecordTable lines={lines} checks={checks} />}
         </section>
       )}
     </>
@@ -218,7 +221,7 @@ export function ZoneFileButton({ zone, disabled = false, label }: { zone: string
   )
 }
 
-function CheckRow({ check, lines }: { check: DomainCheck; lines: Array<Extract<RecordLine, { kind: 'record' }>> }) {
+function CheckRow({ check }: { check: DomainCheck }) {
   const t = useT()
   const bad = failing(check)
   const required = REQUIRED.has(check.area)
@@ -232,7 +235,6 @@ function CheckRow({ check, lines }: { check: DomainCheck; lines: Array<Extract<R
         <StatusBadge tone={tone}>{word}</StatusBadge>
         <span className="min-w-0 flex-1 text-sm">{problemLine(check, t)}</span>
       </div>
-      {lines.length > 0 && <RecordList lines={lines} />}
       {serverText.length > 0 && (
         <Disclosure label={t('admin.health.details')}>
           <div className="flex flex-col gap-2 rounded-md bg-muted/50 p-2.5">
@@ -250,7 +252,7 @@ function CheckRow({ check, lines }: { check: DomainCheck; lines: Array<Extract<R
 
 const RECORD_COLUMNS = '@3xl:grid-cols-[3.5rem_minmax(0,2fr)_minmax(0,3fr)]'
 
-/** Records to copy into the DNS host's form: a failing area's here, an admin host's in setup and Settings. */
+/** Records to copy into the DNS host's form: a signing key's, and an admin host's in setup and Settings. */
 export function RecordList({ lines }: { lines: Array<Extract<RecordLine, { kind: 'record' }>> }) {
   return (
     <ul className="flex flex-col gap-1">
