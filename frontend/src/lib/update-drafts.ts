@@ -3,6 +3,7 @@
  * composes saves them, and names the drafts the mail screen should reopen after the reload.
  */
 import { useEffect, useRef } from 'react'
+import { inSession, readStoredJson, writeStored } from '@/lib/stored'
 
 export type SavedForUpdate = { saved: true; reopen: number[] } | { saved: false }
 
@@ -41,25 +42,13 @@ const REOPEN_KEY = 'eigenpost-reopen-drafts'
 /** Remembers the drafts to reopen across the reload. Storage can be refused (private modes); the
  * drafts are saved either way and stay in Drafts. */
 export function writeReopenDrafts(uids: number[]) {
-  try {
-    if (uids.length === 0) sessionStorage.removeItem(REOPEN_KEY)
-    else sessionStorage.setItem(REOPEN_KEY, JSON.stringify(uids))
-  } catch (err) {
-    console.warn('The drafts to reopen after the update were not kept', err)
-  }
+  writeStored(inSession, REOPEN_KEY, uids.length === 0 ? null : JSON.stringify(uids))
 }
 
 /** The drafts to reopen after an update, read once: the key goes, so a later reload opens nothing. */
 export function takeReopenDrafts(): number[] {
-  try {
-    const stored = sessionStorage.getItem(REOPEN_KEY)
-    sessionStorage.removeItem(REOPEN_KEY)
-    if (stored === null) return []
-    const parsed: unknown = JSON.parse(stored)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((uid): uid is number => typeof uid === 'number' && Number.isInteger(uid) && uid > 0)
-  } catch (err) {
-    console.warn('The drafts to reopen after the update could not be read', err)
-    return []
-  }
+  const parsed = readStoredJson(inSession, REOPEN_KEY)
+  writeStored(inSession, REOPEN_KEY, null)
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter((uid): uid is number => typeof uid === 'number' && Number.isInteger(uid) && uid > 0)
 }
