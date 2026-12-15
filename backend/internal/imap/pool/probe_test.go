@@ -137,13 +137,13 @@ func TestEarlyProbe_StallsShareOneProbe(t *testing.T) {
 	a, b := mustLease(t, ctx, p, cfg), mustLease(t, ctx, p, cfg)
 	defer a.Close(ctx)
 	defer b.Close(ctx)
-	// The probe's NOOP is held long enough that the second stall, however
-	// late a loaded machine starts its LIST, comes while the probe runs.
-	srv.SetCommandDelay("LIST", 2500*time.Millisecond)
-	srv.SetCommandDelay("NOOP", 1500*time.Millisecond)
+	// The second request starts once the first one's probe has sent its
+	// NOOP, which is held three times longer than the second takes to stall.
+	srv.SetCommandDelay("LIST", time.Second)
+	srv.SetCommandDelay("NOOP", 3*time.Second)
 
 	var wg sync.WaitGroup
-	for _, l := range []*Lease{a, b} {
+	list := func(l *Lease) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -152,6 +152,11 @@ func TestEarlyProbe_StallsShareOneProbe(t *testing.T) {
 			}
 		}()
 	}
+	list(a)
+	if !waitFor(func() bool { return srv.CountCommand("NOOP") == 1 }) {
+		t.Fatal("the first stall started no probe")
+	}
+	list(b)
 	wg.Wait()
 	if n := srv.CountCommand("NOOP"); n != 1 {
 		t.Fatalf("probe NOOPs = %d for two stalls at once, want 1", n)

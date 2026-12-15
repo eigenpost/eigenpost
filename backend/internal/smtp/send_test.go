@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
+	"github.com/eigenpost/webmail/backend/internal/leakcheck"
 )
 
 // TestConnect_HappyPath proves connect() succeeds against a well-behaved
@@ -134,11 +134,11 @@ func TestConnect_CancellationDuringAuth(t *testing.T) {
 }
 
 // TestConnect_Cancellation_NoGoroutineLeak drives a hung-AUTH cancellation
-// scenario and confirms the goroutine count returns to (approximately)
-// baseline afterward, guarding against a broken cancellation wrapper
-// leaking the goroutine started in awaitCancelable.
+// scenario and confirms none of the goroutines it starts outlives it,
+// guarding against a broken cancellation wrapper leaking the goroutine
+// started in awaitCancelable.
 func TestConnect_Cancellation_NoGoroutineLeak(t *testing.T) {
-	baseline := goroutineCountSettled(t)
+	before := leakcheck.Running()
 
 	func() {
 		srv := newFakeSMTPServer(t, withHangCommand("AUTH"))
@@ -150,37 +150,7 @@ func TestConnect_Cancellation_NoGoroutineLeak(t *testing.T) {
 		_, _ = connect(ctx, testSMTPConfig(srv.Addr()))
 	}()
 
-	after := goroutineCountSettled(t)
-
-	// Allow a little slack for test-runtime/background noise, but a genuine
-	// leak (one goroutine per cancellation left stuck on a closed conn)
-	// would show up as a persistent, larger delta than this.
-	const slack = 3
-	if after > baseline+slack {
-		t.Fatalf("goroutine count after cancellation = %d, baseline = %d (delta %d exceeds slack %d): possible goroutine leak",
-			after, baseline, after-baseline, slack)
-	}
-}
-
-// goroutineCountSettled polls runtime.NumGoroutine() briefly to let
-// recently-finished background goroutines actually exit (GC/scheduler
-// timing) before returning a stable reading, reducing test flakiness.
-func goroutineCountSettled(t *testing.T) int {
-	t.Helper()
-
-	runtime.Gosched()
-	last := runtime.NumGoroutine()
-	for i := 0; i < 20; i++ {
-		time.Sleep(10 * time.Millisecond)
-		runtime.GC()
-		runtime.Gosched()
-		current := runtime.NumGoroutine()
-		if current == last {
-			return current
-		}
-		last = current
-	}
-	return last
+	leakcheck.Check(t, before)
 }
 
 // TestSend_FullAccept proves that when every recipient is accepted by the
@@ -552,7 +522,7 @@ func TestSendData_WriteFailureNeverEndsData(t *testing.T) {
 // RCPT TO leaves no goroutine behind (an earlier pipe writer stayed blocked
 // forever holding the composed message).
 func TestSend_RejectedRecipientLeavesNoGoroutine(t *testing.T) {
-	baseline := goroutineCountSettled(t)
+	before := leakcheck.Running()
 
 	func() {
 		srv := newFakeSMTPServer(t, withRecipientOutcome(map[string]string{
@@ -578,15 +548,7 @@ func TestSend_RejectedRecipientLeavesNoGoroutine(t *testing.T) {
 		}
 	}()
 
-	deadline := time.Now().Add(2 * time.Second)
-	after := goroutineCountSettled(t)
-	for after > baseline && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-		after = goroutineCountSettled(t)
-	}
-	if after > baseline {
-		t.Fatalf("goroutines after Send = %d, baseline = %d: %d leaked", after, baseline, after-baseline)
-	}
+	leakcheck.Check(t, before)
 }
 
 // silentServer accepts TCP connections and never writes a byte: the
