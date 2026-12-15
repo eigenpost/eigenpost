@@ -121,6 +121,14 @@ describe('a list reply with a new UIDVALIDITY', () => {
   })
 })
 
+describe('the inbox', () => {
+  it('keeps one first page whatever case names it, its rows under the name read', async () => {
+    await saveFirstPage('a1', 'Inbox', 'conversations', 7, [{ folder: 'Inbox', message: { uid: 5 } }] as unknown as ListRow[])
+    const page = await readFirstPage('a1', 'INBOX', 'conversations')
+    expect(page?.rows.map((row) => `${row.folder}:${row.message.uid}`)).toEqual(['INBOX:5'])
+  })
+})
+
 describe('eviction', () => {
   it('past the limit, deletes the oldest-read messages until under the target', async () => {
     const now = vi.spyOn(Date, 'now')
