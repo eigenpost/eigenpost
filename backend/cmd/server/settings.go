@@ -50,8 +50,10 @@ type systemMailer struct {
 func newSystemMailer(cfg *config.Config, dialFor auth.DialPolicy, logger *slog.Logger, brandFor func(address string) *config.Brand, store *settings.Store, domains *domainSender) *systemMailer {
 	return &systemMailer{
 		cfg: cfg, settings: store, client: &smtp.Client{Logger: logger}, dialFor: dialFor,
-		brandLook: func(address string) auth.MailLook { return mailLook(brandFor(address), cfg.WebmailFor(domainOf(address))) },
-		domains:   domains,
+		brandLook: func(address string) auth.MailLook {
+			return mailLook(brandFor(address), cfg.WebmailFor(domainOf(address)))
+		},
+		domains: domains,
 	}
 }
 
@@ -159,8 +161,10 @@ func trialSender(cfg *config.Config, dialFor auth.DialPolicy, brandFor func(addr
 				TokenAuth: trial.Token,
 				Dial:      dial,
 			},
-			From:      trial.Mailbox.From,
-			BrandLook: func(address string) auth.MailLook { return mailLook(brandFor(address), cfg.WebmailFor(domainOf(address))) },
+			From: trial.Mailbox.From,
+			BrandLook: func(address string) auth.MailLook {
+				return mailLook(brandFor(address), cfg.WebmailFor(domainOf(address)))
+			},
 		}
 	}
 }
