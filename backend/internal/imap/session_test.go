@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2/imapclient"
+
+	"github.com/eigenpost/webmail/backend/internal/leakcheck"
 )
 
 // TestSession_ConnectCloseCapabilities_HappyPath proves the full
@@ -209,11 +210,11 @@ func TestSession_RunCommand_CancellationInFlight(t *testing.T) {
 }
 
 // TestSession_Cancellation_NoGoroutineLeak drives several cancellation
-// scenarios and confirms the goroutine count returns to (approximately)
-// baseline afterward, guarding against a broken cancellation wrapper
-// leaking the goroutine started in awaitLocked.
+// scenarios and confirms none of the goroutines they start outlives them,
+// guarding against a broken cancellation wrapper leaking the goroutine
+// started in awaitLocked.
 func TestSession_Cancellation_NoGoroutineLeak(t *testing.T) {
-	baseline := goroutineCountSettled(t)
+	before := leakcheck.Running()
 
 	func() {
 		srv := newFakeIMAPServer(t, withHangCommand("LOGIN"))
@@ -245,37 +246,7 @@ func TestSession_Cancellation_NoGoroutineLeak(t *testing.T) {
 		})
 	}()
 
-	after := goroutineCountSettled(t)
-
-	// Allow a little slack for test-runtime/background noise, but a genuine
-	// leak (one goroutine per cancellation left stuck on a closed conn)
-	// would show up as a persistent, larger delta than this.
-	const slack = 3
-	if after > baseline+slack {
-		t.Fatalf("goroutine count after cancellations = %d, baseline = %d (delta %d exceeds slack %d): possible goroutine leak",
-			after, baseline, after-baseline, slack)
-	}
-}
-
-// goroutineCountSettled polls runtime.NumGoroutine() briefly to let
-// recently-finished background goroutines actually exit (GC/scheduler
-// timing) before returning a stable reading, reducing test flakiness.
-func goroutineCountSettled(t *testing.T) int {
-	t.Helper()
-
-	runtime.Gosched()
-	last := runtime.NumGoroutine()
-	for i := 0; i < 20; i++ {
-		time.Sleep(10 * time.Millisecond)
-		runtime.GC()
-		runtime.Gosched()
-		current := runtime.NumGoroutine()
-		if current == last {
-			return current
-		}
-		last = current
-	}
-	return last
+	leakcheck.Check(t, before)
 }
 
 // testSessionConfig builds a SessionConfig pointed at addr with plaintext
