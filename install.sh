@@ -30,11 +30,14 @@
 #   EIGENPOST_EXTRA_CA         a PEM file of extra certificate authorities mox and the webmail trust
 #   EIGENPOST_WEBMAIL_IMAGE    the webmail image to run instead of the pinned one
 #   EIGENPOST_MOX_IMAGE        the mox image to run instead of the pinned one
+#   EIGENPOST_RESOLVER_IMAGE   the resolver image to run instead of the pinned one
 #   EIGENPOST_PORT25_CHECK     host[:port] the outbound port 25 check connects to
 #   EIGENPOST_START_TIMEOUT    seconds the install waits for mox and the webmail to answer (default 120),
 #                              so a test of a webmail that never starts fails in seconds
 #   EIGENPOST_FIRST_TIME_SENDER_DELAY  how long mox holds mail from a first-time sender (mox: 15s),
 #                              so a test does not wait it out on every new sender
+#   EIGENPOST_RESOLVER_FORWARD a test network's DNS server: mox's resolver asks it, and checks no
+#                              DNSSEC signatures, instead of asking the internet's and checking them
 
 set -eu
 
@@ -204,6 +207,7 @@ pin() {
 MOX_IMAGE_PIN=$(pin mox)
 WEBMAIL_IMAGE_PIN=$(pin webmail)
 POSTGRES_IMAGE_PIN=$(pin postgres)
+RESOLVER_IMAGE_PIN=$(pin resolver)
 
 # --- The container engine -------------------------------------------------------------------------
 
@@ -336,7 +340,7 @@ snapshots() {
 		if [ -f "${d}complete" ]; then printf '%s\n' "${d%/}"; fi
 	done
 }
-# An image ref the snapshot $1 recorded for $2 (MOX_IMAGE, WEBMAIL_IMAGE, POSTGRES_IMAGE); $3 = 3 for
+# An image ref the snapshot $1 recorded for $2 (MOX_IMAGE, WEBMAIL_IMAGE, POSTGRES_IMAGE, RESOLVER_IMAGE); $3 = 3 for
 # its image ID.
 snapshot_image() { awk -v k="$2" -v f="${3:-2}" '$1 == k { print $f }' "$1/images"; }
 
@@ -373,7 +377,7 @@ snapshot() {
 	done
 	cp -a "$DIR/mox/config" "$SNAP/files/mox-config" || snapshot_failed "copying $DIR/mox/config"
 
-	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE; do
+	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE; do
 		ref=$(env_value "$key")
 		[ -n "$ref" ] || continue
 		id=$("$ENGINE" image inspect --format '{{.Id}}' "$ref") || snapshot_failed "the image $ref, which runs now, is not on this server"
@@ -942,6 +946,7 @@ rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
 WEBMAIL_IMAGE=${EIGENPOST_WEBMAIL_IMAGE:-$WEBMAIL_IMAGE_PIN}
 MOX_IMAGE=${EIGENPOST_MOX_IMAGE:-$MOX_IMAGE_PIN}
+RESOLVER_IMAGE=${EIGENPOST_RESOLVER_IMAGE:-$RESOLVER_IMAGE_PIN}
 
 step "Settings"
 if [ -f "$DIR/.env" ]; then
@@ -952,8 +957,11 @@ if [ -f "$DIR/.env" ]; then
 		-e "s|^MOX_IMAGE=.*|MOX_IMAGE=$MOX_IMAGE|" \
 		-e "s|^WEBMAIL_IMAGE=.*|WEBMAIL_IMAGE=$WEBMAIL_IMAGE|" \
 		-e "s|^POSTGRES_IMAGE=.*|POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN|" \
+		-e "s|^RESOLVER_IMAGE=.*|RESOLVER_IMAGE=$RESOLVER_IMAGE|" \
 		-e "s|^EIGENPOST_ADMIN_HOSTS=.*|EIGENPOST_ADMIN_HOSTS=$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')|" \
 		"$DIR/.env"
+	# Installs from before the resolver have no line for it.
+	grep -q '^RESOLVER_IMAGE=' "$DIR/.env" || sed -i "/^POSTGRES_IMAGE=/a RESOLVER_IMAGE=$RESOLVER_IMAGE" "$DIR/.env"
 	grep -q '^EIGENPOST_ADMIN_HOSTS=' "$DIR/.env" ||
 		printf 'EIGENPOST_ADMIN_HOSTS=%s\n' "$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')" >>"$DIR/.env"
 else
@@ -965,6 +973,7 @@ else
 MOX_IMAGE=$MOX_IMAGE
 WEBMAIL_IMAGE=$WEBMAIL_IMAGE
 POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN
+RESOLVER_IMAGE=$RESOLVER_IMAGE
 
 EIGENPOST_DOMAIN=$DOMAIN
 EIGENPOST_MAIL_HOST=$MAIL_HOST
@@ -1005,13 +1014,73 @@ database_up() {
 }
 
 step "Images"
-for image in "$(env_value MOX_IMAGE)" "$(env_value WEBMAIL_IMAGE)" "$(env_value POSTGRES_IMAGE)"; do
+for image in "$(env_value MOX_IMAGE)" "$(env_value WEBMAIL_IMAGE)" "$(env_value POSTGRES_IMAGE)" "$(env_value RESOLVER_IMAGE)"; do
 	if "$ENGINE" image inspect "$image" >/dev/null 2>&1; then
 		say "$image present"
 	else
 		"$ENGINE" pull "$image"
 	fi
 done
+
+# mox looks names up through a resolver of its own that checks DNSSEC signatures: with it mox trusts a
+# signed domain's MX and can check a receiving server's certificate against its DANE records, where
+# the system's resolver checks nothing. Its own loopback address keeps it clear of a resolver the
+# system already runs on 127.0.0.53 or 127.0.0.1. Both files are this bundle's, written on every run.
+step "Resolver"
+RESOLVER=127.0.0.153
+mkdir -p "$DIR/resolver"
+{
+	say "# Written by install.sh on every run; mox's DNS resolver."
+	say "server:"
+	say "${T}interface: $RESOLVER"
+	say "${T}access-control: 127.0.0.0/8 allow"
+	say "${T}chroot: \"\""
+	say "${T}username: \"unbound\""
+	say "${T}directory: \"/etc/unbound\""
+	say "${T}use-syslog: no"
+	say "${T}logfile: \"\""
+	say "${T}hide-identity: yes"
+	say "${T}hide-version: yes"
+	say "${T}prefetch: yes"
+	if [ -n "${EIGENPOST_RESOLVER_FORWARD:-}" ]; then
+		say "${T}module-config: \"iterator\""
+		say "${T}do-not-query-localhost: no"
+		# Test networks use the documentation addresses, whose reverse names unbound otherwise answers
+		# itself, with none.
+		for zone in 2.0.192 100.51.198 113.0.203; do
+			say "${T}local-zone: \"$zone.in-addr.arpa.\" nodefault"
+		done
+		say "forward-zone:"
+		say "${T}name: \".\""
+		say "${T}forward-addr: $EIGENPOST_RESOLVER_FORWARD"
+	else
+		# The root's key, kept current by the image at each start; the reasons for a failed check go to
+		# mox, which shows them.
+		say "${T}auto-trust-anchor-file: \"/etc/unbound/root.key\""
+		say "${T}ede: yes"
+		say "${T}val-log-level: 2"
+	fi
+	say "remote-control:"
+	say "${T}control-enable: yes"
+	say "${T}control-interface: /run/unbound.ctl"
+} >"$DIR/resolver/unbound.conf"
+# trust-ad: mox takes the resolver's word that an answer's signatures checked out.
+printf '# Written by install.sh on every run.\nnameserver %s\noptions edns0 trust-ad\n' "$RESOLVER" >"$DIR/resolver/resolv.conf"
+chmod 644 "$DIR/resolver/unbound.conf" "$DIR/resolver/resolv.conf"
+compose up -d --force-recreate resolver >/dev/null
+tries=0
+until compose exec -T resolver unbound-control status >/dev/null 2>&1; do
+	tries=$((tries + 1))
+	[ "$tries" -lt 30 ] || die "mox's DNS resolver did not start; see: $ENGINE compose -f $DIR/compose.yaml logs resolver"
+	sleep 2
+done
+if [ -n "${EIGENPOST_RESOLVER_FORWARD:-}" ]; then
+	say "mox's resolver asks $EIGENPOST_RESOLVER_FORWARD and checks no signatures"
+elif compose exec -T resolver unbound-host -r -D -t NS com. 2>&1 | grep -q '(secure)$'; then
+	say "mox's resolver checks DNSSEC signatures"
+else
+	die "mox's DNS resolver could not look up and check com.; outbound DNS (UDP and TCP port 53) may be blocked"
+fi
 
 # --- Checks: reported, never fatal ----------------------------------------------------------------
 

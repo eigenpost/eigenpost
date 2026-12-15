@@ -56,6 +56,7 @@ WEBMAIL_IMAGE=${WEBMAIL_IMAGE:-eigenpost-webmail:dev}
 MOX_IMAGE=${MOX_IMAGE:-eigenpost-mox:sieve}
 
 POSTGRES_IMAGE=$(pin postgres)
+RESOLVER_IMAGE=$(pin resolver)
 # The client's image, built from test/client, also runs the web site that was on the server before the
 # install, and the fake Cloudflare, which names it too.
 CLIENT_IMAGE=$(sed -n 's/^    image: \(eigenpost-test-client:.*\)$/\1/p' "$TEST/compose.yaml" | sort -u)
@@ -184,6 +185,10 @@ docker image inspect "$WEBMAIL_IMAGE" >/dev/null 2>&1 || docker pull "$WEBMAIL_I
 docker image inspect "$MOX_IMAGE" >/dev/null 2>&1 || docker pull "$MOX_IMAGE" ||
 	die "no $MOX_IMAGE image; build it with: make mox-image MOX_SRC=../mox, or test the pinned one with PINNED=1"
 docker image inspect "$POSTGRES_IMAGE" >/dev/null 2>&1 || docker pull "$POSTGRES_IMAGE"
+docker image inspect "$RESOLVER_IMAGE" >/dev/null 2>&1 || docker pull "$RESOLVER_IMAGE"
+# A pin by digest doesn't survive docker save and load, so the servers get the pinned image by a tag.
+SIM_RESOLVER_IMAGE=eigenpost-sim/resolver:pinned
+docker tag "$RESOLVER_IMAGE" "$SIM_RESOLVER_IMAGE"
 # Built every run, from the cache after the first: a change to the client is in the next run.
 sim build -q client || die "the client did not build"
 docker rm -f "$CLIENT" >/dev/null 2>&1 || log "no client left from an earlier run"
@@ -274,7 +279,7 @@ load_into() {
 phase "the simulated internet"
 log "Starting DNS, Pebble, the fake Cloudflare and two fresh servers, and saving the images for them meanwhile"
 # The images the servers load (they have no internet), saved while the servers start.
-job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$WEBMAIL_IMAGE" "$CLIENT_IMAGE"
+job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$SIM_RESOLVER_IMAGE" "$WEBMAIL_IMAGE" "$CLIENT_IMAGE"
 sim up -d dns pebble cloudflare server outside
 # The client, in the background for the whole run: its calls are processes in it.
 sim run -d --name "$CLIENT" --entrypoint tail client -f /dev/null >/dev/null 2>&1 || die "the client did not start"
@@ -346,9 +351,15 @@ install() {
 		-e EIGENPOST_PORT25_CHECK="$port25" \
 		-e EIGENPOST_FIRST_TIME_SENDER_DELAY=0s \
 		-e EIGENPOST_DNS_TOKEN="${INSTALL_DNS_TOKEN:-}" \
+		-e EIGENPOST_RESOLVER_FORWARD="$SIM_NET.53" \
+		-e EIGENPOST_RESOLVER_IMAGE="$SIM_RESOLVER_IMAGE" \
 		"$box" sh /src/install.sh --yes "$@" >"$WORK/$box-$run.log" 2>&1 || status=$?
 	cat "$WORK/$box-$run.log"
 	[ "${status:-0}" -eq 0 ] || die "install.sh on $box failed ($status)"
+	# mox looks names up through its own resolver, which asks the simulation's DNS.
+	grep -q "^mox's resolver asks $SIM_NET.53 " "$WORK/$box-$run.log" || die "install.sh on $box set up no resolver"
+	sim exec -T "$box" sh -c 'cd /opt/eigenpost && docker compose exec -T mox cat /etc/resolv.conf' |
+		grep -qx 'nameserver 127.0.0.153' || die "mox on $box does not use its resolver"
 }
 # Runs install.sh on server $1 with the remaining arguments and requires it to stop, saying $2.
 refused() {
