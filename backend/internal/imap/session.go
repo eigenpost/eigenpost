@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -576,6 +577,32 @@ func dialRecordingGreeting(ctx context.Context, deadline time.Time, idle time.Du
 		return nil, nil, ctx.Err()
 	}
 	return client, conn, nil
+}
+
+// Dial connects for a caller that runs its own commands on the client, such
+// as the importer: the dial (a plain net.Dialer when dial is nil), TLS or
+// STARTTLS and the greeting, within timeout and ended early when ctx is. It
+// returns the client and the server's greeting line ("" for none).
+func Dial(ctx context.Context, timeout time.Duration, dial DialFunc, mode TLSMode, host string, port int) (*imapclient.Client, string, error) {
+	greeting := &greetingRecorder{}
+	client, conn, err := dialRecordingGreeting(ctx, time.Now().Add(timeout), 0, dial, mode, host, net.JoinHostPort(host, strconv.Itoa(port)), greeting, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	stop := context.AfterFunc(ctx, conn.abort)
+	err = client.WaitGreeting()
+	stop()
+	if err == nil {
+		err = conn.endSetup()
+	}
+	if err != nil {
+		closeClient(slog.Default(), client, "imap: dial: close after a failed greeting")
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, "", ctxErr
+		}
+		return nil, "", conn.explain(err)
+	}
+	return client, greeting.Line(), nil
 }
 
 // closeClient closes a client being discarded (failed setup, canceled

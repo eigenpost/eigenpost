@@ -73,7 +73,7 @@ func (im *Importer) serverKind(ctx context.Context, src Source) (string, error) 
 			return kind, nil
 		}
 	}
-	if kind := serverOf(s.greeting.text()); kind != "" {
+	if kind := serverOf(s.greeting); kind != "" {
 		return kind, nil
 	}
 	return ServerUnknown, nil
