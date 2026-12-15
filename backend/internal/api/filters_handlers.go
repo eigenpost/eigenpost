@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -265,17 +264,5 @@ func writeActionUnavailable(w http.ResponseWriter, action string) {
 // decodeFiltersBody decodes a PUT body. It may be as large as a script:
 // 200 rules with long values are well over the usual JSON limit.
 func decodeFiltersBody(w http.ResponseWriter, r *http.Request, dst *filtersRequest) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxSieveScriptBytes)
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		if isBodyTooLarge(err) {
-			writePayloadTooLarge(w, maxSieveScriptBytes)
-			return false
-		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error":   invalidRequestBody.code,
-			"message": invalidRequestBody.prefix + err.Error(),
-		})
-		return false
-	}
-	return true
+	return decodeJSONBody(w, r, dst, invalidRequestBody, maxSieveScriptBytes, false, false)
 }

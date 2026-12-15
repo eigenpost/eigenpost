@@ -2,8 +2,6 @@ package api
 
 import (
 	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -178,20 +176,7 @@ func decodeComposeBody(w http.ResponseWriter, r *http.Request, dst *composeReque
 // the compose fields: it decodes into dst, whose compose fields are req,
 // and checks req.
 func decodeComposeInto(w http.ResponseWriter, r *http.Request, dst any, req *composeRequestBody) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxComposeRequestBytes)
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
-				"error":   "payload_too_large",
-				"message": "request body exceeds the 35 MiB limit",
-			})
-			return false
-		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error":   "invalid_request",
-			"message": "malformed JSON request body: " + err.Error(),
-		})
+	if !decodeJSONBody(w, r, dst, invalidRequestBody, maxComposeRequestBytes, false, false) {
 		return false
 	}
 	reason := validateThreading(req)
