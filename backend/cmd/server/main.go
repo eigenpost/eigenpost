@@ -331,7 +331,7 @@ func main() {
 
 		// The client IP the limits count comes from X-Forwarded-For only on
 		// connections from a trustProxy range.
-		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithTrustedProxies(operatorConfig.TrustedProxies()), api.WithBrands(brands.BrandForPerson), api.WithWebmail(operatorConfig.Webmail),
+		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithBrands(brands.BrandForPerson), api.WithWebmail(operatorConfig.Webmail),
 			// Sign-in on the admin app's host admits administrators only.
 			api.WithAdminHost(operatorConfig.IsAdminHost), api.WithHumanCheck(humanCheckLive.Verifier)))
 
@@ -355,7 +355,7 @@ func main() {
 		// request body, not a session cookie, and
 		// is registered inside NewAuthHandlers alongside login/logout/
 		// session instead.
-		twoFactorHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTwoFactorHandlers(authService, operatorConfig.TrustedProxies()...))
+		twoFactorHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTwoFactorHandlers(authService))
 		mux.Handle("POST /api/v1/auth/2fa/enroll", twoFactorHandler)
 		mux.Handle("POST /api/v1/auth/2fa/verify", twoFactorHandler)
 		mux.Handle("POST /api/v1/auth/2fa/disable", twoFactorHandler)
@@ -372,7 +372,7 @@ func main() {
 		}
 
 		// Changing a password is the caller's own, like two-factor above.
-		accountAccessHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAccountAccessHandlers(authService, operatorConfig.TrustedProxies()...))
+		accountAccessHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAccountAccessHandlers(authService))
 		mux.Handle("GET /api/v1/auth/password", accountAccessHandler)
 		mux.Handle("POST /api/v1/auth/password", accountAccessHandler)
 		mux.Handle("GET /api/v1/auth/verify", accountAccessHandler)
@@ -391,7 +391,7 @@ func main() {
 		// when the operator configured a provider.
 		providerHandlers := mountProviderRoutes(mux, logger, providerSet, operatorConfig, rules, authService, keyring, grants, secureCookies())
 
-		accountRecoveryHandler := api.NewAccountRecoveryHandlers(authService, secureCookies(), providerSet.Names, rules, operatorConfig.IsAdminHost, humanCheckLive.Verifier, operatorConfig.TrustedProxies()...)
+		accountRecoveryHandler := api.NewAccountRecoveryHandlers(authService, secureCookies(), providerSet.Names, rules, operatorConfig.IsAdminHost, humanCheckLive.Verifier)
 		mux.Handle("GET /api/v1/auth/options", accountRecoveryHandler)
 		mux.Handle("POST /api/v1/auth/password/forgot", accountRecoveryHandler)
 		mux.Handle("POST /api/v1/auth/password/reset", accountRecoveryHandler)

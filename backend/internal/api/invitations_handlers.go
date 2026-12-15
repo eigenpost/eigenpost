@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/netip"
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
@@ -126,13 +125,13 @@ type acceptInvitationBody struct {
 	Password string `json:"password"` // never logged
 }
 
-func handleAcceptInvitation(service auth.Service, secureCookies bool, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleAcceptInvitation(service auth.Service, secureCookies bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req acceptInvitationBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
-		result, err := service.AcceptInvitation(r.Context(), req.Token, req.Password, ClientIP(r, trustProxy))
+		result, err := service.AcceptInvitation(r.Context(), req.Token, req.Password, ClientIP(r))
 		if err != nil {
 			writeInvitationError(w, err)
 			return

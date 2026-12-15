@@ -29,7 +29,6 @@ func mountProviderRoutes(mux *http.ServeMux, logger *slog.Logger, providers *pro
 		// Address lookups are slowed as failed sign-ins are, per client.
 		MatchLimit:    auth.NewLimiter(cfg.Limits().SignIn),
 		SecureCookies: secureCookies,
-		TrustProxy:    cfg.TrustedProxies(),
 		Webmail:       cfg.WebmailAtHost,
 		// The admin app takes only password sign-in, and no account is added there.
 		IsAdminHost: cfg.IsAdminHost,

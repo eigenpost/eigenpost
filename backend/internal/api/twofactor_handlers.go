@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"net/netip"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/imap"
@@ -21,13 +20,13 @@ import (
 // token instead of a session cookie, so it is registered in
 // auth_handlers.go/NewAuthHandlers alongside login/logout/session, not
 // here.
-func NewTwoFactorHandlers(service auth.Service, trustProxy ...netip.Prefix) http.Handler {
+func NewTwoFactorHandlers(service auth.Service) http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /api/v1/auth/2fa/enroll", handleEnrollTwoFactor(service, trustProxy))
+	mux.HandleFunc("POST /api/v1/auth/2fa/enroll", handleEnrollTwoFactor(service))
 	mux.HandleFunc("POST /api/v1/auth/2fa/verify", handleVerifyTwoFactor(service))
-	mux.HandleFunc("POST /api/v1/auth/2fa/disable", handleDisableTwoFactor(service, trustProxy))
-	mux.HandleFunc("POST /api/v1/auth/2fa/recovery-codes/regenerate", handleRegenerateRecoveryCodes(service, trustProxy))
+	mux.HandleFunc("POST /api/v1/auth/2fa/disable", handleDisableTwoFactor(service))
+	mux.HandleFunc("POST /api/v1/auth/2fa/recovery-codes/regenerate", handleRegenerateRecoveryCodes(service))
 
 	return mux
 }
@@ -40,12 +39,12 @@ type twoFactorProofBody struct {
 	Grant    string `json:"grant"` // never logged
 }
 
-func decodeTwoFactorProof(w http.ResponseWriter, r *http.Request, trustProxy []netip.Prefix) (auth.TwoFactorProof, bool) {
+func decodeTwoFactorProof(w http.ResponseWriter, r *http.Request) (auth.TwoFactorProof, bool) {
 	var req twoFactorProofBody
 	if !decodeJSON(w, r, &req, invalidRequestBody) {
 		return auth.TwoFactorProof{}, false
 	}
-	return auth.TwoFactorProof{Password: req.Password, Code: req.Code, Grant: req.Grant, ClientIP: ClientIP(r, trustProxy)}, true
+	return auth.TwoFactorProof{Password: req.Password, Code: req.Code, Grant: req.Grant, ClientIP: ClientIP(r)}, true
 }
 
 // writeTwoFactorProofError answers a failed two-factor change. A wrong password
@@ -78,7 +77,7 @@ func writeManagedByServer(w http.ResponseWriter) {
 	writeJSON(w, http.StatusConflict, map[string]any{"error": "managed_by_server", "message": "Your second factor is kept by the mail server."})
 }
 
-func handleEnrollTwoFactor(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleEnrollTwoFactor(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := UserFromContext(r.Context())
 		if !ok {
@@ -86,7 +85,7 @@ func handleEnrollTwoFactor(service auth.Service, trustProxy []netip.Prefix) http
 			return
 		}
 
-		proof, ok := decodeTwoFactorProof(w, r, trustProxy)
+		proof, ok := decodeTwoFactorProof(w, r)
 		if !ok {
 			return
 		}
@@ -145,7 +144,7 @@ func handleVerifyTwoFactor(service auth.Service) http.HandlerFunc {
 	}
 }
 
-func handleDisableTwoFactor(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleDisableTwoFactor(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := UserFromContext(r.Context())
 		if !ok {
@@ -153,7 +152,7 @@ func handleDisableTwoFactor(service auth.Service, trustProxy []netip.Prefix) htt
 			return
 		}
 
-		proof, ok := decodeTwoFactorProof(w, r, trustProxy)
+		proof, ok := decodeTwoFactorProof(w, r)
 		if !ok {
 			return
 		}
@@ -166,7 +165,7 @@ func handleDisableTwoFactor(service auth.Service, trustProxy []netip.Prefix) htt
 	}
 }
 
-func handleRegenerateRecoveryCodes(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleRegenerateRecoveryCodes(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := UserFromContext(r.Context())
 		if !ok {
@@ -174,7 +173,7 @@ func handleRegenerateRecoveryCodes(service auth.Service, trustProxy []netip.Pref
 			return
 		}
 
-		proof, ok := decodeTwoFactorProof(w, r, trustProxy)
+		proof, ok := decodeTwoFactorProof(w, r)
 		if !ok {
 			return
 		}
