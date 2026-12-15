@@ -185,7 +185,7 @@ func (s *Session) searchFolder(ctx context.Context, folder string, q SearchQuery
 	// Identical to ListMessages' own fetch shape (messages.go's
 	// listMessagesFetchOptions), previews included (fetchSnippets below):
 	// search results render through the same row markup on the frontend.
-	options := s.fetchOptionsFor(ctx, listMessagesFetchOptions())
+	options := listMessagesFetchOptions()
 
 	var buffers []*imapclient.FetchMessageBuffer
 	err = s.runReadCommand(ctx, func(c *imapclient.Client) error {

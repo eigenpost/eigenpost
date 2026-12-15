@@ -442,13 +442,7 @@ func (s *Session) fetchSummariesForUIDs(ctx context.Context, folder string, uids
 		return []MessageSummary{}, nil
 	}
 
-	// options MUST be computed before entering runCommand's closure below,
-	// not inside it: fetchOptionsFor -> condstoreAvailable -> Capabilities
-	// takes s.mu itself via its own runCommand call, and s.mu is not
-	// reentrant -- computing it inside the closure that already holds s.mu
-	// (via this very runCommand call) deadlocks every call, silently, with
-	// nothing ever reaching the wire (confirmed live while building this).
-	options := s.fetchOptionsFor(ctx, listMessagesFetchOptions())
+	options := listMessagesFetchOptions()
 
 	// A message the server describes in a form go-imap cannot decode is
 	// left out of the page rather than failing it.
