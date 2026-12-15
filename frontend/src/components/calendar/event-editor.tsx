@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import {
   Combobox,
   ComboboxContent,
@@ -464,6 +465,7 @@ export function EventEditor({ request, onClose }: { request: EditorRequest; onCl
         </Unavailable>
       ) : (
         <Button type="submit" form={formId} disabled={pending}>
+          {pending && <Spinner data-icon="inline-start" />}
           {pending ? t('calendar.editor.saving') : t('common.save')}
         </Button>
       )}

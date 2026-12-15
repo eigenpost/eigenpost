@@ -19,6 +19,7 @@
  */
 import { useId, useState, type FormEvent } from 'react'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import {
   Dialog,
   DialogContent,
@@ -398,6 +399,7 @@ export function CredentialUpdateDialog({
 
         <DialogFooter>
           <Button type="submit" form={formId} disabled={submitting}>
+            {submitting && <Spinner data-icon="inline-start" />}
             {submitting ? t('auth.credentials.saving') : t('common.save')}
           </Button>
         </DialogFooter>

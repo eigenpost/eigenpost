@@ -64,6 +64,7 @@ import {
 } from '@eigenpost/ui/components/dropdown-menu'
 import { folderLabel, folderMenuGroups, isSystemFolder, useFolderDialogs } from '@/components/folder-dialogs'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { cn } from '@eigenpost/ui/lib/utils'
 import { Switch } from '@eigenpost/ui/components/switch'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { useFolderActions } from '@/hooks/use-folder-actions'
@@ -84,6 +85,8 @@ const SUBSCRIBED_ATTRIBUTE = '\\Subscribed'
 const lastFolderCount = new Map<string, number>()
 
 const DEFAULT_SKELETON_ROWS = 6
+// Folder names' lengths, varied so the loading rows read as names.
+const FOLDER_WIDTHS = ['w-1/4', 'w-1/3', 'w-1/5', 'w-2/5', 'w-1/4', 'w-1/3']
 
 /** Frames its own page so New folder… sits beside the page's title, where every page keeps its add button. */
 export function FolderSettingsSection({ accountId, title, description }: { accountId: string; title: string; description?: string }) {
@@ -140,10 +143,12 @@ export function FolderSettingsSection({ accountId, title, description }: { accou
       {accountId && (
         <>
           {loading && (
-            <div className="flex flex-col gap-1" role="status">
+            <div className={cn(ROWS, 'loading-in')} role="status">
               <span className="sr-only">{t('settings.folders.loading')}</span>
               {Array.from({ length: skeletonRows }).map((_, i) => (
-                <Skeleton key={i} className="h-11 rounded-lg" />
+                <div key={i} className="flex min-h-14 items-center px-4 py-2.5">
+                  <Skeleton className={cn('h-3', FOLDER_WIDTHS[i % FOLDER_WIDTHS.length])} />
+                </div>
               ))}
             </div>
           )}

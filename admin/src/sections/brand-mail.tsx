@@ -5,6 +5,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ApiError, listBrandMailKinds, previewBrandMail, sendBrandMail } from '@eigenpost/api'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@eigenpost/ui/components/select'
@@ -112,6 +113,7 @@ export function BrandMail({ id, brandId, unsaved }: { id: string; brandId: strin
         </div>
         <UnavailableIf reason={sendReason}>
           <Button type="button" variant="outline" disabled={sending || kind === null} onClick={() => void send()}>
+            {sending && <Spinner data-icon="inline-start" />}
             {sending ? t('admin.settings.systemMail.sending') : t('admin.brand.mail.sendToMe')}
           </Button>
         </UnavailableIf>

@@ -265,9 +265,10 @@ export function SettingsNav({ pages, current, accounts, accountsError, onRetryAc
 
           <NavList phone={phone} title={t('settings.section.accounts')}>
             {accounts === null && accountsError === null && (
-              <li className={cn(phone ? 'px-4' : 'px-2.5')} role="status">
+              <li className={cn(row, 'hover:bg-transparent active:bg-transparent')} role="status">
                 <span className="sr-only">{t('settings.accounts.loading')}</span>
-                <Skeleton className="h-8 w-full rounded-lg" />
+                <Skeleton className="size-4 shrink-0 rounded-sm" />
+                <Skeleton className="h-3 w-2/3" />
               </li>
             )}
             {accounts === null && accountsError !== null && (

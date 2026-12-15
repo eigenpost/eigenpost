@@ -11,6 +11,7 @@ import { AtSignIcon, GlobeIcon, MonitorIcon, PlusIcon } from 'lucide-react'
 import { ApiError, createBrand, deleteBrand, getSettings, listBrands, listUsers, setBrandAssignments, updateBrand } from '@eigenpost/api'
 import type { AdminBrand, AdminBrandAssignments, AdminBrandFields, AdminBrandFiles, BrandSurfaces } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Card, CardContent } from '@eigenpost/ui/components/card'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
@@ -1003,6 +1004,7 @@ function BrandForm({
               <SaveBar>
                 <UnavailableIf reason={offlineReason}>
                   <Button type="submit" disabled={busy || (brand !== null && !dirty)}>
+                    {busy && <Spinner data-icon="inline-start" />}
                     {busy ? t('admin.saving') : brand === null ? t('admin.brands.create') : t('admin.save')}
                   </Button>
                 </UnavailableIf>

@@ -24,6 +24,7 @@ import { SecuritySettings } from '@/components/security-settings'
 import { WritingSettingsSection } from '@/components/writing-settings-section'
 import { buttonVariants } from '@eigenpost/ui/components/button'
 import { cn } from '@eigenpost/ui/lib/utils'
+import { ROWS } from '@/components/settings/rows'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import type { AccountListItem } from '@eigenpost/api/types'
 import { useAccounts, type UseAccountsResult } from '@/hooks/use-accounts'
@@ -272,10 +273,25 @@ function PageContent({
 function PageSkeleton() {
   const t = useT()
   return (
-    <div className="flex w-full max-w-2xl xl:max-w-[57.5rem] flex-col gap-6" role="status">
+    // A page as rows.tsx draws one: the title, then a group of rows, each a label and its control.
+    <div className="flex w-full max-w-2xl xl:max-w-[57.5rem] flex-col gap-8 loading-in" role="status">
       <span className="sr-only">{t('common.loading')}</span>
-      <Skeleton className="h-7 w-48" />
-      <Skeleton className="h-40 rounded-xl" />
+      <div className="flex h-7 items-center">
+        <Skeleton className="h-5 w-48" />
+      </div>
+      <div className="flex flex-col gap-2.5">
+        <div className="flex min-h-7 items-center">
+          <Skeleton className="h-3 w-28" />
+        </div>
+        <div className={ROWS}>
+          {['w-1/3', 'w-2/5', 'w-1/4'].map((width) => (
+            <div key={width} className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
+              <Skeleton className={cn('h-3', width)} />
+              <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

@@ -71,7 +71,6 @@ import {
   DropdownMenuTrigger,
 } from '@eigenpost/ui/components/dropdown-menu'
 import { ActionSheet } from '@/components/action-sheet'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { needingServer, useOfflineReason } from '@/context/connection-context'
 import { useLayoutMode } from '@/hooks/use-layout-mode'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
@@ -80,6 +79,8 @@ import type { SwipeAction } from '@/lib/preferences'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
 import { describeSearchError } from './helpers'
+import { Spinner } from '@eigenpost/ui/components/spinner'
+import { ListSkeleton } from './list-skeleton'
 import { rowKey, type ConversationInfo, type ListRow } from './list-state'
 import { MessageRow, type RowSwipe } from './row'
 import { prefersLessMotion, useRowMotion, type RowMotion } from './row-motion'
@@ -282,16 +283,43 @@ export function MessageListBody({
   // taken after every scroll and every commit; a commit that moved it scrolls back.
   const anchor = useRef<{ key: string; top: number } | null>(null)
   const shownRows = hasActiveSearch ? searchResultsList : listRows
+  // What the rows are a list of: the folder, or the search in it.
+  const source = [folder ?? '', hasActiveSearch ? `search:${searchScope}:${trimmedSearchQuery}` : 'list'].join('\u0000')
+  // Another folder or search keeps the last rows on screen, inert, until its own are in, for
+  // up to HOLD_MS; only then the loading state. `held` is the last rows shown and what they were of.
+  const [held, setHeld] = useState<{ rows: ListRow[]; source: string; search: boolean } | null>(null)
+  const waiting = hasActiveSearch ? searchLoading && !searchError : loading && !error && listRows.length === 0
+  if (shownRows.length > 0 && held?.rows !== shownRows) setHeld({ rows: shownRows, source, search: hasActiveSearch })
+  // An empty or failed list shown since: there is nothing on screen to hold.
+  if (shownRows.length === 0 && !waiting && held !== null) setHeld(null)
+  const switching =
+    folder !== null && waiting && held !== null && held.search === hasActiveSearch && held.source !== source
+  const [holdExpired, setHoldExpired] = useState(false)
+  if (!switching && holdExpired) setHoldExpired(false)
+  useEffect(() => {
+    if (!switching) return
+    const timer = window.setTimeout(() => setHoldExpired(true), HOLD_MS)
+    return () => window.clearTimeout(timer)
+  }, [switching])
+  const holding = switching && !holdExpired
   // A sideways swipe is under way on some row.
   const swiping = useRef(false)
   const selectionSize = selection.size
   const rowMotion = useRowMotion({
-    rows: shownRows,
-    source: [folder ?? '', hasActiveSearch ? `search:${searchScope}:${trimmedSearchQuery}` : 'list'].join('\u0000'),
+    rows: holding ? held.rows : shownRows,
+    // Held rows are a source of their own: neither taking them nor letting them go moves a row.
+    source: holding ? `${source}\u0000held` : source,
     viewport,
     held: () => selectionSize > 0 || swiping.current,
   })
   const { dismissNewMail } = rowMotion
+  // The new rows open at the top, as they did when the old ones went at once. Before the
+  // anchoring below, so it doesn't scroll back to a held row.
+  const wasHolding = useRef(false)
+  useLayoutEffect(() => {
+    if (wasHolding.current && !holding && viewport) viewport.scrollTop = 0
+    wasHolding.current = holding
+  }, [holding, viewport])
   useLayoutEffect(() => {
     if (!viewport) return
     const previous = anchor.current
@@ -682,20 +710,9 @@ export function MessageListBody({
           {describeSearchError(searchError)}
         </div>
       )
-    } else if (searchLoading && searchResultsList.length === 0) {
-      body = (
-        <div className={cn('flex flex-col gap-1 p-2', FADE_IN)} role="status">
-          <span className="sr-only">{t('list.body.searching')}</span>
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-1.5 rounded-lg px-2.5 py-1.5">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          ))}
-        </div>
-      )
-    } else if (searchResultsList.length === 0) {
+    } else if (!holding && searchLoading && (searchResultsList.length === 0 || switching)) {
+      body = <ListSkeleton label={t('list.body.searching')} />
+    } else if (!holding && searchResultsList.length === 0) {
       body = (
         <div className="flex flex-col items-start gap-2 p-3 text-sm text-muted-foreground">
           {skippedLine}
@@ -706,11 +723,11 @@ export function MessageListBody({
       )
     } else {
       body = (
-        <div className={cn('flex flex-col', FADE_IN)}>
+        <div className={cn('flex flex-col', FADE_IN, holding && HELD)} inert={holding} aria-busy={holding || undefined}>
           {/* How many matched: what tells the person whether to narrow or widen. */}
           <div className="flex flex-col gap-0.5 px-3 pt-1 pb-2 text-xs text-muted-foreground">
             <p role="status" className="tabular-nums">
-              {formatMessages(searchResultsList.length)}
+              {formatMessages((holding ? held.rows : searchResultsList).length)}
             </p>
             {skippedLine}
           </div>
@@ -729,7 +746,7 @@ export function MessageListBody({
         </div>
       )
     }
-  } else if (listRows.length === 0) {
+  } else if (listRows.length === 0 && !holding) {
     // Offline, a folder the cache kept as empty is just empty.
     const keptEmpty = fromCache && offlineReason !== undefined
     if (error && !keptEmpty && offlineReason !== undefined && loadFailureCode(error) === 'imap_unavailable') {
@@ -747,18 +764,7 @@ export function MessageListBody({
         </div>
       )
     } else if (loading && !keptEmpty) {
-      body = (
-        <div className={cn('flex flex-col gap-1 p-2', FADE_IN)} role="status">
-          <span className="sr-only">{t('list.body.loadingMessages')}</span>
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-1.5 rounded-lg px-2.5 py-1.5">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          ))}
-        </div>
-      )
+      body = <ListSkeleton label={t('list.body.loadingMessages')} />
     } else {
       body = (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
@@ -769,7 +775,9 @@ export function MessageListBody({
     }
   } else {
     let footer: ReactNode = null
-    if (offlineReason !== undefined) {
+    if (holding) {
+      // The held rows are the last list's: nothing loads on from them.
+    } else if (offlineReason !== undefined) {
       // Older mail comes from the server, so the list stops at what is kept.
       footer = hasMore ? <div className="p-3 text-center text-sm text-muted-foreground">{offlineReason}</div> : null
     } else if (error && !loading) {
@@ -791,12 +799,17 @@ export function MessageListBody({
           className="p-3 text-center text-sm text-muted-foreground"
           role="status"
         >
-          {loading && t('common.loading')}
+          {loading && (
+            <>
+              <span className="sr-only">{t('common.loading')}</span>
+              <Spinner className="inline-block text-muted-foreground" />
+            </>
+          )}
         </div>
       )
     }
     body = (
-      <div className={cn('flex flex-col', FADE_IN)}>
+      <div className={cn('flex flex-col', FADE_IN, holding && HELD)} inert={holding} aria-busy={holding || undefined}>
         <ul className="flex flex-col" aria-label={t('list.body.messages')}>
           {rowMotion.shown.map(({ row, motion }) =>
             renderMessageRow(row.message, row.folder, false, undefined, row.conversation, motion),
@@ -943,6 +956,10 @@ function RefusedRow({ label, href, onOpen, count }: FolderLink & { count: number
 
 /** Loading placeholders and the content that replaces them fade in. */
 const FADE_IN = 'motion-fade transition-opacity duration-150 starting:opacity-0'
+/** How long another folder's or search's rows may take before the loading state shows. */
+const HOLD_MS = 400
+/** Rows held from the last list: dimmed, as they can't be used. */
+const HELD = 'opacity-60'
 
 /** The row menu's flat list, split where its group changes: the sheet draws a separator
  * between groups as the dropdown does. */

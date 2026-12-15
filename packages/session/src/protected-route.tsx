@@ -11,25 +11,10 @@ import { useState, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { logout } from '@eigenpost/api'
 import { Button, buttonVariants } from '@eigenpost/ui/components/button'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { PageSpinner } from '@eigenpost/ui/components/spinner'
 import { AuthShell } from './auth-shell'
 import { useSession } from './use-session'
 import { useT } from '@eigenpost/i18n'
-
-/** Neutral loading state shown while the session bootstrap call is in flight, per
- * so a refreshed page never flashes unauthenticated content. Kept
- * to a single centered mark rather than a layout-shaped skeleton: at this point the
- * destination (login, mailbox, settings) isn't known yet, so there's no real shape to
- * mimic. */
-function SessionLoading() {
-  const t = useT()
-  return (
-    <div className="flex h-app items-center justify-center" role="status">
-      <span className="sr-only">{t('common.loading')}</span>
-      <Skeleton className="size-10 rounded-lg" />
-    </div>
-  )
-}
 
 /** The session check could not reach the server (offline, 5xx); the session may
  * still be valid, so this offers a retry instead of sign-in. */
@@ -95,7 +80,9 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   const location = useLocation()
 
   if (session.status === 'loading') {
-    return <SessionLoading />
+    // Not a skeleton: where this leads (sign-in, mail, settings) isn't known yet, so there is no shape
+    // to draw. A refreshed page never flashes unauthenticated content.
+    return <PageSpinner />
   }
 
   if (session.status === 'unreachable') {

@@ -153,8 +153,9 @@ export function NotificationSettingsSection() {
           </div>
         )}
         {accounts === null && accountsError === null && (
-          <div className="p-4">
-            <Skeleton className="h-8 rounded-lg" />
+          <div className="flex min-h-14 items-center justify-between gap-6 px-4 py-3">
+            <Skeleton className="h-3 w-2/5" />
+            <Skeleton className="h-3 w-16" />
           </div>
         )}
         {accounts?.map((account) => (

@@ -14,7 +14,6 @@ import {
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
 import { Button } from '@eigenpost/ui/components/button'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { StatusBadge } from '@eigenpost/ui/components/status-badge'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useNotify } from '@eigenpost/ui/lib/notify'
@@ -22,7 +21,7 @@ import { cn } from '@eigenpost/ui/lib/utils'
 import { formatFullDate, formatMessageDate } from '@eigenpost/i18n/format-date'
 import type { MySession } from '@eigenpost/api/types'
 import { ApiError, endOtherSessions, endSession, listMySessions } from '@/lib/api'
-import { ROW, SettingsGroup } from '@/components/settings/rows'
+import { ROW, RowSkeleton, SettingsGroup } from '@/components/settings/rows'
 import { useOfflineReason } from '@/context/connection-context'
 import { useClock } from '@/hooks/use-clock'
 import { useT } from '@/i18n'
@@ -133,7 +132,7 @@ export function SessionsSection() {
       {sessions === null && error === null && (
         <div role="status" className={ROW}>
           <span className="sr-only">{t('settings.security.sessions.loading')}</span>
-          <Skeleton className="h-10 w-full" />
+          <RowSkeleton />
         </div>
       )}
 

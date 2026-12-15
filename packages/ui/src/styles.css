@@ -302,6 +302,10 @@
       & :is([data-slot=dialog-content], [data-slot=alert-dialog-content], [data-slot=dialog-overlay], [data-slot=alert-dialog-overlay], [data-slot=command-content])[data-closed] {
         animation: motion-fade-out 120ms var(--motion-ease) !important;
       }
+      /* Loading still waits, then fades in; the skeleton's light and the spinner's turn stop. */
+      & :is([data-slot=skeleton], [data-slot=spinner], .loading-in) {
+        animation: loading-in 150ms var(--motion-ease) var(--loading-delay) both !important;
+      }
       & :is([data-slot=sheet-content], [data-slot=sheet-overlay]) {
         transition-property: opacity !important;
         transition-duration: 150ms !important;
@@ -396,6 +400,62 @@
 @keyframes motion-fade-in {
   from {
     opacity: 0;
+  }
+}
+
+/* Loading (skeleton.tsx, spinner.tsx): nothing for the first --loading-delay, so a load that is
+   quick shows no loading state at all; a real wait fades in. Skeletons then carry one soft light
+   across the window every few seconds, the same light over every bar (it is fixed to the window,
+   not to each bar); spinners turn. With less motion both simply fade in and stay still. */
+:root {
+  --loading-delay: 400ms;
+  --skeleton-sheen: color-mix(in oklch, var(--muted), var(--foreground) 5%);
+}
+@layer components {
+  [data-slot=skeleton] {
+    background-image: linear-gradient(90deg, transparent 35%, var(--skeleton-sheen) 50%, transparent 65%);
+    background-size: 200vw 100%;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    background-position: -160vw 0;
+    animation:
+      loading-in var(--motion-slow) var(--motion-ease) var(--loading-delay) both,
+      skeleton-sheen 2.8s ease-in-out calc(var(--loading-delay) + var(--motion-slow)) infinite;
+  }
+  :root[dir=rtl] [data-slot=skeleton] {
+    animation-direction: normal, reverse;
+  }
+  [data-slot=spinner] {
+    animation:
+      loading-in var(--motion-slow) var(--motion-ease) var(--loading-delay) both,
+      spinner-turn 800ms linear var(--spinner-phase, 0ms) infinite;
+  }
+}
+/* A loading state's own frame (a card, a list's frame) waits and fades in with its skeletons. */
+@utility loading-in {
+  animation: loading-in var(--motion-slow) var(--motion-ease) var(--loading-delay) both;
+}
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* The light crosses in the first two thirds, then rests off-screen. */
+@keyframes skeleton-sheen {
+  from {
+    background-position: -160vw 0;
+  }
+  65%,
+  to {
+    background-position: 60vw 0;
+  }
+}
+@keyframes spinner-turn {
+  to {
+    rotate: 360deg;
   }
 }
 

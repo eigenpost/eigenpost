@@ -69,8 +69,8 @@ function ReportDetail({ open }: { open: OpenReport }) {
         {data === null && error === null && (
           <div className="flex flex-col gap-3" role="status">
             <span className="sr-only">{t('admin.loading')}</span>
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <Skeleton className="h-32 w-full rounded-xl" />
           </div>
         )}
         {data?.kind === 'dmarc' && <DmarcDetail report={data.report} domain={domain} />}

@@ -673,7 +673,8 @@ export function MessageRow({
             {!previewLine ? null : message.previewPending ? (
               // The preview is on its way (previews come after the rows): hold its
               // line so the row does not grow when it arrives.
-              <span aria-hidden="true" data-testid="preview-pending" className="my-0.5 h-3 w-2/3 rounded-sm bg-muted" />
+              // A span (the row is a button), drawn and timed as a skeleton.
+              <span aria-hidden="true" data-slot="skeleton" data-testid="preview-pending" className="my-0.5 h-3 w-2/3 rounded-sm bg-muted" />
             ) : (
               message.snippet && (
                 <span dir="auto" className="bidi-start w-full min-w-0 truncate text-xs text-muted-foreground">{message.snippet}</span>

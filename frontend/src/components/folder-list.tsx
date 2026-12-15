@@ -34,7 +34,7 @@ import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type Reac
 import type { ApiError } from '@/lib/api'
 import { loadFailureCode } from '@/lib/load-failure'
 import type { Folder, SpecialFolders } from '@eigenpost/api/types'
-import { folderDisplayName, folderRole, isOwnFolder, junkFolderName, type FolderRole } from '@/lib/folder-role'
+import { folderDisplayName, folderRole, isOwnFolder, junkFolderName, sameFolder, type FolderRole } from '@/lib/folder-role'
 import { carries, FOLDER_DRAG_TYPE, MESSAGES_DRAG_TYPE } from '@/lib/drag'
 import { whileDragging } from '@/lib/drag-cancel'
 import { ActionSheet } from '@/components/action-sheet'
@@ -242,10 +242,15 @@ export function FolderList({
   if (!data) {
     if (loading) {
       return (
-        <div className={cn('flex flex-col gap-2', iconOnly && 'items-center')} role="status">
+        // The usual folders (Inbox, Drafts, Sent, Archive, Spam, Trash) as the rail draws them: an
+        // icon and a short name per row.
+        <div className={cn('flex flex-col', iconOnly && 'items-center')} role="status">
           <span className="sr-only">{t('shell.folderList.loading')}</span>
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className={cn('h-9 shrink-0 rounded-md', iconOnly ? 'w-9' : 'w-full')} />
+          {['w-10', 'w-12', 'w-9', 'w-14', 'w-10', 'w-11'].map((width, i) => (
+            <div key={i} className={cn('flex h-8 shrink-0 items-center gap-2 p-2', iconOnly && 'w-8')}>
+              <Skeleton className="size-4 shrink-0 rounded-sm" />
+              {!iconOnly && <Skeleton className={cn('h-3', width)} />}
+            </div>
           ))}
         </div>
       )
@@ -291,10 +296,10 @@ export function FolderList({
     (folder) =>
       !folder.attributes.includes('\\Noselect') &&
       folderRole(folder.name, folder.attributes, rejects) !== 'rejects' &&
-      (!hidden(folder) || folder.name === selectedFolder),
+      (!hidden(folder) || (selectedFolder !== null && sameFolder(folder.name, selectedFolder))),
   )
   const rejectsOpen = data.some(
-    (folder) => folder.name === selectedFolder && folderRole(folder.name, folder.attributes, rejects) === 'rejects',
+    (folder) => selectedFolder !== null && sameFolder(folder.name, selectedFolder) && folderRole(folder.name, folder.attributes, rejects) === 'rejects',
   )
   const spamCurrent = rejectsOpen ? junkFolderName(data) : null
 
@@ -306,7 +311,7 @@ export function FolderList({
     <SidebarMenu aria-label={t('shell.folderList.label')}>
       {selectableFolders.map((folder) => {
         const role = folderRole(folder.name, folder.attributes, rejects)
-        const isSelected = folder.name === selectedFolder || folder.name === spamCurrent
+        const isSelected = (selectedFolder !== null && sameFolder(folder.name, selectedFolder)) || folder.name === spamCurrent
         const Icon = (role && ROLE_ICONS[role]) ?? FolderIcon
         // Drafts shows how many there are (they are never unread), as most mail apps do.
         const drafts = role === 'drafts'

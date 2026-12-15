@@ -208,45 +208,58 @@ describe('MessageList', () => {
     expect(button).toHaveAttribute('aria-current', 'true')
   })
 
-  it("never shows or acts on the previous folder's rows as the new folder's", () => {
-    mockedUseMessages.mockImplementation((_accountId: string, renderFolder: string | null) =>
-      renderFolder === 'INBOX' ? makeResult({ data: page1 }) : makeResult({ loading: true }),
-    )
-    const onSelectMessage = vi.fn()
-    // Runs at every commit the rerender causes, before the list's own reset effect:
-    // records the rows on screen and clicks one if there is any.
-    const shownAtCommit: string[][] = []
-    let armed = false
-    function Probe() {
-      useLayoutEffect(() => {
-        if (!armed) return
-        const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]'))
-        shownAtCommit.push(rows.map((row) => row.dataset.rowKey ?? ''))
-        if (rows.length > 0) fireEvent.click(screen.getByText('Newest'))
-      })
-      return null
+  it("holds the previous folder's rows inert for up to 400 ms, never acting on them as the new folder's", () => {
+    vi.useFakeTimers()
+    try {
+      mockedUseMessages.mockImplementation((_accountId: string, renderFolder: string | null) =>
+        renderFolder === 'INBOX' ? makeResult({ data: page1 }) : makeResult({ loading: true }),
+      )
+      const onSelectMessage = vi.fn()
+      // Runs at every commit the rerender causes, before the list's own reset effect:
+      // records the rows on screen that could be used and clicks one if there is any.
+      const shownAtCommit: string[][] = []
+      let armed = false
+      function Probe() {
+        useLayoutEffect(() => {
+          if (!armed) return
+          const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]')).filter(
+            (row) => row.closest('[inert]') === null,
+          )
+          shownAtCommit.push(rows.map((row) => row.dataset.rowKey ?? ''))
+          const open = rows[0]?.querySelector('button')
+          if (open) fireEvent.click(open)
+        })
+        return null
+      }
+
+      const { rerender } = render(
+        <>
+          <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={onSelectMessage} />
+          <Probe />
+        </>,
+      )
+      expect(screen.getByText('Newest')).toBeInTheDocument()
+      armed = true
+
+      rerender(
+        <>
+          <MessageList accountId="test" folder="Archive" selectedKey={null} onSelectMessage={onSelectMessage} />
+          <Probe />
+        </>,
+      )
+
+      expect(shownAtCommit.flat()).toEqual([])
+      expect(onSelectMessage).not.toHaveBeenCalled()
+      // Held: still drawn, marked busy, no loading state yet.
+      expect(screen.getByText('Newest').closest('[inert]')).toHaveAttribute('aria-busy', 'true')
+      expect(screen.queryByText('Loading messages…')).not.toBeInTheDocument()
+
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.queryByText('Newest')).not.toBeInTheDocument()
+      expect(screen.getByText('Loading messages…')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
     }
-
-    const { rerender } = render(
-      <>
-        <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={onSelectMessage} />
-        <Probe />
-      </>,
-    )
-    expect(screen.getByText('Newest')).toBeInTheDocument()
-    armed = true
-
-    rerender(
-      <>
-        <MessageList accountId="test" folder="Archive" selectedKey={null} onSelectMessage={onSelectMessage} />
-        <Probe />
-      </>,
-    )
-
-    expect(shownAtCommit.flat()).toEqual([])
-    expect(onSelectMessage).not.toHaveBeenCalled()
-    expect(screen.queryByText('Newest')).not.toBeInTheDocument()
-    expect(screen.getByText('Loading messages…')).toBeInTheDocument()
   })
 
   it('loads and appends the next page using the last loaded message as the (date, uid) cursor', () => {

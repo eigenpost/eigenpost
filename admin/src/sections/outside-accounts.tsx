@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
 import { Button, buttonVariants } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
@@ -799,6 +800,7 @@ export function ProviderCard({
             disabled={busy !== null || !tested}
             aria-describedby={tested ? undefined : `${id}-wait-reason`}
           >
+            {busy === 'save' && <Spinner data-icon="inline-start" />}
             {busy === 'save' ? t('admin.saving') : t('admin.save')}
           </Button>
         </UnavailableIf>

@@ -9,6 +9,7 @@ import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ChevronRightIcon } from 'lucide-react'
 import { Label } from '@eigenpost/ui/components/label'
+import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@eigenpost/ui/components/select'
 import { Switch } from '@eigenpost/ui/components/switch'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
@@ -104,6 +105,22 @@ export function SettingsGroup({
         {children}
       </div>
     </section>
+  )
+}
+
+/** A list row's lines while it loads, inside its `ROW`: its name and, under it, its detail. */
+export function RowSkeleton({ detail = true }: { detail?: boolean }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex h-5 items-center">
+        <Skeleton className="h-3 w-1/3" />
+      </div>
+      {detail && (
+        <div className="flex h-4 items-center">
+          <Skeleton className="h-2.5 w-1/2" />
+        </div>
+      )}
+    </div>
   )
 }
 

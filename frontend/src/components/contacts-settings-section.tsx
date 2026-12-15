@@ -15,15 +15,15 @@ import {
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Textarea } from '@eigenpost/ui/components/textarea'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { cn } from '@eigenpost/ui/lib/utils'
-import { EmptyState, ROW, ROWS, SettingsPage } from '@/components/settings/rows'
+import { EmptyState, ROW, ROWS, RowSkeleton, SettingsPage } from '@/components/settings/rows'
 import { contactsChanged } from '@/hooks/use-contacts'
 import { useCopyText } from '@eigenpost/ui/hooks/use-copy-text'
 import {
@@ -187,11 +187,11 @@ export function ContactsSettingsSection() {
       )}
 
       {contacts === null && !error && !unreachable && (
-        <div className={ROWS} role="status">
+        <div className={cn(ROWS, 'loading-in')} role="status">
           <span className="sr-only">{t('settings.contacts.loading')}</span>
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className={ROW}>
-              <Skeleton className="h-9 w-full" />
+              <RowSkeleton />
             </div>
           ))}
         </div>
@@ -392,6 +392,7 @@ export function ContactDialog({
           )}
           <UnavailableIf reason={offlineReason}>
             <Button type="submit" form={`${id}-form`} disabled={pending}>
+              {pending && <Spinner data-icon="inline-start" />}
               {pending ? t('settings.shared.saving') : t('common.save')}
             </Button>
           </UnavailableIf>

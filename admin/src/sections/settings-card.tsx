@@ -2,6 +2,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { StatusBadge } from '@/sections/admin-shared'
@@ -165,6 +166,7 @@ export function SaveButton({ busy, dirty, reason, onSave }: { busy: boolean; dir
       <UnavailableIf reason={held ?? (dirty ? undefined : t('admin.settings.noChanges'))}>
         {/* With onSave it saves a page of several forms; otherwise it submits its own. */}
         <Button type={onSave === undefined ? 'submit' : 'button'} disabled={busy} onClick={onSave}>
+          {busy && <Spinner data-icon="inline-start" />}
           {busy ? t('admin.saving') : t('admin.save')}
         </Button>
       </UnavailableIf>
