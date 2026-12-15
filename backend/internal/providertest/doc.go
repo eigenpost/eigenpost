@@ -1,5 +1,5 @@
 // Package providertest runs Eigenpost's mail features end to end against real
-// mail providers (Gmail, Stalwart, ...) instead of the in-process fakes and
+// third-party mail providers (Gmail, ...) instead of the in-process fakes and
 // local Greenmail used everywhere else.
 //
 // The tests are behind the `provider` build tag and read credentials from
