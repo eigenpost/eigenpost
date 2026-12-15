@@ -33,6 +33,14 @@ vi.mock('@/hooks/use-messages', async () => {
   }
 })
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
@@ -593,10 +601,10 @@ describe('MessageList', () => {
     })
 
     it('confirms before applying a bulk delete above the large-action threshold, and Cancel leaves the selection untouched', async () => {
-      // 21 exceeds LARGE_BULK_ACTION_THRESHOLD (20) — the confirmation gate fires
+      // 4 exceeds LARGE_BULK_ACTION_THRESHOLD (mocked to 3) — the confirmation gate fires
       // before `handleBulkAction` is ever called, independent of the (much lower,
       // mocked-to-3) BULK_ACTION_MAX_TARGETS cap.
-      const manyMessages: MessageSummary[] = Array.from({ length: 21 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
+      const manyMessages: MessageSummary[] = Array.from({ length: 4 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
       mockedUseMessages.mockReturnValue(makeResult({ data: manyMessages }))
 
       render(
@@ -610,22 +618,22 @@ describe('MessageList', () => {
       )
 
       selectAllVisible()
-      expect(screen.getByText('21 selected')).toBeInTheDocument()
+      expect(screen.getByText('4 selected')).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
-      expect(await screen.findByText('Delete 21 messages?')).toBeInTheDocument()
+      expect(await screen.findByText('Delete 4 messages?')).toBeInTheDocument()
       expect(mockedBulkMessageAction).not.toHaveBeenCalled()
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
-      await waitFor(() => expect(screen.queryByText('Delete 21 messages?')).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText('Delete 4 messages?')).not.toBeInTheDocument())
       expect(mockedBulkMessageAction).not.toHaveBeenCalled()
-      expect(screen.getByText('21 selected')).toBeInTheDocument()
+      expect(screen.getByText('4 selected')).toBeInTheDocument()
     })
 
     it('proceeds with the bulk delete once the large-action confirmation is accepted', async () => {
-      const manyMessages: MessageSummary[] = Array.from({ length: 21 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
+      const manyMessages: MessageSummary[] = Array.from({ length: 4 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
       mockedUseMessages.mockReturnValue(makeResult({ data: manyMessages }))
 
       render(
@@ -653,7 +661,7 @@ describe('MessageList', () => {
     })
 
     it('phrases the large-action confirmation as a move (with destination) for Archive, not a delete', async () => {
-      const manyMessages: MessageSummary[] = Array.from({ length: 21 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
+      const manyMessages: MessageSummary[] = Array.from({ length: 4 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
       mockedUseMessages.mockReturnValue(makeResult({ data: manyMessages }))
 
       render(
@@ -669,7 +677,7 @@ describe('MessageList', () => {
       selectAllVisible()
       fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
 
-      expect(await screen.findByText('Move 21 messages to Archive?')).toBeInTheDocument()
+      expect(await screen.findByText('Move 4 messages to Archive?')).toBeInTheDocument()
     })
 
     it('clears the selection on folder navigation', () => {

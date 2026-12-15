@@ -38,6 +38,14 @@ vi.mock('@/hooks/use-messages', async () => {
   }
 })
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
@@ -418,7 +426,7 @@ describe('MessageList', () => {
       await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1))
       expect(screen.queryByText('Oldest')).not.toBeInTheDocument()
       await waitFor(() => expect(screen.getByText('Newest')).toBeInTheDocument())
-      expect(mockedUseMessages).toHaveBeenLastCalledWith('test', 'INBOX', { limit: 50 })
+      expect(mockedUseMessages).toHaveBeenLastCalledWith('test', 'INBOX', { limit: 5 })
     })
 
     it("Undo sends the destination's uidValidity", async () => {

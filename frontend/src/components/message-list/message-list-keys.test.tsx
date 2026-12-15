@@ -43,6 +43,14 @@ vi.mock('@/hooks/use-messages', async () => {
   }
 })
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
@@ -380,8 +388,8 @@ describe('mail design pass', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
       })
 
-      it('"never" deletes more than 20 without asking', async () => {
-        const many = Array.from({ length: 21 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
+      it('"never" deletes above the confirm threshold without asking', async () => {
+        const many = Array.from({ length: 4 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
         mockedUseMessages.mockReturnValue(makeResult({ data: many }))
         renderWith({ confirmDelete: 'never' })
 
@@ -406,14 +414,15 @@ describe('mail design pass', () => {
       })
 
       it('undo time 10 s keeps a move\'s Undo for 10 s', async () => {
-        vi.useFakeTimers({ shouldAdvanceTime: true })
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         mockedUseMessages.mockReturnValue(makeResult({ data: three() }))
         mockedMoveMessage.mockResolvedValueOnce({ newUid: 600, uidValidity: 9 })
         renderWith({ undoSeconds: 10 }, { selectedKey: 'INBOX:10' })
 
         pressOnOpenRow('e')
-        await screen.findByRole('button', { name: 'Undo' })
-        await act(async () => {})
+        // The clock stands still until advanced: only setTimeout is faked.
+        await act(() => vi.advanceTimersByTimeAsync(0))
+        expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
         act(() => {
           vi.advanceTimersByTime(9_000)
         })
@@ -433,7 +442,7 @@ describe('mail design pass', () => {
         selectAllVisible()
         fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
-        const dialog = await screen.findByRole('alertdialog', { name: 'Delete the 50 loaded messages?' })
+        const dialog = await screen.findByRole('alertdialog', { name: 'Delete the 5 loaded messages?' })
         expect(dialog).toHaveTextContent('Not every message in Inbox. To empty the folder: Delete all in Inbox')
         expect(within(dialog).getByRole('button', { name: 'Delete all in Inbox' })).toBeInTheDocument()
       })
@@ -452,14 +461,14 @@ describe('mail design pass', () => {
       })
 
       it('everything loaded: the usual wording, no link', async () => {
-        const many = Array.from({ length: 21 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
+        const many = Array.from({ length: 4 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
         mockedUseMessages.mockReturnValue(makeResult({ data: many }))
         renderList()
 
         selectAllVisible()
         fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
-        const dialog = await screen.findByRole('alertdialog', { name: 'Delete 21 messages?' })
+        const dialog = await screen.findByRole('alertdialog', { name: 'Delete 4 messages?' })
         expect(within(dialog).queryByRole('button', { name: 'Delete all in Inbox' })).not.toBeInTheDocument()
       })
 
@@ -471,7 +480,7 @@ describe('mail design pass', () => {
         fireEvent.click(rowBox('Middle'))
         fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
-        const dialog = await screen.findByRole('alertdialog', { name: 'Delete 49 messages?' })
+        const dialog = await screen.findByRole('alertdialog', { name: 'Delete 4 messages?' })
         expect(within(dialog).queryByRole('link')).not.toBeInTheDocument()
       })
 
@@ -482,7 +491,7 @@ describe('mail design pass', () => {
         selectAllVisible()
         fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
 
-        expect(await screen.findByRole('alertdialog', { name: 'Move 50 messages to Archive?' })).toBeInTheDocument()
+        expect(await screen.findByRole('alertdialog', { name: 'Move 5 messages to Archive?' })).toBeInTheDocument()
       })
     })
 
