@@ -31,21 +31,6 @@ func Keyring(t testing.TB) *secrets.Keyring {
 	return k
 }
 
-// WithMasterKey is the keyring `keys init` would build from master: master as
-// a RAW key and a fresh primary.
-func WithMasterKey(t testing.TB, master []byte) *secrets.Keyring {
-	t.Helper()
-	h, _, _, err := secrets.InitKeyset(master)
-	if err != nil {
-		t.Fatalf("secretstest: init keyset: %v", err)
-	}
-	k, err := secrets.New(h)
-	if err != nil {
-		t.Fatalf("secretstest: keyring: %v", err)
-	}
-	return k
-}
-
 // MasterKey is a random 32-byte key for test use only.
 func MasterKey(t testing.TB) []byte {
 	t.Helper()

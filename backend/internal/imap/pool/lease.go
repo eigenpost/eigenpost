@@ -182,59 +182,65 @@ func (l *Lease) Connect(ctx context.Context, cfg imap.SessionConfig) error {
 	return errPooledConnect
 }
 
-func (l *Lease) ListFolders(ctx context.Context) ([]imap.Folder, bool, error) {
+// run is one call on the leased session: begin, f, then end and check, in
+// that order.
+func (l *Lease) run(ctx context.Context, f func(*imap.Session, context.Context) error) error {
 	c, err := l.begin(ctx)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
-	v, subscriptionKnown, err := c.s.ListFolders(c.ctx)
-	err = c.end(err)
+	err = c.end(f(c.s, c.ctx))
 	l.check(err)
-	return v, subscriptionKnown, err
+	return err
+}
+
+// do is run for a call with one result besides the error.
+func do[T any](l *Lease, ctx context.Context, f func(*imap.Session, context.Context) (T, error)) (T, error) {
+	var v T
+	err := l.run(ctx, func(s *imap.Session, ctx context.Context) (err error) {
+		v, err = f(s, ctx)
+		return err
+	})
+	return v, err
+}
+
+// do2 is run for a call with two results besides the error.
+func do2[A, B any](l *Lease, ctx context.Context, f func(*imap.Session, context.Context) (A, B, error)) (A, B, error) {
+	var a A
+	var b B
+	err := l.run(ctx, func(s *imap.Session, ctx context.Context) (err error) {
+		a, b, err = f(s, ctx)
+		return err
+	})
+	return a, b, err
+}
+
+func (l *Lease) ListFolders(ctx context.Context) ([]imap.Folder, bool, error) {
+	return do2(l, ctx, (*imap.Session).ListFolders)
 }
 
 func (l *Lease) ListMessages(ctx context.Context, folder string, window imap.FetchWindow) ([]imap.MessageSummary, uint32, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	v, uidValidity, err := c.s.ListMessages(c.ctx, folder, window)
-	err = c.end(err)
-	l.check(err)
-	return v, uidValidity, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) ([]imap.MessageSummary, uint32, error) {
+		return s.ListMessages(ctx, folder, window)
+	})
 }
 
 func (l *Lease) FetchMessagesByUID(ctx context.Context, folder string, uids []uint32, deferPreviews bool) ([]imap.MessageSummary, uint32, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	v, uidValidity, err := c.s.FetchMessagesByUID(c.ctx, folder, uids, deferPreviews)
-	err = c.end(err)
-	l.check(err)
-	return v, uidValidity, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) ([]imap.MessageSummary, uint32, error) {
+		return s.FetchMessagesByUID(ctx, folder, uids, deferPreviews)
+	})
 }
 
 func (l *Lease) FetchBodyPart(ctx context.Context, folder string, uid, uidValidity uint32, partPath string) (io.ReadCloser, imap.BodyPartMeta, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, imap.BodyPartMeta{}, err
-	}
-	rc, meta, err := c.s.FetchBodyPart(c.ctx, folder, uid, uidValidity, partPath)
-	err = c.end(err)
-	l.check(err)
-	return rc, meta, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) (io.ReadCloser, imap.BodyPartMeta, error) {
+		return s.FetchBodyPart(ctx, folder, uid, uidValidity, partPath)
+	})
 }
 
 func (l *Lease) FetchStructure(ctx context.Context, folder string, uid, uidValidity uint32) (imap.MessageStructure, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.MessageStructure{}, err
-	}
-	v, err := c.s.FetchStructure(c.ctx, folder, uid, uidValidity)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.MessageStructure, error) {
+		return s.FetchStructure(ctx, folder, uid, uidValidity)
+	})
 }
 
 func (l *Lease) Capabilities(ctx context.Context) (map[string]bool, error) {
@@ -249,311 +255,153 @@ func (l *Lease) Capabilities(ctx context.Context) (map[string]bool, error) {
 }
 
 func (l *Lease) SetFlags(ctx context.Context, folder string, uid, uidValidity uint32, add, remove []string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.SetFlags(c.ctx, folder, uid, uidValidity, add, remove)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error {
+		return s.SetFlags(ctx, folder, uid, uidValidity, add, remove)
+	})
 }
 
 func (l *Lease) RecentEnvelopes(ctx context.Context, folder string, limit int) ([]imap.EnvelopeAddresses, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.RecentEnvelopes(c.ctx, folder, limit)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) ([]imap.EnvelopeAddresses, error) {
+		return s.RecentEnvelopes(ctx, folder, limit)
+	})
 }
 
 func (l *Lease) MailboxState(ctx context.Context, folder string) (imap.MailboxState, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.MailboxState{}, err
-	}
-	v, err := c.s.MailboxState(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.MailboxState, error) {
+		return s.MailboxState(ctx, folder)
+	})
 }
 
 func (l *Lease) FolderUIDs(ctx context.Context, folder string, uidValidity uint32) ([]uint32, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.FolderUIDs(c.ctx, folder, uidValidity)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) ([]uint32, error) {
+		return s.FolderUIDs(ctx, folder, uidValidity)
+	})
 }
 
 func (l *Lease) ConversationEntries(ctx context.Context, folder string, uidValidity uint32, uids []uint32) ([]conversation.Entry, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.ConversationEntries(c.ctx, folder, uidValidity, uids)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) ([]conversation.Entry, error) {
+		return s.ConversationEntries(ctx, folder, uidValidity, uids)
+	})
 }
 
 func (l *Lease) FolderKeywords(ctx context.Context, folder string) (bool, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	v, err := c.s.FolderKeywords(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (bool, error) {
+		return s.FolderKeywords(ctx, folder)
+	})
 }
 
 func (l *Lease) UnseenUIDs(ctx context.Context, folder string, uidValidity, fromUID uint32) ([]uint32, uint32, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	v, validity, err := c.s.UnseenUIDs(c.ctx, folder, uidValidity, fromUID)
-	err = c.end(err)
-	l.check(err)
-	return v, validity, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) ([]uint32, uint32, error) {
+		return s.UnseenUIDs(ctx, folder, uidValidity, fromUID)
+	})
 }
 
 func (l *Lease) ReplyIDs(ctx context.Context, folder string, uidValidity uint32, uids []uint32) (map[uint32][]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.ReplyIDs(c.ctx, folder, uidValidity, uids)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (map[uint32][]string, error) {
+		return s.ReplyIDs(ctx, folder, uidValidity, uids)
+	})
 }
 
 func (l *Lease) ConversationFolders(ctx context.Context) ([]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.ConversationFolders(c.ctx)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, (*imap.Session).ConversationFolders)
 }
 
 func (l *Lease) MutedIDs(ctx context.Context, folder string, ids []string) ([]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.MutedIDs(c.ctx, folder, ids)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) ([]string, error) {
+		return s.MutedIDs(ctx, folder, ids)
+	})
 }
 
 func (l *Lease) MessageFlags(ctx context.Context, folder string, uidValidity uint32, uids []uint32) (map[uint32][]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.MessageFlags(c.ctx, folder, uidValidity, uids)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (map[uint32][]string, error) {
+		return s.MessageFlags(ctx, folder, uidValidity, uids)
+	})
 }
 
 func (l *Lease) SpecialFolders(ctx context.Context) (map[imap.SpecialFolder]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.SpecialFolders(c.ctx)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, (*imap.Session).SpecialFolders)
 }
 
 func (l *Lease) SilentFolders(ctx context.Context) ([]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.SilentFolders(c.ctx)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, (*imap.Session).SilentFolders)
 }
 
 func (l *Lease) PermanentFlags(ctx context.Context, folder string) ([]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.PermanentFlags(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) ([]string, error) {
+		return s.PermanentFlags(ctx, folder)
+	})
 }
 
 func (l *Lease) ResolveSpecialFolder(ctx context.Context, kind imap.SpecialFolder) (string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	v, err := c.s.ResolveSpecialFolder(c.ctx, kind)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (string, error) {
+		return s.ResolveSpecialFolder(ctx, kind)
+	})
 }
 
 func (l *Lease) Move(ctx context.Context, folder string, uid, uidValidity uint32, destFolder string) (imap.DestUID, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.DestUID{}, err
-	}
-	dest, err := c.s.Move(c.ctx, folder, uid, uidValidity, destFolder)
-	err = c.end(err)
-	l.check(err)
-	return dest, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.DestUID, error) {
+		return s.Move(ctx, folder, uid, uidValidity, destFolder)
+	})
 }
 
 func (l *Lease) Search(ctx context.Context, folder string, q imap.SearchQuery) ([]imap.SearchResult, []imap.SearchFilter, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	v, skipped, err := c.s.Search(c.ctx, folder, q)
-	err = c.end(err)
-	l.check(err)
-	return v, skipped, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) ([]imap.SearchResult, []imap.SearchFilter, error) {
+		return s.Search(ctx, folder, q)
+	})
 }
 
 func (l *Lease) CreateFolder(ctx context.Context, parent, name string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.CreateFolder(c.ctx, parent, name)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.CreateFolder(ctx, parent, name) })
 }
 
 func (l *Lease) RenameFolder(ctx context.Context, folder, newName string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.RenameFolder(c.ctx, folder, newName)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.RenameFolder(ctx, folder, newName) })
 }
 
 func (l *Lease) DeleteFolder(ctx context.Context, folder string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.DeleteFolder(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.DeleteFolder(ctx, folder) })
 }
 
 func (l *Lease) SubscribeFolder(ctx context.Context, folder string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.SubscribeFolder(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.SubscribeFolder(ctx, folder) })
 }
 
 func (l *Lease) UnsubscribeFolder(ctx context.Context, folder string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.UnsubscribeFolder(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.UnsubscribeFolder(ctx, folder) })
 }
 
 func (l *Lease) Copy(ctx context.Context, folder string, uid, uidValidity uint32, destFolder string) (imap.DestUID, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.DestUID{}, err
-	}
-	dest, err := c.s.Copy(c.ctx, folder, uid, uidValidity, destFolder)
-	err = c.end(err)
-	l.check(err)
-	return dest, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.DestUID, error) {
+		return s.Copy(ctx, folder, uid, uidValidity, destFolder)
+	})
 }
 
 func (l *Lease) PermanentDelete(ctx context.Context, uid, uidValidity uint32) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.PermanentDelete(c.ctx, uid, uidValidity)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.PermanentDelete(ctx, uid, uidValidity) })
 }
 
 func (l *Lease) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32) (imap.DeleteAllResult, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.DeleteAllResult{}, err
-	}
-	res, err := c.s.DeleteAll(c.ctx, folder, uidValidity, uidNext)
-	err = c.end(err)
-	l.check(err)
-	return res, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.DeleteAllResult, error) {
+		return s.DeleteAll(ctx, folder, uidValidity, uidNext)
+	})
 }
 
 func (l *Lease) MoveUIDs(ctx context.Context, folder string, uidValidity uint32, uids []imap.UIDRange, destFolder string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.MoveUIDs(c.ctx, folder, uidValidity, uids, destFolder)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error {
+		return s.MoveUIDs(ctx, folder, uidValidity, uids, destFolder)
+	})
 }
 
 func (l *Lease) MarkAllRead(ctx context.Context, folder string, uidValidity, uidNext uint32) (imap.MarkAllReadResult, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.MarkAllReadResult{}, err
-	}
-	res, err := c.s.MarkAllRead(c.ctx, folder, uidValidity, uidNext)
-	err = c.end(err)
-	l.check(err)
-	return res, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.MarkAllReadResult, error) {
+		return s.MarkAllRead(ctx, folder, uidValidity, uidNext)
+	})
 }
 
 func (l *Lease) SetFlagsUIDs(ctx context.Context, folder string, uidValidity uint32, uids []imap.UIDRange, add, remove []string) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.SetFlagsUIDs(c.ctx, folder, uidValidity, uids, add, remove)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error {
+		return s.SetFlagsUIDs(ctx, folder, uidValidity, uids, add, remove)
+	})
 }
 
 func (l *Lease) BulkSetFlags(ctx context.Context, targets []imap.BulkTarget, add, remove []string) []imap.BulkResult {
@@ -597,58 +445,31 @@ func (l *Lease) BulkSpam(ctx context.Context, targets []imap.BulkTarget, spam bo
 }
 
 func (l *Lease) EnsureSpecialFolder(ctx context.Context, kind imap.SpecialFolder) (string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	v, err := c.s.EnsureSpecialFolder(c.ctx, kind)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (string, error) {
+		return s.EnsureSpecialFolder(ctx, kind)
+	})
 }
 
 func (l *Lease) SaveDraft(ctx context.Context, raw []byte, messageID string) (string, uint32, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return "", 0, err
-	}
-	folder, uid, err := c.s.SaveDraft(c.ctx, raw, messageID)
-	err = c.end(err)
-	l.check(err)
-	return folder, uid, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) (string, uint32, error) {
+		return s.SaveDraft(ctx, raw, messageID)
+	})
 }
 
-func (l *Lease) ReplaceDraft(ctx context.Context, oldUID uint32, raw []byte, messageID string) (string, uint32, bool, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return "", 0, false, err
-	}
-	folder, newUID, removed, err := c.s.ReplaceDraft(c.ctx, oldUID, raw, messageID)
-	err = c.end(err)
-	l.check(err)
+func (l *Lease) ReplaceDraft(ctx context.Context, oldUID uint32, raw []byte, messageID string) (folder string, newUID uint32, removed bool, err error) {
+	err = l.run(ctx, func(s *imap.Session, ctx context.Context) (err error) {
+		folder, newUID, removed, err = s.ReplaceDraft(ctx, oldUID, raw, messageID)
+		return err
+	})
 	return folder, newUID, removed, err
 }
 
 func (l *Lease) DeleteDraft(ctx context.Context, uid uint32) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.DeleteDraft(c.ctx, uid)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.DeleteDraft(ctx, uid) })
 }
 
 func (l *Lease) SaveSentCopy(ctx context.Context, raw []byte) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.SaveSentCopy(c.ctx, raw)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.SaveSentCopy(ctx, raw) })
 }
 
 func (l *Lease) ServerFilesSentMail(ctx context.Context) (bool, error) {
@@ -663,69 +484,33 @@ func (l *Lease) ServerFilesSentMail(ctx context.Context) (bool, error) {
 }
 
 func (l *Lease) FetchRaw(ctx context.Context, folder string, uid, uidValidity uint32) ([]byte, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	raw, err := c.s.FetchRaw(c.ctx, folder, uid, uidValidity)
-	err = c.end(err)
-	l.check(err)
-	return raw, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) ([]byte, error) {
+		return s.FetchRaw(ctx, folder, uid, uidValidity)
+	})
 }
 
 func (l *Lease) FindFolder(ctx context.Context, name string) (string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	folder, err := c.s.FindFolder(c.ctx, name)
-	err = c.end(err)
-	l.check(err)
-	return folder, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (string, error) { return s.FindFolder(ctx, name) })
 }
 
 func (l *Lease) EnsureFolder(ctx context.Context, name string) (string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	folder, err := c.s.EnsureFolder(c.ctx, name)
-	err = c.end(err)
-	l.check(err)
-	return folder, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (string, error) { return s.EnsureFolder(ctx, name) })
 }
 
 func (l *Lease) AppendTo(ctx context.Context, folder string, flags []string, raw []byte) (uint32, uint32, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return 0, 0, err
-	}
-	uidValidity, uid, err := c.s.AppendTo(c.ctx, folder, flags, raw)
-	err = c.end(err)
-	l.check(err)
-	return uidValidity, uid, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) (uint32, uint32, error) {
+		return s.AppendTo(ctx, folder, flags, raw)
+	})
 }
 
 func (l *Lease) MoveToDrafts(ctx context.Context, folder string, uid, uidValidity uint32) (uint32, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return 0, err
-	}
-	draftUID, err := c.s.MoveToDrafts(c.ctx, folder, uid, uidValidity)
-	err = c.end(err)
-	l.check(err)
-	return draftUID, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (uint32, error) {
+		return s.MoveToDrafts(ctx, folder, uid, uidValidity)
+	})
 }
 
 func (l *Lease) DeleteUID(ctx context.Context, folder string, uid, uidValidity uint32) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.DeleteUID(c.ctx, folder, uid, uidValidity)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.DeleteUID(ctx, folder, uid, uidValidity) })
 }
 
 // bulkError answers every target of a bulk call with err.
@@ -738,53 +523,33 @@ func bulkError(targets []imap.BulkTarget, err error) []imap.BulkResult {
 }
 
 func (l *Lease) FetchPreviews(ctx context.Context, folder string, uids []uint32) (map[uint32]string, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := c.s.FetchPreviews(c.ctx, folder, uids)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (map[uint32]string, error) {
+		return s.FetchPreviews(ctx, folder, uids)
+	})
 }
 
 // FolderStatus is Session.FolderStatus: a folder's message and unseen
 // counts (the live-update inbox poller).
 func (l *Lease) FolderStatus(ctx context.Context, folder string) (messages, unseen uint32, err error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return 0, 0, err
-	}
-	messages, unseen, err = c.s.FolderStatus(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return messages, unseen, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) (uint32, uint32, error) {
+		return s.FolderStatus(ctx, folder)
+	})
 }
 
 // FolderCounts is Session.FolderCounts: one STATUS with the counts and
 // UIDNEXT that tell a notifier mail arrived.
 func (l *Lease) FolderCounts(ctx context.Context, folder string) (imap.FolderCounts, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.FolderCounts{}, err
-	}
-	v, err := c.s.FolderCounts(c.ctx, folder)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.FolderCounts, error) {
+		return s.FolderCounts(ctx, folder)
+	})
 }
 
 // NewArrivals is Session.NewArrivals: the messages from fromUID up, as a
 // notification names them.
 func (l *Lease) NewArrivals(ctx context.Context, folder string, uidValidity, fromUID uint32, counts func(imap.Arrival) bool, keep int) (imap.Arrivals, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return imap.Arrivals{}, err
-	}
-	v, err := c.s.NewArrivals(c.ctx, folder, uidValidity, fromUID, counts, keep)
-	err = c.end(err)
-	l.check(err)
-	return v, err
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.Arrivals, error) {
+		return s.NewArrivals(ctx, folder, uidValidity, fromUID, counts, keep)
+	})
 }
 
 func (l *Lease) MetadataAvailable(ctx context.Context) (bool, error) {
@@ -799,23 +564,11 @@ func (l *Lease) MetadataAvailable(ctx context.Context) (bool, error) {
 }
 
 func (l *Lease) GetMetadata(ctx context.Context, entry string) ([]byte, bool, error) {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return nil, false, err
-	}
-	v, ok, err := c.s.GetMetadata(c.ctx, entry)
-	err = c.end(err)
-	l.check(err)
-	return v, ok, err
+	return do2(l, ctx, func(s *imap.Session, ctx context.Context) ([]byte, bool, error) {
+		return s.GetMetadata(ctx, entry)
+	})
 }
 
 func (l *Lease) SetMetadata(ctx context.Context, entry string, value []byte) error {
-	c, err := l.begin(ctx)
-	if err != nil {
-		return err
-	}
-	err = c.s.SetMetadata(c.ctx, entry, value)
-	err = c.end(err)
-	l.check(err)
-	return err
+	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.SetMetadata(ctx, entry, value) })
 }

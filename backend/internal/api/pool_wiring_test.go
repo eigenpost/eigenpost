@@ -126,7 +126,7 @@ func TestPoolWiring_ShutdownEndsBlockedPoolWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
+	go func() { served <- ignoreClosed(srv.HTTP.Serve(ln)) }()
 
 	reqDone := make(chan error, 1)
 	go func() {

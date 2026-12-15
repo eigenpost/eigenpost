@@ -9,7 +9,7 @@ import (
 )
 
 // userMail is a mail session opened for a user named outright: a pooled
-// lease, or a session of its own with the pool off.
+// lease.
 type userMail interface {
 	mcp.MailReader
 	api.AccountMetadata

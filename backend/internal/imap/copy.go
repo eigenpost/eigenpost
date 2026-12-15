@@ -28,7 +28,7 @@ func (s *Session) Copy(ctx context.Context, folder string, uid, uidValidity uint
 
 	selectErr, staleErr := s.selectForAction(ctx, folder, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: copy: select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return DestUID{}, fmt.Errorf("imap: copy: select %q: %w", folder, selectErr)
@@ -47,7 +47,7 @@ func (s *Session) Copy(ctx context.Context, folder string, uid, uidValidity uint
 		return err
 	})
 	if copyErr != nil {
-		if isCtxErr(copyErr) {
+		if IsCtxErr(copyErr) {
 			s.logger().Info("imap: copy: canceled", "accountID", s.AccountID, "error", copyErr)
 			return DestUID{}, copyErr
 		}

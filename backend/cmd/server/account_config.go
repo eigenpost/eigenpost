@@ -99,6 +99,15 @@ func (c mailCredentials) smtpToken(account auth.MailAccount) (func(ctx context.C
 	}, nil
 }
 
+// mailboxConfig is imapSessionConfig for opening account's mailbox: a
+// stored password the server refused isn't sent again.
+func mailboxConfig(creds mailCredentials, dialFor auth.DialPolicy, account auth.MailAccount) (imap.SessionConfig, error) {
+	if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
+		return imap.SessionConfig{}, errStoredPasswordRefused
+	}
+	return imapSessionConfig(creds, dialFor, account)
+}
+
 // imapSessionConfig builds account's IMAP session settings, dialling as
 // dialFor decides for the host. A provider account signs in with an access
 // token; its fixed hosts still dial through the same policy.

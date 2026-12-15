@@ -94,4 +94,4 @@ providers:
 ```
 
 Restart the backend. A provider with a client ID but no readable secret file stops start-up, naming the
-setting. The sign-in and add-account lists apply to Google and Microsoft addresses as to any other.
+setting. The access rules apply to Google and Microsoft addresses as to any other.

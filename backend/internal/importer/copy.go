@@ -342,7 +342,9 @@ func (r *run) contacts(ctx context.Context) error {
 	read := r.im.ReadContacts
 	if read == nil {
 		read = func(ctx context.Context, url, username, password string) ([]contacts.Imported, error) {
-			return contacts.ReadAllCardDAV(ctx, url, username, password, maxCards)
+			transport := r.im.transport()
+			defer transport.CloseIdleConnections()
+			return contacts.ReadAllCardDAV(ctx, url, username, password, maxCards, transport)
 		}
 	}
 	cards, err := read(ctx, r.req.Contacts, cred.username, cred.password)

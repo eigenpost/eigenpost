@@ -310,8 +310,9 @@ type Importer struct {
 	Bundled Bundled
 	// Target is the bundled server's IMAP.
 	Target Endpoint
-	// DialSource and DialTarget connect to each side; nil dials directly.
-	DialSource, DialTarget DialFunc
+	// DialSource connects to the source; nil dials directly. The target is
+	// always dialled directly.
+	DialSource DialFunc
 	// ReadContacts reads a mailbox's cards at the source; nil uses CardDAV.
 	ReadContacts func(ctx context.Context, url, username, password string) ([]contacts.Imported, error)
 	// TargetSieve is the bundled server's ManageSieve; nil copies no filters.

@@ -59,7 +59,7 @@ func (s *Session) appendWithValidity(ctx context.Context, folder string, raw []b
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: append: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return 0, 0, err
 		}
@@ -110,7 +110,7 @@ func (s *Session) uidByMessageID(ctx context.Context, folder, messageID string) 
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return 0, err
 		}
 		s.logger().Error("imap: append: Message-ID search failed", "accountID", s.AccountID, "folder", folder, "error", err)

@@ -98,7 +98,6 @@ func TestNotifications_Refused(t *testing.T) {
 	}{
 		{"no token", RequireAccessToken(enc, AccessCheck{})(NewNotificationsHandler(fake)), http.StatusUnauthorized, ""},
 		{"no user", NewNotificationsHandler(fake), http.StatusUnauthorized, "unauthenticated"},
-		{"live updates off", NewNotificationsHandler(nil), http.StatusNotFound, "unsupported_extension"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

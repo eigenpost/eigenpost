@@ -88,7 +88,7 @@ func TestReadAllCardDAV_CardWithoutVersion(t *testing.T) {
 	srv := httptest.NewServer(withoutVersion(&carddav.Handler{Backend: backend}, &stripped))
 	defer srv.Close()
 
-	cards, err := ReadAllCardDAV(context.Background(), srv.URL+"/", "alice@example.com", "alice-pass", 10)
+	cards, err := ReadAllCardDAV(context.Background(), srv.URL+"/", "alice@example.com", "alice-pass", 10, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

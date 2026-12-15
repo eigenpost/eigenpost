@@ -11,17 +11,27 @@ import (
 
 // WithClientAddress records each request's client, so a mail connection opened for it can name that
 // client to the mail server, and a sign-in can be kept in the person's history with where it came from.
-// The address comes only from ClientIP, so a visitor can't choose it.
+// The address comes only from forwardedClient, so a visitor can't choose it.
 func WithClientAddress(trusted []netip.Prefix, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := ClientIP(r, trusted)
+		ip := forwardedClient(r, trusted)
 		ctx := proxyproto.WithClient(r.Context(), ip)
 		ctx = auth.WithSignInClient(ctx, auth.SignInClient{Address: ip, UserAgent: r.UserAgent()})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-// ClientIP returns the address a request came from, for the failure limits.
+// ClientIP returns the address a request came from, for the failure limits:
+// the one WithClientAddress, which wraps every route, recorded; the remote
+// address on a request that didn't pass through it.
+func ClientIP(r *http.Request) netip.Addr {
+	if ip := proxyproto.ClientFrom(r.Context()); ip.IsValid() {
+		return ip
+	}
+	return remoteAddr(r.RemoteAddr)
+}
+
+// forwardedClient works out the address a request came from.
 // It is the connection's remote address, unless that address
 // is inside one of the trusted proxy ranges: then X-Forwarded-For is read
 // from the right, skipping addresses that are themselves trusted proxies,
@@ -32,7 +42,7 @@ func WithClientAddress(trusted []netip.Prefix, next http.Handler) http.Handler {
 // trusted, or one that would be used is malformed, the connection address is
 // returned. IPv4-mapped IPv6 addresses are returned as IPv4. The zero Addr
 // means the remote address itself couldn't be read.
-func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
+func forwardedClient(r *http.Request, trusted []netip.Prefix) netip.Addr {
 	remote := remoteAddr(r.RemoteAddr)
 	if !remote.IsValid() || !isTrusted(remote, trusted) {
 		return remote

@@ -60,7 +60,6 @@ type ProviderHandlers struct {
 	// mail connection doesn't renew at once.
 	Tokens        *provider.Tokens
 	SecureCookies bool
-	TrustProxy    []netip.Prefix
 	// Webmail is the configured webmail address served at host, for the
 	// redirect address registered with the provider.
 	Webmail func(host string) (string, bool)
@@ -144,7 +143,7 @@ func (h *ProviderHandlers) match(w http.ResponseWriter, r *http.Request) {
 	if h.Providers.Empty() {
 		matcher.Resolver = nil
 	} else if provider.KnownDomain(domain) == "" {
-		if _, wait, ok := h.MatchLimit.Acquire(clientKey(ClientIP(r, h.TrustProxy))); !ok {
+		if _, wait, ok := h.MatchLimit.Acquire(clientKey(ClientIP(r))); !ok {
 			writeTooManyAttempts(w, &auth.ErrTooManyAttempts{RetryAfter: wait})
 			return
 		}
@@ -507,7 +506,7 @@ func (h *ProviderHandlers) callback(w http.ResponseWriter, r *http.Request) {
 		Scopes:       grant.Scopes,
 		IMAP:         auth.ProviderServer{Host: mail.IMAP.Host, Port: mail.IMAP.Port, TLSMode: mail.IMAP.TLS},
 		SMTP:         auth.ProviderServer{Host: mail.SMTP.Host, Port: mail.SMTP.Port, TLSMode: mail.SMTP.TLS},
-		ClientIP:     ClientIP(r, h.TrustProxy),
+		ClientIP:     ClientIP(r),
 		Host:         r.Host,
 	}
 

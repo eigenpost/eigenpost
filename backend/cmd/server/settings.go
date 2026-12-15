@@ -285,7 +285,7 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 		State: d.state, Auth: d.service, Settings: d.settings,
 		Bundled: d.bundled.setupServer(), BundledServer: d.bundled.mailServer(), RefreshBundled: d.resolver.Refresh,
 		Discover: discoverServer(d.resolver), FindSieve: findSieve, Test: testServer(d.logger),
-		Limiter: auth.NewLimiter(d.cfg.Limits().SignIn), TrustProxy: d.cfg.TrustedProxies(), SecureCookies: secureCookies(),
+		Limiter: auth.NewLimiter(d.cfg.Limits().SignIn), SecureCookies: secureCookies(),
 		PublicAddresses: d.publicAddresses.Get,
 	})
 	for _, pattern := range api.SetupRoutes {

@@ -40,52 +40,45 @@ var (
 // On failure it writes the response itself and returns false: 413
 // payload_too_large for an oversized body, otherwise a 400 in style.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any, style bodyErrorStyle) bool {
-	return decodeJSONBody(w, r, dst, style, false)
+	return decodeJSONBody(w, r, dst, style, maxJSONBodyBytes, false, false)
 }
 
 // decodeStrictJSON is decodeJSON for a request whose shape is closed: a
 // field dst doesn't have is a 400 in style, like any other malformed body.
 func decodeStrictJSON(w http.ResponseWriter, r *http.Request, dst any, style bodyErrorStyle) bool {
-	return decodeJSONBody(w, r, dst, style, true)
-}
-
-func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, style bodyErrorStyle, strict bool) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
-	dec := json.NewDecoder(r.Body)
-	if strict {
-		dec.DisallowUnknownFields()
-	}
-	if err := dec.Decode(dst); err != nil {
-		if isBodyTooLarge(err) {
-			writePayloadTooLarge(w, maxJSONBodyBytes)
-			return false
-		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error":   style.code,
-			"message": style.prefix + err.Error(),
-		})
-		return false
-	}
-	return true
+	return decodeJSONBody(w, r, dst, style, maxJSONBodyBytes, true, false)
 }
 
 // decodeOptionalJSON is decodeJSON for a route whose body may be absent:
 // an empty body (no bytes at all) leaves dst unchanged and succeeds; any
 // other body must be valid JSON as with decodeJSON.
 func decodeOptionalJSON(w http.ResponseWriter, r *http.Request, dst any, style bodyErrorStyle) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
-	err := json.NewDecoder(r.Body).Decode(dst)
-	if err == nil || errors.Is(err, io.EOF) {
+	return decodeJSONBody(w, r, dst, style, maxJSONBodyBytes, false, true)
+}
+
+// decodeJSONBody decodes r's body into dst, reading at most limit bytes.
+// strict refuses a field dst doesn't have; emptyOK lets an empty body
+// leave dst unchanged. On failure it writes the response itself and
+// returns false: 413 payload_too_large for an oversized body, otherwise a
+// 400 in style.
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, style bodyErrorStyle, limit int64, strict, emptyOK bool) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	dec := json.NewDecoder(r.Body)
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	err := dec.Decode(dst)
+	switch {
+	case err == nil, emptyOK && errors.Is(err, io.EOF):
 		return true
+	case isBodyTooLarge(err):
+		writePayloadTooLarge(w, limit)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error":   style.code,
+			"message": style.prefix + err.Error(),
+		})
 	}
-	if isBodyTooLarge(err) {
-		writePayloadTooLarge(w, maxJSONBodyBytes)
-		return false
-	}
-	writeJSON(w, http.StatusBadRequest, map[string]any{
-		"error":   style.code,
-		"message": style.prefix + err.Error(),
-	})
 	return false
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/backend/internal/ttlcache"
 )
 
 // ErrNotFound reports that no step found both an IMAP and an SMTP server
@@ -99,8 +100,9 @@ type Resolver struct {
 	// bundledList reads the bundled server's domains; nil without one.
 	bundledList BundledDomains
 
-	mu    sync.Mutex
-	cache map[string]cacheEntry
+	cache *ttlcache.Cache[string, cacheEntry]
+
+	mu sync.Mutex
 	// bundled is the bundled server's domains as last read.
 	bundled map[string]bool
 	// bundledRead says the bundled server's domains have been read at least
@@ -109,9 +111,8 @@ type Resolver struct {
 }
 
 type cacheEntry struct {
-	found   found
-	err     error // ErrNotFound for a cached failure
-	expires time.Time
+	found found
+	err   error // ErrNotFound for a cached failure
 }
 
 // found is a discovery result before the address is applied.
@@ -153,7 +154,7 @@ func New(cfg *config.Config, opts ...Option) *Resolver {
 		cacheTTL:    DefaultCacheTTL,
 		failureTTL:  DefaultFailureTTL,
 		intn:        rand.IntN,
-		cache:       make(map[string]cacheEntry),
+		cache:       ttlcache.New[string, cacheEntry](maxCacheEntries),
 	}
 	for _, o := range opts {
 		o(r)
@@ -213,7 +214,7 @@ func (r *Resolver) Resolve(ctx context.Context, address string) (Result, error) 
 	if f, ok := r.configured(domain); ok {
 		return f.result(addr), nil
 	}
-	if e, ok := r.cached(domain); ok {
+	if e, ok := r.cache.Get(domain, r.now()); ok {
 		if e.err != nil {
 			return Result{}, e.err
 		}
@@ -225,11 +226,11 @@ func (r *Resolver) Resolve(ctx context.Context, address string) (Result, error) 
 		return Result{}, fmt.Errorf("discovery: %w", ctxErr)
 	}
 	if !ok {
-		r.store(domain, cacheEntry{err: ErrNotFound, expires: r.now().Add(r.failureTTL)})
+		r.cache.Put(domain, cacheEntry{err: ErrNotFound}, r.now(), r.failureTTL)
 		r.log.Info("discovery: no servers found", "domain", domain)
 		return Result{}, ErrNotFound
 	}
-	r.store(domain, cacheEntry{found: f, expires: r.now().Add(r.cacheTTL)})
+	r.cache.Put(domain, cacheEntry{found: f}, r.now(), r.cacheTTL)
 	r.log.Info("discovery: servers found", "domain", domain, "source", f.source,
 		"imapHost", f.imap.Host, "smtpHost", f.smtp.Host)
 	return f.result(addr), nil
@@ -284,39 +285,6 @@ func (f found) result(addr string) Result {
 func domainOf(addr string) string {
 	_, d, _ := strings.Cut(addr, "@")
 	return d
-}
-
-// --- cache ---
-
-func (r *Resolver) cached(domain string) (cacheEntry, bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	e, ok := r.cache[domain]
-	if !ok {
-		return cacheEntry{}, false
-	}
-	if !r.now().Before(e.expires) {
-		delete(r.cache, domain)
-		return cacheEntry{}, false
-	}
-	return e, true
-}
-
-func (r *Resolver) store(domain string, e cacheEntry) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if _, ok := r.cache[domain]; !ok && len(r.cache) >= maxCacheEntries {
-		now := r.now()
-		for d, old := range r.cache {
-			if !now.Before(old.expires) {
-				delete(r.cache, d)
-			}
-		}
-		if len(r.cache) >= maxCacheEntries {
-			return
-		}
-	}
-	r.cache[domain] = e
 }
 
 // --- discovery steps ---

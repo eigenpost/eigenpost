@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -32,11 +31,11 @@ func NewAuthHandlers(service auth.Service, secureCookies bool, opts ...AuthHandl
 	}
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /api/v1/auth/login", o.adminOnlyOnAdminHost(handleLogin(service, secureCookies, o.humanCheck, o.trustProxy)))
-	mux.HandleFunc("POST /api/v1/auth/login/2fa", o.adminOnlyOnAdminHost(handleCompleteTwoFactorLogin(service, secureCookies, o.trustProxy)))
-	mux.HandleFunc("POST /api/v1/auth/login/2fa/email", o.adminOnlyOnAdminHost(handleSendTwoFactorEmail(service, o.trustProxy)))
+	mux.HandleFunc("POST /api/v1/auth/login", o.adminOnlyOnAdminHost(handleLogin(service, secureCookies, o.humanCheck)))
+	mux.HandleFunc("POST /api/v1/auth/login/2fa", o.adminOnlyOnAdminHost(handleCompleteTwoFactorLogin(service, secureCookies)))
+	mux.HandleFunc("POST /api/v1/auth/login/2fa/email", o.adminOnlyOnAdminHost(handleSendTwoFactorEmail(service)))
 	mux.HandleFunc("POST /api/v1/auth/login/passkey/options", handlePasskeyOptions(service, secureCookies))
-	mux.HandleFunc("POST /api/v1/auth/login/passkey", o.adminOnlyOnAdminHost(handlePasskeyLogin(service, secureCookies, o.trustProxy)))
+	mux.HandleFunc("POST /api/v1/auth/login/passkey", o.adminOnlyOnAdminHost(handlePasskeyLogin(service, secureCookies)))
 	mux.HandleFunc("POST /api/v1/auth/logout", handleLogout(service, secureCookies))
 	mux.HandleFunc("GET /api/v1/auth/session", handleGetSession(service, secureCookies, o.brandFor, o.webmail))
 
@@ -47,7 +46,6 @@ func NewAuthHandlers(service auth.Service, secureCookies bool, opts ...AuthHandl
 type AuthHandlerOption func(*authHandlerOptions)
 
 type authHandlerOptions struct {
-	trustProxy  []netip.Prefix
 	brandFor    func(address string) *config.Brand
 	webmail     func() string
 	isAdminHost func(host string) bool
@@ -65,12 +63,12 @@ func WithHumanCheck(v func() *turnstile.Verifier) AuthHandlerOption {
 // request is looked at, and answers 403 human_check_failed when it fails.
 // A request refused here never reaches the limits, so a bot can't use up a
 // real person's attempts. check nil, or returning nil, is no check.
-func checkHuman(w http.ResponseWriter, r *http.Request, check func() *turnstile.Verifier, token, action string, trustProxy []netip.Prefix) bool {
+func checkHuman(w http.ResponseWriter, r *http.Request, check func() *turnstile.Verifier, token, action string) bool {
 	v := currentCheck(check)
 	if v == nil {
 		return true
 	}
-	if err := v.Verify(r.Context(), token, action, ClientIP(r, trustProxy), r.Host); err != nil {
+	if err := v.Verify(r.Context(), token, action, ClientIP(r), r.Host); err != nil {
 		// Refused, or the caller left while Cloudflare was asked: either way
 		// nothing more is done for this request.
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "human_check_failed", "message": "The human check failed. Try again."})
@@ -121,13 +119,6 @@ func WithWebmail(webmail func() string) AuthHandlerOption {
 	return func(o *authHandlerOptions) { o.webmail = webmail }
 }
 
-// WithTrustedProxies sets the proxy ranges whose X-Forwarded-For header
-// names the client the failure limits count against (ClientIP). Without it
-// the connection's address is the client.
-func WithTrustedProxies(p []netip.Prefix) AuthHandlerOption {
-	return func(o *authHandlerOptions) { o.trustProxy = append([]netip.Prefix(nil), p...) }
-}
-
 // writeTooManyAttempts writes 429 too_many_attempts with Retry-After in
 // whole seconds, rounded up.
 func writeTooManyAttempts(w http.ResponseWriter, e *auth.ErrTooManyAttempts) {
@@ -152,7 +143,7 @@ type loginRequestBody struct {
 	TurnstileToken string `json:"turnstileToken"` // never logged
 }
 
-func handleLogin(service auth.Service, secureCookies bool, humanCheck func() *turnstile.Verifier, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleLogin(service auth.Service, secureCookies bool, humanCheck func() *turnstile.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req loginRequestBody
 		// Unknown fields (the removed server fields among them) are a
@@ -160,12 +151,12 @@ func handleLogin(service auth.Service, secureCookies bool, humanCheck func() *tu
 		if !decodeStrictJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
-		if !checkHuman(w, r, humanCheck, req.TurnstileToken, turnstile.ActionSignIn, trustProxy) {
+		if !checkHuman(w, r, humanCheck, req.TurnstileToken, turnstile.ActionSignIn) {
 			return
 		}
 
 		result, err := service.Login(r.Context(), auth.LoginRequest{
-			Email: req.Email, Password: req.Password, ClientIP: ClientIP(r, trustProxy), Host: r.Host,
+			Email: req.Email, Password: req.Password, ClientIP: ClientIP(r), Host: r.Host,
 			Origin: pageOrigin(r, secureCookies),
 		})
 		writeLoginOutcome(w, result, err, secureCookies)
@@ -265,7 +256,7 @@ type completeTwoFactorLoginRequestBody struct {
 // it authenticates via the pendingLoginToken carried in the request body
 // instead of a session cookie, exactly like
 // POST /api/v1/auth/login itself.
-func handleCompleteTwoFactorLogin(service auth.Service, secureCookies bool, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleCompleteTwoFactorLogin(service auth.Service, secureCookies bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req completeTwoFactorLoginRequestBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
@@ -276,11 +267,11 @@ func handleCompleteTwoFactorLogin(service auth.Service, secureCookies bool, trus
 		var err error
 		switch {
 		case hasJSON(req.Passkey):
-			result, err = service.CompleteTwoFactorPasskey(r.Context(), req.PendingLoginToken, req.Passkey, ClientIP(r, trustProxy))
+			result, err = service.CompleteTwoFactorPasskey(r.Context(), req.PendingLoginToken, req.Passkey, ClientIP(r))
 		case req.Method == "email":
-			result, err = service.CompleteTwoFactorEmail(r.Context(), req.PendingLoginToken, req.Code, ClientIP(r, trustProxy))
+			result, err = service.CompleteTwoFactorEmail(r.Context(), req.PendingLoginToken, req.Code, ClientIP(r))
 		default:
-			result, err = service.CompleteTwoFactorLogin(r.Context(), req.PendingLoginToken, req.Code, ClientIP(r, trustProxy))
+			result, err = service.CompleteTwoFactorLogin(r.Context(), req.PendingLoginToken, req.Code, ClientIP(r))
 		}
 		var tooMany *auth.ErrTooManyAttempts
 		if errors.As(err, &tooMany) {
@@ -310,7 +301,7 @@ func handleCompleteTwoFactorLogin(service auth.Service, secureCookies bool, trus
 // mail server mails a code to the recovery address of a sign-in waiting for
 // its second factor. The pending login stays valid, as it does for a wrong
 // code.
-func handleSendTwoFactorEmail(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleSendTwoFactorEmail(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			PendingLoginToken string `json:"pendingLoginToken"` // never logged
@@ -318,7 +309,7 @@ func handleSendTwoFactorEmail(service auth.Service, trustProxy []netip.Prefix) h
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
-		err := service.SendTwoFactorEmail(r.Context(), req.PendingLoginToken, ClientIP(r, trustProxy))
+		err := service.SendTwoFactorEmail(r.Context(), req.PendingLoginToken, ClientIP(r))
 		var tooMany *auth.ErrTooManyAttempts
 		var unavailable *imap.ErrUnavailable
 		switch {
@@ -393,7 +384,7 @@ type passkeyLoginRequestBody struct {
 
 // handlePasskeyLogin signs in with a passkey alone; it answers as a sign-in
 // with the password does.
-func handlePasskeyLogin(service auth.Service, secureCookies bool, trustProxy []netip.Prefix) http.HandlerFunc {
+func handlePasskeyLogin(service auth.Service, secureCookies bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req passkeyLoginRequestBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
@@ -405,7 +396,7 @@ func handlePasskeyLogin(service auth.Service, secureCookies bool, trustProxy []n
 		}
 		result, err := service.PasskeyLogin(r.Context(), auth.PasskeyLogin{
 			Token: req.PasskeyToken, Passkey: req.Passkey, Origin: pageOrigin(r, secureCookies),
-			ClientIP: ClientIP(r, trustProxy), Host: r.Host,
+			ClientIP: ClientIP(r), Host: r.Host,
 		})
 		writeLoginOutcome(w, result, err, secureCookies)
 	}

@@ -306,18 +306,9 @@ func TestPlaceholders(t *testing.T) {
 func TestShipped(t *testing.T) {
 	// The list itself is checked against the locale files by cmd/i18ncheck.
 	for _, code := range Shipped() {
-		if Name(code) == "" {
-			t.Errorf("Name(%q) is empty", code)
-		}
 		if got, want := IsRTL(code), code == "ar"; got != want {
 			t.Errorf("IsRTL(%q) = %v, want %v", code, got, want)
 		}
-	}
-	if got := Name("en"); got != "English" {
-		t.Errorf("Name(en) = %q", got)
-	}
-	if got := Name("xx"); got != "" {
-		t.Errorf("Name(xx) = %q, want none", got)
 	}
 	if IsRTL("xx") {
 		t.Error("IsRTL(xx)")

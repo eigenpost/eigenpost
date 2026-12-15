@@ -119,7 +119,7 @@ func TestConnect_CancellationDuringAuth(t *testing.T) {
 	if err == nil {
 		t.Fatalf("connect() error = nil, want a context error")
 	}
-	if !isCtxErr(err) {
+	if !imap.IsCtxErr(err) {
 		t.Fatalf("connect() error = %v, want a context cancellation/deadline error", err)
 	}
 

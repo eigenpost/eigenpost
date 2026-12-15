@@ -27,8 +27,8 @@ const imap4rev2Capability = "IMAP4rev2"
 
 // sortCapability is the IMAP capability token (RFC 5256) that gates issuing
 // UID SORT -- ListMessages' cheap-enumerate-then-bounded-fetch path
-// (messages.go) branches on this the same way selectOptionsFor/
-// fetchOptionsFor branch on CONDSTORE below.
+// (messages.go) branches on this the same way selectOptionsFor branches
+// on CONDSTORE below.
 const sortCapability = "SORT"
 
 // metadataCapability is the IMAP capability token (RFC 5464) that gates
@@ -132,16 +132,7 @@ func (s *Session) condstoreAvailable(ctx context.Context) bool {
 //     behavior), since asking a non-CONDSTORE server for CondStore would
 //     get the command rejected rather than gracefully ignored.
 //
-// NOTE on scope: nothing in the current public Engine contract
-// (ListMessages(ctx, folder, window) ([]MessageSummary, error)) or FetchWindow exposes a caller-facing "only
-// messages changed since X" input, so there is no ChangedSince value for
-// ListMessages to supply to imap.FetchOptions today. Enabling CondStore on
-// SELECT is the full extent of what's meaningfully actionable at this layer
-// right now; it is forward-compatible groundwork (a future incremental-sync
-// or IDLE-driven caller could supply a since-cursor and reuse this branch
-// point without any change to the CONDSTORE-detection logic here) rather
-// than a currently-observable behavior change, matching the finding
-// documented in capabilities_test.go's ListMessages tests.
+// Live updates read the HIGHESTMODSEQ it returns (idle.go).
 func (s *Session) selectOptionsFor(ctx context.Context) *imap.SelectOptions {
 	if !s.condstoreAvailable(ctx) {
 		s.logger().Debug("imap: CONDSTORE not available; using baseline SELECT", "accountID", s.AccountID)
@@ -149,33 +140,4 @@ func (s *Session) selectOptionsFor(ctx context.Context) *imap.SelectOptions {
 	}
 	s.logger().Debug("imap: CONDSTORE available; enabling CondStore on SELECT", "accountID", s.AccountID)
 	return &imap.SelectOptions{CondStore: true}
-}
-
-// fetchOptionsFor returns the *imap.FetchOptions to issue a FETCH with,
-// starting from baseline (the fields the caller actually needs) and
-// layering on CONDSTORE-aware additions only when the server advertised
-// CONDSTORE (see selectOptionsFor's doc for why SELECT must have already
-// opted in with CondStore for any of this to be legal on the wire).
-//
-// Today that amounts to requesting ModSeq alongside the baseline fields
-// when available, which go-imap/v2 accepts for free once CondStore was set
-// on SELECT (it costs one extra FETCH data item per message, no additional
-// round trip) and costs nothing when unused. It deliberately does NOT set
-// ChangedSince: that field requires a "since" mod-sequence value that no
-// current caller of ListMessages can supply (see selectOptionsFor's NOTE);
-// setting it to a fabricated value here would silently and incorrectly
-// filter results rather than being a genuine optimization. When a future
-// task introduces a caller-facing since-cursor, it should extend baseline
-// here (or thread the value through this function's signature) to set
-// ChangedSince only in the CONDSTORE-present branch, falling back to a full
-// baseline FETCH otherwise — exactly the degrade-gracefully pattern this
-// function already establishes.
-func (s *Session) fetchOptionsFor(ctx context.Context, baseline *imap.FetchOptions) *imap.FetchOptions {
-	if !s.condstoreAvailable(ctx) {
-		return baseline
-	}
-
-	options := *baseline
-	options.ModSeq = true
-	return &options
 }

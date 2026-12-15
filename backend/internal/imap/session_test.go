@@ -156,7 +156,7 @@ func TestSession_Connect_CancellationDuringLogin(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Connect() error = nil, want a context error")
 	}
-	if !isCtxErr(err) {
+	if !IsCtxErr(err) {
 		t.Fatalf("Connect() error = %v, want a context cancellation/deadline error", err)
 	}
 
@@ -201,7 +201,7 @@ func TestSession_RunCommand_CancellationInFlight(t *testing.T) {
 	if err == nil {
 		t.Fatalf("runCommand() error = nil, want a context error")
 	}
-	if !isCtxErr(err) {
+	if !IsCtxErr(err) {
 		t.Fatalf("runCommand() error = %v, want a context cancellation/deadline error", err)
 	}
 	if elapsed > time.Second {
@@ -476,7 +476,7 @@ func TestSession_Connect_CtxEndsSilentStartTLS(t *testing.T) {
 
 	s := &Session{}
 	elapsed, err := connectWithin(ctx, t, s, cfg, 3*time.Second)
-	if !isCtxErr(err) {
+	if !IsCtxErr(err) {
 		t.Fatalf("Connect() error = %v, want a context error", err)
 	}
 	if elapsed > time.Second {

@@ -62,7 +62,7 @@ func (s *Session) reconnect(ctx context.Context, folder string) (connectErr, sel
 // config to reconnect with is known. An answer go-imap could not decode is
 // not retried: the server would send the same bytes again.
 func (s *Session) shouldRetryRead(ctx context.Context, err error) bool {
-	if err == nil || ctx.Err() != nil || isCtxErr(err) || IsMalformedResponse(err) {
+	if err == nil || ctx.Err() != nil || IsCtxErr(err) || IsMalformedResponse(err) {
 		return false
 	}
 	s.mu.Lock()

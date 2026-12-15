@@ -1,9 +1,6 @@
 # eigenpost.dev.yaml with the local mox (local/compose.yaml) as the bundled server, picked by `make local-up`.
 # The dev Greenmail still serves example.com, so the seeded user signs in as test@example.com. See
 # eigenpost.example.yaml for every key.
-signin:
-  allow: ["example.com", "example.org", "example.net"]
-
 servers:
   - domains: ["example.com"]
     imap: {host: "greenmail", port: 3143, tls: "none"}

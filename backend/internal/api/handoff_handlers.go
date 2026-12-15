@@ -34,8 +34,7 @@ type Handoff struct {
 	// SecureCookies is the session cookie's Secure attribute, and says the
 	// server is reached over HTTPS when nothing in the request says.
 	SecureCookies bool
-	// TrustProxy are the proxies whose X-Forwarded-For and
-	// X-Forwarded-Proto are believed.
+	// TrustProxy are the proxies whose X-Forwarded-Proto is believed.
 	TrustProxy []netip.Prefix
 	Activity   ActivityLog
 }
@@ -93,7 +92,7 @@ func NewHandoffRedeemHandler(d Handoff) http.Handler {
 		if d.IsAdminHost != nil && d.IsAdminHost(r.Host) {
 			ctx = auth.AdministratorsOnly(ctx)
 		}
-		result, err := d.Auth.RedeemHandoff(ctx, r.URL.Query().Get("token"), ClientIP(r, d.TrustProxy))
+		result, err := d.Auth.RedeemHandoff(ctx, r.URL.Query().Get("token"), ClientIP(r))
 		if err != nil {
 			var tooMany *auth.ErrTooManyAttempts
 			if !errors.Is(err, auth.ErrLinkInvalid) && !errors.As(err, &tooMany) {

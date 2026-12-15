@@ -96,7 +96,6 @@ servers:
 
 func TestLimitsAndWarnings(t *testing.T) {
 	c := mustParse(t, `
-signin: {allow: ["example.com"]}
 limits:
   signin: {attempts: 0}
   twoFactor: {window: 1h}
@@ -151,13 +150,11 @@ servers:
 		yaml string
 		want []string // substrings of the error
 	}{
-		{"unknown top-level key", "signin: {allow: []}\nsignon: {}\n", []string{"line 2", "field signon not found"}},
-		{"unknown nested key", "signin:\n  allow: []\n  deny: []\n", []string{"line 3", "deny"}},
+		{"unknown top-level key", "push: true\nsignon: {}\n", []string{"line 2", "field signon not found"}},
+		{"unknown nested key", "limits:\n  signin: {attempts: 1}\n  deny: {}\n", []string{"line 3", "deny"}},
 		{"unknown key in servers entry", okServer + "    sieve: {host: x}\n", []string{"sieve"}},
 		{"unknown key in default", "default:\n  imap: {host: a, port: 1, tls: tls}\n  smtp: {host: a, port: 1, tls: tls}\n  username: email\n", []string{"username"}},
-		{"bad allow entry", "signin:\n  allow: [\"example.com\", \"@example.com\"]\n", []string{"signin.allow[1]", "line 2"}},
-		{"bad block entry", "addAccount:\n  block:\n    - \"alice@\"\n", []string{"addAccount.block[0]", "line 3"}},
-		{"list entry not a scalar", "signin:\n  allow: [[a]]\n", []string{"line 2"}},
+		{"list entry not a scalar", "trustProxy: [[a]]\n", []string{"line 1"}},
 		{"servers no domains", "servers:\n  - imap: {host: a, port: 1, tls: tls}\n    smtp: {host: a, port: 1, tls: tls}\n", []string{"servers[0].domains"}},
 		{"servers address in domains", "servers:\n  - domains: [\"alice@example.com\"]\n    imap: {host: a, port: 1, tls: tls}\n    smtp: {host: a, port: 1, tls: tls}\n", []string{"servers[0].domains[0]", "line 2"}},
 		{"servers missing smtp", "servers:\n  - domains: [example.com]\n    imap: {host: a, port: 1, tls: tls}\n", []string{"servers[0].smtp", "required"}},
@@ -180,11 +177,11 @@ servers:
 		{"unknown limit", "limits:\n  login: {attempts: 1}\n", []string{"line 2", "login"}},
 		{"bad cidr", "trustProxy: [\"10.0.0.0/33\"]\n", []string{"trustProxy[0]", "line 1"}},
 		{"bad proxy", "trustProxy:\n  - proxy.example.com\n", []string{"trustProxy[0]", "line 2"}},
-		{"duplicate key", "signin: {allow: []}\nsignin: {block: []}\n", []string{"signin"}},
-		{"two documents", "signin: {allow: []}\n---\nsignin: {allow: []}\n", []string{"one YAML document"}},
+		{"duplicate key", "push: true\npush: false\n", []string{"push"}},
+		{"two documents", "push: true\n---\npush: true\n", []string{"one YAML document"}},
 		{"not a mapping", "- example.com\n", []string{"line 1", "mapping"}},
-		{"list instead of a mapping", "signin: [example.com]\n", []string{"line 1", "mapping"}},
-		{"syntax error", "signin: {allow: [\n", []string{"yaml"}},
+		{"list instead of a mapping", "limits: [example.com]\n", []string{"line 1", "mapping"}},
+		{"syntax error", "trustProxy: [\n", []string{"yaml"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -225,7 +222,7 @@ func mustParse(t *testing.T, y string) *Config {
 }
 
 func TestParseErrorsHideInternalTypes(t *testing.T) {
-	for _, y := range []string{"signon: {}\n", "- a\n", "signin: [a]\n", "limits: {signin: [1]}\n"} {
+	for _, y := range []string{"signon: {}\n", "- a\n", "limits: [a]\n", "limits: {signin: [1]}\n"} {
 		_, err := Parse([]byte(y))
 		if err == nil || strings.Contains(err.Error(), "raw") {
 			t.Errorf("Parse(%q) error = %v, want one without internal type names", y, err)
@@ -299,5 +296,22 @@ func TestAssistantsInvalid(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("Parse(%q) error = %v, want one containing %q", tc.yaml, err, tc.want)
 		}
+	}
+}
+
+// The older access lists still parse, whatever they hold, and are only
+// warned about: the stored access rules replaced them.
+func TestOlderAccessKeysIgnored(t *testing.T) {
+	c := mustParse(t, "signin: {allow: [example.com]}\naddAccount: open\nexternalAccounts: {services: {google: {signIn: false}}}\n")
+	want := []string{
+		"signin: ignoring a setting this version no longer reads",
+		"addAccount: ignoring a setting this version no longer reads",
+		"externalAccounts: ignoring a setting this version no longer reads",
+	}
+	if got := c.Warnings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Warnings() = %q, want %q", got, want)
+	}
+	if !reflect.DeepEqual(c.AccessRules(), mustParse(t, "").AccessRules()) {
+		t.Errorf("AccessRules() = %+v, want the built-in rules", c.AccessRules())
 	}
 }

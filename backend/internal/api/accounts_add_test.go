@@ -128,12 +128,9 @@ type switchLists struct {
 	rules access.Evaluator
 }
 
-func (l *switchLists) set(t *testing.T, yaml string) {
+func (l *switchLists) set(t *testing.T, rules ...config.AccessRuleInput) {
 	t.Helper()
-	cfg, err := config.Parse([]byte(yaml))
-	if err != nil {
-		t.Fatalf("config.Parse: %v", err)
-	}
+	cfg := storedRules(t, rules)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rules = access.Evaluator{Config: cfg}
@@ -329,33 +326,39 @@ func TestAddAccountByAddress_WrongPasswordIsInvalidAccount(t *testing.T) {
 	}
 }
 
+// Adding refused for biz.example, or allowed only for example.com.
+var (
+	blockBizAdd       = []config.AccessRuleInput{{Match: "biz.example", SignIn: true}}
+	addOnlyExampleCom = []config.AccessRuleInput{{Match: config.AccessAll, SignIn: true}, {Match: "example.com", SignIn: true, AddAccount: true}}
+)
+
 func TestAddAccount_RefusedByListsBeforeAnyLookupOrDial(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
-		lists string
+		lists []config.AccessRuleInput
 		body  func(rig *addAccountRig) string
 	}{
 		"short shape, blocked domain": {
-			lists: "addAccount:\n  block: [\"biz.example\"]\n",
+			lists: blockBizAdd,
 			body:  func(*addAccountRig) string { return `{"email": "Dave@Biz.EXAMPLE", "password": "hunter3"}` },
 		},
 		"short shape, not on the allow list": {
-			lists: "addAccount:\n  allow: [\"example.com\"]\n",
+			lists: addOnlyExampleCom,
 			body:  func(*addAccountRig) string { return `{"email": "carol@example.org", "password": "hunter3"}` },
 		},
 		"full shape, blocked username": {
-			lists: "addAccount:\n  block: [\"biz.example\"]\n",
+			lists: blockBizAdd,
 			body:  func(r *addAccountRig) string { return r.fullShape("mail.biz.example", 993, "dave@biz.example") },
 		},
 		"full shape, non-address username with an allow list": {
-			lists: "addAccount:\n  allow: [\"example.com\"]\n",
+			lists: addOnlyExampleCom,
 			body:  func(r *addAccountRig) string { return r.fullShape("mail.example.com", 993, "alice") },
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			rig := newAddAccountRig(t)
-			rig.lists.set(t, tc.lists)
+			rig.lists.set(t, tc.lists...)
 
 			rec := rig.do(t, http.MethodPost, "/api/v1/accounts", tc.body(rig))
 			wantError(t, rec, http.StatusForbidden, "account_not_allowed")
@@ -378,7 +381,7 @@ func TestAddAccount_RefusedByListsBeforeAnyLookupOrDial(t *testing.T) {
 func TestAddAccount_NonAddressUsernameWithoutAllowList(t *testing.T) {
 	t.Parallel()
 	rig := newAddAccountRig(t)
-	rig.lists.set(t, "addAccount:\n  block: [\"biz.example\"]\n")
+	rig.lists.set(t, blockBizAdd...)
 
 	rec := rig.do(t, http.MethodPost, "/api/v1/accounts", rig.fullShape(rig.imapHost, rig.imapPort, "alice"))
 	if rec.Code != http.StatusCreated {
@@ -455,7 +458,7 @@ func TestAddAccount_ExistingMailboxKeepsWorkingAfterBlock(t *testing.T) {
 		t.Fatalf("json.Unmarshal: %v", err)
 	}
 
-	rig.lists.set(t, "addAccount:\n  block: [\"biz.example\"]\n")
+	rig.lists.set(t, blockBizAdd...)
 
 	rec = rig.do(t, http.MethodGet, "/api/v1/accounts", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), added.ID) {

@@ -74,7 +74,7 @@ func (s *Session) createSpecialFolder(ctx context.Context, name string, attr ima
 	if err := s.runCommand(ctx, func(c *imapclient.Client) error {
 		return c.Create(name, &imap.CreateOptions{SpecialUse: []imap.MailboxAttr{attr}}).Wait()
 	}); err != nil {
-		if !isCtxErr(err) {
+		if !IsCtxErr(err) {
 			s.logger().Error("imap: create special folder: CREATE failed", "accountID", s.AccountID, "mailbox", name, "error", err)
 		}
 		return fmt.Errorf("imap: create folder %q: %w", name, err)
@@ -195,7 +195,7 @@ func (s *Session) selectDrafts(ctx context.Context, op string) (string, error) {
 		return "", fmt.Errorf("imap: %s: %w", op, err)
 	}
 	_, err = s.selectFolder(ctx, folder)
-	if err != nil && cached && !isCtxErr(err) && s.Usable() {
+	if err != nil && cached && !IsCtxErr(err) && s.Usable() {
 		// The cached name may be stale (Drafts renamed or deleted since):
 		// resolve it again once.
 		s.forgetSpecialFolder(SpecialFolderDrafts)
@@ -265,7 +265,7 @@ func (s *Session) uidFlags(ctx context.Context, folder string, uid uint32) (exis
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return false, nil, err
 		}
 		s.logger().Error("imap: fetch flags: FETCH failed", "accountID", s.AccountID, "folder", folder, "uid", uid, "error", err)

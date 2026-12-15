@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"net/netip"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
@@ -12,16 +11,16 @@ import (
 
 // NewAccountAccessHandlers serves a person's own password endpoints, which need
 // a signed-in caller (see the wiring in cmd/server/main.go).
-func NewAccountAccessHandlers(service auth.Service, trustProxy ...netip.Prefix) http.Handler {
+func NewAccountAccessHandlers(service auth.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/auth/password", handlePasswordSupported(service))
-	mux.HandleFunc("POST /api/v1/auth/password", handleChangePassword(service, trustProxy))
+	mux.HandleFunc("POST /api/v1/auth/password", handleChangePassword(service))
 	mux.HandleFunc("GET /api/v1/auth/verify", handleVerifyOptions(service))
-	mux.HandleFunc("POST /api/v1/auth/verify", handleVerify(service, trustProxy))
-	mux.HandleFunc("POST /api/v1/auth/verify/email", handleSendVerificationCode(service, trustProxy))
+	mux.HandleFunc("POST /api/v1/auth/verify", handleVerify(service))
+	mux.HandleFunc("POST /api/v1/auth/verify/email", handleSendVerificationCode(service))
 	mux.HandleFunc("POST /api/v1/auth/verify/passkey", handleVerifyPasskeyOptions(service))
 	mux.HandleFunc("GET /api/v1/auth/recovery-address", handleGetRecoveryAddress(service))
-	mux.HandleFunc("PUT /api/v1/auth/recovery-address", handleSetRecoveryAddress(service, trustProxy))
+	mux.HandleFunc("PUT /api/v1/auth/recovery-address", handleSetRecoveryAddress(service))
 	return mux
 }
 
@@ -36,7 +35,7 @@ func NewAccountAccessHandlers(service auth.Service, trustProxy ...netip.Prefix) 
 // admin app. humanCheck, nil or returning nil for none, is the human check in
 // force: asking for a reset link needs it, and the options give the pages its
 // site key.
-func NewAccountRecoveryHandlers(service auth.Service, secureCookies bool, providers func() []string, rules ProviderRules, isAdminHost func(host string) bool, humanCheck func() *turnstile.Verifier, trustProxy ...netip.Prefix) http.Handler {
+func NewAccountRecoveryHandlers(service auth.Service, secureCookies bool, providers func() []string, rules ProviderRules, isAdminHost func(host string) bool, humanCheck func() *turnstile.Verifier) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/auth/options", func(w http.ResponseWriter, r *http.Request) {
 		listed := []string{}
@@ -70,12 +69,12 @@ func NewAccountRecoveryHandlers(service auth.Service, secureCookies bool, provid
 			"turnstile": check, "passkeys": service.PasskeysAvailable(),
 		})
 	})
-	mux.HandleFunc("POST /api/v1/auth/password/forgot", handleForgotPassword(service, humanCheck, trustProxy))
-	mux.HandleFunc("POST /api/v1/auth/password/reset", handleResetPassword(service, trustProxy))
-	mux.HandleFunc("POST /api/v1/auth/recovery-address/confirm", handleConfirmRecoveryAddress(service, trustProxy))
-	mux.HandleFunc("POST /api/v1/auth/invitations/accept", handleAcceptInvitation(service, secureCookies, trustProxy))
-	mux.HandleFunc("POST /api/v1/auth/set-password", handleSetPassword(service, trustProxy))
-	mux.HandleFunc("POST /api/v1/auth/set-password/check", handleCheckSetPasswordLink(service, trustProxy))
+	mux.HandleFunc("POST /api/v1/auth/password/forgot", handleForgotPassword(service, humanCheck))
+	mux.HandleFunc("POST /api/v1/auth/password/reset", handleResetPassword(service))
+	mux.HandleFunc("POST /api/v1/auth/recovery-address/confirm", handleConfirmRecoveryAddress(service))
+	mux.HandleFunc("POST /api/v1/auth/invitations/accept", handleAcceptInvitation(service, secureCookies))
+	mux.HandleFunc("POST /api/v1/auth/set-password", handleSetPassword(service))
+	mux.HandleFunc("POST /api/v1/auth/set-password/check", handleCheckSetPasswordLink(service))
 	return mux
 }
 
@@ -145,7 +144,7 @@ type verifyBody struct {
 	Secret string `json:"secret"` // never logged
 }
 
-func handleVerify(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleVerify(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := UserFromContext(r.Context())
 		if !ok {
@@ -157,7 +156,7 @@ func handleVerify(service auth.Service, trustProxy []netip.Prefix) http.HandlerF
 			return
 		}
 		grant, err := service.Verify(r.Context(), user.ID, auth.VerifyRequest{
-			Action: auth.VerifyAction(req.Action), Method: auth.VerifyMethod(req.Method), Secret: req.Secret, ClientIP: ClientIP(r, trustProxy),
+			Action: auth.VerifyAction(req.Action), Method: auth.VerifyMethod(req.Method), Secret: req.Secret, ClientIP: ClientIP(r),
 		})
 		if err != nil {
 			writeAccountAccessError(w, err)
@@ -194,14 +193,14 @@ func handleVerifyPasskeyOptions(service auth.Service) http.HandlerFunc {
 	}
 }
 
-func handleSendVerificationCode(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleSendVerificationCode(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := UserFromContext(r.Context())
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthenticated"})
 			return
 		}
-		if err := service.SendVerificationCode(r.Context(), user.ID, ClientIP(r, trustProxy)); err != nil {
+		if err := service.SendVerificationCode(r.Context(), user.ID, ClientIP(r)); err != nil {
 			writeAccountAccessError(w, err)
 			return
 		}
@@ -214,7 +213,7 @@ type recoveryAddressBody struct {
 	Address string `json:"address"`
 }
 
-func handleSetRecoveryAddress(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleSetRecoveryAddress(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := UserFromContext(r.Context())
 		if !ok {
@@ -225,7 +224,7 @@ func handleSetRecoveryAddress(service auth.Service, trustProxy []netip.Prefix) h
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
-		proof := auth.TwoFactorProof{Grant: req.Grant, ClientIP: ClientIP(r, trustProxy)}
+		proof := auth.TwoFactorProof{Grant: req.Grant, ClientIP: ClientIP(r)}
 		if err := service.ChangeRecoveryAddress(r.Context(), user.ID, proof, req.Address); err != nil {
 			writeAccountAccessError(w, err)
 			return
@@ -240,16 +239,16 @@ type forgotPasswordBody struct {
 	TurnstileToken string `json:"turnstileToken"`
 }
 
-func handleForgotPassword(service auth.Service, humanCheck func() *turnstile.Verifier, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleForgotPassword(service auth.Service, humanCheck func() *turnstile.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req forgotPasswordBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
-		if !checkHuman(w, r, humanCheck, req.TurnstileToken, turnstile.ActionForgotPassword, trustProxy) {
+		if !checkHuman(w, r, humanCheck, req.TurnstileToken, turnstile.ActionForgotPassword) {
 			return
 		}
-		if err := service.RequestPasswordReset(r.Context(), req.Email, ClientIP(r, trustProxy)); err != nil {
+		if err := service.RequestPasswordReset(r.Context(), req.Email, ClientIP(r)); err != nil {
 			writeAccountAccessError(w, err)
 			return
 		}
@@ -263,14 +262,14 @@ type resetPasswordBody struct {
 	Code        string `json:"code"`
 }
 
-func handleResetPassword(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleResetPassword(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req resetPasswordBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
 		err := service.ResetPassword(r.Context(), auth.PasswordReset{
-			Token: req.Token, New: req.NewPassword, Code: req.Code, ClientIP: ClientIP(r, trustProxy),
+			Token: req.Token, New: req.NewPassword, Code: req.Code, ClientIP: ClientIP(r),
 		})
 		if err != nil {
 			writeAccountAccessError(w, err)
@@ -284,13 +283,13 @@ type linkBody struct {
 	Token string `json:"token"` // never logged
 }
 
-func handleConfirmRecoveryAddress(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleConfirmRecoveryAddress(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req linkBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
-		if err := service.ConfirmRecoveryAddress(r.Context(), req.Token, auth.TwoFactorProof{ClientIP: ClientIP(r, trustProxy)}); err != nil {
+		if err := service.ConfirmRecoveryAddress(r.Context(), req.Token, auth.TwoFactorProof{ClientIP: ClientIP(r)}); err != nil {
 			writeAccountAccessError(w, err)
 			return
 		}
@@ -305,14 +304,14 @@ type setPasswordBody struct {
 
 // handleSetPassword sets a mailbox's password from a set-password link. It
 // signs nobody in: the person signs in afterwards like anyone else.
-func handleSetPassword(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleSetPassword(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req setPasswordBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
 		err := service.SetPasswordFromLink(r.Context(), auth.SetPassword{
-			Token: req.Token, Password: req.Password, ClientIP: ClientIP(r, trustProxy),
+			Token: req.Token, Password: req.Password, ClientIP: ClientIP(r),
 		})
 		if err != nil {
 			writeAccountAccessError(w, err)
@@ -324,13 +323,13 @@ func handleSetPassword(service auth.Service, trustProxy []netip.Prefix) http.Han
 
 // handleCheckSetPasswordLink names the mailbox a set-password link is for,
 // so the page can show it before anyone types a password.
-func handleCheckSetPasswordLink(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleCheckSetPasswordLink(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req linkBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {
 			return
 		}
-		address, err := service.SetPasswordLinkAddress(r.Context(), req.Token, ClientIP(r, trustProxy))
+		address, err := service.SetPasswordLinkAddress(r.Context(), req.Token, ClientIP(r))
 		if err != nil {
 			writeAccountAccessError(w, err)
 			return
@@ -421,7 +420,7 @@ type changePasswordBody struct {
 	NewPassword string `json:"newPassword"` // never logged
 }
 
-func handleChangePassword(service auth.Service, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleChangePassword(service auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := UserFromContext(r.Context())
 		if !ok {
@@ -440,7 +439,7 @@ func handleChangePassword(service auth.Service, trustProxy []netip.Prefix) http.
 		err := service.ChangePassword(r.Context(), user.ID, keepSession, auth.PasswordChange{
 			Grant:    req.Grant,
 			New:      req.NewPassword,
-			ClientIP: ClientIP(r, trustProxy),
+			ClientIP: ClientIP(r),
 		})
 		if err != nil {
 			writeAccountAccessError(w, err)

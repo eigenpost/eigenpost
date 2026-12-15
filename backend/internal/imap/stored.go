@@ -82,7 +82,7 @@ func (s *Session) EnsureFolder(ctx context.Context, name string) (string, error)
 		s.logger().Info("imap: created missing folder", "accountID", s.AccountID, "folder", name)
 		return name, nil
 	}
-	if isCtxErr(createErr) {
+	if IsCtxErr(createErr) {
 		return "", createErr
 	}
 	if found, err := s.FindFolder(ctx, name); err == nil {
@@ -165,7 +165,7 @@ func (s *Session) MoveToDrafts(ctx context.Context, folder string, uid, uidValid
 
 	data, err := s.moveUIDs(ctx, folder, uidSet, drafts)
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return 0, err
 		}
 		s.logger().Error("imap: move to drafts: failed", "accountID", s.AccountID, "folder", folder, "uid", uid, "destFolder", drafts, "error", err)
@@ -214,7 +214,7 @@ func (s *Session) selectExisting(ctx context.Context, op, folder string, uid, ui
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return nil, "", err
 		}
 		s.logger().Error("imap: "+op+": FETCH failed", "accountID", s.AccountID, "folder", folder, "uid", uid, "error", err)

@@ -75,7 +75,7 @@ func (s *Session) ListFolders(ctx context.Context) (folders []Folder, subscripti
 			switch {
 			case err == nil:
 				applyStatus(&f, statusData)
-			case isCtxErr(err):
+			case IsCtxErr(err):
 				s.logger().Info("imap: list folders: status canceled", "accountID", s.AccountID, "folder", ld.Mailbox, "error", err)
 				return nil, false, fmt.Errorf("imap: list folders: status %q: %w", ld.Mailbox, err)
 			case errors.As(err, &imapErr) && imapErr.Code == imap.ResponseCodeNonExistent:
@@ -127,7 +127,7 @@ func (s *Session) listMailboxes(ctx context.Context, withStatus bool) (listData 
 	// advertises (e.g. this project's own dev/test Greenmail instance:
 	// CAPABILITY IMAP4rev1 LITERAL+ UIDPLUS SORT IDLE MOVE QUOTA -- no
 	// LIST-EXTENDED, discovered live against the dev Greenmail). Same
-	// degrade-gracefully pattern as selectOptionsFor/fetchOptionsFor
+	// degrade-gracefully pattern as selectOptionsFor
 	// (capabilities.go): request it only when supported; unsupported servers
 	// simply don't get "\Subscribed" in Folder.Attributes, rather than every
 	// LIST call failing outright.
@@ -159,7 +159,7 @@ func (s *Session) listMailboxes(ctx context.Context, withStatus bool) (listData 
 		listData = data
 		return nil
 	}); err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: list folders: canceled", "accountID", s.AccountID, "error", err)
 			return nil, false, err
 		}
@@ -283,7 +283,7 @@ func (s *Session) CreateFolder(ctx context.Context, parent, name string) error {
 	if err := s.runCommand(ctx, func(c *imapclient.Client) error {
 		return c.Create(mailbox, nil).Wait()
 	}); err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: create folder: canceled", "accountID", s.AccountID, "mailbox", mailbox, "error", err)
 			return fmt.Errorf("imap: create folder: %w", err)
 		}
@@ -340,7 +340,7 @@ func (s *Session) RenameFolder(ctx context.Context, folder, newName string) erro
 	if err := s.runCommand(ctx, func(c *imapclient.Client) error {
 		return c.Rename(folder, newName, nil).Wait()
 	}); err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: rename folder: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return fmt.Errorf("imap: rename folder: %w", err)
 		}
@@ -373,7 +373,7 @@ func (s *Session) DeleteFolder(ctx context.Context, folder string) error {
 	if err := s.runCommand(ctx, func(c *imapclient.Client) error {
 		return c.Delete(folder).Wait()
 	}); err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: delete folder: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return fmt.Errorf("imap: delete folder: %w", err)
 		}
@@ -418,7 +418,7 @@ func (s *Session) SubscribeFolder(ctx context.Context, folder string) error {
 	if err := s.runCommand(ctx, func(c *imapclient.Client) error {
 		return c.Subscribe(folder).Wait()
 	}); err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: subscribe folder: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return fmt.Errorf("imap: subscribe folder: %w", err)
 		}
@@ -440,7 +440,7 @@ func (s *Session) UnsubscribeFolder(ctx context.Context, folder string) error {
 	if err := s.runCommand(ctx, func(c *imapclient.Client) error {
 		return c.Unsubscribe(folder).Wait()
 	}); err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: unsubscribe folder: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return fmt.Errorf("imap: unsubscribe folder: %w", err)
 		}

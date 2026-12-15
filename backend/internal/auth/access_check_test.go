@@ -21,21 +21,41 @@ func sessionCount(fs *fakeStore) int {
 	return len(fs.sessions)
 }
 
-// signInLists is the rules read from an operator configuration holding only
-// lists.
-func signInLists(t *testing.T, yaml string) access.Evaluator {
+// signInLists is the stored access rules, no bundled server.
+func signInLists(t *testing.T, rules []config.AccessRuleInput) access.Evaluator {
 	t.Helper()
-	cfg, err := config.Parse([]byte(yaml))
+	cfg, err := config.Parse(nil)
 	if err != nil {
 		t.Fatalf("config.Parse: %v", err)
+	}
+	stored, err := config.NewAccessRules(rules, false)
+	if err != nil {
+		t.Fatalf("config.NewAccessRules: %v", err)
+	}
+	if err := cfg.Apply(config.Overrides{Access: &stored}); err != nil {
+		t.Fatalf("Apply: %v", err)
 	}
 	return access.Evaluator{Config: cfg}
 }
 
-const (
-	openLists       = ``
-	allowExampleCom = `signin: {allow: ["example.com"]}`
-	blockAlice      = `signin: {block: ["alice@example.com"]}`
+// signInRule lets match sign in or not; adding stays on.
+func signInRule(match string, signIn bool) config.AccessRuleInput {
+	return config.AccessRuleInput{Match: match, SignIn: signIn, AddAccount: true}
+}
+
+// signInOnly lets only matches sign in.
+func signInOnly(matches ...string) []config.AccessRuleInput {
+	out := []config.AccessRuleInput{signInRule(config.AccessAll, false)}
+	for _, m := range matches {
+		out = append(out, signInRule(m, true))
+	}
+	return out
+}
+
+var (
+	openLists       []config.AccessRuleInput
+	allowExampleCom = signInOnly("example.com")
+	blockAlice      = []config.AccessRuleInput{signInRule("alice@example.com", false)}
 )
 
 // TestLogin_SignInLists checks the lists right after normalisation: a
@@ -44,20 +64,20 @@ const (
 func TestLogin_SignInLists(t *testing.T) {
 	tests := []struct {
 		name    string
-		lists   string
+		lists   []config.AccessRuleInput
 		address string
 		allowed bool
 	}{
 		{"open lists", openLists, "alice@example.com", true},
 		{"allowed domain", allowExampleCom, "alice@example.com", true},
-		{"allowed address", `signin: {allow: ["alice@example.org"]}`, "Alice@Example.ORG", true},
+		{"allowed address", signInOnly("alice@example.org"), "Alice@Example.ORG", true},
 		{"domain not on the allow list", allowExampleCom, "alice@example.org", false},
 		{"blocked address", blockAlice, "alice@example.com", false},
 		{"blocked address, other address open", blockAlice, "bob@example.com", true},
-		{"wildcard allow", `signin: {allow: ["*.example.net"]}`, "alice@mail.example.net", true},
-		{"wildcard allow, bare domain", `signin: {allow: ["*.example.net"]}`, "alice@example.net", false},
-		{"block wins over allow", `signin: {allow: ["example.com"], block: ["bob@example.com"]}`, "bob@example.com", false},
-		{"block wins over allow, other user", `signin: {allow: ["example.com"], block: ["bob@example.com"]}`, "alice@example.com", true},
+		{"wildcard allow", signInOnly("*.example.net"), "alice@mail.example.net", true},
+		{"wildcard allow, bare domain", signInOnly("*.example.net"), "alice@example.net", false},
+		{"block wins over allow", append(signInOnly("example.com"), signInRule("bob@example.com", false)), "bob@example.com", false},
+		{"block wins over allow, other user", append(signInOnly("example.com"), signInRule("bob@example.com", false)), "alice@example.com", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -174,16 +194,16 @@ func TestCurrentUser_SignInLists(t *testing.T) {
 		name     string
 		username string // primary IMAP username
 		address  string // sign-in address; "" for a legacy user
-		lists    string
+		lists    []config.AccessRuleInput
 		allowed  bool
 	}{
 		{"allowed", "alice", "alice@example.com", allowExampleCom, true},
 		{"removed after restart", "alice", "alice@example.com", blockAlice, false},
-		{"domain dropped from the allow list", "alice", "alice@example.com", `signin: {allow: ["example.org"]}`, false},
-		{"wildcard allow", "alice", "alice@mail.example.net", `signin: {allow: ["*.example.net"]}`, true},
+		{"domain dropped from the allow list", "alice", "alice@example.com", signInOnly("example.org"), false},
+		{"wildcard allow", "alice", "alice@mail.example.net", signInOnly("*.example.net"), true},
 		{"legacy user without address, open lists", "test", "", openLists, true},
 		{"legacy user without address, allow list", "test", "", allowExampleCom, false},
-		{"legacy user without address, block list only", "test", "", `signin: {block: ["example.org"]}`, true},
+		{"legacy user without address, block list only", "test", "", []config.AccessRuleInput{signInRule("example.org", false)}, true},
 		{"legacy user with an address as username", "alice@example.com", "", allowExampleCom, true},
 	}
 	for _, tt := range tests {

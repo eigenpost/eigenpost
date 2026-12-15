@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"net"
-	"sync"
 	"time"
+
+	"github.com/eigenpost/webmail/backend/internal/ttlcache"
 )
 
 // MX answers are kept as discovery keeps its results: an answer (or "no such
@@ -23,33 +24,23 @@ const (
 type MXCache struct {
 	resolver MXResolver
 	now      func() time.Time
-
-	mu      sync.Mutex
-	entries map[string]mxEntry
+	entries  *ttlcache.Cache[string, mxEntry]
 }
 
 type mxEntry struct {
 	records []*net.MX
 	err     error
-	expires time.Time
 }
 
 // NewMXCache caches resolver's answers.
 func NewMXCache(resolver MXResolver) *MXCache {
-	return &MXCache{resolver: resolver, now: time.Now, entries: map[string]mxEntry{}}
+	return &MXCache{resolver: resolver, now: time.Now, entries: ttlcache.New[string, mxEntry](mxCacheMaxEntries)}
 }
 
 // LookupMX answers from the cache, else asks the resolver and keeps its
 // answer.
 func (c *MXCache) LookupMX(ctx context.Context, name string) ([]*net.MX, error) {
-	c.mu.Lock()
-	e, ok := c.entries[name]
-	if ok && c.now().After(e.expires) {
-		delete(c.entries, name)
-		ok = false
-	}
-	c.mu.Unlock()
-	if ok {
+	if e, ok := c.entries.Get(name, c.now()); ok {
 		return e.records, e.err
 	}
 
@@ -62,27 +53,6 @@ func (c *MXCache) LookupMX(ctx context.Context, name string) ([]*net.MX, error) 
 	if err != nil && !(errors.As(err, &dnsErr) && dnsErr.IsNotFound) {
 		ttl = mxCacheFailureTTL
 	}
-	c.store(name, mxEntry{records: records, err: err, expires: c.now().Add(ttl)})
+	c.entries.Put(name, mxEntry{records: records, err: err}, c.now(), ttl)
 	return records, err
-}
-
-func (c *MXCache) store(name string, e mxEntry) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, ok := c.entries[name]; !ok && len(c.entries) >= mxCacheMaxEntries {
-		now := c.now()
-		for d, old := range c.entries {
-			if now.After(old.expires) {
-				delete(c.entries, d)
-			}
-		}
-		if len(c.entries) >= mxCacheMaxEntries {
-			// Still full of live answers: drop one, any one.
-			for d := range c.entries {
-				delete(c.entries, d)
-				break
-			}
-		}
-	}
-	c.entries[name] = e
 }

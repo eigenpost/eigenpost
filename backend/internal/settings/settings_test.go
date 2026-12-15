@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"sync"
@@ -147,7 +148,7 @@ func TestSettingsFromFileAndDefault(t *testing.T) {
 		"systemMail":  `{"value":{"address":"","name":"","mailbox":"","smtp":{"host":"","port":0,"tls":"tls"},"username":"","passwordSet":false,"invitations":{"address":"","mailbox":"","username":"","passwordSet":false}},"source":"default","fileSet":false}`,
 		"adminHosts":  `{"value":{"hosts":[]},"source":"default","fileSet":false}`,
 		"humanCheck":  `{"value":{"siteKey":"","secretSet":false},"source":"default","fileSet":false}`,
-		// Nothing older to read in: everyone may do both.
+		// No stored rules: everyone may do both.
 		"access": `{"value":{"rules":[` + allServicesOn + `,{"match":"*","signIn":true,"addAccount":true}],"domains":[],"blocklist":[]},"source":"default","fileSet":false}`,
 	}
 	all := f.store.All()
@@ -380,116 +381,26 @@ var allServicesOn = func() string {
 	return strings.Join(parts, ",")
 }()
 
-// olderLists is a file with every older key: the lists and the services'
-// rules.
-const olderLists = file + `signin:
-  allow: ["example.com", "example.org"]
-  block: ["bob@example.com"]
-addAccount:
-  block: ["biz.example"]
-externalAccounts:
-  services:
-    yahoo: {signIn: false}
-`
-
-// accessJSON is the rules cfg has in force, as the access setting writes
-// them.
-func accessJSON(t *testing.T, cfg *config.Config) any {
-	t.Helper()
-	return asJSON(t, accessOf(cfg.AccessRules(), nil, nil))
-}
-
-// Without stored rules, the older lists, the file's and those an older admin
-// app kept, are read into rules once and stored: those then decide alone,
-// whatever the file says later.
-func TestSettingsKeepOlderAccess(t *testing.T) {
-	// What the older lists decided, read without a store.
-	before, err := config.Parse([]byte(olderLists))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newFixture(t, olderLists)
-	row, ok := f.rows.rows["access"]
-	if !ok {
-		t.Fatal("the older lists weren't stored as access rules")
-	}
-	var stored any
-	if err := json.Unmarshal(row.Value, &stored); err != nil {
-		t.Fatal(err)
-	}
-	if want := accessJSON(t, before); !reflect.DeepEqual(stored, want) {
-		t.Errorf("stored %v\nwant %v", stored, want)
-	}
-	if e := f.store.All()["access"]; e.Source != SourceDashboard {
-		t.Errorf("access source = %s", e.Source)
-	}
-
-	// A restart on a file whose lists changed keeps the stored rules.
-	cfg, err := config.Parse([]byte(file + "signin: {allow: [example.net]}\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := NewStore(cfg, xorSealer{}).Open(context.Background(), f.rows); err != nil {
-		t.Fatal(err)
-	}
-	if got := accessJSON(t, cfg); !reflect.DeepEqual(got, stored) {
-		t.Errorf("after the file changed: %v\nwant %v", got, stored)
-	}
-	if !reflect.DeepEqual(f.rows.rows["access"], row) {
-		t.Error("the stored rules were written again")
-	}
-}
-
-// Lists and services' rules an older admin app kept, the earliest shape
-// among them, are read in with the file's, theirs winning.
-func TestSettingsKeepOlderStoredAccess(t *testing.T) {
+// Rows an older version kept, the sign-in lists and the services' rules,
+// are left in place and unread: the built-in rules serve, and nothing is
+// written.
+func TestSettingsOlderRowsIgnored(t *testing.T) {
 	rows := newMemRows()
 	rows.rows["signIn"] = Row{Key: "signIn", Value: json.RawMessage(`{"allow":["example.net"],"block":[]}`)}
-	rows.rows["externalAccounts"] = Row{Key: "externalAccounts", Value: json.RawMessage(`{"services":{` +
-		`"google":{"enabled":true,"signIn":{"mode":"none","domains":[]},"addAccount":false}}}`)}
-	cfg, err := config.Parse([]byte(file + "signin: {allow: [example.com]}\n"))
+	rows.rows["externalAccounts"] = Row{Key: "externalAccounts", Value: json.RawMessage(`{"services":{"google":{"signIn":false}}}`)}
+	before := maps.Clone(rows.rows)
+	cfg, err := config.Parse([]byte(file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := NewStore(cfg, xorSealer{}).Open(context.Background(), rows); err != nil {
+	store := NewStore(cfg, xorSealer{})
+	if err := store.Open(context.Background(), rows); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := rows.rows["access"]; !ok {
-		t.Fatal("no access rules stored")
+	if !reflect.DeepEqual(rows.rows, before) {
+		t.Errorf("rows = %v, want them untouched", rows.rows)
 	}
-	rules := cfg.AccessRules()
-	has := func(match string, signIn, add bool) bool {
-		for _, r := range rules {
-			if r.Match == match {
-				return r.SignIn == signIn && r.AddAccount == add
-			}
-		}
-		return false
-	}
-	switch {
-	case !has("example.net", true, true):
-		t.Errorf("the kept sign-in list isn't in the rules: %+v", rules)
-	case has("example.com", true, true):
-		t.Errorf("the file's list won over the kept one: %+v", rules)
-	case !has("service:google", false, false):
-		t.Errorf("the kept google rule isn't in the rules: %+v", rules)
-	}
-}
-
-// Stored access rules that no longer pass are never replaced by the older
-// lists.
-func TestSettingsKeepOlderAccessLeavesStoredRules(t *testing.T) {
-	rows := newMemRows()
-	bad := Row{Key: "access", Value: json.RawMessage(`{"rules":[{"match":"own","signIn":true}]}`)}
-	rows.rows["access"] = bad
-	cfg, err := config.Parse([]byte(olderLists))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := NewStore(cfg, xorSealer{}).Open(context.Background(), rows); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(rows.rows["access"], bad) {
-		t.Errorf("the stored rules were replaced: %s", rows.rows["access"].Value)
+	if e := store.All()["access"]; e.Source != SourceDefault {
+		t.Errorf("access source = %s, want the default", e.Source)
 	}
 }

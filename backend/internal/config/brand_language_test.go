@@ -31,7 +31,7 @@ func TestBrandLanguage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			b := cfg.BrandFor("example.org")
+			b := cfg.FileBrands()[0].Brand
 			if b == nil {
 				t.Fatal("no brand")
 			}
@@ -60,7 +60,7 @@ func TestBrandLanguageInBrandJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(cfg.BrandFor("example.org"))
+	data, err := json.Marshal(cfg.FileBrands()[0].Brand)
 	if err != nil {
 		t.Fatal(err)
 	}

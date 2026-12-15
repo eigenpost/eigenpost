@@ -180,7 +180,7 @@ func (s *Session) WaitForChange(ctx context.Context, refresh time.Duration) (boo
 	}
 	s.noteResultLocked(conn, waitErr)
 	if waitErr != nil {
-		if isCtxErr(waitErr) {
+		if IsCtxErr(waitErr) {
 			return false, waitErr
 		}
 		return false, fmt.Errorf("imap: idle: %w", &ErrUnavailable{Err: waitErr})

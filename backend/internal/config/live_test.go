@@ -199,9 +199,6 @@ func TestFileSets(t *testing.T) {
 
 func TestSettingChecks(t *testing.T) {
 	var se *SettingError
-	if _, err := NewAccessList(KeySignIn, []string{"example.com", "a@b@c"}, nil); !errors.As(err, &se) || se.Field != "allow[1]" {
-		t.Errorf("a bad pattern: %v", err)
-	}
 	for _, c := range []struct {
 		host  string
 		port  int

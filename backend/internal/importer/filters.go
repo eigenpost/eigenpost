@@ -94,7 +94,7 @@ func (r *run) copyFilters(ctx context.Context, log *slog.Logger) error {
 		}
 	}
 	src := sieveConfig(*srcEndpoint, r.im.DialSource, r.req.Login.credential(r.address))
-	dst := sieveConfig(*r.im.TargetSieve, r.im.DialTarget, credential{username: r.address, password: r.target.password})
+	dst := sieveConfig(*r.im.TargetSieve, nil, credential{username: r.address, password: r.target.password})
 
 	scripts, err := client.ListScripts(ctx, src)
 	if err != nil {

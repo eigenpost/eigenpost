@@ -133,8 +133,6 @@ func (m *memRows) DeleteSetting(_ context.Context, key string) (bool, error) {
 // Eigenpost's own mail and the hosts the admin app is served at.
 func TestSettingsReachTheServer(t *testing.T) {
 	cfg, err := config.Parse([]byte(testBundled + `
-signin:
-  allow: ["example.com"]
 webmail: "https://mail.example.com"
 `))
 	if err != nil {
@@ -159,7 +157,7 @@ webmail: "https://mail.example.com"
 		site.ServeHTTP(rec, httptest.NewRequest("GET", "http://"+host+"/", nil))
 		return rec.Code == 299
 	}
-	if signIn("alice@example.net") || mailer.MailOn() || admin("admin.example.net") {
+	if !signIn("alice@example.com") || mailer.MailOn() || admin("admin.example.net") {
 		t.Fatal("the start isn't as the file says")
 	}
 

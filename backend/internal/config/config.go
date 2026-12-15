@@ -155,8 +155,6 @@ type serverEntry struct {
 // Config is the loaded operator configuration. It is immutable: every
 // accessor returns a copy.
 type Config struct {
-	brandLogos map[string]*brandLogo
-	brandIcons map[string]*brandIcon
 	servers    []serverEntry
 	def        *Server
 	limits     Limits
@@ -167,13 +165,6 @@ type Config struct {
 	// unless they do.
 	pushOff    bool
 	assistants Assistants
-	// signIn, addAccount and externalAccounts are the older lists and
-	// services' rules, read only into the access rules; olderAccess says
-	// the file sets one of them.
-	signIn           AccessList
-	addAccount       AccessList
-	externalAccounts ExternalAccounts
-	olderAccess      bool
 	// providers holds the configured sign-in providers by name.
 	providers map[string]*Provider
 	// bundled is the mail server installed beside Eigenpost, nil for none.
@@ -639,22 +630,23 @@ func (i *yInt) UnmarshalYAML(n *yaml.Node) error {
 }
 
 type rawConfig struct {
-	SignIn     *rawList             `yaml:"signin"`
-	AddAccount *rawList             `yaml:"addAccount"`
-	Servers    []rawServer          `yaml:"servers"`
-	Default    *rawDefault          `yaml:"default"`
-	Limits     *rawLimits           `yaml:"limits"`
-	TrustProxy []yString            `yaml:"trustProxy"`
-	Webmail    yString              `yaml:"webmail"`
-	SystemMail *rawSystem           `yaml:"systemMail"`
-	Push       *yBool               `yaml:"push"`
-	Assistants *rawAssistants       `yaml:"assistants"`
-	External   *rawExternalAccounts `yaml:"externalAccounts"`
-	Providers  *rawProviders        `yaml:"providers"`
-	Bundled    *rawBundled          `yaml:"bundled"`
-	Admin      *rawAdmin            `yaml:"admin"`
-	Turnstile  *rawTurnstile        `yaml:"turnstile"`
-	DNS        rawDNS               `yaml:"dns"`
+	// Older lists the access rules replaced: still read, never used.
+	SignIn     yaml.Node      `yaml:"signin"`
+	AddAccount yaml.Node      `yaml:"addAccount"`
+	Servers    []rawServer    `yaml:"servers"`
+	Default    *rawDefault    `yaml:"default"`
+	Limits     *rawLimits     `yaml:"limits"`
+	TrustProxy []yString      `yaml:"trustProxy"`
+	Webmail    yString        `yaml:"webmail"`
+	SystemMail *rawSystem     `yaml:"systemMail"`
+	Push       *yBool         `yaml:"push"`
+	Assistants *rawAssistants `yaml:"assistants"`
+	External   yaml.Node      `yaml:"externalAccounts"`
+	Providers  *rawProviders  `yaml:"providers"`
+	Bundled    *rawBundled    `yaml:"bundled"`
+	Admin      *rawAdmin      `yaml:"admin"`
+	Turnstile  *rawTurnstile  `yaml:"turnstile"`
+	DNS        rawDNS         `yaml:"dns"`
 }
 
 type rawAssistants struct {
@@ -685,11 +677,6 @@ type rawManage struct {
 	Type        yString `yaml:"type"`
 	URL         yString `yaml:"url"`
 	Invitations yBool   `yaml:"invitations"`
-}
-
-type rawList struct {
-	Allow []yString `yaml:"allow"`
-	Block []yString `yaml:"block"`
 }
 
 type rawEndpoint struct {
@@ -745,11 +732,13 @@ func fieldErr(key string, line int, format string, args ...any) error {
 func (r rawConfig) build() (*Config, error) {
 	c := &Config{}
 	var err error
-	if c.signIn, err = buildList("signin", r.SignIn); err != nil {
-		return nil, err
-	}
-	if c.addAccount, err = buildList("addAccount", r.AddAccount); err != nil {
-		return nil, err
+	for _, old := range []struct {
+		key  string
+		node yaml.Node
+	}{{"signin", r.SignIn}, {"addAccount", r.AddAccount}, {"externalAccounts", r.External}} {
+		if old.node.Kind != 0 {
+			c.warnings = append(c.warnings, old.key+": ignoring a setting this version no longer reads")
+		}
 	}
 	for i, rs := range r.Servers {
 		e, err := buildServer(fmt.Sprintf("servers[%d]", i), rs)
@@ -806,9 +795,6 @@ func (r rawConfig) build() (*Config, error) {
 	if c.assistants, err = buildAssistants(r.Assistants); err != nil {
 		return nil, err
 	}
-	if c.externalAccounts, err = buildExternalAccounts(r.External); err != nil {
-		return nil, err
-	}
 	if c.providers, err = buildProviders(r.Providers); err != nil {
 		return nil, err
 	}
@@ -825,7 +811,6 @@ func (r rawConfig) build() (*Config, error) {
 		return nil, err
 	}
 
-	c.olderAccess = r.SignIn != nil || r.AddAccount != nil || r.External != nil
 	c.fileKeys = map[string]bool{
 		KeyAssistants:  r.Assistants != nil && r.Assistants.Enabled != nil,
 		KeyMailServers: len(r.Servers) > 0 || r.Default != nil,
@@ -1013,33 +998,6 @@ func buildWebmail(key string, r rawServer, s *Server) error {
 	}
 	s.SignInOwn = s.Webmail != ""
 	return nil
-}
-
-func buildList(key string, r *rawList) (AccessList, error) {
-	if r == nil {
-		return AccessList{}, nil
-	}
-	allow, err := buildPatterns(key+".allow", r.Allow)
-	if err != nil {
-		return AccessList{}, err
-	}
-	block, err := buildPatterns(key+".block", r.Block)
-	if err != nil {
-		return AccessList{}, err
-	}
-	return AccessList{allow: allow, block: block}, nil
-}
-
-func buildPatterns(key string, entries []yString) ([]Pattern, error) {
-	var out []Pattern
-	for i, s := range entries {
-		p, err := ParsePattern(s.val)
-		if err != nil {
-			return nil, fieldErr(fmt.Sprintf("%s[%d]", key, i), s.line, "%v", err)
-		}
-		out = append(out, p)
-	}
-	return out, nil
 }
 
 func buildServer(key string, r rawServer) (serverEntry, error) {

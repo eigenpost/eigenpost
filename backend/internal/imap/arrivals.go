@@ -92,10 +92,10 @@ func (s *Session) NewArrivals(ctx context.Context, folder string, uidValidity, f
 			out.Highest = max(out.Highest, uint32(b.UID))
 			a := Arrival{UID: uint32(b.UID), Seen: slices.Contains(b.Flags, imap.FlagSeen)}
 			if env := b.Envelope; env != nil {
-				a.Subject = decodeWords(env.Subject)
+				a.Subject = DecodeWords(env.Subject)
 				a.From = mapAddresses(env.From)
 				for i := range a.From {
-					a.From[i].Name = decodeWords(a.From[i].Name)
+					a.From[i].Name = DecodeWords(a.From[i].Name)
 				}
 			}
 			if !counts(a) {

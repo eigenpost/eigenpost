@@ -1,7 +1,7 @@
 // Package access decides, for every address, whether it may sign in to the
 // webmail and whether it may be added as another account, by one set of
-// rules: the access setting, or the sign-in and add-account lists and the
-// outside services' rules read into it. The most specific rule covering an
+// rules: the access setting, or the built-in rules without one. The most
+// specific rule covering an
 // address decides each use; between rules equally specific, the one refusing
 // it does. The blocklist comes before all of it: what it covers may do
 // neither.

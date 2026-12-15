@@ -90,7 +90,4 @@ func TestAdminHostsIPAddresses(t *testing.T) {
 			t.Errorf("%q was accepted", host)
 		}
 	}
-	if !IsIPHost("2001:db8::5") || !IsIPHost("192.0.2.10") || IsIPHost("admin.example.com") {
-		t.Error("IsIPHost tells addresses from names wrongly")
-	}
 }

@@ -93,7 +93,7 @@ func groupUIDValidity(targets []BulkTarget, idxs []int) uint32 {
 func (s *Session) selectGroup(ctx context.Context, op, folder string, targets []BulkTarget, idxs []int) error {
 	selectErr, staleErr := s.selectForAction(ctx, folder, groupUIDValidity(targets, idxs))
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: "+op+": select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return fmt.Errorf("imap: %s: select %q: %w", op, folder, selectErr)
@@ -216,7 +216,7 @@ func (s *Session) BulkMove(ctx context.Context, targets []BulkTarget, destFolder
 
 		data, moveErr := s.moveUIDs(ctx, folder, uidSet, destFolder)
 		if moveErr != nil {
-			if isCtxErr(moveErr) {
+			if IsCtxErr(moveErr) {
 				s.logger().Info("imap: bulk move: canceled", "accountID", s.AccountID, "error", moveErr)
 			} else {
 				s.logger().Error("imap: bulk move: failed", "accountID", s.AccountID, "folder", folder, "destFolder", destFolder, "error", moveErr)

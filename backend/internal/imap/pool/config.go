@@ -13,9 +13,6 @@ import (
 
 // Config tunes a Pool.
 type Config struct {
-	// Enabled is false when EIGENPOST_IMAP_POOL=off: callers then keep the
-	// connection-per-request path and disable live events.
-	Enabled bool
 	// PerAccount is the most sessions one account may hold at once, normal
 	// and watching together.
 	PerAccount int
@@ -91,10 +88,9 @@ const (
 	DefaultStallAfter   = 5 * time.Second
 )
 
-// DefaultConfig returns an enabled Config with every default applied.
+// DefaultConfig returns a Config with every default applied.
 func DefaultConfig() Config {
 	return Config{
-		Enabled:       true,
 		PerAccount:    DefaultPerAccount,
 		MaxTotal:      DefaultMaxTotal,
 		IdleTimeout:   DefaultIdleTimeout,
@@ -109,23 +105,14 @@ func DefaultConfig() Config {
 	}
 }
 
-// ConfigFromEnv reads EIGENPOST_IMAP_POOL, EIGENPOST_IMAP_POOL_PER_ACCOUNT,
-// EIGENPOST_IMAP_POOL_MAX and EIGENPOST_IMAP_POOL_IDLE. Unset variables keep their
-// defaults; unparseable or out-of-range values are an error.
+// ConfigFromEnv reads EIGENPOST_IMAP_POOL_PER_ACCOUNT. Unset, it keeps its
+// default; an unparseable or out-of-range value is an error.
 func ConfigFromEnv() (Config, error) {
 	return configFrom(os.Getenv)
 }
 
 func configFrom(getenv func(string) string) (Config, error) {
 	cfg := DefaultConfig()
-
-	switch v := strings.ToLower(strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL"))); v {
-	case "", "on", "true", "1":
-	case "off", "false", "0":
-		cfg.Enabled = false
-	default:
-		return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL: want on or off, got %q", v)
-	}
 
 	if v := strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL_PER_ACCOUNT")); v != "" {
 		n, err := strconv.Atoi(v)
@@ -138,28 +125,6 @@ func configFrom(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_PER_ACCOUNT: must be at least 2, got %d", n)
 		}
 		cfg.PerAccount = n
-	}
-
-	if v := strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL_MAX")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_MAX: %w", err)
-		}
-		if n < cfg.PerAccount {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_MAX: must be at least the per-account limit (%d), got %d", cfg.PerAccount, n)
-		}
-		cfg.MaxTotal = n
-	}
-
-	if v := strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL_IDLE")); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_IDLE: %w", err)
-		}
-		if d <= 0 {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_IDLE: must be positive, got %s", d)
-		}
-		cfg.IdleTimeout = d
 	}
 
 	return cfg, nil

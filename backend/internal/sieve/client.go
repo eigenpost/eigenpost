@@ -443,29 +443,6 @@ func awaitConnErr(ctx context.Context, c *conn, fn func(*conn) error) error {
 	return err
 }
 
-// isCtxErr reports whether err is (or wraps) a context cancellation/
-// deadline error, distinguishing "the caller gave up waiting" from a
-// genuine ManageSieve protocol-level failure so callers can avoid
-// misclassifying a cancellation as ErrReauthRequired/ErrUnavailable/
-// ErrUnsupported.
-func isCtxErr(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
-}
-
-// tokenErr classifies a failure to get an access token: a withdrawn sign-in
-// stays as it is, the caller's cancellation is returned as such, and anything
-// else means the token couldn't be had now.
-func tokenErr(ctx context.Context, err error) error {
-	var reauth *ErrReauthRequired
-	if errors.As(err, &reauth) {
-		return err
-	}
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return ctxErr
-	}
-	return &ErrUnavailable{Err: err}
-}
-
 // isTimeout reports whether err is a network I/O timeout (connectTimeout's
 // connection deadline expiring), which means the server is unreachable or
 // stuck, not that it lacks ManageSieve or rejected the credentials.
@@ -544,14 +521,14 @@ func connectWithExtensions(ctx context.Context, cfg SieveConfig) (*conn, map[str
 		t, err := cfg.Token(tctx)
 		cancel()
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("sieve: connect: access token: %w", tokenErr(ctx, err))
+			return nil, nil, nil, fmt.Errorf("sieve: connect: access token: %w", imap.TokenErr(ctx, err))
 		}
 		token = t
 	}
 
 	nc, err := dialTLS(ctx, cfg, addr)
 	if err != nil {
-		if isCtxErr(err) && ctx.Err() != nil {
+		if imap.IsCtxErr(err) && ctx.Err() != nil {
 			return nil, nil, nil, fmt.Errorf("sieve: connect: %w", err)
 		}
 		return nil, nil, nil, fmt.Errorf("sieve: connect: %w", &ErrUnavailable{Err: err})
@@ -571,7 +548,7 @@ func connectWithExtensions(ctx context.Context, cfg SieveConfig) (*conn, map[str
 	})
 	if err != nil {
 		closeConn(slog.Default(), c, "sieve: connect: close after failure", "accountID", cfg.AccountID)
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			return nil, nil, nil, fmt.Errorf("sieve: connect: greeting: %w", err)
 		}
 		if isTimeout(err) {
@@ -591,7 +568,7 @@ func connectWithExtensions(ctx context.Context, cfg SieveConfig) (*conn, map[str
 	if cfg.TLSMode == imap.TLSModeStartTLS {
 		if err := starttls(ctx, c, cfg.Host); err != nil {
 			closeConn(slog.Default(), c, "sieve: connect: close after failure", "accountID", cfg.AccountID)
-			if isCtxErr(err) {
+			if imap.IsCtxErr(err) {
 				return nil, nil, nil, fmt.Errorf("sieve: connect: starttls: %w", err)
 			}
 			return nil, nil, nil, fmt.Errorf("sieve: connect: starttls: %w", &ErrUnavailable{Err: err})
@@ -604,7 +581,7 @@ func connectWithExtensions(ctx context.Context, cfg SieveConfig) (*conn, map[str
 		})
 		if err != nil {
 			closeConn(slog.Default(), c, "sieve: connect: close after failure", "accountID", cfg.AccountID)
-			if isCtxErr(err) {
+			if imap.IsCtxErr(err) {
 				return nil, nil, nil, fmt.Errorf("sieve: connect: post-starttls capability: %w", err)
 			}
 			return nil, nil, nil, fmt.Errorf("sieve: connect: post-starttls capability: %w", &ErrUnavailable{Err: err})
@@ -620,7 +597,7 @@ func connectWithExtensions(ctx context.Context, cfg SieveConfig) (*conn, map[str
 	if cfg.Username != "" {
 		if err := authenticate(ctx, c, cfg, token); err != nil {
 			closeConn(slog.Default(), c, "sieve: connect: close after failure", "accountID", cfg.AccountID)
-			if isCtxErr(err) {
+			if imap.IsCtxErr(err) {
 				return nil, nil, nil, fmt.Errorf("sieve: connect: auth: %w", err)
 			}
 			if isTimeout(err) {

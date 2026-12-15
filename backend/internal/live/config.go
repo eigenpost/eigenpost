@@ -1,13 +1,9 @@
 package live
 
-import (
-	"fmt"
-	"os"
-	"strings"
-	"time"
-)
+import "time"
 
-// Config tunes the live-update Hub.
+// Config tunes the live-update Hub; NewHub fills zero fields with the
+// defaults.
 type Config struct {
 	// PollInterval is how often a folder is checked for changes on a
 	// server without IDLE.
@@ -25,35 +21,3 @@ const (
 	DefaultRecoveryWindow = 10 * time.Minute
 	DefaultProbeInterval  = 30 * time.Second
 )
-
-// ConfigFromEnv reads EIGENPOST_LIVE_POLL_INTERVAL and
-// EIGENPOST_LIVE_RECOVERY_WINDOW. Unset variables keep their defaults;
-// unparseable or non-positive values are an error.
-func ConfigFromEnv() (Config, error) {
-	return configFrom(os.Getenv)
-}
-
-func configFrom(getenv func(string) string) (Config, error) {
-	cfg := Config{PollInterval: DefaultPollInterval, RecoveryWindow: DefaultRecoveryWindow, ProbeInterval: DefaultProbeInterval}
-	for _, v := range []struct {
-		name string
-		dst  *time.Duration
-	}{
-		{"EIGENPOST_LIVE_POLL_INTERVAL", &cfg.PollInterval},
-		{"EIGENPOST_LIVE_RECOVERY_WINDOW", &cfg.RecoveryWindow},
-	} {
-		raw := strings.TrimSpace(getenv(v.name))
-		if raw == "" {
-			continue
-		}
-		d, err := time.ParseDuration(raw)
-		if err != nil {
-			return Config{}, fmt.Errorf("%s: %w", v.name, err)
-		}
-		if d <= 0 {
-			return Config{}, fmt.Errorf("%s: must be positive, got %s", v.name, d)
-		}
-		*v.dst = d
-	}
-	return cfg, nil
-}
