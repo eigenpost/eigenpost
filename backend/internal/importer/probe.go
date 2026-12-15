@@ -169,6 +169,17 @@ func (im *Importer) sieveAnswers(ctx context.Context, src Source) bool {
 	return true
 }
 
+// transport reaches the source's web server through DialSource and never a
+// proxy, which would reach what the dial didn't check.
+func (im *Importer) transport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	if im.DialSource != nil {
+		t.DialContext = im.DialSource
+	}
+	return t
+}
+
 // wellKnownCardDAV asks the source's web server where its CardDAV is, at
 // /.well-known/carddav, and returns it, or "" when it publishes none. Only an
 // address on the same host is taken: the import sends the login there.
@@ -177,10 +188,7 @@ func (im *Importer) wellKnownCardDAV(ctx context.Context, host string) string {
 	if strings.Contains(host, ":") {
 		base.Host = "[" + host + "]"
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if im.DialSource != nil {
-		transport.DialContext = im.DialSource
-	}
+	transport := im.transport()
 	defer transport.CloseIdleConnections()
 	client := &http.Client{
 		Transport: transport,

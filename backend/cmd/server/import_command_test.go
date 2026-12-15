@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/contacts"
+	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/imap/imaptest"
 	"github.com/eigenpost/webmail/backend/internal/importer"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
@@ -174,5 +176,36 @@ func TestImportCommand(t *testing.T) {
 	stderr.Reset()
 	if code := importCommand(context.Background(), im, req, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "domain") {
 		t.Errorf("a domain the bundled server doesn't serve: %d %s", code, stderr.String())
+	}
+}
+
+// TestImportSourceDial: an admin app import reaches a host the configuration
+// names directly, any other through the guard.
+func TestImportSourceDial(t *testing.T) {
+	guarded := errors.New("refused by the guard")
+	dial := importSourceDial(func(host string) imap.DialFunc {
+		if host == "127.0.0.1" {
+			return nil
+		}
+		return func(context.Context, string, string) (net.Conn, error) { return nil, guarded }
+	})
+	if _, err := dial(context.Background(), "tcp", "imap.example.com:993"); !errors.Is(err, guarded) {
+		t.Errorf("unnamed host: %v, want the guard's refusal", err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	conn, err := dial(context.Background(), "tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("named host: %v, want a direct connection", err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

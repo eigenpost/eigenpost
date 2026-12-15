@@ -487,7 +487,7 @@ func main() {
 		// Moving another server's mailboxes into the bundled one, in the
 		// background until the server stops.
 		importHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewImportAdminHandlers(api.ImportAdmin{
-			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger))), Activity: activity,
+			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger, importSourceDial(dialFor)))), Activity: activity,
 		}))
 		for _, pattern := range api.ImportAdminRoutes {
 			mux.Handle(pattern, importHandler)

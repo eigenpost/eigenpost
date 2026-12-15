@@ -36,7 +36,7 @@ func (t *target) open(ctx context.Context) error {
 	if t.s != nil {
 		return nil
 	}
-	s, err := connect(ctx, t.im.DialTarget, t.im.Target, credential{username: t.address, password: t.password}, t.log)
+	s, err := connect(ctx, nil, t.im.Target, credential{username: t.address, password: t.password}, t.log)
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()

@@ -23,10 +23,11 @@ type Imported struct {
 	Card vcard.Card
 }
 
-// ReadAllCardDAV reads every card in every address book username has at url, at most max of them
-// (ErrTooMany beyond). Cards without an address are left out, as the address book shows none.
-func ReadAllCardDAV(ctx context.Context, url, username, password string, max int) ([]Imported, error) {
-	httpClient := webdav.HTTPClientWithBasicAuth(&http.Client{Timeout: time.Minute, CheckRedirect: sameServer}, username, password)
+// ReadAllCardDAV reads every card in every address book username has at url, through transport
+// (http.DefaultTransport when nil), at most max of them (ErrTooMany beyond). Cards without an
+// address are left out, as the address book shows none.
+func ReadAllCardDAV(ctx context.Context, url, username, password string, max int, transport http.RoundTripper) ([]Imported, error) {
+	httpClient := webdav.HTTPClientWithBasicAuth(&http.Client{Transport: transport, Timeout: time.Minute, CheckRedirect: sameServer}, username, password)
 	client, err := carddav.NewClient(httpClient, url)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
