@@ -833,6 +833,7 @@ func (r rawConfig) build() (*Config, error) {
 		KeySystemMail:  r.SystemMail != nil,
 		KeyAdminHosts:  r.Admin != nil,
 		KeyDNS:         r.DNS != nil,
+		KeyHumanCheck:  r.Turnstile != nil,
 	}
 	if !c.limits.SignIn.Enabled() {
 		c.warnings = append(c.warnings, "limits.signin is off (attempts: 0): failed sign-ins are not slowed down")

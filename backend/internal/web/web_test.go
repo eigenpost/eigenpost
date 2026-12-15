@@ -179,7 +179,8 @@ func TestHumanCheckPolicy(t *testing.T) {
 		want string
 	}{
 		{name: "off", want: PagePolicy},
-		{name: "on", opts: []Option{WithHumanCheck()}, want: HumanCheckPolicy},
+		{name: "on", opts: []Option{WithHumanCheck(func() bool { return true })}, want: HumanCheckPolicy},
+		{name: "switched off", opts: []Option{WithHumanCheck(func() bool { return false })}, want: PagePolicy},
 	} {
 		h, err := Handler(dir, tc.opts...)
 		if err != nil {

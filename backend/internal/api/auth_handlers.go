@@ -51,20 +51,22 @@ type authHandlerOptions struct {
 	brandFor    func(address string) *config.Brand
 	webmail     func() string
 	isAdminHost func(host string) bool
-	humanCheck  *turnstile.Verifier
+	humanCheck  func() *turnstile.Verifier
 }
 
 // WithHumanCheck makes signing in with a password need a human-check token
-// that v accepts. Without it the token is ignored.
-func WithHumanCheck(v *turnstile.Verifier) AuthHandlerOption {
+// that the check v returns accepts, asked on each sign-in; v returning nil,
+// or no v, ignores the token.
+func WithHumanCheck(v func() *turnstile.Verifier) AuthHandlerOption {
 	return func(o *authHandlerOptions) { o.humanCheck = v }
 }
 
 // checkHuman checks a human-check token before anything else about the
 // request is looked at, and answers 403 human_check_failed when it fails.
 // A request refused here never reaches the limits, so a bot can't use up a
-// real person's attempts. v nil is no check.
-func checkHuman(w http.ResponseWriter, r *http.Request, v *turnstile.Verifier, token, action string, trustProxy []netip.Prefix) bool {
+// real person's attempts. check nil, or returning nil, is no check.
+func checkHuman(w http.ResponseWriter, r *http.Request, check func() *turnstile.Verifier, token, action string, trustProxy []netip.Prefix) bool {
+	v := currentCheck(check)
 	if v == nil {
 		return true
 	}
@@ -75,6 +77,14 @@ func checkHuman(w http.ResponseWriter, r *http.Request, v *turnstile.Verifier, t
 		return false
 	}
 	return true
+}
+
+// currentCheck is the human check in force, nil for none.
+func currentCheck(check func() *turnstile.Verifier) *turnstile.Verifier {
+	if check == nil {
+		return nil
+	}
+	return check()
 }
 
 // WithAdminHost names the admin app's host: sign-in there admits
@@ -142,7 +152,7 @@ type loginRequestBody struct {
 	TurnstileToken string `json:"turnstileToken"` // never logged
 }
 
-func handleLogin(service auth.Service, secureCookies bool, humanCheck *turnstile.Verifier, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleLogin(service auth.Service, secureCookies bool, humanCheck func() *turnstile.Verifier, trustProxy []netip.Prefix) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req loginRequestBody
 		// Unknown fields (the removed server fields among them) are a
