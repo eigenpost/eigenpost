@@ -8,8 +8,13 @@ describe('describeActionError', () => {
     expect(describeActionError(new TypeError('Failed to fetch'))).toBe('Server unreachable')
   })
 
-  it('names the server saying so the same way', () => {
-    expect(describeActionError(new ApiError({ status: 502, code: 'imap_unavailable', message: 'x' }))).toBe('Server unreachable')
+  it.each([
+    ['imap_unavailable', 'Server unreachable'],
+    ['reauth_required', 'Password changed'],
+    ['not_found', 'Message not found'],
+    ['uid_validity_changed', 'Folder changed'],
+  ] as const)('names %s in words', (code, text) => {
+    expect(describeActionError(new ApiError({ status: 409, code, message: 'x' }))).toBe(text)
   })
 
   it('keeps any other error its message', () => {

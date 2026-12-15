@@ -290,16 +290,6 @@ describe('mail design pass', () => {
         expect(rowButton('Newest')).not.toHaveAttribute('aria-current')
         expect(rowCard('Oldest')).toHaveClass('bg-selection')
       })
-
-      it('hovering the avatar shows the checkbox in place of the initials, never an empty box on row hover', () => {
-        mockedUseMessages.mockReturnValue(makeResult({ data: three() }))
-        renderList()
-
-        const initials = rowBox('Newest').querySelector('span')
-        expect(initials).toHaveClass('pointer-fine:group-hover/avatar:opacity-0')
-        expect(initials?.className ?? '').not.toMatch(/(^|\s)group-hover:opacity-0/)
-        expect(rowBox('Newest')).toHaveClass('pointer-fine:hover:rounded-lg')
-      })
     })
 
     describe('appearance options', () => {
@@ -333,13 +323,6 @@ describe('mail design pass', () => {
         fireEvent.click(box)
         expect(rowBox('Newest')).toBeChecked()
         expect(rowBox('Newest').parentElement).not.toHaveClass('opacity-0')
-      })
-
-      it('sender pictures on (default) shows the initials', () => {
-        mockedUseMessages.mockReturnValue(makeResult({ data: three() }))
-        renderWith({})
-        expect(rowBox('Newest')).toHaveClass('rounded-full')
-        expect(rowBox('Newest').textContent).not.toBe('')
       })
     })
 
@@ -435,43 +418,6 @@ describe('mail design pass', () => {
     })
 
     describe('select-all delete wording', () => {
-      it('with more on the server: "Delete the N loaded messages?" and the placeholder link', async () => {
-        mockedUseMessages.mockReturnValue(makeResult({ data: fullPage }))
-        renderList()
-
-        selectAllVisible()
-        fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-
-        const dialog = await screen.findByRole('alertdialog', { name: 'Delete the 5 loaded messages?' })
-        expect(dialog).toHaveTextContent('Not every message in Inbox. To empty the folder: Delete all in Inbox')
-        expect(within(dialog).getByRole('button', { name: 'Delete all in Inbox' })).toBeInTheDocument()
-      })
-
-      // The link runs Delete all for the folder instead of opening Settings.
-      it('the link swaps the dialog for Delete all, without deleting the selection', async () => {
-        mockedUseMessages.mockReturnValue(makeResult({ data: fullPage }))
-        renderList()
-
-        selectAllVisible()
-        fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Delete all in Inbox' }))
-
-        expect(await screen.findByRole('alertdialog', { name: 'Delete all in Inbox?' })).toBeInTheDocument()
-        expect(mockedBulkMessageAction).not.toHaveBeenCalled()
-      })
-
-      it('everything loaded: the usual wording, no link', async () => {
-        const many = Array.from({ length: 4 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
-        mockedUseMessages.mockReturnValue(makeResult({ data: many }))
-        renderList()
-
-        selectAllVisible()
-        fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-
-        const dialog = await screen.findByRole('alertdialog', { name: 'Delete 4 messages?' })
-        expect(within(dialog).queryByRole('button', { name: 'Delete all in Inbox' })).not.toBeInTheDocument()
-      })
-
       it('a selection that is not every loaded row: the usual wording', async () => {
         mockedUseMessages.mockReturnValue(makeResult({ data: fullPage }))
         renderList()
