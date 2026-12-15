@@ -176,6 +176,12 @@ export function holdsSpam(name: string, spamFolder: string | null, specialFolder
 }
 
 /** The folder Not spam moves to, when the account lists it. */
+/** The same folder: INBOX in any case (IMAP's rule), other names exactly. The app reaches the
+ * inbox both as "INBOX" and by the server's spelling ("Inbox" on mox). */
+export function sameFolder(a: string, b: string): boolean {
+  return a === b || (a.toUpperCase() === 'INBOX' && b.toUpperCase() === 'INBOX')
+}
+
 export function inboxFolderName(folders: Folder[] | null | undefined): string | null {
   return folders?.find((folder) => folder.name.toUpperCase() === 'INBOX')?.name ?? null
 }

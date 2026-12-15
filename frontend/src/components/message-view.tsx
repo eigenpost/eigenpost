@@ -47,6 +47,7 @@ import {
   inboxFolderName,
   holdsSpam,
   junkFolderName,
+  sameFolder,
 } from '@/lib/folder-role'
 import { rowKey } from '@/components/message-list/list-state'
 import { ConfirmDeleteDialog } from '@/components/message-list/bulk-actions'
@@ -533,7 +534,7 @@ export function MessageView({
   // The keys act while the message shows, nothing is ticked and nothing is in flight.
   const acts = showing && !listSelecting && !actionPending
   const moveDestinations = (folders ?? [])
-    .filter((candidate) => candidate.name !== currentFolder && !refusesMovedMail(candidate))
+    .filter((candidate) => !sameFolder(candidate.name, currentFolder) && !refusesMovedMail(candidate))
     .map((candidate) => ({
       value: candidate.name,
       label: folderDisplayName(candidate.name, folderRole(candidate.name, candidate.attributes)),

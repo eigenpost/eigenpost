@@ -281,6 +281,7 @@ a miss or a no-op, and a read slower than 1 s counts as a miss. Each value also 
 | Part read, entry present | bytes returned, no request, `readAt` updated |
 | Part read, entry absent | fetched, stored when `size` ≤ 1 MB and not an attachment role, returned |
 | Same folder and UID, other `uidValidity` | miss |
+| First page saved for `Inbox`, read for `INBOX` (any case) | the same page, its rows under `INBOX` |
 | List reply with a new `uidValidity` | the folder's old entries deleted |
 | `parts/-` (whole message) | never cached |
 | Stored bytes over 500 MB | oldest `readAt` messages deleted until under 450 MB |
