@@ -407,11 +407,13 @@ describe('ConversationView marking read per message', () => {
   })
 
   it('"After 3 seconds" waits, and folding the message first keeps it unread', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     serve([member(1, 1, { flags: [] }), member(2, 2, { flags: [] }), member(3, 3)])
     renderView({}, { markRead: 'delay' })
-    await screen.findByText('Body 1')
-    await screen.findByText('Body 2')
+    // The clock stands still until advanced: only setTimeout is faked.
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByText('Body 1')).toBeInTheDocument()
+    expect(screen.getByText('Body 2')).toBeInTheDocument()
 
     // Fold message 1 (the last) before its 3 s are up.
     fireEvent.click(openToggle(3))
@@ -420,7 +422,7 @@ describe('ConversationView marking read per message', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3000)
     })
-    await waitFor(() => expect(setMessageFlags).toHaveBeenCalledWith('test', 'INBOX', 2, ['\\Seen'], [], 7))
+    expect(setMessageFlags).toHaveBeenCalledWith('test', 'INBOX', 2, ['\\Seen'], [], 7)
     expect(setMessageFlags).toHaveBeenCalledTimes(1)
   })
 

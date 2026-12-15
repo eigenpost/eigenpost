@@ -37,6 +37,14 @@ vi.mock('@/hooks/use-messages', async () => {
   }
 })
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
@@ -260,7 +268,7 @@ describe('MessageList', () => {
     triggerLoadMoreIntersection()
 
     expect(mockedUseMessages).toHaveBeenLastCalledWith('test', 'INBOX', {
-      limit: 50,
+      limit: 5,
       before: 9,
       beforeDate: '2026-07-24T10:00:00Z',
     })
@@ -951,7 +959,7 @@ describe('MessageList', () => {
     })
 
     it('Home/End jump straight to the first/last visible row', () => {
-      // fullPage's own doc comment: Newest first, Middle last, 48 filler rows between.
+      // fullPage's own doc comment: Newest first, Middle last, filler rows between.
       mockedUseMessages.mockReturnValue(makeResult({ data: fullPage }))
 
       render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)

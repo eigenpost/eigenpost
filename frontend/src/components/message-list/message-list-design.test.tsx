@@ -44,6 +44,14 @@ vi.mock('@/hooks/use-messages', async () => {
   }
 })
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
@@ -466,7 +474,7 @@ describe('mail design pass', () => {
       act(() => ref.current?.applyLive.remove(fullPage.map((message) => message.uid)))
 
       expect(refetch).toHaveBeenCalledTimes(1)
-      expect(mockedUseMessages.mock.lastCall?.[2]).toEqual({ limit: 50 })
+      expect(mockedUseMessages.mock.lastCall?.[2]).toEqual({ limit: 5 })
 
       // The first page comes back empty: the folder really is empty now, so no loop.
       mockedUseMessages.mockReturnValue(makeResult({ data: [], refetch }))

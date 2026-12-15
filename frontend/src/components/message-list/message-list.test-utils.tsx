@@ -8,6 +8,7 @@ import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { MemoryRouter } from 'react-router'
 import type { UseMessagesResult } from '@/hooks/use-messages'
 import type { Folder, MessageSummary, SpecialFolders } from '@eigenpost/api/types'
+import { PAGE_SIZE } from './types'
 
 /** `children` in the app's router (the search lives in the URL) and its bottom-message slot. */
 function inApp(children: ReactNode): ReactElement {
@@ -92,13 +93,13 @@ export function summary(uid: number, subject: string, seen: boolean): MessageSum
 export const page1: MessageSummary[] = [summary(10, 'Newest', true), summary(9, 'Middle', false)]
 export const page2: MessageSummary[] = [summary(8, 'Oldest', true)]
 
-// A full 50-message page (PAGE_SIZE) so the "has more" heuristic (page length ==
-// PAGE_SIZE means there may be another page) keeps "Load more" visible for the
+// A full page (PAGE_SIZE, which the files that use it mock to 5) so the "has more" heuristic
+// (page length == PAGE_SIZE means there may be another page) keeps "Load more" visible for the
 // pagination tests below — page1 above is intentionally short and used only by tests
 // that don't care about Load more's visibility.
 export const fullPage: MessageSummary[] = [
   summary(60, 'Newest', true),
-  ...Array.from({ length: 48 }, (_, i) => summary(59 - i, `Filler ${i}`, true)),
+  ...Array.from({ length: PAGE_SIZE - 2 }, (_, i) => summary(59 - i, `Filler ${i}`, true)),
   summary(9, 'Middle', false),
 ]
 
