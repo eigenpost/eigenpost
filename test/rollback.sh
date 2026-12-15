@@ -62,6 +62,8 @@ sim exec -T \
 	-e EIGENPOST_MOX_IMAGE="$MOX_IMAGE" \
 	-e EIGENPOST_PORT25_CHECK="$OUTSIDE_IP" \
 	-e EIGENPOST_START_TIMEOUT=30 \
+	-e EIGENPOST_RESOLVER_FORWARD="$SIM_NET.53" \
+	-e EIGENPOST_RESOLVER_IMAGE="$SIM_RESOLVER_IMAGE" \
 	server sh /src/install.sh --yes >"$WORK/server-failed.log" 2>&1 || failed_status=$?
 cat "$WORK/server-failed.log"
 [ "$failed_status" -ne 0 ] || die "the upgrade to a webmail that never starts reported success"

@@ -38,6 +38,25 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # mox's DNS resolver, on its own loopback address (resolver/resolv.conf): it checks DNSSEC signatures,
+  # which the system's resolver doesn't, so mox can trust signed records and use DANE.
+  resolver:
+    <<: *logging
+    image: ${RESOLVER_IMAGE}
+    network_mode: host
+    volumes:
+      # Writable: the image's start makes the file the unbound user's.
+      - ./resolver/unbound.conf:/etc/unbound/unbound.conf
+      # unbound-host -r, the install's check, asks the resolver as mox does.
+      - ./resolver/resolv.conf:/etc/resolv.conf:ro
+    healthcheck:
+      test: ["CMD", "unbound-control", "status"]
+      interval: 30s
+      start_period: 1m
+      start_interval: 2s
+      retries: 3
+    restart: unless-stopped
+
   # Takes 25, 465, 993 and 4190 (ManageSieve, when the image has it) for mail and 80 and 443 for the
   # web on the public addresses, and IMAP, submission, ManageSieve and its admin interface on loopback
   # (mox/config/mox.conf).
@@ -55,6 +74,9 @@ services:
     volumes:
       - ./mox/config:/mox/config
       - ./mox/data:/mox/data
+      - ./resolver/resolv.conf:/etc/resolv.conf:ro
+    depends_on:
+      resolver: {condition: service_healthy}
     healthcheck:
       # Through mox's own control socket, so it holds whatever its listeners are: plain HTTP on 1080 as
       # installed, or HTTPS where the operator gave the internal listener a certificate.

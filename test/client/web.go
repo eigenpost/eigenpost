@@ -214,18 +214,24 @@ func propfind(host, path, user, password string) (int, string) {
 	return resp.StatusCode, string(raw)
 }
 
-func cmdCaldav(args []string) {
+func cmdCaldav(args []string)  { davCheck("caldav", args) }
+func cmdCarddav(args []string) { davCheck("carddav", args) }
+
+// davCheck requires /.well-known/<kind> on the host to lead to a DAV principal that the account's
+// password opens and a wrong one doesn't.
+func davCheck(kind string, args []string) {
 	want(args, 3)
 	host, user, password := args[0], args[1], args[2]
-	status, location, _ := getOnce("https://" + host + "/.well-known/caldav")
+	wellKnown := "/.well-known/" + kind
+	status, location, _ := getOnce("https://" + host + wellKnown)
 	redirected := status == 301 || status == 302 || status == 303 || status == 307 || status == 308
 	if !redirected || location == "" {
-		fail("/.well-known/caldav on %s: %d, expected a redirect", host, status)
+		fail("%s on %s: %d, expected a redirect", wellKnown, host, status)
 	}
 	base := &url.URL{Scheme: "https", Host: host, Path: "/"}
 	target, err := base.Parse(location)
 	if err != nil {
-		fail("/.well-known/caldav on %s: %v", host, err)
+		fail("%s on %s: %v", wellKnown, host, err)
 	}
 	path := target.EscapedPath()
 	status, body := propfind(host, path, user, password)

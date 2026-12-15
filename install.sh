@@ -30,11 +30,14 @@
 #   EIGENPOST_EXTRA_CA         a PEM file of extra certificate authorities mox and the webmail trust
 #   EIGENPOST_WEBMAIL_IMAGE    the webmail image to run instead of the pinned one
 #   EIGENPOST_MOX_IMAGE        the mox image to run instead of the pinned one
+#   EIGENPOST_RESOLVER_IMAGE   the resolver image to run instead of the pinned one
 #   EIGENPOST_PORT25_CHECK     host[:port] the outbound port 25 check connects to
 #   EIGENPOST_START_TIMEOUT    seconds the install waits for mox and the webmail to answer (default 120),
 #                              so a test of a webmail that never starts fails in seconds
 #   EIGENPOST_FIRST_TIME_SENDER_DELAY  how long mox holds mail from a first-time sender (mox: 15s),
 #                              so a test does not wait it out on every new sender
+#   EIGENPOST_RESOLVER_FORWARD a test network's DNS server: mox's resolver asks it, and checks no
+#                              DNSSEC signatures, instead of asking the internet's and checking them
 
 set -eu
 
@@ -204,6 +207,7 @@ pin() {
 MOX_IMAGE_PIN=$(pin mox)
 WEBMAIL_IMAGE_PIN=$(pin webmail)
 POSTGRES_IMAGE_PIN=$(pin postgres)
+RESOLVER_IMAGE_PIN=$(pin resolver)
 
 # --- The container engine -------------------------------------------------------------------------
 
@@ -336,7 +340,7 @@ snapshots() {
 		if [ -f "${d}complete" ]; then printf '%s\n' "${d%/}"; fi
 	done
 }
-# An image ref the snapshot $1 recorded for $2 (MOX_IMAGE, WEBMAIL_IMAGE, POSTGRES_IMAGE); $3 = 3 for
+# An image ref the snapshot $1 recorded for $2 (MOX_IMAGE, WEBMAIL_IMAGE, POSTGRES_IMAGE, RESOLVER_IMAGE); $3 = 3 for
 # its image ID.
 snapshot_image() { awk -v k="$2" -v f="${3:-2}" '$1 == k { print $f }' "$1/images"; }
 
@@ -373,7 +377,7 @@ snapshot() {
 	done
 	cp -a "$DIR/mox/config" "$SNAP/files/mox-config" || snapshot_failed "copying $DIR/mox/config"
 
-	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE; do
+	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE; do
 		ref=$(env_value "$key")
 		[ -n "$ref" ] || continue
 		id=$("$ENGINE" image inspect --format '{{.Id}}' "$ref") || snapshot_failed "the image $ref, which runs now, is not on this server"
@@ -421,6 +425,37 @@ snapshot() {
 			say "Snapshot $d removed: the last $SNAPSHOTS_KEPT are kept"
 		done
 	fi
+}
+
+# After an upgrade, the images earlier versions of this install's services left behind go: each one no
+# container of the install uses and no kept snapshot can go back to. Without it every upgrade leaves a
+# full set of images on the disk.
+remove_old_images() {
+	keep=$(
+		snapshots | while IFS= read -r d; do awk '{ print $3 }' "$d/images"; done
+		"$ENGINE" ps -aq --filter "label=com.docker.compose.project.working_dir=$DIR" |
+			xargs -r "$ENGINE" inspect --format '{{.Image}}'
+	)
+	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE; do
+		ref=$(env_value "$key")
+		[ -n "$ref" ] || continue
+		repo=${ref%%@*}
+		case ${repo##*/} in *:*) repo=${repo%:*} ;; esac
+		"$ENGINE" image ls --no-trunc --format '{{.ID}} {{.Repository}}:{{.Tag}}' "$repo"
+	done | sort -u | {
+		removed=0
+		while read -r id name; do
+			if printf '%s\n' "$keep" | grep -qxF "$id"; then continue; fi
+			# A tag goes by its name, which removes the image with its last tag; an untagged one by its ID.
+			case $name in *:\<none\>) target=$id ;; *) target=$name ;; esac
+			if "$ENGINE" image rm "$target" >/dev/null 2>&1; then
+				removed=$((removed + 1))
+			else
+				say "Old image $name kept: $ENGINE could not remove it"
+			fi
+		done
+		[ "$removed" -eq 0 ] || say "Old images removed: $removed"
+	}
 }
 
 # --- Putting a snapshot back ---------------------------------------------------------------------
@@ -942,6 +977,7 @@ rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
 WEBMAIL_IMAGE=${EIGENPOST_WEBMAIL_IMAGE:-$WEBMAIL_IMAGE_PIN}
 MOX_IMAGE=${EIGENPOST_MOX_IMAGE:-$MOX_IMAGE_PIN}
+RESOLVER_IMAGE=${EIGENPOST_RESOLVER_IMAGE:-$RESOLVER_IMAGE_PIN}
 
 step "Settings"
 if [ -f "$DIR/.env" ]; then
@@ -952,8 +988,11 @@ if [ -f "$DIR/.env" ]; then
 		-e "s|^MOX_IMAGE=.*|MOX_IMAGE=$MOX_IMAGE|" \
 		-e "s|^WEBMAIL_IMAGE=.*|WEBMAIL_IMAGE=$WEBMAIL_IMAGE|" \
 		-e "s|^POSTGRES_IMAGE=.*|POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN|" \
+		-e "s|^RESOLVER_IMAGE=.*|RESOLVER_IMAGE=$RESOLVER_IMAGE|" \
 		-e "s|^EIGENPOST_ADMIN_HOSTS=.*|EIGENPOST_ADMIN_HOSTS=$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')|" \
 		"$DIR/.env"
+	# Installs from before the resolver have no line for it.
+	grep -q '^RESOLVER_IMAGE=' "$DIR/.env" || sed -i "/^POSTGRES_IMAGE=/a RESOLVER_IMAGE=$RESOLVER_IMAGE" "$DIR/.env"
 	grep -q '^EIGENPOST_ADMIN_HOSTS=' "$DIR/.env" ||
 		printf 'EIGENPOST_ADMIN_HOSTS=%s\n' "$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')" >>"$DIR/.env"
 else
@@ -965,6 +1004,7 @@ else
 MOX_IMAGE=$MOX_IMAGE
 WEBMAIL_IMAGE=$WEBMAIL_IMAGE
 POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN
+RESOLVER_IMAGE=$RESOLVER_IMAGE
 
 EIGENPOST_DOMAIN=$DOMAIN
 EIGENPOST_MAIL_HOST=$MAIL_HOST
@@ -1005,13 +1045,73 @@ database_up() {
 }
 
 step "Images"
-for image in "$(env_value MOX_IMAGE)" "$(env_value WEBMAIL_IMAGE)" "$(env_value POSTGRES_IMAGE)"; do
+for image in "$(env_value MOX_IMAGE)" "$(env_value WEBMAIL_IMAGE)" "$(env_value POSTGRES_IMAGE)" "$(env_value RESOLVER_IMAGE)"; do
 	if "$ENGINE" image inspect "$image" >/dev/null 2>&1; then
 		say "$image present"
 	else
 		"$ENGINE" pull "$image"
 	fi
 done
+
+# mox looks names up through a resolver of its own that checks DNSSEC signatures: with it mox trusts a
+# signed domain's MX and can check a receiving server's certificate against its DANE records, where
+# the system's resolver checks nothing. Its own loopback address keeps it clear of a resolver the
+# system already runs on 127.0.0.53 or 127.0.0.1. Both files are this bundle's, written on every run.
+step "Resolver"
+RESOLVER=127.0.0.153
+mkdir -p "$DIR/resolver"
+{
+	say "# Written by install.sh on every run; mox's DNS resolver."
+	say "server:"
+	say "${T}interface: $RESOLVER"
+	say "${T}access-control: 127.0.0.0/8 allow"
+	say "${T}chroot: \"\""
+	say "${T}username: \"unbound\""
+	say "${T}directory: \"/etc/unbound\""
+	say "${T}use-syslog: no"
+	say "${T}logfile: \"\""
+	say "${T}hide-identity: yes"
+	say "${T}hide-version: yes"
+	say "${T}prefetch: yes"
+	if [ -n "${EIGENPOST_RESOLVER_FORWARD:-}" ]; then
+		say "${T}module-config: \"iterator\""
+		say "${T}do-not-query-localhost: no"
+		# Test networks use the documentation addresses, whose reverse names unbound otherwise answers
+		# itself, with none.
+		for zone in 2.0.192 100.51.198 113.0.203; do
+			say "${T}local-zone: \"$zone.in-addr.arpa.\" nodefault"
+		done
+		say "forward-zone:"
+		say "${T}name: \".\""
+		say "${T}forward-addr: $EIGENPOST_RESOLVER_FORWARD"
+	else
+		# The root's key, kept current by the image at each start; the reasons for a failed check go to
+		# mox, which shows them.
+		say "${T}auto-trust-anchor-file: \"/etc/unbound/root.key\""
+		say "${T}ede: yes"
+		say "${T}val-log-level: 2"
+	fi
+	say "remote-control:"
+	say "${T}control-enable: yes"
+	say "${T}control-interface: /run/unbound.ctl"
+} >"$DIR/resolver/unbound.conf"
+# trust-ad: mox takes the resolver's word that an answer's signatures checked out.
+printf '# Written by install.sh on every run.\nnameserver %s\noptions edns0 trust-ad\n' "$RESOLVER" >"$DIR/resolver/resolv.conf"
+chmod 644 "$DIR/resolver/unbound.conf" "$DIR/resolver/resolv.conf"
+compose up -d --force-recreate resolver >/dev/null
+tries=0
+until compose exec -T resolver unbound-control status >/dev/null 2>&1; do
+	tries=$((tries + 1))
+	[ "$tries" -lt 30 ] || die "mox's DNS resolver did not start; see: $ENGINE compose -f $DIR/compose.yaml logs resolver"
+	sleep 2
+done
+if [ -n "${EIGENPOST_RESOLVER_FORWARD:-}" ]; then
+	say "mox's resolver asks $EIGENPOST_RESOLVER_FORWARD and checks no signatures"
+elif compose exec -T resolver unbound-host -r -D -t NS com. 2>&1 | grep -q '(secure)$'; then
+	say "mox's resolver checks DNSSEC signatures"
+else
+	die "mox's DNS resolver could not look up and check com.; outbound DNS (UDP and TCP port 53) may be blocked"
+fi
 
 # --- Checks: reported, never fatal ----------------------------------------------------------------
 
@@ -1105,17 +1205,39 @@ selector_a=${dkim_a%%._domainkey.*}
 selector_b=${dkim_b%%._domainkey.*}
 
 # ManageSieve, for the webmail's filters and auto-reply: on 4190 with STARTTLS for mail apps, and plain
-# on loopback for the webmail, like its IMAP. Calendars over CalDAV: HTTPS on the public listener for
-# phones and calendar apps, plain HTTP on loopback, beside the admin interface, for the webmail.
-caldav_listener() {
-	if [ "$1" = public ]; then
-		say "${T}${T}CalDAVHTTPS:"
-		say "${T}${T}${T}Enabled: true"
-	else
-		say "${T}${T}CalDAVHTTP:"
-		say "${T}${T}${T}Enabled: true"
-		say "${T}${T}${T}Port: 1080"
-	fi
+# on loopback for the webmail, like its IMAP. Calendars over CalDAV and contacts over CardDAV: HTTPS on
+# the public listener for phones and apps, plain HTTP on loopback, beside the admin interface, for the
+# webmail.
+dav_listeners() {
+	for dav in CalDAV CardDAV; do
+		if [ "$1" = public ]; then
+			say "${T}${T}${dav}HTTPS:"
+			say "${T}${T}${T}Enabled: true"
+		else
+			say "${T}${T}${dav}HTTP:"
+			say "${T}${T}${T}Enabled: true"
+			say "${T}${T}${T}Port: 1080"
+		fi
+	done
+}
+# Installs from before contacts were on mox serve CalDAV only: each listener's CalDAV gets a CardDAV
+# beside it, on the same port, at CardDAV's own path. Reads mox.conf $1, writes the result.
+carddav_beside_caldav() {
+	awk '
+	function flush() {
+		if (head != "") {
+			print head
+			for (i = 1; i <= n; i++) if (body[i] !~ /^\t\t\tPath:/) print body[i]
+		}
+		head = ""
+		n = 0
+	}
+	head != "" && /^\t\t\t/ { body[++n] = $0; print; next }
+	{ flush() }
+	/^\t\tCalDAVHTTPS?:$/ { print; head = $0; sub(/CalDAV/, "CardDAV", head); next }
+	{ print }
+	END { flush() }
+	' "$1"
 }
 sieve_listener() {
 	say "${T}${T}ManageSieve:"
@@ -1135,8 +1257,17 @@ if [ -f "$MOXCONF/mox.conf" ]; then
 	# Older installs lack it; one the operator set either way stays as it is.
 	if ! grep -q '^LoopbackUnlimited:' "$MOXCONF/mox.conf"; then
 		loopback_unlimited >>"$MOXCONF/mox.conf"
-		LOOPBACK_ADDED=1
+		MOXCONF_CHANGED=1
 		say "mox.conf: loopback exempt from the per-IP limits"
+	fi
+	if ! grep -q "^${T}${T}CardDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf" &&
+		grep -q "^${T}${T}CalDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf"; then
+		carddav_beside_caldav "$MOXCONF/mox.conf" >"$MOXCONF/mox.conf.new"
+		# Written into the file, not moved over it: mox reads mox.conf as its own user, so it keeps its owner.
+		cat "$MOXCONF/mox.conf.new" >"$MOXCONF/mox.conf"
+		rm "$MOXCONF/mox.conf.new"
+		MOXCONF_CHANGED=1
+		say "mox.conf: contacts over CardDAV beside calendars"
 	fi
 else
 	{
@@ -1179,7 +1310,7 @@ else
 		sieve_listener public
 		say "${T}${T}AutoconfigHTTPS:"
 		say "${T}${T}${T}Enabled: true"
-		caldav_listener public
+		dav_listeners public
 		say "${T}${T}MTASTSHTTPS:"
 		say "${T}${T}${T}Enabled: true"
 		say "${T}${T}WebserverHTTP:"
@@ -1203,7 +1334,7 @@ else
 		say "${T}${T}${T}Enabled: true"
 		say "${T}${T}${T}Port: 1080"
 		say "${T}${T}${T}Path: /account/"
-		caldav_listener internal
+		dav_listeners internal
 		say "${T}${T}AdminHTTP:"
 		say "${T}${T}${T}Enabled: true"
 		say "${T}${T}${T}Port: 1080"
@@ -1563,7 +1694,7 @@ restart_mox() {
 	await "mox" compose exec -T mox mox config account list
 }
 # mox reads mox.conf only at start, and compose doesn't restart a mox whose image is the same.
-[ -z "${LOOPBACK_ADDED:-}" ] || restart_mox
+[ -z "${MOXCONF_CHANGED:-}" ] || restart_mox
 yaml=$DIR/config/eigenpost.yaml
 # A run interrupted below left its copy of mox.conf: that is the file as it was.
 [ ! -f "$MOXCONF/mox.conf.identity" ] || mv "$MOXCONF/mox.conf.identity" "$MOXCONF/mox.conf"
@@ -1689,6 +1820,7 @@ fi
 step "Done"
 # The upgrade went through; a later failure here would only be in what is printed.
 ARMED=
+remove_old_images
 say "Webmail:        https://$MAIL_HOST (once the records are set)"
 for host in $WEB_ADMIN_HOSTS; do say "Admin app:      https://$host"; done
 for site in $SITES; do
