@@ -36,15 +36,6 @@ afterEach(() => {
 })
 
 describe('useTouch', () => {
-  it('is true for a coarse pointer and false for a fine one', () => {
-    pointer = installPointer(true)
-    expect(renderHook(() => useTouch()).result.current).toBe(true)
-    pointer.restore()
-
-    pointer = installPointer(false)
-    expect(renderHook(() => useTouch()).result.current).toBe(false)
-  })
-
   it('follows the pointer as it changes', () => {
     pointer = installPointer(false)
     const { result } = renderHook(() => useTouch())

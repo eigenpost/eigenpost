@@ -244,9 +244,12 @@ func TestWaitForChange_NotCutByCommandTimeout(t *testing.T) {
 // takes several command timeouts in all completes.
 func TestFetchBodyPart_SlowBodyOutlivesCommandTimeout(t *testing.T) {
 	t.Parallel()
-	const timeout = 150 * time.Millisecond
-	// longBody is ~170 bytes: ~22 chunks of 8 bytes, 30ms apart.
-	srv := newFakeIMAPServer(t, bodyFolder(longBody), imaptest.WithBodyChunkDelay(30*time.Millisecond))
+	// 8-byte chunks 10 ms apart against a 250 ms command timeout: a loaded
+	// machine can delay a chunk many times over without a gap reaching it.
+	// The ~560-byte body is 70 chunks, so at least 700 ms in all.
+	const timeout = 250 * time.Millisecond
+	body := "Subject: fake\r\n\r\n" + strings.Repeat("A body that keeps arriving in small pieces.\r\n", 12)
+	srv := newFakeIMAPServer(t, bodyFolder(body), imaptest.WithBodyChunkDelay(10*time.Millisecond))
 	defer srv.Close()
 
 	s := &Session{}
@@ -264,6 +267,9 @@ func TestFetchBodyPart_SlowBodyOutlivesCommandTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchBodyPart() error = %v", err)
 	}
+	// Runs first on a failed run: the reader holds the session until
+	// closed, so s.Close above would wait for it forever.
+	defer rc.Close()
 	got, err := io.ReadAll(rc)
 	if err != nil {
 		t.Fatalf("ReadAll() error = %v", err)
@@ -274,8 +280,8 @@ func TestFetchBodyPart_SlowBodyOutlivesCommandTimeout(t *testing.T) {
 	if elapsed := time.Since(start); elapsed < 2*timeout {
 		t.Fatalf("download took %v; the test needs it longer than the command timeout (%v)", elapsed, timeout)
 	}
-	if string(got) != longBody {
-		t.Fatalf("body = %q, want %q", got, longBody)
+	if string(got) != body {
+		t.Fatalf("body = %q, want %q", got, body)
 	}
 	if !s.Usable() {
 		t.Fatal("Usable() = false after a full slow download")

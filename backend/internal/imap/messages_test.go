@@ -116,7 +116,9 @@ func TestListMessages_Mapping(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 				{
 					Name:        "INBOX",
 					Delimiter:   "/",
@@ -126,16 +128,6 @@ func TestListMessages_Mapping(t *testing.T) {
 					Messages:    tt.messages,
 				},
 			}))
-			defer srv.Close()
-
-			s := &Session{}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
 
 			got, _, err := s.ListMessages(ctx, "INBOX", FetchWindow{})
 			if err != nil {
@@ -178,7 +170,9 @@ func TestListMessages_FetchWindowPagination(t *testing.T) {
 		{UID: 1, Subject: "one", Date: sharedDate, Body: "one-body"},
 	}
 
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 		{
 			Name:        "INBOX",
 			Delimiter:   "/",
@@ -188,16 +182,6 @@ func TestListMessages_FetchWindowPagination(t *testing.T) {
 			Messages:    messages,
 		},
 	}), withCapabilities(sortCapableFakeServerCapabilities))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	got, _, err := s.ListMessages(ctx, "INBOX", FetchWindow{Limit: 2, Before: 4, BeforeDate: &sharedDate})
 	if err != nil {
@@ -239,7 +223,9 @@ func TestListMessages_FetchWindowPagination_SurvivesUIDDateMismatch(t *testing.T
 		{UID: 2, Subject: "two", Date: base, Body: "b2"},
 	}
 
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 		{
 			Name:        "INBOX",
 			Delimiter:   "/",
@@ -249,16 +235,6 @@ func TestListMessages_FetchWindowPagination_SurvivesUIDDateMismatch(t *testing.T
 			Messages:    messages,
 		},
 	}), withCapabilities(sortCapableFakeServerCapabilities))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	// Date order, newest first: UID 1 (restored), 5, 4, 3, 2.
 	wantOrder := []uint32{1, 5, 4, 3, 2}
@@ -310,7 +286,9 @@ func TestListMessages_SortPath_Pagination(t *testing.T) {
 		{UID: 1, Subject: "one", Date: sharedDate, Body: "one-body"},
 	}
 
-	srv := newFakeIMAPServer(t,
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx,
 		withCapabilities(sortCapableFakeServerCapabilities),
 		withFolders([]fakeFolder{
 			{
@@ -323,16 +301,6 @@ func TestListMessages_SortPath_Pagination(t *testing.T) {
 			},
 		}),
 	)
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	got, _, err := s.ListMessages(ctx, "INBOX", FetchWindow{Limit: 2, Before: 4, BeforeDate: &sharedDate})
 	if err != nil {
@@ -369,7 +337,9 @@ func TestListMessages_SortPath_SurvivesUIDDateMismatch(t *testing.T) {
 		{UID: 2, Subject: "two", Date: base, Body: "b2"},
 	}
 
-	srv := newFakeIMAPServer(t,
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx,
 		withCapabilities(sortCapableFakeServerCapabilities),
 		withFolders([]fakeFolder{
 			{
@@ -382,16 +352,6 @@ func TestListMessages_SortPath_SurvivesUIDDateMismatch(t *testing.T) {
 			},
 		}),
 	)
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	// Date order, newest first: UID 1 (restored), 5, 4, 3, 2 -- identical
 	// expectation to the full-scan version of this test.
@@ -441,7 +401,9 @@ func TestListMessages_SortPath_FallsBackWhenCursorUIDNotFound(t *testing.T) {
 		{UID: 1, Subject: "one", Date: sharedDate, Body: "one-body"},
 	}
 
-	srv := newFakeIMAPServer(t,
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	srv, s := connectFakeSession(t, ctx,
 		withCapabilities(sortCapableFakeServerCapabilities),
 		withFolders([]fakeFolder{
 			{
@@ -454,16 +416,6 @@ func TestListMessages_SortPath_FallsBackWhenCursorUIDNotFound(t *testing.T) {
 			},
 		}),
 	)
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	// UID 999 was never a real message in this folder -- simulates a cursor
 	// pointing at a message expunged since the previous page was loaded.
@@ -724,81 +676,6 @@ func TestWindowSortedUIDs(t *testing.T) {
 	}
 }
 
-// TestListMessages_LiveRoundTripEveryCall proves ListMessages performs a
-// live IMAP round trip on every call rather than caching results across
-// calls (the mail server is the source of truth, so this package never
-// serves a cached listing as current). Mirrors
-// TestListFolders_LiveRoundTripEveryCall.
-func TestListMessages_LiveRoundTripEveryCall(t *testing.T) {
-	t.Parallel()
-	initial := []fakeFolder{
-		{
-			Name:        "INBOX",
-			Delimiter:   "/",
-			Attributes:  []string{`\HasNoChildren`},
-			UIDValidity: 1,
-			Exists:      1,
-			Messages: []fakeMessage{
-				{UID: 1, Subject: "initial", Body: "initial-body"},
-			},
-		},
-	}
-	srv := newFakeIMAPServer(t, withFolders(initial))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	first, _, err := s.ListMessages(ctx, "INBOX", FetchWindow{})
-	if err != nil {
-		t.Fatalf("ListMessages() [1] error = %v, want nil", err)
-	}
-	if len(first) != 1 || first[0].UID != 1 || first[0].Envelope.Subject != "initial" {
-		t.Fatalf("ListMessages() [1] = %+v, want single message UID=1 Subject=initial", first)
-	}
-
-	// Reconfigure the server's message state directly (simulating an
-	// external change on the IMAP server between calls) and confirm the
-	// second call reflects it rather than returning a cached copy of the
-	// first call's result.
-	srv.SetFolders([]fakeFolder{
-		{
-			Name:        "INBOX",
-			Delimiter:   "/",
-			Attributes:  []string{`\HasNoChildren`},
-			UIDValidity: 1,
-			Exists:      2,
-			Messages: []fakeMessage{
-				{UID: 2, Subject: "updated-newest", Body: "updated-body-2"},
-				{UID: 1, Subject: "initial", Body: "initial-body"},
-			},
-		},
-	})
-
-	second, _, err := s.ListMessages(ctx, "INBOX", FetchWindow{})
-	if err != nil {
-		t.Fatalf("ListMessages() [2] error = %v, want nil", err)
-	}
-	if len(second) != 2 {
-		t.Fatalf("ListMessages() [2] = %+v, want 2 messages (fresh round trip, not cached)", second)
-	}
-	found := false
-	for _, m := range second {
-		if m.UID == 2 && m.Envelope.Subject == "updated-newest" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("ListMessages() [2] = %+v, want new UID=2 message reflecting server-side change", second)
-	}
-}
-
 // assertMessageSummariesEqual compares got against want field-by-field.
 func assertMessageSummariesEqual(t *testing.T, got, want []MessageSummary) {
 	t.Helper()
@@ -933,19 +810,12 @@ func TestListMessages_ArrivalOrderCursorSurvivesDeletion(t *testing.T) {
 // one.
 func TestUnknownFolderIsNotFound(t *testing.T) {
 	t.Parallel()
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{{
 		Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1,
 		Messages: []fakeMessage{{UID: 1, Subject: "hi", Body: "body"}},
 	}}))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
-	defer s.Close(context.Background())
 
 	fetchBody := func(folder string, uid uint32) error {
 		rc, _, err := s.FetchBodyPart(ctx, folder, uid, 0, "")

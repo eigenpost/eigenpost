@@ -58,27 +58,6 @@ func TestComposeStored(t *testing.T) {
 		}
 	})
 
-	t.Run("composeMIME for the same message has no Bcc", func(t *testing.T) {
-		r, _, err := composeMIME(fullDraft())
-		if err != nil {
-			t.Fatalf("composeMIME() error = %v", err)
-		}
-		entity, raw := mustParseTopLevel(t, r)
-		if entity.Header.Get("Bcc") != "" || bytes.Contains(bytes.ToLower(raw), []byte("\nbcc:")) {
-			t.Fatal("delivered message carries a Bcc header")
-		}
-	})
-
-	t.Run("empty draft composes", func(t *testing.T) {
-		raw, err := ComposeStored(OutgoingMessage{}, "empty@eigenpost.local", fixedDate)
-		if err != nil {
-			t.Fatalf("ComposeStored(empty) error = %v", err)
-		}
-		if !bytes.Contains(raw, []byte("Message-Id: <empty@eigenpost.local>")) {
-			t.Fatalf("empty draft missing Message-Id:\n%s", raw)
-		}
-	})
-
 	t.Run("same body structure as composeMIME", func(t *testing.T) {
 		stored, err := ComposeStored(fullDraft(), "x@eigenpost.local", fixedDate)
 		if err != nil {

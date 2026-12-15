@@ -12,10 +12,13 @@ import (
 )
 
 // exclusive holds one of hosts for this test alone until it ends, and returns it:
-// the first that no other test holds, or, with all of them held, a random one once
-// it is free. go test runs packages at once, and mox stopped answering when several
-// packages added and removed accounts on it at the same time; the lock files are
-// shared because every package runs in the same tests container.
+// one that no other test holds, looked for from a random start, or, with all of
+// them held, a random one once it is free. go test runs packages at once, and mox
+// stopped answering when several packages added and removed accounts on it at the
+// same time; the lock files are shared because every package runs in the same
+// tests container. The random start spreads the tests over the hosts: mox answers
+// one address 1,000 requests a minute, and taking the first free one sent most
+// tests to the first host.
 func exclusive(t *testing.T, hosts []string) string {
 	t.Helper()
 	files := make([]*os.File, len(hosts))
@@ -28,8 +31,10 @@ func exclusive(t *testing.T, hosts []string) string {
 		files[i] = f
 	}
 	held := -1
-	for i, f := range files {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	start := rand.IntN(len(files))
+	for k := range files {
+		i := (start + k) % len(files)
+		err := syscall.Flock(int(files[i].Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
 			held = i
 			break

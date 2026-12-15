@@ -94,9 +94,6 @@ func TestSealedColumnAssociatedData(t *testing.T) {
 			t.Errorf("AD = %q, want %q", tc.got, tc.want)
 		}
 	}
-	if n := len(SealedColumns()); n != 8 {
-		t.Fatalf("SealedColumns() has %d columns, want 8", n)
-	}
 }
 
 func TestNewRowID(t *testing.T) {

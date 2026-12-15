@@ -48,6 +48,7 @@ function settings(): OperatorSettings {
     adminHosts: { value: { hosts: ['admin.example.org'] }, source: 'dashboard', fileSet: false },
     externalAccounts: externalAccounts(),
     access: access(),
+    humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
   }
 }
 

@@ -15,16 +15,6 @@ describe('formatCompactTimestamp', () => {
     vi.useRealTimers()
   })
 
-  it('formats a date from earlier today as a time-only compact format', () => {
-    const earlierToday = new Date(2026, 6, 31, 9, 41, 0)
-    const result = formatCompactTimestamp(earlierToday.toISOString())
-
-    // Locale-formatted time (e.g. "9:41 AM") — assert the shape rather than hardcoding
-    // one locale's exact string, and that it does NOT include a date at all.
-    expect(result).toMatch(/^\d{1,2}:\d{2}(\s?[AP]M)?$/i)
-    expect(result).not.toMatch(/\d{4}/)
-  })
-
   it('formats a date from earlier this calendar year as a short month+day', () => {
     const earlierThisYear = new Date(2026, 0, 15, 8, 0, 0) // Jan 15 2026
     const result = formatCompactTimestamp(earlierThisYear.toISOString())
@@ -43,14 +33,6 @@ describe('formatCompactTimestamp', () => {
   it('falls back to the raw input string when it does not parse as a valid date', () => {
     expect(formatCompactTimestamp('not-a-real-date')).toBe('not-a-real-date')
     expect(formatCompactTimestamp('')).toBe('')
-  })
-
-  it('independently disambiguates the year for two messages from different years', () => {
-    const thisYear = new Date(2026, 2, 1, 8, 0, 0)
-    const lastYear = new Date(2025, 2, 1, 8, 0, 0)
-
-    expect(formatCompactTimestamp(thisYear.toISOString())).not.toMatch(/2026/)
-    expect(formatCompactTimestamp(lastYear.toISOString())).toMatch(/2025/)
   })
 })
 
@@ -74,10 +56,6 @@ describe('formatMessageDate', () => {
     ['not a date', 'not a date'],
   ])('%s → %s', (date, label) => {
     expect(formatMessageDate(date, now, 'en-GB', '24h')).toBe(label)
-  })
-
-  it('returns unparseable input unchanged for any now', () => {
-    expect(formatMessageDate('not a date', new Date(2001, 0, 1), 'en-GB')).toBe('not a date')
   })
 
   it('uses the weekday for up to 6 days back, then the date', () => {

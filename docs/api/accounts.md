@@ -150,7 +150,8 @@ operator configured ([Google and Microsoft sign-in](#google-and-microsoft-sign-i
 
 ### Human check
 
-When the operator turns it on ([server-config.md](server-config.md#human-check)), signing in and asking for a reset link
+When the operator turns it on ([server-config.md](server-config.md#human-check)), or an administrator does
+([`humanCheck`](setup-and-settings.md#settings-administrators)), signing in and asking for a reset link
 carry a Cloudflare Turnstile token. The page renders the widget with the options' `siteKey`, `appearance:
 "interaction-only"` (invisible unless Cloudflare wants a click), the page's language and theme, and `action`
 `"sign-in"` or `"forgot-password"`. The token is sent once: after any answer the page resets the widget for a fresh

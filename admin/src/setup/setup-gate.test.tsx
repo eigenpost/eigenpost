@@ -27,6 +27,7 @@ function settings(rest: Partial<OperatorSettings> = {}): OperatorSettings {
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
     externalAccounts: externalAccounts(),
     access: access(),
+    humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     ...rest,
   }
 }
@@ -356,19 +357,6 @@ describe('Setup: the admin app’s addresses', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(1)
     expect(list).toHaveTextContent('admin.example.org')
   })
-
-  it('asks before leaving out the host in use', async () => {
-    const user = setup()
-    openOn('https://203.0.113.5/')
-    needsSetup('hosts', { bundled: false })
-    renderApp('/')
-    await user.click(await screen.findByRole('button', { name: 'Remove 203.0.113.5' }))
-    await user.click(screen.getByRole('button', { name: 'Continue' }))
-    const dialog = await screen.findByRole('alertdialog', { name: 'Leave out 203.0.113.5?' })
-    expect(putSetting).not.toHaveBeenCalledWith('adminHosts', expect.anything())
-    await user.click(within(dialog).getByRole('button', { name: 'Leave out' }))
-    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('adminHosts', { hosts: ['admin.example.org'] }))
-  })
 })
 
 describe('Setup: ready', () => {
@@ -389,7 +377,9 @@ describe('Setup: ready', () => {
     await user.click(await screen.findByRole('button', { name: 'Remove 203.0.113.5' }))
     await user.type(screen.getByRole('combobox', { name: 'Admin app addresses' }), 'panel.example.org{Enter}')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave out' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave out 203.0.113.5?' })
+    expect(putSetting).not.toHaveBeenCalledWith('adminHosts', expect.anything())
+    await user.click(within(dialog).getByRole('button', { name: 'Leave out' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Ready' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'admin.example.org' })).toHaveAttribute('href', 'https://admin.example.org/')
     expect(screen.getByRole('link', { name: 'panel.example.org' })).toHaveAttribute('href', 'https://panel.example.org/')

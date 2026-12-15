@@ -1,7 +1,7 @@
 // The shared request path: base URL, errors, the in-memory access token and its refresh, and the
 // reporters that tell the app when Eigenpost or a mail server stops answering.
 import { getLanguage, SOURCE_LANGUAGE, t, type TranslationKey } from '@eigenpost/i18n'
-import type { ApiErrorBody, ApiErrorCode, CalendarEvent, DnsTokenProblem, MailServerPart, ProviderProblem, SessionResponse, SystemMailTestStage } from './types'
+import type { ApiErrorBody, ApiErrorCode, CalendarEvent, DnsTokenProblem, HumanCheckProblem, MailServerPart, ProviderProblem, SessionResponse, SystemMailTestStage } from './types'
 
 export const DEFAULT_BASE_URL = import.meta.env.VITE_API_BASE_URL
 
@@ -15,8 +15,9 @@ export class ApiError extends Error {
   readonly retryAfterSeconds: number | undefined
   /** On `wrong_address`, where this mailbox signs in. */
   readonly signInAt: string | undefined
-  /** On `provider_test_failed`, what the provider refused; on `dns_token_failed`, why the token didn't work. */
-  readonly problem: ProviderProblem | DnsTokenProblem | undefined
+  /** On `provider_test_failed`, what the provider refused; on `dns_token_failed`, why the token didn't work; on
+   * `human_check_secret_failed`, why the secret didn't. */
+  readonly problem: ProviderProblem | DnsTokenProblem | HumanCheckProblem | undefined
   /** On `invalid_request`, the field refused. */
   readonly field: string | undefined
   /** On `mail_server_unreachable`, which server didn't answer. */
@@ -48,7 +49,7 @@ export class ApiError extends Error {
     rejected?: Record<string, string>
     retryAfterSeconds?: number
     signInAt?: string
-    problem?: ProviderProblem | DnsTokenProblem
+    problem?: ProviderProblem | DnsTokenProblem | HumanCheckProblem
     field?: string
     which?: MailServerPart
     stage?: SystemMailTestStage

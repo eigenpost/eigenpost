@@ -13,6 +13,7 @@ import { DeliverabilitySection } from '@/sections/deliverability-section'
 import { DomainChecksSection, DomainsSection } from '@/sections/domains-section'
 import { DkimSection } from '@/sections/dkim-section'
 import { DomainAccessSection } from '@/sections/domain-access-section'
+import { DomainDnsSection } from '@/sections/domain-dns'
 import { ImportSection } from '@/sections/import-section'
 import { KeysSection } from '@/sections/keys-section'
 import { MailboxesSection } from '@/sections/mailboxes-section'
@@ -97,6 +98,7 @@ export const DOMAIN_PAGES: readonly Section[] = [
   { path: 'import', label: 'admin.section.import', icon: ImportIcon, Component: ImportSection, bundledOnly: true },
   { path: 'access', label: 'admin.section.domainAccess', icon: UserCheckIcon, Component: DomainAccessSection, bundledOnly: true },
   { path: 'checks', label: 'admin.section.checks', icon: ListChecksIcon, Component: DomainChecksSection, bundledOnly: true },
+  { path: 'dns', label: 'admin.dns.page', icon: NetworkIcon, Component: DomainDnsSection, bundledOnly: true },
   { path: 'signing-keys', label: 'admin.section.dkim', icon: KeyRoundIcon, Component: DkimSection, bundledOnly: true },
 ]
 

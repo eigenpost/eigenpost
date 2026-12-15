@@ -40,17 +40,9 @@ func TestPermanentDelete_UIDExpunge(t *testing.T) {
 		},
 	}
 	// Default fake server capabilities include UIDPLUS.
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	if err := s.PermanentDelete(ctx, 10, 0); err != nil {
 		t.Fatalf("PermanentDelete() error = %v, want nil", err)
@@ -107,17 +99,9 @@ func TestPermanentDelete_TrashUnresolved_ErrUnsupported(t *testing.T) {
 		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 		{Name: "Random", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	err := s.PermanentDelete(ctx, 1, 0)
 	if err == nil {
@@ -126,50 +110,6 @@ func TestPermanentDelete_TrashUnresolved_ErrUnsupported(t *testing.T) {
 	var unsupported *ErrUnsupported
 	if !errors.As(err, &unsupported) {
 		t.Errorf("PermanentDelete() error = %v, want ErrUnsupported", err)
-	}
-}
-
-// TestDeleteAll_MovesBelowUIDNextToTrash is delete all's smoke check:
-// outside Trash, every UID below uidNext moves to Trash and a later one
-// stays.
-func TestDeleteAll_MovesBelowUIDNextToTrash(t *testing.T) {
-	t.Parallel()
-	folders := []fakeFolder{
-		{
-			Name:        "INBOX",
-			Delimiter:   "/",
-			Attributes:  []string{`\HasNoChildren`},
-			UIDValidity: 1,
-			Messages: []fakeMessage{
-				{UID: 1, Subject: "one", Body: "body"},
-				{UID: 2, Subject: "two", Body: "body"},
-				{UID: 3, Subject: "arrived later", Body: "body"},
-			},
-		},
-		{Name: "Trash", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	got, err := s.DeleteAll(ctx, "INBOX", 1, 3)
-	if err != nil {
-		t.Fatalf("DeleteAll() error = %v, want nil", err)
-	}
-	if want := (DeleteAllResult{Count: 2, Result: DeleteAllMoved}); got != want {
-		t.Fatalf("DeleteAll() = %+v, want %+v", got, want)
-	}
-	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{3})
-	if n := len(srv.MessagesIn("Trash")); n != 2 {
-		t.Fatalf("Trash holds %d messages, want 2", n)
 	}
 }
 

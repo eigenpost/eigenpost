@@ -16,16 +16,9 @@ func TestPermanentFlags(t *testing.T) {
 	folders := []fakeFolder{
 		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s := &Session{}
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	got, err := s.PermanentFlags(ctx, "INBOX")
 	if err != nil {

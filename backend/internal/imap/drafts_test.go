@@ -10,61 +10,62 @@ func inboxFolder() fakeFolder {
 	return fakeFolder{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1}
 }
 
-// TestResolveSpecialFolder_DraftsAndSent covers the Drafts/Sent kinds:
-// SPECIAL-USE first, then names.
-func TestResolveSpecialFolder_DraftsAndSent(t *testing.T) {
+// TestSpecialFolderIn: SPECIAL-USE first, then names, case-insensitive;
+// nothing matching is ErrUnsupported.
+func TestSpecialFolderIn(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
-		folders []fakeFolder
+		folders []Folder
 		kind    SpecialFolder
-		want    string
+		want    string // "" for ErrUnsupported
 	}{
 		{
-			name: "drafts attribute wins over name",
-			folders: []fakeFolder{
-				{Name: "Drafts", Delimiter: "/"},
-				{Name: "Entwürfe", Delimiter: "/", Attributes: []string{`\Drafts`}},
-			},
-			kind: SpecialFolderDrafts,
-			want: "Entwürfe",
+			name:    "trash attribute",
+			folders: []Folder{{Name: "INBOX"}, {Name: "MyTrashCan", Attributes: []string{`\HasNoChildren`, `\Trash`}}},
+			kind:    SpecialFolderTrash,
+			want:    "MyTrashCan",
 		},
 		{
-			name:    "drafts name fallback is case-insensitive",
-			folders: []fakeFolder{{Name: "drafts", Delimiter: "/"}},
+			name:    "archive attribute",
+			folders: []Folder{{Name: "INBOX"}, {Name: "MyArchive", Attributes: []string{`\Archive`}}},
+			kind:    SpecialFolderArchive,
+			want:    "MyArchive",
+		},
+		{
+			name:    "drafts attribute wins over name",
+			folders: []Folder{{Name: "Drafts"}, {Name: "Entwürfe", Attributes: []string{`\Drafts`}}},
 			kind:    SpecialFolderDrafts,
-			want:    "drafts",
+			want:    "Entwürfe",
 		},
 		{
 			name: "gmail sent mail via special-use",
-			folders: []fakeFolder{
-				{Name: "[Gmail]", Delimiter: "/", Attributes: []string{`\Noselect`, `\HasChildren`}},
-				{Name: "[Gmail]/Sent Mail", Delimiter: "/", Attributes: []string{`\Sent`}},
-				{Name: "[Gmail]/Drafts", Delimiter: "/", Attributes: []string{`\Drafts`}},
+			folders: []Folder{
+				{Name: "[Gmail]", Attributes: []string{`\Noselect`, `\HasChildren`}},
+				{Name: "[Gmail]/Sent Mail", Attributes: []string{`\Sent`}},
+				{Name: "[Gmail]/Drafts", Attributes: []string{`\Drafts`}},
 			},
 			kind: SpecialFolderSent,
 			want: "[Gmail]/Sent Mail",
 		},
-		{
-			name:    "sent items name fallback",
-			folders: []fakeFolder{{Name: "Sent Items", Delimiter: "/"}},
-			kind:    SpecialFolderSent,
-			want:    "Sent Items",
-		},
+		{name: "trash name, lower case", folders: []Folder{{Name: "INBOX"}, {Name: "trash"}}, kind: SpecialFolderTrash, want: "trash"},
+		{name: "archive name, upper case", folders: []Folder{{Name: "ARCHIVE"}}, kind: SpecialFolderArchive, want: "ARCHIVE"},
+		{name: "drafts name", folders: []Folder{{Name: "drafts"}}, kind: SpecialFolderDrafts, want: "drafts"},
+		{name: "sent items name", folders: []Folder{{Name: "Sent Items"}}, kind: SpecialFolderSent, want: "Sent Items"},
+		{name: "unresolved", folders: []Folder{{Name: "INBOX"}, {Name: "Random"}}, kind: SpecialFolderTrash},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := newFakeIMAPServer(t, withFolders(tt.folders))
-			defer srv.Close()
-			s, ctx := connectFake(t, srv)
-
-			got, err := s.ResolveSpecialFolder(ctx, tt.kind)
-			if err != nil {
-				t.Fatalf("ResolveSpecialFolder() error = %v", err)
+			got, err := SpecialFolderIn(tt.folders, tt.kind)
+			if tt.want == "" {
+				var unsupported *ErrUnsupported
+				if !errors.As(err, &unsupported) {
+					t.Fatalf("SpecialFolderIn() = %q, %v; want ErrUnsupported", got, err)
+				}
+				return
 			}
-			if got != tt.want {
-				t.Fatalf("ResolveSpecialFolder() = %q, want %q", got, tt.want)
+			if err != nil || got != tt.want {
+				t.Fatalf("SpecialFolderIn() = %q, %v; want %q", got, err, tt.want)
 			}
 		})
 	}

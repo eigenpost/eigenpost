@@ -219,3 +219,4 @@ The sign-in callback redirects with `error=<code>` (to `/login` or `/settings/ac
 | `dns_token_failed` | 422 | Saving a DNS provider token that doesn't work; `problem` says why: `token`, `unreachable` or `no_zone` |
 | `no_dns_provider` | 409 | A DNS or certificate route with no DNS provider connected |
 | `name_not_in_zone` | 400 | A certificate for a name in no zone the DNS token reaches; carries `field` |
+| `human_check_secret_failed` | 422 | Saving a human check whose secret doesn't work; `field: "secret"`, `problem` says why: `secret` (Cloudflare refused it) or `unreachable` |

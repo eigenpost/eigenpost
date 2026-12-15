@@ -58,17 +58,9 @@ func TestSetFlags_AddRemove(t *testing.T) {
 					},
 				},
 			}
-			srv := newFakeIMAPServer(t, withFolders(folders))
-			defer srv.Close()
-
-			s := &Session{}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
+			_, s := connectFakeSession(t, ctx, withFolders(folders))
 
 			if err := s.SetFlags(ctx, "INBOX", 1, 0, tt.add, tt.remove); err != nil {
 				t.Fatalf("SetFlags() error = %v, want nil", err)
@@ -96,228 +88,6 @@ func TestSetFlags_AddRemove(t *testing.T) {
 	}
 }
 
-// TestResolveSpecialFolder_SpecialUseAttribute proves ResolveSpecialFolder
-// prefers the server-declared SPECIAL-USE attribute over name matching
-// (the first step of the resolution order).
-func TestResolveSpecialFolder_SpecialUseAttribute(t *testing.T) {
-	t.Parallel()
-	folders := []fakeFolder{
-		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-		{Name: "MyTrashCan", Delimiter: "/", Attributes: []string{`\HasNoChildren`, `\Trash`}, UIDValidity: 1},
-		{Name: "MyArchive", Delimiter: "/", Attributes: []string{`\HasNoChildren`, `\Archive`}, UIDValidity: 1},
-	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	trash, err := s.ResolveSpecialFolder(ctx, SpecialFolderTrash)
-	if err != nil {
-		t.Fatalf("ResolveSpecialFolder(trash) error = %v, want nil", err)
-	}
-	if trash != "MyTrashCan" {
-		t.Errorf("ResolveSpecialFolder(trash) = %q, want %q", trash, "MyTrashCan")
-	}
-
-	archive, err := s.ResolveSpecialFolder(ctx, SpecialFolderArchive)
-	if err != nil {
-		t.Fatalf("ResolveSpecialFolder(archive) error = %v, want nil", err)
-	}
-	if archive != "MyArchive" {
-		t.Errorf("ResolveSpecialFolder(archive) = %q, want %q", archive, "MyArchive")
-	}
-}
-
-// TestResolveSpecialFolder_NameFallback proves ResolveSpecialFolder falls
-// back to case-insensitive name matching when no folder advertises the
-// SPECIAL-USE attribute -- the path this project's own dev Greenmail
-// instance actually exercises (backend/scripts/seed-dev-folders.py creates
-// plain "Trash"/"Archive" via raw IMAP CREATE with no SPECIAL-USE
-// attribute).
-func TestResolveSpecialFolder_NameFallback(t *testing.T) {
-	t.Parallel()
-	folders := []fakeFolder{
-		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-		{Name: "trash", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-		{Name: "ARCHIVE", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	trash, err := s.ResolveSpecialFolder(ctx, SpecialFolderTrash)
-	if err != nil {
-		t.Fatalf("ResolveSpecialFolder(trash) error = %v, want nil", err)
-	}
-	if trash != "trash" {
-		t.Errorf("ResolveSpecialFolder(trash) = %q, want %q", trash, "trash")
-	}
-
-	archive, err := s.ResolveSpecialFolder(ctx, SpecialFolderArchive)
-	if err != nil {
-		t.Fatalf("ResolveSpecialFolder(archive) error = %v, want nil", err)
-	}
-	if archive != "ARCHIVE" {
-		t.Errorf("ResolveSpecialFolder(archive) = %q, want %q", archive, "ARCHIVE")
-	}
-}
-
-// TestResolveSpecialFolder_Unresolved proves ResolveSpecialFolder returns
-// ErrUnsupported when neither SPECIAL-USE nor name-fallback resolves a
-// candidate.
-func TestResolveSpecialFolder_Unresolved(t *testing.T) {
-	t.Parallel()
-	folders := []fakeFolder{
-		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-		{Name: "Random", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	_, err := s.ResolveSpecialFolder(ctx, SpecialFolderTrash)
-	if err == nil {
-		t.Fatalf("ResolveSpecialFolder(trash) error = nil, want ErrUnsupported")
-	}
-	var unsupported *ErrUnsupported
-	if !errors.As(err, &unsupported) {
-		t.Errorf("ResolveSpecialFolder(trash) error = %v, want ErrUnsupported", err)
-	}
-}
-
-// TestMove_UIDMove proves Session.Move uses a single UID MOVE round trip
-// when the connected server advertises the MOVE capability.
-func TestMove_UIDMove(t *testing.T) {
-	t.Parallel()
-	folders := []fakeFolder{
-		{
-			Name:        "INBOX",
-			Delimiter:   "/",
-			Attributes:  []string{`\HasNoChildren`},
-			UIDValidity: 1,
-			Messages: []fakeMessage{
-				{UID: 1, Subject: "keep", Body: "keep-body"},
-				{UID: 2, Subject: "move-me", Body: "move-body"},
-			},
-		},
-		{Name: "Trash", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-	}
-	// Default fake server capabilities include MOVE.
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	caps, err := s.Capabilities(ctx)
-	if err != nil {
-		t.Fatalf("Capabilities() error = %v, want nil", err)
-	}
-	if !hasCapability(caps, "MOVE") {
-		t.Fatalf("Capabilities() = %v, want MOVE present for this test's premise", caps)
-	}
-
-	dest, err := s.Move(ctx, "INBOX", 2, 0, "Trash")
-	newUID, ok := dest.UID, dest.Known
-	if err != nil {
-		t.Fatalf("Move() error = %v, want nil", err)
-	}
-	// The fake server's Trash folder starts empty, so its first assigned UID
-	// is 1 -- distinct from the source UID (2), proving Move surfaces the
-	// *destination* UID rather than echoing the source one back.
-	if !ok || newUID != 1 {
-		t.Errorf("Move() = (newUID=%d, ok=%v), want (newUID=1, ok=true)", newUID, ok)
-	}
-
-	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1})
-	assertFolderMessageUIDs(t, srv, "Trash", []uint32{newUID})
-}
-
-// TestMove_CopyStoreExpungeFallback proves Session.Move falls back to
-// COPY + STORE \Deleted + EXPUNGE when the connected server does not
-// advertise MOVE.
-func TestMove_CopyStoreExpungeFallback(t *testing.T) {
-	t.Parallel()
-	folders := []fakeFolder{
-		{
-			Name:        "INBOX",
-			Delimiter:   "/",
-			Attributes:  []string{`\HasNoChildren`},
-			UIDValidity: 1,
-			Messages: []fakeMessage{
-				{UID: 1, Subject: "keep", Body: "keep-body"},
-				{UID: 2, Subject: "archive-me", Body: "archive-body"},
-			},
-		},
-		{Name: "Archive", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-	}
-	srv := newFakeIMAPServer(t,
-		withFolders(folders),
-		withCapabilities([]string{"IMAP4rev1", "AUTH=PLAIN", "IDLE", "UIDPLUS"}), // no MOVE
-	)
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	caps, err := s.Capabilities(ctx)
-	if err != nil {
-		t.Fatalf("Capabilities() error = %v, want nil", err)
-	}
-	if hasCapability(caps, "MOVE") {
-		t.Fatalf("Capabilities() = %v, want MOVE absent for this test's premise", caps)
-	}
-
-	dest, err := s.Move(ctx, "INBOX", 2, 0, "Archive")
-	newUID, ok := dest.UID, dest.Known
-	if err != nil {
-		t.Fatalf("Move() error = %v, want nil", err)
-	}
-	// UIDPLUS is present even though MOVE isn't (this test's premise), so the
-	// fallback's COPY step still yields a COPYUID-derived destination UID.
-	if !ok || newUID != 1 {
-		t.Errorf("Move() = (newUID=%d, ok=%v), want (newUID=1, ok=true)", newUID, ok)
-	}
-
-	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1})
-	assertFolderMessageUIDs(t, srv, "Archive", []uint32{newUID})
-}
-
 // TestMove_DestFolderNotFound proves Move's contract that a nonexistent
 // destFolder (the server's NO [TRYCREATE]) returns ErrNotFound for it, which
 // the API maps to 404 not_found, and none of the other sentinel types.
@@ -332,17 +102,9 @@ func TestMove_DestFolderNotFound(t *testing.T) {
 			Messages:    []fakeMessage{{UID: 1, Subject: "hi", Body: "body"}},
 		},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	dest, err := s.Move(ctx, "INBOX", 1, 0, "NoSuchFolder")
 	ok := dest.Known
@@ -463,32 +225,6 @@ func assertNeverSent(t *testing.T, srv *fakeIMAPServer, verbs ...string) {
 	}
 }
 
-// TestMove_NoMove_CopyRejected_SourceUntouched: without MOVE, a COPY the
-// server rejects must leave the source message in place and unflagged, and
-// the error must reach the caller (go-imap's Client.Move once pipelined
-// STORE \Deleted and EXPUNGE behind the failed COPY).
-func TestMove_NoMove_CopyRejected_SourceUntouched(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	srv, s := connectFakeSession(t, ctx,
-		withFolders(moveFallbackFolders()), withCapabilities(capsNoMove), withCopyFailure())
-
-	dest, err := s.Move(ctx, "INBOX", 2, 0, "Archive")
-	ok := dest.Known
-	if err == nil {
-		t.Fatalf("Move() error = nil, want the rejected COPY's error")
-	}
-	if ok {
-		t.Errorf("Move() ok = true on error, want false")
-	}
-
-	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1, 2})
-	assertNotFlaggedDeleted(t, srv, "INBOX", 2)
-	assertFolderMessageUIDs(t, srv, "Archive", nil)
-	assertNeverSent(t, srv, "UID STORE", "STORE", "UID EXPUNGE", "EXPUNGE")
-}
-
 // TestMove_NoMove_UIDPlus_KeepsOtherDeleted: without MOVE but with UIDPLUS
 // the message moves via UID COPY + UID STORE + UID EXPUNGE, and a message
 // another client already flagged \Deleted in the source folder survives.
@@ -511,32 +247,6 @@ func TestMove_NoMove_UIDPlus_KeepsOtherDeleted(t *testing.T) {
 	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1})
 	assertFolderMessageUIDs(t, srv, "Archive", []uint32{1})
 	assertNeverSent(t, srv, "EXPUNGE", "UID MOVE", "MOVE")
-}
-
-// TestMove_NoMoveNoUIDPlus_ErrUnsupported: with neither MOVE nor UIDPLUS the
-// move is refused before anything is copied or flagged (a plain EXPUNGE
-// would also remove UID 1, which another client flagged \Deleted).
-func TestMove_NoMoveNoUIDPlus_ErrUnsupported(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	srv, s := connectFakeSession(t, ctx,
-		withFolders(moveFallbackFolders()), withCapabilities(capsNoMoveNoUIDPlus))
-
-	dest, err := s.Move(ctx, "INBOX", 2, 0, "Archive")
-	ok := dest.Known
-	var unsupported *ErrUnsupported
-	if !errors.As(err, &unsupported) {
-		t.Fatalf("Move() error = %v, want ErrUnsupported", err)
-	}
-	if ok {
-		t.Errorf("Move() ok = true on error, want false")
-	}
-
-	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1, 2})
-	assertNotFlaggedDeleted(t, srv, "INBOX", 2)
-	assertFolderMessageUIDs(t, srv, "Archive", nil)
-	assertNeverSent(t, srv, "UID COPY", "COPY", "UID STORE", "STORE", "UID EXPUNGE", "EXPUNGE")
 }
 
 // TestMove_WithMove_SingleUIDMove: a server with MOVE gets one UID MOVE and

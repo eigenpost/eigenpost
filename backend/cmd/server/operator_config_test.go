@@ -27,9 +27,7 @@ func TestLoadOperatorConfig(t *testing.T) {
 	}{
 		// Without a file nothing is warned: the stored access rules decide who may sign in.
 		{"no file warns nothing", "", false, nil},
-		// Only that the dev Stalwart is reached over plain HTTP, inside Docker.
-		{"dev file warns only about its local mail server", filepath.Join("..", "..", "eigenpost.dev.yaml"), false, []string{"manage.url is not https"}},
-		{"local file warns the same", filepath.Join("..", "..", "eigenpost.local.yaml"), false, []string{"manage.url is not https"}},
+		{"plain-HTTP management warned", write("manage.yaml", "signin: {allow: [example.org]}\nservers:\n  - domains: [example.org]\n    imap: {host: stalwart, port: 143, tls: none}\n    smtp: {host: stalwart, port: 25, tls: none}\n    manage: {type: stalwart, url: \"http://stalwart:8080/jmap/\"}\n"), false, []string{"manage.url is not https"}},
 		{"disabled limit warned", write("limits.yaml", "signin: {allow: [example.com]}\nlimits: {twoFactor: {attempts: 0}}\n"), false, []string{"limits.twoFactor is off"}},
 		{"invalid file fails", write("bad.yaml", "signin: {allow: [\"@example.com\"]}\n"), true, nil},
 		{"missing file fails", filepath.Join(dir, "missing.yaml"), true, nil},

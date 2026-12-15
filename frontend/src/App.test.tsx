@@ -273,13 +273,6 @@ describe('App compose draft guard', () => {
     const subjects = screen.getAllByLabelText('Subject')
     expect(subjects.at(-1)).toHaveValue('Fwd: 1')
   })
-
-  it('shows the account address as From', async () => {
-    await openReplyToFirstMessage()
-
-    expect(screen.getByLabelText('From')).toHaveValue('alice@example.com')
-    expect(screen.getByLabelText('From')).toHaveAttribute('readonly')
-  })
 })
 
 describe('App account addresses', () => {

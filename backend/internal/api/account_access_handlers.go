@@ -33,9 +33,10 @@ func NewAccountAccessHandlers(service auth.Service, trustProxy ...netip.Prefix) 
 // those through which someone may sign in and those through which someone
 // may be added; nil narrows nothing. isAdminHost tells the admin app's hosts, which take only
 // password sign-in, so no provider signs in there; nil means there is no
-// admin app. humanCheck, nil for none, is the human check asking for a reset
-// link needs, and whose site key the options give the pages.
-func NewAccountRecoveryHandlers(service auth.Service, secureCookies bool, providers func() []string, rules ProviderRules, isAdminHost func(host string) bool, humanCheck *turnstile.Verifier, trustProxy ...netip.Prefix) http.Handler {
+// admin app. humanCheck, nil or returning nil for none, is the human check in
+// force: asking for a reset link needs it, and the options give the pages its
+// site key.
+func NewAccountRecoveryHandlers(service auth.Service, secureCookies bool, providers func() []string, rules ProviderRules, isAdminHost func(host string) bool, humanCheck func() *turnstile.Verifier, trustProxy ...netip.Prefix) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/auth/options", func(w http.ResponseWriter, r *http.Request) {
 		listed := []string{}
@@ -61,8 +62,8 @@ func NewAccountRecoveryHandlers(service auth.Service, secureCookies bool, provid
 			}
 		}
 		var check any
-		if humanCheck != nil {
-			check = map[string]any{"siteKey": humanCheck.SiteKey()}
+		if v := currentCheck(humanCheck); v != nil {
+			check = map[string]any{"siteKey": v.SiteKey()}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"forgotPassword": service.PasswordResetAvailable(), "providers": listed, "signIn": signIn, "addAccount": addAccount,
@@ -239,7 +240,7 @@ type forgotPasswordBody struct {
 	TurnstileToken string `json:"turnstileToken"`
 }
 
-func handleForgotPassword(service auth.Service, humanCheck *turnstile.Verifier, trustProxy []netip.Prefix) http.HandlerFunc {
+func handleForgotPassword(service auth.Service, humanCheck func() *turnstile.Verifier, trustProxy []netip.Prefix) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req forgotPasswordBody
 		if !decodeJSON(w, r, &req, invalidRequestBody) {

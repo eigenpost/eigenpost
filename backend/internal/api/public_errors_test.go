@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -368,5 +369,57 @@ func TestImapRoutes_ErrorBodies(t *testing.T) {
 			}
 			assertNoServerName(t, rec.Body.String())
 		})
+	}
+}
+
+// TestServerErrorBodiesNameNoServer: writeJSON scrubs every 5xx body of a
+// mail host, a DNS server or a dial error; the detail stays in the log. The
+// routes' own rows are TestAccountRoutes_ErrorBodies and its neighbours.
+func TestServerErrorBodiesNameNoServer(t *testing.T) {
+	t.Parallel()
+	dialErr := &imap.ErrUnavailable{Err: fmt.Errorf("dial tcp: lookup mail.example.com on 192.0.2.53:53: no such host")}
+
+	for _, tc := range []struct {
+		status int
+		code   string
+		want   string
+	}{
+		{http.StatusBadGateway, "imap_unavailable", mailServerUnavailableMessage},
+		{http.StatusServiceUnavailable, "imap_unavailable", mailServerUnavailableMessage},
+		{http.StatusInternalServerError, "internal_error", internalErrorMessage},
+	} {
+		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			writeJSON(rec, tc.status, map[string]any{"error": tc.code, "message": dialErr.Error()})
+			assertGenericServerError(t, rec, tc.status, tc.code, tc.want)
+		})
+	}
+
+	t.Run("4xx untouched", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		writeJSON(rec, http.StatusNotFound, map[string]any{"error": "not_found", "message": "folder not found"})
+		if !strings.Contains(rec.Body.String(), "folder not found") {
+			t.Errorf("4xx body = %s, want its message kept", rec.Body.String())
+		}
+	})
+}
+
+func assertGenericServerError(t *testing.T, rec *httptest.ResponseRecorder, status int, code, message string) {
+	t.Helper()
+	if rec.Code != status {
+		t.Fatalf("status = %d, want %d", rec.Code, status)
+	}
+	raw := rec.Body.String()
+	for _, leak := range []string{"example.com", "192.0.2.53", "dial", "lookup"} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("body %s contains %q", raw, leak)
+		}
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body["error"] != code || body["message"] != message {
+		t.Errorf("body = %v, want error %q and message %q", body, code, message)
 	}
 }
