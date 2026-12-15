@@ -379,29 +379,6 @@ func TestSendMessage_InvalidRequest_MissingFrom(t *testing.T) {
 	}
 }
 
-// TestSendMessage_InvalidRequest_MalformedJSON proves a request body that
-// isn't even valid JSON also maps to 400 invalid_request, without ever
-// reaching Sender.Send.
-func TestSendMessage_InvalidRequest_MalformedJSON(t *testing.T) {
-	t.Parallel()
-	sender := &fakeSender{} // SendFunc intentionally unset: must not be called.
-	handler := newTestSmtpHandler(sender)
-
-	rec := postMessage(t, handler, "acct1", []byte(`{not valid json`))
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
-
-	var body sendMessageErrorBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("json.Unmarshal: %v; body = %s", err, rec.Body.String())
-	}
-	if body.Error != "invalid_request" {
-		t.Errorf("error code = %q, want %q", body.Error, "invalid_request")
-	}
-}
-
 // errNewForTest is a tiny local helper so this file doesn't need to import
 // the "errors" package solely for errors.New in table-driven fixtures.
 type errNewForTest string

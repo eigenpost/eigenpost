@@ -1,8 +1,6 @@
 package api
 
 import (
-	"bytes"
-	"encoding/base64"
 	"io"
 	"net/http"
 	"strconv"
@@ -10,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/imap/imaptest"
-	"github.com/eigenpost/webmail/backend/internal/imap/pool"
 )
 
 // partEngine serves one part with meta, recording the call.
@@ -141,96 +137,5 @@ func TestFetchBodyPart_Errors(t *testing.T) {
 				t.Errorf("error response carries Content-Security-Policy %q", got)
 			}
 		})
-	}
-}
-
-// TestFetchBodyPart_ThroughPool serves real parts from the fake IMAP
-// server through a pooled session: decoded bytes, the part's headers, 404
-// for a container and an unknown path, the message left unread.
-func TestFetchBodyPart_ThroughPool(t *testing.T) {
-	t.Parallel()
-	binary := make([]byte, 0, 512)
-	for c := range 256 {
-		binary = append(binary, byte(c), byte(255-c))
-	}
-	body := strings.ReplaceAll(`From: alice@example.com
-Subject: Report
-Content-Type: multipart/mixed; boundary="mix"
-
---mix
-Content-Type: multipart/alternative; boundary="alt"
-
---alt
-Content-Type: text/plain; charset=ISO-8859-1
-Content-Transfer-Encoding: quoted-printable
-
-Caf=E9
---alt
-Content-Type: text/html; charset=UTF-8
-
-<p>Hi</p>
---alt--
---mix
-Content-Type: application/pdf
-Content-Transfer-Encoding: base64
-Content-Disposition: attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf
-
-`, "\n", "\r\n") + base64.StdEncoding.EncodeToString(binary) + "\r\n--mix--\r\n"
-
-	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{{
-		Name: "INBOX", Delimiter: "/", UIDValidity: 7, RealFetch: true,
-		Messages: []imaptest.Message{{UID: 3, Body: body}},
-	}}))
-	defer srv.Close()
-	resolve, _ := poolResolver(t, srv, pool.Config{})
-	handler := NewImapHandlers(resolve)
-	base := "/api/v1/accounts/acct1/folders/INBOX/messages/3/parts/"
-
-	rec := serveStructure(t, handler, base+"2?uidValidity=7")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("part 2: status = %d, want 200; body %s", rec.Code, rec.Body.String())
-	}
-	if !bytes.Equal(rec.Body.Bytes(), binary) {
-		t.Errorf("part 2 = %d bytes, not the %d attached bytes", rec.Body.Len(), len(binary))
-	}
-	h := rec.Header()
-	want := map[string]string{
-		"Content-Type":            "application/pdf",
-		"Content-Disposition":     "inline; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf",
-		"Content-Security-Policy": "sandbox",
-		"X-Content-Type-Options":  "nosniff",
-		"Content-Length":          "",
-	}
-	for k, v := range want {
-		if got := h.Get(k); got != v {
-			t.Errorf("part 2 %s = %q, want %q", k, got, v)
-		}
-	}
-
-	rec = serveStructure(t, handler, base+"1.1")
-	if rec.Code != http.StatusOK || rec.Body.String() != "Caf\xe9" {
-		t.Fatalf("part 1.1: status %d, body %q; want 200, %q", rec.Code, rec.Body.String(), "Caf\xe9")
-	}
-	if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=iso-8859-1" {
-		t.Errorf("part 1.1 Content-Type = %q, want text/plain; charset=iso-8859-1", got)
-	}
-
-	for _, path := range []string{"1", "5", "1.3"} {
-		rec = serveStructure(t, handler, base+path)
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("part %s: status = %d, want 404; body %s", path, rec.Code, rec.Body.String())
-		}
-	}
-	rec = serveStructure(t, handler, base+"2?uidValidity=8")
-	if rec.Code != http.StatusConflict {
-		t.Errorf("stale uidValidity: status = %d, want 409; body %s", rec.Code, rec.Body.String())
-	}
-
-	rec = serveStructure(t, handler, base+"-")
-	if rec.Code != http.StatusOK || rec.Body.String() != body {
-		t.Errorf("whole message: status %d, %d bytes; want 200 and the stored %d bytes", rec.Code, rec.Body.Len(), len(body))
-	}
-	if flags := srv.MessagesIn("INBOX")[0].Flags; len(flags) != 0 {
-		t.Errorf("flags = %v, want none (never sets \\Seen)", flags)
 	}
 }

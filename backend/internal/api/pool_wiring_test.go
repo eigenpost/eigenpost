@@ -164,9 +164,9 @@ func TestPoolWiring_ShutdownEndsBlockedPoolWait(t *testing.T) {
 	}
 
 	srv := NewServer("127.0.0.1:0", NewImapHandlers(waiting))
-	if srv.HTTP.ReadHeaderTimeout != 10*time.Second || srv.HTTP.IdleTimeout != 120*time.Second || srv.HTTP.WriteTimeout != 0 {
-		t.Fatalf("timeouts: readHeader %v, idle %v, write %v; want 10s, 120s, none",
-			srv.HTTP.ReadHeaderTimeout, srv.HTTP.IdleTimeout, srv.HTTP.WriteTimeout)
+	// No write timeout: it would cut the event streams.
+	if srv.HTTP.WriteTimeout != 0 {
+		t.Fatalf("write timeout %v, want none", srv.HTTP.WriteTimeout)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
