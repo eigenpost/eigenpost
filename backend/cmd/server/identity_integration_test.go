@@ -506,7 +506,7 @@ func TestIdentity_Integration_RefreshRotation(t *testing.T) {
 }
 
 // A session ended at the identity service closes the account's open IMAP
-// connection within the server's minute, and the next renewal marks the
+// connection at the server's next check, and the next renewal marks the
 // account as needing to sign in again.
 func TestIdentity_Integration_EndedSessionStopsIMAP(t *testing.T) {
 	r := newIdentityRig(t)
@@ -529,11 +529,12 @@ func TestIdentity_Integration_EndedSessionStopsIMAP(t *testing.T) {
 		t.Fatalf("end the session: %v", err)
 	}
 	ended := time.Now()
-	// The server checks each connection's session once a minute; the
-	// connection sits idle meanwhile, so only the server can close it.
+	// The server checks each connection's session once a minute, the test
+	// mox (-shorttimers) every second; the connection sits idle meanwhile, so
+	// only the server can close it.
 	for s.Usable() {
-		if time.Since(ended) > 75*time.Second {
-			t.Fatal("the IMAP connection is still open 75s after its session ended")
+		if time.Since(ended) > 15*time.Second {
+			t.Fatal("the IMAP connection is still open 15s after its session ended (is the test mox run with -shorttimers?)")
 		}
 		time.Sleep(250 * time.Millisecond)
 	}

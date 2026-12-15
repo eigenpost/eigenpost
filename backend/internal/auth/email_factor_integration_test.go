@@ -152,13 +152,14 @@ func TestEmailFactor_Integration(t *testing.T) {
 }
 
 // sendCode has the server mail the sign-in's code, waiting out its limit of
-// one code a minute per account once: the code adding the factor was the
-// last one.
+// one code per account once: the code adding the factor was the last one.
+// The limit is a minute, a second on the test mox (-shorttimers); a longer
+// wait fails rather than holding the run up.
 func sendCode(t *testing.T, svc *service, pendingLoginToken string, visitor netip.Addr) {
 	t.Helper()
 	err := svc.SendTwoFactorEmail(context.Background(), pendingLoginToken, visitor)
 	var tooMany *ErrTooManyAttempts
-	if errors.As(err, &tooMany) && tooMany.RetryAfter <= 2*time.Minute {
+	if errors.As(err, &tooMany) && tooMany.RetryAfter <= 5*time.Second {
 		t.Logf("waiting %s for the server's sending limit", tooMany.RetryAfter)
 		time.Sleep(tooMany.RetryAfter + time.Second)
 		err = svc.SendTwoFactorEmail(context.Background(), pendingLoginToken, visitor)
