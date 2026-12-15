@@ -71,7 +71,7 @@ describe('AddDeviceDialog', () => {
 
   it('asks nothing about scope from the calendar, nor an inbox name for Android', () => {
     open('calendar')
-    expect(screen.queryByRole('radio', { name: 'Mail and calendar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Mail, calendar and contacts' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('Android'))
     expect(screen.queryByLabelText('Inbox name')).not.toBeInTheDocument()
   })
