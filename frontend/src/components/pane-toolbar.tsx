@@ -125,7 +125,7 @@ function DestinationItems({ action }: { action: Extract<PaneAction, { kind: 'fol
 }
 
 /** An action as a More item (a folder menu as a submenu). */
-export function ActionItem({ action }: { action: PaneAction }) {
+function ActionItem({ action }: { action: PaneAction }) {
   if (action.unavailableReason !== undefined) {
     return (
       <UnavailableMenuItem reason={action.unavailableReason} icon={action.icon}>
@@ -339,8 +339,6 @@ export interface PaneToolbarProps {
   groups: PaneAction[][]
   /** More's groups; `null` shows no More. */
   menuGroups: PaneAction[][] | null
-  /** The line before More, shown with this class (folding with an action). */
-  moreDivider?: string
   onClose?: () => void
   /** Something that belongs at the far end of the bar, after the actions (the side panel's toggle). */
   end?: ReactNode
@@ -360,7 +358,6 @@ export function PaneToolbar({
   label,
   groups,
   menuGroups,
-  moreDivider,
   onClose,
   end,
 }: PaneToolbarProps) {
@@ -500,9 +497,6 @@ export function PaneToolbar({
               {group.map(actionButton)}
             </Fragment>
           ))}
-          {menuGroups !== null && moreDivider !== undefined && (
-            <span aria-hidden="true" className={cn(GROUP_DIVIDER, moreDivider)} />
-          )}
           {menuGroups !== null && (
             <PaneMenu
               label={t('shell.paneToolbar.more')}

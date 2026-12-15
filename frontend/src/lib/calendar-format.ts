@@ -23,11 +23,6 @@ export function formatTime(date: Date, clock?: Clock): string {
   return formatter(timeOptions(formatLocale(), clock)).format(date)
 }
 
-/** The same in another time zone. */
-export function formatTimeIn(date: Date, timeZone: string, clock?: Clock): string {
-  return formatter({ ...timeOptions(formatLocale(), clock), timeZone }).format(date)
-}
-
 /** An hour mark in the week view's gutter: "09:00" or "9 AM". */
 export function formatHour(hour: number, clock?: Clock): string {
   const date = new Date(2000, 0, 1, hour)
@@ -85,11 +80,6 @@ export function formatDayMonth(date: Date): string {
 /** "4 December 2026", a day's full name for screen readers. */
 export function formatFullDay(date: Date): string {
   return formatter({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date)
-}
-
-/** "4 Dec 2026", a short day in the editor's read-only lines. */
-export function formatShortDate(date: Date): string {
-  return formatter({ day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
 
 /** "Tue 12 May, 13:00 – 14:00", an event's days and times on one line; all-day as its days, `end`
