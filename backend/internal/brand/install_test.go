@@ -61,8 +61,9 @@ servers:
 func TestManifest(t *testing.T) {
 	t.Parallel()
 	cfg, _, webDir := installSetup(t)
-	h := Handler(cfg, webDir)
-	iconURL := cfg.BrandFor("example.org").IconURL()
+	s := fileStore(t, cfg)
+	h := Handler(s, webDir)
+	iconURL := s.BrandFor("example.org").IconURL()
 	eigenpost := []manifestIcon{
 		{Src: "/icons/icon-192.png", Sizes: "192x192", Type: "image/png", Purpose: "any"},
 		{Src: "/icons/icon-512.png", Sizes: "512x512", Type: "image/png", Purpose: "any"},
@@ -109,7 +110,7 @@ func TestManifestFieldNames(t *testing.T) {
 	t.Parallel()
 	cfg, _, webDir := installSetup(t)
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(get(Handler(cfg, webDir), "mail.example.org", "/manifest.webmanifest").Body.Bytes(), &fields); err != nil {
+	if err := json.Unmarshal(get(Handler(fileStore(t, cfg), webDir), "mail.example.org", "/manifest.webmanifest").Body.Bytes(), &fields); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"id", "name", "short_name", "start_url", "scope", "display", "theme_color", "background_color", "icons", "protocol_handlers"} {
@@ -125,8 +126,9 @@ func TestManifestFieldNames(t *testing.T) {
 func TestBrandIconRoute(t *testing.T) {
 	t.Parallel()
 	cfg, icon, webDir := installSetup(t)
-	h := Handler(cfg, webDir)
-	w := get(h, "mail.example.net", cfg.BrandFor("example.org").IconURL())
+	s := fileStore(t, cfg)
+	h := Handler(s, webDir)
+	w := get(h, "mail.example.net", s.BrandFor("example.org").IconURL())
 	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), icon) {
 		t.Fatalf("code %d, %d bytes", w.Code, w.Body.Len())
 	}
@@ -147,6 +149,7 @@ func TestBrandIconRoute(t *testing.T) {
 func TestAppleTouchIcon(t *testing.T) {
 	t.Parallel()
 	cfg, icon, webDir := installSetup(t)
+	s := fileStore(t, cfg)
 	for _, tc := range []struct {
 		name, host, webDir string
 		code               int
@@ -160,7 +163,7 @@ func TestAppleTouchIcon(t *testing.T) {
 		{"branded host without a web directory", "mail.example.org", "", http.StatusOK, icon},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := get(Handler(cfg, tc.webDir), tc.host, "/apple-touch-icon.png")
+			w := get(Handler(s, tc.webDir), tc.host, "/apple-touch-icon.png")
 			if w.Code != tc.code {
 				t.Fatalf("code %d, want %d", w.Code, tc.code)
 			}

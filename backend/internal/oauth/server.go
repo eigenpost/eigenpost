@@ -70,8 +70,7 @@ type Options struct {
 	Site func(r *http.Request) string
 	// Config holds the assistants switch and lists.
 	Config *config.Config
-	// BrandForHost names the brand in the metadata, from the brands in the admin app.
-	// Nil reads only the file's.
+	// BrandForHost names the brand in the metadata, from the brands in the admin app; nil names none.
 	BrandForHost func(host string) *config.Brand
 	// Connections makes the connection an approval stands for.
 	Connections Connections
@@ -126,7 +125,7 @@ func New(opts Options) (*Server, error) {
 	}
 	brandFor := opts.BrandForHost
 	if brandFor == nil {
-		brandFor = opts.Config.BrandForHost
+		brandFor = func(string) *config.Brand { return nil }
 	}
 	return &Server{
 		site:        opts.Site,

@@ -155,8 +155,6 @@ type serverEntry struct {
 // Config is the loaded operator configuration. It is immutable: every
 // accessor returns a copy.
 type Config struct {
-	brandLogos map[string]*brandLogo
-	brandIcons map[string]*brandIcon
 	servers    []serverEntry
 	def        *Server
 	limits     Limits

@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -51,22 +52,15 @@ servers:
 ` + brand
 }
 
-func TestBrandLookups(t *testing.T) {
+func TestFileBrands(t *testing.T) {
 	cfg, err := Parse([]byte(brandConfig(`    brand: {name: "Example Co", accent: "#0A66C2"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := cfg.BrandFor("example.org"); b == nil || b.Name != "Example Co" || b.Light.Brand != "#0a66c2" {
-		t.Fatalf("BrandFor = %+v", b)
-	}
-	if b := cfg.BrandFor("example.net"); b != nil {
-		t.Errorf("BrandFor of another domain = %+v", b)
-	}
-	if b := cfg.BrandForHost("MAIL.example.org"); b == nil {
-		t.Error("BrandForHost found nothing")
-	}
-	if b := cfg.BrandForHost("mail.example.net"); b != nil {
-		t.Errorf("BrandForHost of another host = %+v", b)
+	brands := cfg.FileBrands()
+	if len(brands) != 1 || brands[0].Brand.Name != "Example Co" || brands[0].Brand.Light.Brand != "#0a66c2" ||
+		!slices.Equal(brands[0].Hosts, []string{"mail.example.org"}) || !slices.Equal(brands[0].Domains, []string{"example.org"}) {
+		t.Fatalf("FileBrands = %+v", brands)
 	}
 }
 
@@ -104,10 +98,8 @@ func TestBrandLogo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	url := cfg.BrandFor("example.org").LogoURL
-	_, hash, _ := strings.Cut(strings.TrimPrefix(url, "/"), "logo/")
-	if _, contentType, ok := cfg.BrandLogo(hash); !ok || contentType != "image/svg+xml" {
-		t.Errorf("BrandLogo(%q) = %q, %v", hash, contentType, ok)
+	if fb := cfg.FileBrands()[0]; !strings.HasPrefix(fb.Brand.LogoURL, "/brand/logo/") || fb.LogoType != "image/svg+xml" {
+		t.Errorf("logo at %q, type %q", fb.Brand.LogoURL, fb.LogoType)
 	}
 
 	write("logo.txt", "not an image")
@@ -126,7 +118,7 @@ func TestBrandSurfaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := cfg.BrandFor("example.org")
+	b := cfg.FileBrands()[0].Brand
 	if b.Radius != "0.375rem" || b.Surfaces.Background != "#030303" || b.Surfaces.Highlight != "#009d90" {
 		t.Fatalf("brand = %+v, surfaces %+v", b, b.Surfaces)
 	}
@@ -227,16 +219,13 @@ func TestBrandIcon(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			b := cfg.BrandFor("example.org")
-			hash, ok := strings.CutPrefix(b.IconURL(), "/brand/icon/")
-			if !ok {
+			fb := cfg.FileBrands()[0]
+			b := fb.Brand
+			if !strings.HasPrefix(b.IconURL(), "/brand/icon/") {
 				t.Fatalf("IconURL = %q", b.IconURL())
 			}
-			if data, ok := cfg.BrandIcon(hash); !ok || !bytes.Equal(data, valid) {
-				t.Errorf("BrandIcon(%q) = %d bytes, %v", hash, len(data), ok)
-			}
-			if _, ok := cfg.BrandIcon("0000"); ok {
-				t.Error("an unknown hash has an icon")
+			if !bytes.Equal(fb.Icon, valid) {
+				t.Errorf("icon = %d bytes, want the file's", len(fb.Icon))
 			}
 			page, err := json.Marshal(b)
 			if err != nil {
