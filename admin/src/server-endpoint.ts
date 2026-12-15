@@ -22,11 +22,6 @@ export function emptyServer(): MailServer {
   return { imap: emptyEndpoint('imap'), smtp: emptyEndpoint('smtp'), sieve: null }
 }
 
-/** `imap.example.com:993 · TLS`. */
-export function endpointText(endpoint: ServerEndpoint, securityLabel: (security: ServerSecurity) => string): string {
-  return `${endpoint.host}:${endpoint.port} · ${securityLabel(endpoint.tls)}`
-}
-
 export function useSecurityLabel(): (security: ServerSecurity) => string {
   const t = useT()
   return (security) =>

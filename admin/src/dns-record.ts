@@ -39,7 +39,7 @@ export function withoutTrailingDot(name: string): string {
  * records that fix it. `domain` tells the domain's own TLS reporting record from the mail host's.
  * `null` for a record no check covers.
  */
-export function recordArea(name: string, type: string, value: string, domain: string): string | null {
+function recordArea(name: string, type: string, value: string, domain: string): string | null {
   const lower = name.toLowerCase()
   if (type === 'MX') return 'mx'
   if (type === 'TLSA') return 'dane'

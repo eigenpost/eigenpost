@@ -90,15 +90,6 @@ export interface MadeBy {
   name: string
 }
 
-/** Mirrors `PATCH .../messages/{uid}/flags`'s request body (message-actions plan). */
-export interface SetFlagsRequest {
-  add: string[]
-  remove: string[]
-  /** The folder's UIDVALIDITY when the UID was listed; a mismatch is a 409
-   * `uid_validity_changed` and nothing changes. */
-  uidValidity?: number
-}
-
 /**
  * Mirrors `POST .../messages/{uid}/move`'s `200 OK` response body (message-actions
  * plan). `newUid` is the moved message's UID in `destFolder` — IMAP UIDs are unique

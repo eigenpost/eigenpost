@@ -67,7 +67,7 @@ export type Reach = 'checking' | 'yes' | 'no'
  * Asks `host` whether it reaches this server, without credentials: any answer from its health route
  * means the name resolves and the server is there; no answer within a few seconds means not yet.
  */
-export async function reaches(host: string): Promise<boolean> {
+async function reaches(host: string): Promise<boolean> {
   try {
     await fetch(`${hostUrl(host)}healthz`, { mode: 'no-cors', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(5000) })
     return true
