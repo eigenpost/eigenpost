@@ -57,6 +57,7 @@ export function HumanCheckCard({ setting, onSaved }: { setting: Setting<HumanChe
         id={id}
         anchor="human-check"
         title={title}
+        description={t('admin.humanCheck.description')}
         unset={!on}
         error={error}
         errorField={field}

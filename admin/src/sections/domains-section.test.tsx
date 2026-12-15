@@ -161,7 +161,8 @@ describe('Domains: a domain’s checks and catch-all', () => {
     expect(await within(records).findByText('10 mail.example.org.')).toBeInTheDocument()
     expect(within(records).getByRole('button', { name: 'Copy MX value' })).toBeInTheDocument()
     expect(await within(records).findByText('Missing')).toBeInTheDocument()
-    expect(within(records).getByRole('button', { name: 'Download zone file' })).toBeInTheDocument()
+    // The page's header carries the zone file, as other tabs carry their actions.
+    expect(screen.getByRole('button', { name: 'Download zone file' })).toBeInTheDocument()
   })
 
   it('Check again asks the server to check afresh', async () => {
