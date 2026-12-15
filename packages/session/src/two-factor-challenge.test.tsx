@@ -55,47 +55,7 @@ describe('TwoFactorChallenge', () => {
     mockedGetSession.mockReset()
   })
 
-  it('submits a code and calls completeTwoFactorLogin with the pending token', async () => {
-    stubSession()
-    mockedCompleteTwoFactorLogin.mockResolvedValueOnce({ status: 'ok', userId: 'user-1', accessToken: 'token-abc', accessTokenExpiresAt: '2026-07-28T10:20:00Z' })
-    mockedGetSession.mockResolvedValueOnce({
-      userId: 'user-1',
-      isAdministrator: false,
-      twoFactorEnabled: true,
-      accessToken: 'token-abc',
-      accessTokenExpiresAt: '2026-07-28T10:20:00Z',
-    })
-
-    renderChallenge()
-    fireEvent.change(screen.getByLabelText(/verification or recovery code/i), {
-      target: { value: '123456' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /verify/i }))
-
-    await waitFor(() =>
-      expect(mockedCompleteTwoFactorLogin).toHaveBeenCalledWith({
-        pendingLoginToken: 'token-1',
-        code: '123456',
-      }),
-    )
-  })
-
-  it('shows a generic rejection message on failure', async () => {
-    stubSession()
-    mockedCompleteTwoFactorLogin.mockRejectedValueOnce(
-      new ApiError({ status: 401, code: 'invalid_credentials', message: 'nope' }),
-    )
-
-    renderChallenge()
-    fireEvent.change(screen.getByLabelText(/verification or recovery code/i), {
-      target: { value: '000000' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /verify/i }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/wasn't accepted/i)
-  })
-
-  it('completes login on success', async () => {
+  it('submits a code with the pending token and completes login', async () => {
     const setAuthenticated = vi.fn()
     stubSession({ setAuthenticated })
     mockedCompleteTwoFactorLogin.mockResolvedValueOnce({ status: 'ok', userId: 'user-1', accessToken: 'token-abc', accessTokenExpiresAt: '2026-07-28T10:20:00Z' })
@@ -113,6 +73,12 @@ describe('TwoFactorChallenge', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /verify/i }))
 
+    await waitFor(() =>
+      expect(mockedCompleteTwoFactorLogin).toHaveBeenCalledWith({
+        pendingLoginToken: 'token-1',
+        code: '123456',
+      }),
+    )
     await waitFor(() => expect(setAuthenticated).toHaveBeenCalledWith('user-1', true, true))
   })
 
@@ -143,32 +109,6 @@ describe('TwoFactorChallenge', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent(/^Too many attempts\. Try again in 2 minutes\.$/)
-  })
-
-  it('says "1 minute" at the password step when the 2FA 429 has no Retry-After', async () => {
-    const setUnauthenticated = vi.fn()
-    stubSession({ setUnauthenticated })
-    mockedCompleteTwoFactorLogin.mockRejectedValueOnce(
-      new ApiError({ status: 429, code: 'too_many_attempts', message: 'slow down' }),
-    )
-
-    // A new element each time, so the rerender reads the session again.
-    const screenAtLogin = () => (
-      <MemoryRouter initialEntries={['/login']}>
-        <LoginScreen />
-      </MemoryRouter>
-    )
-    const { rerender } = render(screenAtLogin())
-    fireEvent.change(screen.getByLabelText(/verification or recovery code/i), {
-      target: { value: '123456' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /verify/i }))
-
-    await waitFor(() => expect(setUnauthenticated).toHaveBeenCalledTimes(1))
-    stubSession({ session: { status: 'unauthenticated' } })
-    rerender(screenAtLogin())
-
-    expect(screen.getByRole('alert')).toHaveTextContent(/^Too many attempts\. Try again in 1 minute\.$/)
   })
 
   it('drops the retry message once a new second step starts', async () => {

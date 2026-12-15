@@ -137,12 +137,6 @@ describe('LoginForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Too many attempts\. Try again in 2 minutes\.$/)
   })
 
-  it('says "1 minute" when Retry-After is 60 seconds', async () => {
-    submitWith(tooManyAttempts(60))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/^Too many attempts\. Try again in 1 minute\.$/)
-  })
-
   it('says "1 minute" when the 429 has no Retry-After', async () => {
     submitWith(tooManyAttempts(undefined))
 

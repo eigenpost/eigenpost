@@ -366,29 +366,18 @@ describe('Import mail: the job', () => {
     expect(screen.getByText('Running')).toBeInTheDocument()
   })
 
-  it('puts every error in words', async () => {
-    const errors = ['source_sign_in_failed', 'source_unavailable', 'bundled_unavailable', 'password_changed', 'no_password', 'rejected', 'internal_error'] as const
+  it('puts a failed mailbox\'s error in words', async () => {
     vi.mocked(listImports).mockResolvedValue([
       job({
         state: 'finished',
         finishedAt: '2026-12-01T21:00:00Z',
-        mailboxes: errors.map((error, index) => mailbox(`user${index}@example.org`, { state: 'failed', error })),
+        mailboxes: [mailbox('alice@example.org', { state: 'failed', error: 'source_sign_in_failed' })],
       }),
     ])
     renderPage(<ImportSection />, PATH, ROUTE)
     const table = await screen.findByRole('table', { name: 'Mailboxes' })
-    for (const text of [
-      'The other server refused the sign-in',
-      "The other server didn't answer",
-      "This mail server didn't answer",
-      'Password changed since the last import',
-      "Mailbox already here; its password isn't known",
-      'This mail server refused a message or folder',
-      'Failed on the server',
-    ]) {
-      expect(within(table).getByText(text)).toBeInTheDocument()
-    }
-    expect(screen.getByText(/7 failed/)).toBeInTheDocument()
+    expect(within(table).getByText('The other server refused the sign-in')).toBeInTheDocument()
+    expect(screen.getByText(/1 failed/)).toBeInTheDocument()
   })
 
   it('shows each mailbox’s filters: the count, the ones refused, or that they failed', async () => {

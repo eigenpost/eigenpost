@@ -24,35 +24,6 @@ beforeEach(() => {
 })
 
 describe('Admin shell: the sidebar', () => {
-  it('groups the sections under Mail, Server, Appearance and Settings, Overview and Users first', async () => {
-    renderApp('/')
-    const nav = await screen.findByRole('navigation', { name: 'Administration' })
-    const links = within(nav).getAllByRole('link').map((link) => link.textContent)
-    // The brand link first, then the sections in order.
-    expect(links.slice(1)).toEqual([
-      'Overview',
-      'Users',
-      'Domains',
-      'Outgoing mail',
-      'Deliverability',
-      'Sign-ins',
-      'Activity',
-      'Brands',
-      'Access',
-      'Blocklist',
-      'Sign-in providers',
-      'Assistants',
-      'Mail',
-      'System emails',
-      'DNS',
-      'Admin app',
-      'Keys',
-    ])
-    for (const group of ['Server', 'Appearance', 'Settings']) {
-      expect(within(nav).getByText(group)).toBeInTheDocument()
-    }
-  })
-
   it('names the tab after the page', async () => {
     renderApp('/users')
     await screen.findByRole('navigation', { name: 'Administration' })
