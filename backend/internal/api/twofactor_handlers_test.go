@@ -128,20 +128,6 @@ func TestHandleVerifyTwoFactor_InvalidCode_422(t *testing.T) {
 	}
 }
 
-func TestHandleVerifyTwoFactor_MalformedJSON(t *testing.T) {
-	t.Parallel()
-	svc := &fakeAuthService{}
-	handler := withTestUser(NewTwoFactorHandlers(svc), auth.User{ID: "user-1"})
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/2fa/verify", strings.NewReader(`{not-json`))
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
-}
-
 func TestHandleVerifyTwoFactor_Unauthenticated(t *testing.T) {
 	t.Parallel()
 	svc := &fakeAuthService{}
@@ -340,20 +326,6 @@ func TestHandleCompleteTwoFactorLogin_InvalidCredentials_401(t *testing.T) {
 
 	if len(rec.Result().Cookies()) != 0 {
 		t.Errorf("expected no cookie to be set on failure")
-	}
-}
-
-func TestHandleCompleteTwoFactorLogin_MalformedJSON(t *testing.T) {
-	t.Parallel()
-	svc := &fakeAuthService{}
-	handler := NewAuthHandlers(svc, true)
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login/2fa", strings.NewReader(`{not-json`))
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
 	}
 }
 

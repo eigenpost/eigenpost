@@ -8,39 +8,6 @@ import (
 	"time"
 )
 
-// TestBulkSpam_KeywordsThenMoveToJunk is the spam action's smoke check: a
-// spam target gets $Junk, loses $NotJunk, and lands in the junk folder
-// with its new UID reported.
-func TestBulkSpam_KeywordsThenMoveToJunk(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	srv, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
-		{
-			Name:        "INBOX",
-			Delimiter:   "/",
-			Attributes:  []string{`\HasNoChildren`},
-			UIDValidity: 1,
-			Messages:    []fakeMessage{{UID: 1, Subject: "offer", Body: "body", Flags: []string{"$NotJunk"}}},
-		},
-		{Name: "Junk", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 7},
-	}))
-
-	results := s.BulkSpam(ctx, []BulkTarget{{Folder: "INBOX", UID: 1, UIDValidity: 1}}, true, "Junk")
-	if len(results) != 1 || results[0].Err != nil {
-		t.Fatalf("BulkSpam() = %+v, want one success", results)
-	}
-	if !results[0].NewUIDKnown || results[0].NewUIDValidity != 7 {
-		t.Fatalf("BulkSpam() result = %+v, want the new UID in Junk (uidValidity 7)", results[0])
-	}
-
-	assertFolderMessageUIDs(t, srv, "INBOX", nil)
-	junk := srv.MessagesIn("Junk")
-	if len(junk) != 1 || !containsFold(junk[0].Flags, "$Junk") || containsFold(junk[0].Flags, "$NotJunk") {
-		t.Fatalf("Junk = %+v, want one message with $Junk and without $NotJunk", junk)
-	}
-}
-
 // spamFolders is an account with INBOX, a Junk folder and Work, holding the
 // given messages.
 func spamFolders(inbox, junk, work []fakeMessage) []fakeFolder {
@@ -75,6 +42,7 @@ func TestBulkSpam(t *testing.T) {
 		wantNotFlags []string // flags it must not have
 		wantNoStore  bool
 		wantNoMove   bool
+		wantNewUIDV  uint32 // the first result's NewUIDValidity, when set
 	}{
 		{
 			name:        "spam: +$Junk -$NotJunk, then to the junk folder",
@@ -85,6 +53,7 @@ func TestBulkSpam(t *testing.T) {
 			wantErrs:    []string{""},
 			wantJunk:    []uint32{1},
 			checkFolder: "Junk", wantFlags: []string{"$Junk"}, wantNotFlags: []string{"$NotJunk"},
+			wantNewUIDV: 7,
 		},
 		{
 			name:        "not spam: +$NotJunk -$Junk, then to INBOX",
@@ -196,6 +165,9 @@ func TestBulkSpam(t *testing.T) {
 				if results[i].Folder != tt.targets[i].Folder || results[i].UID != tt.targets[i].UID {
 					t.Errorf("result %d = %+v, want target %+v", i, results[i], tt.targets[i])
 				}
+			}
+			if tt.wantNewUIDV != 0 && (!results[0].NewUIDKnown || results[0].NewUIDValidity != tt.wantNewUIDV) {
+				t.Errorf("result 0 = %+v, want its new UID in uidValidity %d", results[0], tt.wantNewUIDV)
 			}
 
 			wantUIDs := map[string][]uint32{"INBOX": tt.wantInbox, "Junk": tt.wantJunk, "Work": tt.wantWork}

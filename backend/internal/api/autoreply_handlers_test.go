@@ -324,28 +324,14 @@ func TestPutAutoReply_Block(t *testing.T) {
 			wantScript: block + "keep;\r\n",
 			wantCalls:  []string{"put eigenpost", "activate eigenpost"},
 		},
+		// Where in a script the block goes is sieve.InsertAutoReply's table; this row shows
+		// the active script of another name gets it.
 		{
 			name:       "a require, then a rule",
 			scripts:    map[string]string{"mine": "require [\"fileinto\"];\r\nif true { fileinto \"X\"; }"},
 			active:     "mine",
 			wantActive: "mine",
 			wantScript: "require [\"fileinto\"];\r\n" + block + "if true { fileinto \"X\"; }",
-			wantCalls:  []string{"put mine"},
-		},
-		{
-			name:       "a comment, two requires, then keep",
-			scripts:    map[string]string{"mine": "# my rules\r\nrequire \"fileinto\";\r\nrequire \"imap4flags\";\r\nkeep;"},
-			active:     "mine",
-			wantActive: "mine",
-			wantScript: "# my rules\r\nrequire \"fileinto\";\r\nrequire \"imap4flags\";\r\n" + block + "keep;",
-			wantCalls:  []string{"put mine"},
-		},
-		{
-			name:       "a block already there is replaced",
-			scripts:    map[string]string{"mine": autoReplyBlock(t, sieve.AutoReply{Subject: "Old", Body: "Old.", Days: 1}) + "keep;\r\n"},
-			active:     "mine",
-			wantActive: "mine",
-			wantScript: block + "keep;\r\n",
 			wantCalls:  []string{"put mine"},
 		},
 	}

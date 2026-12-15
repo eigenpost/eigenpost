@@ -55,7 +55,9 @@ func TestSearch_FolderScope(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 				{
 					Name:        "INBOX",
 					Delimiter:   "/",
@@ -65,16 +67,6 @@ func TestSearch_FolderScope(t *testing.T) {
 					Messages:    messages,
 				},
 			}))
-			defer srv.Close()
-
-			s := &Session{}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
 
 			got, _, err := s.Search(ctx, "INBOX", SearchQuery{Keyword: tt.keyword, Scope: SearchScopeFolder})
 			if err != nil {
@@ -102,7 +94,9 @@ func TestSearch_FolderScope(t *testing.T) {
 // was found in) and skips \Noselect folders entirely.
 func TestSearch_AllFoldersScope(t *testing.T) {
 	t.Parallel()
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 		{
 			Name:        "INBOX",
 			Delimiter:   "/",
@@ -137,16 +131,6 @@ func TestSearch_AllFoldersScope(t *testing.T) {
 			},
 		},
 	}))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	got, _, err := s.Search(ctx, "", SearchQuery{Keyword: "project", Scope: SearchScopeAllFolders})
 	if err != nil {
@@ -188,7 +172,9 @@ func TestSearch_WindowAppliedBeforeFetch(t *testing.T) {
 		})
 	}
 
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	srv, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 		{
 			Name:        "INBOX",
 			Delimiter:   "/",
@@ -198,16 +184,6 @@ func TestSearch_WindowAppliedBeforeFetch(t *testing.T) {
 			Messages:    messages,
 		},
 	}))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	got, _, err := s.Search(ctx, "INBOX", SearchQuery{
 		Keyword: "shared-keyword",
@@ -242,7 +218,9 @@ func TestSearch_WindowBeforeCursor(t *testing.T) {
 		messages = append(messages, fakeMessage{UID: uid, Subject: "shared", Body: "shared body"})
 	}
 
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 		{
 			Name:        "INBOX",
 			Delimiter:   "/",
@@ -252,16 +230,6 @@ func TestSearch_WindowBeforeCursor(t *testing.T) {
 			Messages:    messages,
 		},
 	}))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	got, _, err := s.Search(ctx, "INBOX", SearchQuery{
 		Keyword: "shared",

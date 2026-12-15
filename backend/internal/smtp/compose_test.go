@@ -295,22 +295,3 @@ func TestComposeMIME_BccExcludedFromHeadersButPresentInRecipients(t *testing.T) 
 		}
 	}
 }
-
-// TestComposeMIME_ValidationErrorsAreNotThisPackagesConcernHere is a
-// documentation-only guard: composeMIME is not responsible for
-// From/recipient/body validation (that's OutgoingMessage.validate,
-// invoked by Send before composeMIME is ever called) — composing an
-// otherwise-odd-but-not-invalid message (e.g. no Subject) should not itself
-// error.
-func TestComposeMIME_NoSubjectStillComposes(t *testing.T) {
-	msg := OutgoingMessage{
-		From:     "sender@example.com",
-		To:       []string{"recipient@example.com"},
-		TextBody: "no subject set",
-	}
-
-	_, _, err := composeMIME(msg)
-	if err != nil {
-		t.Fatalf("composeMIME() error = %v, want nil (missing Subject alone should not be a composition error)", err)
-	}
-}

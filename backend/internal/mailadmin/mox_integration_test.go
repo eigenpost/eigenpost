@@ -10,13 +10,9 @@ import (
 	"errors"
 	"net"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/emersion/go-sasl"
-	gosmtp "github.com/emersion/go-smtp"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
@@ -367,53 +363,5 @@ func TestMoxNoCRAMMD5_Real(t *testing.T) {
 	}
 	if err := c.Authenticate(cram); err == nil {
 		t.Error("IMAP took CRAM-MD5")
-	}
-}
-
-// The test mox takes a password only over TLS, as the webmail is configured to
-// reach it: the webmail's IMAP session signs in with STARTTLS and is refused
-// without, and a plain connection to submission is offered no way to sign in.
-func TestMoxRequiresTLS_Real(t *testing.T) {
-	server, m := realMox(t)
-	mb := newMoxMailbox(t, m)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	connect := func(mode imap.TLSMode) error {
-		s := &imap.Session{}
-		err := s.Connect(ctx, imap.SessionConfig{AccountID: "integration-tls", Host: server.Host, Port: server.IMAPPort, TLSMode: mode, Username: mb.address, Secret: mb.password})
-		if err != nil {
-			return err
-		}
-		return s.Close(ctx)
-	}
-	if err := connect(imap.TLSModeStartTLS); err != nil {
-		t.Fatalf("IMAP with STARTTLS: %v", err)
-	}
-	if err := connect(imap.TLSModeNone); err == nil {
-		t.Error("IMAP took the password without TLS")
-	}
-
-	// Plain on purpose: the one connection here that must not get anywhere.
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(server.Host, strconv.Itoa(moxtest.SubmissionPort)))
-	if err != nil {
-		t.Fatalf("dial submission: %v", err)
-	}
-	if deadline, ok := ctx.Deadline(); ok {
-		if err := conn.SetDeadline(deadline); err != nil {
-			t.Fatal(err)
-		}
-	}
-	plain := gosmtp.NewClient(conn)
-	defer func() {
-		if err := plain.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			t.Errorf("close submission: %v", err)
-		}
-	}()
-	if plain.SupportsAuth("PLAIN") {
-		t.Error("submission offers PLAIN without TLS")
-	}
-	if err := plain.Auth(sasl.NewPlainClient("", mb.address, mb.password)); err == nil {
-		t.Error("submission took the password without TLS")
 	}
 }

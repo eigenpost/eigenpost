@@ -406,6 +406,7 @@ func TestSieveEndpoints_NotConfigured(t *testing.T) {
 // stands in for DELETE/activate too, since they share writeSieveError).
 func TestSieveEndpoints_ErrorMapping(t *testing.T) {
 	t.Parallel()
+	// One row: the route goes through writeSieveError, whose rows are TestErrorCodes_Writers'.
 	tests := []struct {
 		name       string
 		err        error
@@ -413,40 +414,10 @@ func TestSieveEndpoints_ErrorMapping(t *testing.T) {
 		wantCode   string
 	}{
 		{
-			name:       "ErrUnavailable maps to 502 imap_unavailable",
-			err:        &sieve.ErrUnavailable{Err: errNewForTest("dial tcp: connection refused")},
-			wantStatus: http.StatusBadGateway,
-			wantCode:   "imap_unavailable",
-		},
-		{
-			name:       "ErrReauthRequired maps to 409 reauth_required",
-			err:        &sieve.ErrReauthRequired{Err: errNewForTest("authentication failed")},
-			wantStatus: http.StatusConflict,
-			wantCode:   "reauth_required",
-		},
-		{
-			name:       "ErrUnsupported maps to 404 unsupported_extension",
-			err:        &sieve.ErrUnsupported{Capability: "ManageSieve"},
-			wantStatus: http.StatusNotFound,
-			wantCode:   "unsupported_extension",
-		},
-		{
-			name:       "ScriptRejected with NONEXISTENT maps to 404 not_found",
-			err:        &sieve.ScriptRejected{Name: "my-filters", Reason: "no such script", Code: "NONEXISTENT"},
-			wantStatus: http.StatusNotFound,
-			wantCode:   "not_found",
-		},
-		{
 			name:       "other ScriptRejected maps to 422 script_rejected",
 			err:        &sieve.ScriptRejected{Name: "my-filters", Reason: "syntax error"},
 			wantStatus: http.StatusUnprocessableEntity,
 			wantCode:   "script_rejected",
-		},
-		{
-			name:       "unclassified error maps to 500 internal_error",
-			err:        errNewForTest("sieve: connect: unknown TLS mode \"bogus\""),
-			wantStatus: http.StatusInternalServerError,
-			wantCode:   "internal_error",
 		},
 	}
 

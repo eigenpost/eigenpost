@@ -240,8 +240,17 @@ func TestLogin_NewUserGetsIMAPAndSMTPAndAddress(t *testing.T) {
 	}
 
 	primary := primaryOf(t, fs, result.Session.UserID)
+	if !primary.IsPrimary {
+		t.Errorf("the new account is not primary")
+	}
 	if primary.IMAPHost != "imap.example.com" || primary.IMAPUsername != "alice@example.com" {
 		t.Errorf("stored IMAP = %s as %s", primary.IMAPHost, primary.IMAPUsername)
+	}
+	if string(primary.IMAPSecretEncrypted) == "hunter2" {
+		t.Errorf("IMAP secret stored as plaintext")
+	}
+	if got := decryptSecret(t, svc, primary.IMAPSecretEncrypted, IMAPSecretColumn.AD(primary.ID)); got != "hunter2" {
+		t.Errorf("IMAP secret = %q, want the sign-in password", got)
 	}
 	if s := smtpOf(primary); s != "smtp.example.com:465/tls as alice@example.com" {
 		t.Errorf("stored SMTP = %q, want the resolved SMTP server", s)
