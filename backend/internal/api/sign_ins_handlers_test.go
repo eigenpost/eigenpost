@@ -101,6 +101,8 @@ func TestSignInsHandlers_NeedUser(t *testing.T) {
 	t.Parallel()
 	h := NewSignInsHandlers(&fakeAuthService{})
 	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/auth/sessions"},
+		{http.MethodDelete, "/api/v1/auth/sessions/s1"},
 		{http.MethodGet, "/api/v1/auth/sign-ins"},
 		{http.MethodPost, "/api/v1/auth/sessions/end-others"},
 	} {
