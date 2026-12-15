@@ -1263,7 +1263,9 @@ if [ -f "$MOXCONF/mox.conf" ]; then
 	if ! grep -q "^${T}${T}CardDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf" &&
 		grep -q "^${T}${T}CalDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf"; then
 		carddav_beside_caldav "$MOXCONF/mox.conf" >"$MOXCONF/mox.conf.new"
-		mv "$MOXCONF/mox.conf.new" "$MOXCONF/mox.conf"
+		# Written into the file, not moved over it: mox reads mox.conf as its own user, so it keeps its owner.
+		cat "$MOXCONF/mox.conf.new" >"$MOXCONF/mox.conf"
+		rm "$MOXCONF/mox.conf.new"
 		MOXCONF_CHANGED=1
 		say "mox.conf: contacts over CardDAV beside calendars"
 	fi
