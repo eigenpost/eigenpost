@@ -89,6 +89,10 @@ func TestFetchBodyPart_PartHeaders(t *testing.T) {
 			if rec.Body.String() != "bytes" {
 				t.Errorf("body = %q, want %q", rec.Body.String(), "bytes")
 			}
+			// "-" reaches the engine as its whole-message part path.
+			if tt.path == "-" && engine.gotPartPath != "" {
+				t.Errorf("Engine.FetchBodyPart partPath = %q, want empty (whole message)", engine.gotPartPath)
+			}
 		})
 	}
 }

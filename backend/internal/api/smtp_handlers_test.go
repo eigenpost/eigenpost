@@ -271,6 +271,7 @@ func TestSendMessage_AttachmentBase64DecodedIntoReader(t *testing.T) {
 
 func TestSendMessage_ErrorMapping(t *testing.T) {
 	t.Parallel()
+	// One row: the route goes through writeSmtpError, whose rows are TestErrorCodes_Writers'.
 	tests := []struct {
 		name         string
 		err          error
@@ -279,18 +280,6 @@ func TestSendMessage_ErrorMapping(t *testing.T) {
 		wantRejected map[string]string
 	}{
 		{
-			name:       "ErrUnavailable maps to 502 imap_unavailable",
-			err:        &smtp.ErrUnavailable{Err: errNewForTest("dial tcp: connection refused")},
-			wantStatus: http.StatusBadGateway,
-			wantCode:   "imap_unavailable",
-		},
-		{
-			name:       "ErrReauthRequired maps to 409 reauth_required",
-			err:        &smtp.ErrReauthRequired{Err: errNewForTest("535 authentication failed")},
-			wantStatus: http.StatusConflict,
-			wantCode:   "reauth_required",
-		},
-		{
 			name: "SendRejected maps to 422 send_rejected with rejected map echoed",
 			err: &smtp.SendRejected{
 				Rejected: map[string]string{"bad@example.com": "550 no such user"},
@@ -298,30 +287,6 @@ func TestSendMessage_ErrorMapping(t *testing.T) {
 			wantStatus:   http.StatusUnprocessableEntity,
 			wantCode:     "send_rejected",
 			wantRejected: map[string]string{"bad@example.com": msgMailRefused},
-		},
-		{
-			name:       "over-cap ErrInvalidMessage maps to 413 payload_too_large",
-			err:        &smtp.ErrInvalidMessage{Reason: "compose: too large", Err: smtp.ErrMessageTooLarge},
-			wantStatus: http.StatusRequestEntityTooLarge,
-			wantCode:   "payload_too_large",
-		},
-		{
-			name:       "other ErrInvalidMessage maps to 400 invalid_request",
-			err:        &smtp.ErrInvalidMessage{Reason: "from is required"},
-			wantStatus: http.StatusBadRequest,
-			wantCode:   "invalid_request",
-		},
-		{
-			name:       "ErrUnsupported maps to 404 unsupported_extension",
-			err:        &smtp.ErrUnsupported{Capability: "STARTTLS"},
-			wantStatus: http.StatusNotFound,
-			wantCode:   "unsupported_extension",
-		},
-		{
-			name:       "unclassified error maps to 500 internal_error",
-			err:        errNewForTest("smtp: unexpected reply"),
-			wantStatus: http.StatusInternalServerError,
-			wantCode:   "internal_error",
 		},
 	}
 
