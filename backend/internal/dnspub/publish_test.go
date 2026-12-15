@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,5 +177,46 @@ func TestDeleteDKIM(t *testing.T) {
 	}
 	if _, err := none.Domain(t.Context(), "example.com"); !errors.Is(err, ErrNoProvider) {
 		t.Errorf("Domain without a provider: %v", err)
+	}
+}
+
+// A site whose host the operator points elsewhere keeps its addresses: on a
+// private network, or at another server by CNAME. A site with none, or
+// already this server's, gets this server's, as do the admin app's hosts.
+func TestSiteAddresses(t *testing.T) {
+	f := newFakeDNS(t, "example.com")
+	for _, rr := range []string{
+		"vpn.example.com. 300 IN A 10.0.0.1",
+		"elsewhere.example.com. 300 IN CNAME host.example.net.",
+		"ours.example.com. 300 IN A 192.0.2.1",
+		"admin.example.com. 300 IN A 10.0.0.2",
+	} {
+		f.add("example.com", rr)
+	}
+	useResolver(t, f)
+	fake := moxtest.New(t)
+	fake.SetWebserver(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[` +
+		`{"LogName":"site-vpn.example.com","Domain":"vpn.example.com"},` +
+		`{"LogName":"site-elsewhere.example.com","Domain":"elsewhere.example.com"},` +
+		`{"LogName":"site-ours.example.com","Domain":"ours.example.com"},` +
+		`{"LogName":"site-new.example.com","Domain":"new.example.com"},` +
+		`{"LogName":"eigenpost-admin-admin.example.com","Domain":"admin.example.com"}]}`)
+	server, err := mailadmin.NewMox(fake.URL, moxtest.Password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Publisher{
+		Server: server,
+		Addresses: func(context.Context) publicaddr.Addresses {
+			return publicaddr.Addresses{IPv4: netip.MustParseAddr("192.0.2.1")}
+		},
+	}
+	got, err := p.webHosts(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	if want := []string{"admin.example.com", "new.example.com", "ours.example.com"}; !slices.Equal(got, want) {
+		t.Errorf("webHosts = %v, want %v", got, want)
 	}
 }
