@@ -59,7 +59,7 @@ func (s *Session) BulkSpam(ctx context.Context, targets []BulkTarget, spam bool,
 			err = errors.New("no select data")
 		}
 		if err != nil {
-			if !isCtxErr(err) {
+			if !IsCtxErr(err) {
 				s.logger().Error("imap: bulk spam: select failed", "accountID", s.AccountID, "folder", folder, "error", err)
 			}
 			setResultsErr(results, idxs, fmt.Errorf("imap: bulk spam: select %q: %w", folder, err))
@@ -87,7 +87,7 @@ func (s *Session) BulkSpam(ctx context.Context, targets []BulkTarget, spam bool,
 
 		moved, moveErr := s.moveUIDs(ctx, folder, uidSet, destFolder)
 		if moveErr != nil {
-			if isCtxErr(moveErr) {
+			if IsCtxErr(moveErr) {
 				s.logger().Info("imap: bulk spam: canceled", "accountID", s.AccountID, "error", moveErr)
 			} else {
 				s.logger().Error("imap: bulk spam: move failed", "accountID", s.AccountID, "folder", folder, "destFolder", destFolder, "error", moveErr)

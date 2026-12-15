@@ -128,10 +128,13 @@ type Client struct {
 	// scheduled is where the person's messages held in the mail server's
 	// queue are listed, taken back and released, one path below it each.
 	scheduled string
-	clientID  string
-	secret    string
-	http      *http.Client
-	now       func() time.Time
+	// systemMail is where the server makes system mail, and takes its
+	// looks and languages one path below it.
+	systemMail string
+	clientID   string
+	secret     string
+	http       *http.Client
+	now        func() time.Time
 }
 
 // Option changes a Client.
@@ -163,6 +166,7 @@ func NewClient(baseURL, clientID, secret string, opts ...Option) (*Client, error
 		factors:      u.JoinPath("factors").String(),
 		appPasswords: u.JoinPath("app-passwords").String(),
 		scheduled:    u.JoinPath("scheduled").String(),
+		systemMail:   u.JoinPath("system-mail").String(),
 		clientID:     clientID,
 		secret:       secret,
 		http:         &http.Client{Timeout: requestTimeout},

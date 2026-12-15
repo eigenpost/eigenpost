@@ -52,7 +52,7 @@ import { useNotify, useUndoKey, type NotifyInput } from '@eigenpost/ui/lib/notif
 import { usePreference } from '@/hooks/use-preference'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useMarkAllRead } from '@/hooks/use-mark-all-read'
-import { useEnsureFolder, type EnsurableRole } from '@/hooks/use-ensure-folder'
+import { useEnsureFolder } from '@/hooks/use-ensure-folder'
 import { startMessagesDrag } from '@/lib/drag'
 import { whileDragging } from '@/lib/drag-cancel'
 import { useT } from '@/i18n'
@@ -67,6 +67,7 @@ import {
   inboxFolderName,
   junkFolderName,
   rejectsFolder,
+  sameFolder,
 } from '@/lib/folder-role'
 import { mailPath } from '@/lib/mail-route'
 import { openMessageWindow } from '@/lib/read-window'
@@ -524,7 +525,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
    * later reports for a generation it has left. */
   function reloadStale(gens: Generations, fromSearch: boolean, rowFolders: string[]) {
     if (fromSearch) searchDispatch({ type: 'uidValidityChanged', generation: gens.search })
-    if (!fromSearch || rowFolders.some((rowFolder) => rowFolder === folder)) {
+    if (!fromSearch || rowFolders.some((rowFolder) => folder !== null && sameFolder(rowFolder, folder))) {
       listDispatch({ type: 'uidValidityChanged', generation: gens.list })
     }
   }
@@ -638,17 +639,20 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     const touched = (uid: number) => uids === undefined || uids.some(([first, last]) => uid >= first && uid <= last)
     const add = read ? ['\\Seen'] : []
     const remove = read ? [] : ['\\Seen']
-    if (grouped && changedFolder === folder) requestFirstPage()
+    if (grouped && folder !== null && sameFolder(changedFolder, folder)) requestFirstPage()
     else {
-      const keys = list.rows.filter((row) => row.folder === changedFolder && touched(row.message.uid)).map(keyOf)
+      const keys = list.rows.filter((row) => sameFolder(row.folder, changedFolder) && touched(row.message.uid)).map(keyOf)
       if (keys.length > 0) listDispatch({ type: 'flagsSet', keys, add, remove })
     }
-    const searchKeys = search.rows.filter((row) => row.folder === changedFolder && touched(row.message.uid)).map(keyOf)
+    const searchKeys = search.rows.filter((row) => sameFolder(row.folder, changedFolder) && touched(row.message.uid)).map(keyOf)
     if (searchKeys.length > 0) searchDispatch({ type: 'flagsSet', keys: searchKeys, add, remove })
     onFoldersChanged?.()
   }
   const markAllReadIn = useMarkAllRead({ accountId, onChanged: followFolderRead })
-  const ensureFolder = useEnsureFolder(accountId, onFoldersChanged)
+  // Archive, Delete and Report spam work on any account: a missing folder is made first.
+  const folderFor = useEnsureFolder(accountId, onFoldersChanged, (err, startedAt) =>
+    report({ tone: 'danger', text: describeActionError(err), startedAt }),
+  )
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const filterPanelRef = useRef<FilterPanelHandle>(null)
@@ -699,7 +703,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     dropOn,
     uidValidityChanged: (changedFolder) => {
       const gens = currentGenerations()
-      if (changedFolder === undefined || changedFolder === folder) {
+      if (changedFolder === undefined || (folder !== null && sameFolder(changedFolder, folder))) {
         listDispatch({ type: 'uidValidityChanged', generation: gens.list })
       }
       if (isShowingSearchResults) searchDispatch({ type: 'uidValidityChanged', generation: gens.search })
@@ -810,7 +814,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
 
   // Mute is a keyword on the messages: a folder that can't keep keywords can't hold it.
   const muteUnavailableReason =
-    folders?.find((candidate) => candidate.name === folder)?.keywords === false
+    folders?.find((candidate) => folder !== null && sameFolder(candidate.name, folder))?.keywords === false
       ? t('notices.unavailable.noKeywords')
       : undefined
 
@@ -916,7 +920,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           void requestMove(message, rowFolder, archive, 'archived', isSearchRow)
           return
         }
-        void folderFor('archive', null).then((dest) => {
+        void folderFor('archive').then((dest) => {
           if (dest) void requestMove(message, rowFolder, dest, 'archived', isSearchRow)
         })
         return
@@ -930,7 +934,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           void requestMove(message, rowFolder, trash, 'deleted', isSearchRow)
           return
         }
-        void folderFor('trash', null).then((dest) => {
+        void folderFor('trash').then((dest) => {
           if (dest) void requestMove(message, rowFolder, dest, 'deleted', isSearchRow)
         })
         return
@@ -966,7 +970,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         const spam = spamMove(rowFolder)
         if (spam) void requestMove(message, rowFolder, spam.destFolder, spam.kind, isSearchRow)
         else if (canMakeSpamFolder) {
-          void folderFor('junk', null).then((dest) => {
+          void folderFor('junk').then((dest) => {
             if (dest) void requestMove(message, rowFolder, dest, 'spam', isSearchRow)
           })
         }
@@ -977,18 +981,6 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
 
   /** No Spam folder yet: Report spam makes one. */
   const canMakeSpamFolder = folders != null && spamFolder === null
-
-  /** The folder for `role`, made first when the account has none (Archive, Delete and
-   * Report spam work on any account); `null` once the reason it couldn't be is shown. */
-  async function folderFor(role: EnsurableRole, known: string | null | undefined): Promise<string | null> {
-    const startedAt = Date.now()
-    try {
-      return await ensureFolder(role, known)
-    } catch (err) {
-      report({ tone: 'danger', text: describeActionError(err), startedAt })
-      return null
-    }
-  }
 
   /** Where Spam / Not spam takes a message of `rowFolder`: Not spam to Inbox
    * in Spam, else Spam; `null` without a Spam folder (or, in Spam, without an Inbox). */
@@ -1132,12 +1124,12 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     // Delete and Report spam with no Trash or Spam folder yet make it first, so the server
     // finds it and Undo knows where the messages went.
     if (kind === 'delete' && !specialFolders?.trash) {
-      const trash = await folderFor('trash', null)
+      const trash = await folderFor('trash')
       if (!trash) return
       destFolder = trash
     }
     if (kind === 'spam' && !destFolder) {
-      const junk = await folderFor('junk', null)
+      const junk = await folderFor('junk')
       if (!junk) return
       destFolder = junk
     }
@@ -1310,7 +1302,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   const isViewingSpam = folder !== null && holdsSpam(folder, spamFolder, specialFolders)
   // The open folder as the folder list has it: its total (`exists`, kept current by live
   // events) and the snapshot Delete all takes.
-  const openFolder = folder === null ? undefined : folders?.find((candidate) => candidate.name === folder)
+  const openFolder = folder === null ? undefined : folders?.find((candidate) => sameFolder(candidate.name, folder))
   const folderTotal = openFolder?.exists
   // The header's number means what the folder list's does beside the same folder: unread mail in
   // Inbox and the person's own folders, how many drafts in Drafts, none elsewhere or when off.
@@ -1412,7 +1404,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       requestBulkAction('move', specialFolders.archive)
       return
     }
-    void folderFor('archive', null).then((dest) => {
+    void folderFor('archive').then((dest) => {
       if (dest) requestBulkAction('move', dest)
     })
   }

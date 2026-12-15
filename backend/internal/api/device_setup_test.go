@@ -279,12 +279,10 @@ func TestDeviceSetupDownload(t *testing.T) {
 		at    time.Duration
 		open  bool
 	}{
-		{"at once", 0, 0, true},
-		{"just before ten minutes", 0, 10*time.Minute - time.Second, true},
-		{"at ten minutes", 0, 10 * time.Minute, false},
+		// The window's rows are devicesetup's TestLinkOpenAt; these two show the
+		// route records the first download and judges by it.
 		{"retry within two minutes", time.Minute, 2*time.Minute + 59*time.Second, true},
 		{"two minutes after the first download", time.Minute, 3 * time.Minute, false},
-		{"retry, but past ten minutes", 9 * time.Minute, 10 * time.Minute, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

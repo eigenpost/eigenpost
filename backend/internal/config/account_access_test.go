@@ -272,15 +272,6 @@ func TestInvitationDomains(t *testing.T) {
 				entry(`"example.com", "example.org"`, manageOnly),
 			want: []string{"example.com"},
 		},
-		{
-			name: "the sign-in lists are respected",
-			yaml: invitationsSetUp +
-				"signin: {allow: [example.com, example.org, alice@example.info], block: [example.org, bob@example.com]}\n" +
-				"servers:" + entry(`"example.com", "example.org", "example.info", "example.edu"`, invites),
-			// example.org is blocked whole and example.edu isn't allowed; one
-			// blocked or allowed mailbox doesn't decide for its domain.
-			want: []string{"example.com", "example.info"},
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := mustParse(t, tc.yaml).InvitationDomains()
@@ -294,10 +285,10 @@ func TestInvitationDomains(t *testing.T) {
 	}
 }
 
-// Once stored, the access rules alone decide where invitations go: the file's
-// older lists are ignored, and a domain the blocklist shuts out gets none.
+// The stored access rules decide where invitations go, and a domain the
+// blocklist shuts out gets none.
 func TestInvitationDomainsFollowStoredRules(t *testing.T) {
-	c := mustParse(t, invitationsSetUp+"signin: {allow: [example.com]}\n"+
+	c := mustParse(t, invitationsSetUp+
 		"servers:"+entry(`"example.com", "example.org", "example.info", "example.edu"`, invites))
 	rules, err := NewAccessRules([]AccessRuleInput{
 		{Match: "example.com", SignIn: false, AddAccount: true},
@@ -316,7 +307,7 @@ func TestInvitationDomainsFollowStoredRules(t *testing.T) {
 	if err := c.Apply(Overrides{Access: &rules, AccessBlocklist: blocklist}); err != nil {
 		t.Fatal(err)
 	}
-	// example.com is off by its rule though the file allows it; example.edu
+	// example.com is off by its rule; example.edu
 	// has one mailbox let in.
 	if got := c.InvitationDomains(); strings.Join(got, ",") != "example.edu,example.org" {
 		t.Errorf("InvitationDomains() = %q, want example.edu and example.org", got)

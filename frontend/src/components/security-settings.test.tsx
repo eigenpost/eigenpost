@@ -19,7 +19,6 @@ import {
 } from '@/lib/api'
 
 vi.mock('@/hooks/use-session', () => ({ useSession: vi.fn() }))
-vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,AA') } }))
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {

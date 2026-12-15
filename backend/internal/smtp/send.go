@@ -109,7 +109,7 @@ func (c *Client) deliver(ctx context.Context, cfg SMTPConfig, from string, rcpts
 	if err := awaitCancelable(ctx, conn, func(cl *gosmtp.Client) error {
 		return cl.Mail(from, mailOpts)
 	}); err != nil {
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			c.logger().Info("smtp: send: MAIL FROM canceled", "accountID", cfg.AccountID, "error", err)
 			return nil, nil, err
 		}
@@ -125,7 +125,7 @@ func (c *Client) deliver(ctx context.Context, cfg SMTPConfig, from string, rcpts
 			return cl.Rcpt(addr, nil)
 		})
 		if rcptErr != nil {
-			if isCtxErr(rcptErr) {
+			if imap.IsCtxErr(rcptErr) {
 				c.logger().Info("smtp: send: RCPT TO canceled", "accountID", cfg.AccountID, "error", rcptErr)
 				return nil, nil, rcptErr
 			}
@@ -141,7 +141,7 @@ func (c *Client) deliver(ctx context.Context, cfg SMTPConfig, from string, rcpts
 	}
 
 	if err := sendData(ctx, conn, body); err != nil {
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			c.logger().Info("smtp: send: DATA canceled", "accountID", cfg.AccountID, "error", err)
 			return nil, nil, err
 		}
@@ -230,7 +230,7 @@ func handshake(ctx context.Context, cfg SMTPConfig) (*gosmtp.Client, error) {
 		// connected to.
 		tc := tls.Client(conn, tlsConfig)
 		if err := tc.HandshakeContext(hctx); err != nil {
-			closeConnQuietly(conn)
+			imap.CloseConnQuietly(conn)
 			return nil, handshakeError(ctx, "tls", &TLSError{Err: err})
 		}
 		conn = tc
@@ -390,12 +390,4 @@ func awaitCancelable(ctx context.Context, client *gosmtp.Client, fn func(*gosmtp
 		closeClient(client)
 		return ctx.Err()
 	}
-}
-
-// isCtxErr reports whether err is (or wraps) a context cancellation/
-// deadline error, distinguishing "the caller gave up waiting" from a
-// genuine SMTP protocol-level failure (e.g. auth rejection) so callers can
-// avoid misclassifying a cancellation as ErrReauthRequired/ErrUnavailable.
-func isCtxErr(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }

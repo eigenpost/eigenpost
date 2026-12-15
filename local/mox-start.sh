@@ -45,6 +45,9 @@ ${T}${T}${T}Port: 1443
 ${T}${T}CalDAVHTTPS:
 ${T}${T}${T}Enabled: true
 ${T}${T}${T}Port: 1443
+${T}${T}CardDAVHTTPS:
+${T}${T}${T}Enabled: true
+${T}${T}${T}Port: 1443
 EOF
 }
 
@@ -88,6 +91,8 @@ ${T}${T}${T}Enabled: true
 ${T}${T}MTASTSHTTPS:
 ${T}${T}${T}Enabled: true
 ${T}${T}CalDAVHTTPS:
+${T}${T}${T}Enabled: true
+${T}${T}CardDAVHTTPS:
 ${T}${T}${T}Enabled: true
 ${T}${T}WebserverHTTP:
 ${T}${T}${T}Enabled: true
@@ -159,6 +164,16 @@ if ! grep -q "^${T}${T}CalDAVHTTPS:" "$CONF/mox.conf"; then
 		{ print }
 		$0 == T "public:" { listener = "public" }
 		listener == "public" && $0 == T T "MTASTSHTTPS:" { getline; print; print T T "CalDAVHTTPS:"; print T T T "Enabled: true"; listener = "" }
+	' "$CONF/mox.conf" >"$CONF/mox.conf.new"
+	mv "$CONF/mox.conf.new" "$CONF/mox.conf"
+fi
+
+# A configuration written before contacts gets CardDAV over HTTPS on the public listener, for phones.
+if ! grep -q "^${T}${T}CardDAVHTTPS:" "$CONF/mox.conf"; then
+	awk -v T="$T" '
+		{ print }
+		$0 == T "public:" { listener = "public" }
+		listener == "public" && $0 == T T "CalDAVHTTPS:" { getline; print; print T T "CardDAVHTTPS:"; print T T T "Enabled: true"; listener = "" }
 	' "$CONF/mox.conf" >"$CONF/mox.conf.new"
 	mv "$CONF/mox.conf.new" "$CONF/mox.conf"
 fi

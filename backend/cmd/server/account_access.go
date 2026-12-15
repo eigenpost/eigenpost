@@ -9,8 +9,6 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/settings"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
 )
 
 // adapters makes one adapter per mail server. A new kind of server is a new
@@ -41,10 +39,9 @@ func (a *adapters) forManage(m *config.Manage) auth.MailAdmin {
 // accountAccessOptions connects the auth service to what the operator configured:
 // each domain's adapter and address, the invitations key, and the system mailbox.
 // brandFor gives the brand of the person signing in with an address (theirs,
-// else their domain's), from the brands in the admin app; store the system
-// mailbox's password; domains sends from the bundled server's domains' own noreply, nil
-// without one.
-func accountAccessOptions(cfg *config.Config, dialFor auth.DialPolicy, logger *slog.Logger, brandFor func(address string) *config.Brand, store *settings.Store, domains *domainSender) []auth.ServiceOption {
+// else their domain's), from the brands in the admin app; mailer sends
+// Eigenpost's own mail.
+func accountAccessOptions(cfg *config.Config, logger *slog.Logger, brandFor func(address string) *config.Brand, mailer *systemMailer) []auth.ServiceOption {
 	all := &adapters{byAddr: map[string]auth.MailAdmin{}}
 	opts := []auth.ServiceOption{
 		auth.WithSignInAddresses(cfg.SignInAt),
@@ -68,13 +65,7 @@ func accountAccessOptions(cfg *config.Config, dialFor auth.DialPolicy, logger *s
 			return all.forManage(server.Manage)
 		}))
 	}
-	// The sender is read at each send, so the admin app can set it up,
-	// change it or take it away without a restart.
-	opts = append(opts, auth.WithSystemMail(&systemMailer{
-		cfg: cfg, settings: store, client: &smtp.Client{Logger: logger}, dialFor: dialFor,
-		brandLook: func(address string) auth.MailLook { return mailLook(brandFor(address)) },
-		domains:   domains,
-	}, cfg.WebmailFor))
+	opts = append(opts, auth.WithSystemMail(mailer, cfg.WebmailFor))
 	opts = append(opts, auth.WithBrandLanguage(func(address string) string {
 		if b := brandFor(address); b != nil {
 			return b.Language
@@ -97,12 +88,17 @@ func mailAdminKey() (string, error) {
 	return os.Getenv("EIGENPOST_MAIL_ADMIN_KEY"), nil
 }
 
-// mailLook is what a brand changes in system mail.
-func mailLook(b *config.Brand) auth.MailLook {
+// mailLook is what a brand changes in system mail. webmail is the address the
+// mail's links use; its /brand/icon/ serves the brand's app icon to mail apps.
+func mailLook(b *config.Brand, webmail string) auth.MailLook {
 	if b == nil {
 		return auth.MailLook{}
 	}
 	look := auth.MailLook{Name: b.Name, Radius: b.Radius, CardRadius: b.Radius}
+	// Only https: mail apps load nothing else, and the bundled server refuses it.
+	if icon := webmail + b.IconURL(); b.IconURL() != "" && strings.HasPrefix(icon, "https://") && len(icon) <= 300 {
+		look.Icon = icon
+	}
 	if b.Light != nil {
 		look.ButtonColour, look.ButtonText = b.Light.Brand, b.Light.Foreground
 	}

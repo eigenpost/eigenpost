@@ -57,8 +57,6 @@ type Error struct {
 	Message string
 }
 
-func (e *Error) Error() string { return e.Message }
-
 // Parse checks in and returns the filters it asks for.
 func Parse(in Input) (imap.SearchFilters, *Error) {
 	f := imap.SearchFilters{Unread: in.Unread, Flagged: in.Flagged, Attachments: in.Attachments}

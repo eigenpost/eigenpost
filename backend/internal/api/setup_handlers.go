@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"strings"
 
 	"github.com/eigenpost/webmail/backend/internal/auth"
@@ -52,7 +51,6 @@ type Setup struct {
 	Test      ServerTester
 	// Limiter counts wrong codes, per client, as failed sign-ins are.
 	Limiter       *auth.Limiter
-	TrustProxy    []netip.Prefix
 	SecureCookies bool
 	// PublicAddresses are the server's own public addresses, for the
 	// records of the admin hosts; nil for none.
@@ -132,7 +130,7 @@ func (d Setup) code(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body, invalidRequestBody) {
 		return
 	}
-	attempt, wait, ok := d.Limiter.Acquire(auth.ClientKey(ClientIP(r, d.TrustProxy)))
+	attempt, wait, ok := d.Limiter.Acquire(auth.ClientKey(ClientIP(r)))
 	if !ok {
 		writeTooManyAttempts(w, &auth.ErrTooManyAttempts{RetryAfter: wait})
 		return
@@ -337,7 +335,7 @@ func (d Setup) administrator(w http.ResponseWriter, r *http.Request) {
 				return "", err
 			}
 		}
-		res, err := d.Auth.Login(ctx, auth.LoginRequest{Email: address, Password: body.Password, ClientIP: ClientIP(r, d.TrustProxy), Host: r.Host})
+		res, err := d.Auth.Login(ctx, auth.LoginRequest{Email: address, Password: body.Password, ClientIP: ClientIP(r), Host: r.Host})
 		if err != nil {
 			return "", &loginFailed{result: res, err: err}
 		}

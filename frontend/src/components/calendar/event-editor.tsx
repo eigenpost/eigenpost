@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import {
   Combobox,
   ComboboxContent,
@@ -65,6 +66,7 @@ import {
 } from '@/lib/calendar-dates'
 import { formatDayMonth, formatTime, formatWeekdayLong } from '@/lib/calendar-format'
 import { formatAddressList, parseAddressList } from '@/lib/reply'
+import { inLocal, readStored, writeStored } from '@/lib/stored'
 import { NEW_EVENT_REMINDER, useDefaultCalendar } from './calendar-hooks'
 import { eventColour, SWATCHES } from './colours'
 import { GuestList, GuestStatusIcon } from './guest-status'
@@ -101,24 +103,6 @@ interface Draft {
   notes: string
   reminder: number | null
   guests: CalendarPerson[]
-}
-
-function readLastCalendar(): string | null {
-  try {
-    return window.localStorage.getItem(LAST_CALENDAR_KEY)
-  } catch (err) {
-    console.warn('Reading the last calendar failed', err)
-    return null
-  }
-}
-
-function storeLastCalendar(key: string) {
-  try {
-    window.localStorage.setItem(LAST_CALENDAR_KEY, key)
-  } catch (err) {
-    // The next new event starts in the first calendar instead.
-    console.warn('Saving the last calendar failed', err)
-  }
 }
 
 function minutesOf(date: Date): number {
@@ -280,7 +264,7 @@ export function EventEditor({ request, onClose }: { request: EditorRequest; onCl
     if (existing !== null) return draftOf(existing)
     // The last account used, in its default calendar: the last calendar itself may since have
     // stopped being the default.
-    const last = readLastCalendar()
+    const last = readStored(inLocal, LAST_CALENDAR_KEY)
     const lastAccount = last === null ? null : last.slice(0, last.indexOf('/'))
     const calendar = targets.find((entry) => entry.sourceId === lastAccount)?.key ?? targets[0]?.key ?? ''
     return request.kind === 'new'
@@ -354,7 +338,8 @@ export function EventEditor({ request, onClose }: { request: EditorRequest; onCl
         if (input === null) return
         if (existing === null) await createEvent(owner, input)
         else await updateEvent(owner, existing.eventId, { ...input, etag: useEtag }, scope)
-        storeLastCalendar(draft.calendar)
+        // Refused storage: the next new event starts in the first calendar instead.
+        writeStored(inLocal, LAST_CALENDAR_KEY, draft.calendar)
       }
       eventsChanged()
       onClose()
@@ -480,6 +465,7 @@ export function EventEditor({ request, onClose }: { request: EditorRequest; onCl
         </Unavailable>
       ) : (
         <Button type="submit" form={formId} disabled={pending}>
+          {pending && <Spinner data-icon="inline-start" />}
           {pending ? t('calendar.editor.saving') : t('common.save')}
         </Button>
       )}

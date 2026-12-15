@@ -5,7 +5,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Textarea } from '@eigenpost/ui/components/textarea'
-import { ApiError, getScript } from '@/lib/api'
+import { ApiError, getScript, toApiError } from '@/lib/api'
 import { useT } from '@/i18n'
 
 export interface FilterScriptViewerProps {
@@ -32,7 +32,7 @@ export function FilterScriptViewer({ accountId, name }: FilterScriptViewerProps)
         if (cancelled) return
         setLoaded({
           for: key,
-          error: err instanceof ApiError ? err : new ApiError({ status: 0, code: undefined, message: String(err) }),
+          error: toApiError(err),
         })
       })
     return () => {

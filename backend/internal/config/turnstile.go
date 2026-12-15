@@ -2,6 +2,10 @@ package config
 
 import "regexp"
 
+// KeyHumanCheck is the human check setting: the Turnstile widget's site key
+// and secret, which the admin app keeps over the file's.
+const KeyHumanCheck = "humanCheck"
+
 type rawTurnstile struct {
 	SiteKey yString `yaml:"siteKey"`
 }
@@ -24,6 +28,14 @@ func buildTurnstile(r *rawTurnstile) (string, error) {
 		return "", fieldErr("turnstile.siteKey", r.SiteKey.line, "%q is not a Turnstile site key", r.SiteKey.val)
 	}
 	return r.SiteKey.val, nil
+}
+
+// NewTurnstileSiteKey checks a site key the admin app sends; "" is none.
+func NewTurnstileSiteKey(key string) (string, error) {
+	if key != "" && !siteKeyPattern.MatchString(key) {
+		return "", &SettingError{Key: KeyHumanCheck, Field: "siteKey", Reason: "not a Turnstile site key"}
+	}
+	return key, nil
 }
 
 // TurnstileSiteKey returns the human check's site key, "" when the operator

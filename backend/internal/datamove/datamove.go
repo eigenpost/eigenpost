@@ -1,7 +1,7 @@
 // Package datamove hands a person's data kept by the webmail to the bundled
 // mox, which keeps it from then on: their waiting scheduled messages go to
 // its queue, held until their time, and their trusted senders into the list
-// on their account. It runs once for everyone when the server starts, and
+// on their account, and their contacts into their address book there. It runs once for everyone when the server starts, and
 // again for a person when they sign in, for those whose tokens couldn't be
 // renewed at the start. Nothing is deleted here: the rows stay, unused, for
 // the release before this one to read.
@@ -9,8 +9,7 @@
 // Each kind of data is moved for a person by the part that keeps it, which
 // knows whether the person's server keeps it (only the bundled mox, signed
 // in with tokens) and records it moved; this package only finds who has
-// something left and moves them a few at a time. A kind of data added later
-// (contacts) is one more mover in Job.
+// something left and moves them a few at a time.
 package datamove
 
 import (
@@ -26,6 +25,9 @@ import (
 
 // TrustedSenders is the data_moves kind of trusted senders.
 const TrustedSenders = "trusted_senders"
+
+// Contacts is the data_moves kind of contacts.
+const Contacts = "contacts"
 
 // atOnce is how many people are moved at the same time.
 const atOnce = 4
@@ -62,14 +64,21 @@ func (s *Store) RecordMove(ctx context.Context, userID, kind string, count int) 
 }
 
 // People lists the people with something maybe left to move: a waiting
-// scheduled message, or trusted senders not yet moved. Whether their
-// server keeps it is the movers' to tell.
+// scheduled message, trusted senders or contacts not yet moved, or cards an
+// import holds for their address. Whether their server keeps it is the
+// movers' to tell.
 func (s *Store) People(ctx context.Context) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT user_id FROM scheduled_sends WHERE state = 'waiting'
 		UNION
 		SELECT t.user_id FROM trusted_senders t
-		WHERE NOT EXISTS (SELECT 1 FROM data_moves d WHERE d.user_id = t.user_id AND d.kind = $1)`, TrustedSenders)
+		WHERE NOT EXISTS (SELECT 1 FROM data_moves d WHERE d.user_id = t.user_id AND d.kind = $1)
+		UNION
+		SELECT c.user_id FROM contacts c
+		WHERE NOT EXISTS (SELECT 1 FROM data_moves d WHERE d.user_id = c.user_id AND d.kind = $2)
+		UNION
+		SELECT u.id FROM users u LEFT JOIN mail_accounts p ON p.id = u.primary_account_id
+		JOIN import_contacts i ON i.address = lower(COALESCE(u.sign_in_address, p.imap_username))`, TrustedSenders, Contacts)
 	if err != nil {
 		return nil, fmt.Errorf("datamove: people: %w", err)
 	}
@@ -112,11 +121,19 @@ type Trusted interface {
 	MoveTrustedSenders(ctx context.Context, userID string) (count int, moved bool, err error)
 }
 
+// MovesContacts copies a person's contacts, and cards an import holds for
+// them, to mox and records it, telling whether it moved them now; the
+// server's moxContacts is the real one.
+type MovesContacts interface {
+	MoveContacts(ctx context.Context, userID string) (count int, moved bool, err error)
+}
+
 // Job moves everyone's data, and a person's again at their sign-in.
 type Job struct {
 	records   Records
 	scheduled Scheduled // nil when scheduled send is off
 	trusted   Trusted
+	contacts  MovesContacts
 	logger    *slog.Logger
 
 	slots chan struct{}
@@ -126,11 +143,11 @@ type Job struct {
 }
 
 // New is a job over records; scheduled may be nil.
-func New(records Records, scheduled Scheduled, trusted Trusted, logger *slog.Logger) *Job {
+func New(records Records, scheduled Scheduled, trusted Trusted, contacts MovesContacts, logger *slog.Logger) *Job {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Job{records: records, scheduled: scheduled, trusted: trusted, logger: logger, slots: make(chan struct{}, atOnce)}
+	return &Job{records: records, scheduled: scheduled, trusted: trusted, contacts: contacts, logger: logger, slots: make(chan struct{}, atOnce)}
 }
 
 // Run moves everyone with something left to move, a few at a time, and
@@ -201,6 +218,8 @@ func (j *Job) Move(ctx context.Context, userID string) {
 	}
 	n, moved, err := j.moveTrusted(ctx, userID)
 	j.report(ctx, log, TrustedSenders, n, moved, err)
+	n, moved, err = j.contacts.MoveContacts(ctx, userID)
+	j.report(ctx, log, Contacts, n, moved, err)
 }
 
 func (j *Job) moveScheduled(ctx context.Context, userID string) (int, error) {

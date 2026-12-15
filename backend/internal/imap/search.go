@@ -145,7 +145,7 @@ func (s *Session) searchFolder(ctx context.Context, folder string, q SearchQuery
 	// checked.
 	_, uidValidity, err := s.selectFolderValidity(ctx, folder)
 	if err != nil {
-		if !isCtxErr(err) {
+		if !IsCtxErr(err) {
 			s.logger().Error("imap: search: select failed", "accountID", s.AccountID, "folder", folder, "error", err)
 		}
 		return nil, nil, fmt.Errorf("imap: search: select %q: %w", folder, err)
@@ -185,7 +185,7 @@ func (s *Session) searchFolder(ctx context.Context, folder string, q SearchQuery
 	// Identical to ListMessages' own fetch shape (messages.go's
 	// listMessagesFetchOptions), previews included (fetchSnippets below):
 	// search results render through the same row markup on the frontend.
-	options := s.fetchOptionsFor(ctx, listMessagesFetchOptions())
+	options := listMessagesFetchOptions()
 
 	var buffers []*imapclient.FetchMessageBuffer
 	err = s.runReadCommand(ctx, func(c *imapclient.Client) error {
@@ -198,7 +198,7 @@ func (s *Session) searchFolder(ctx context.Context, folder string, q SearchQuery
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: search: fetch canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return nil, nil, fmt.Errorf("imap: search: fetch %q: %w", folder, err)
 		}
@@ -541,7 +541,7 @@ func (s *Session) searchKeywordFields(ctx context.Context, folder, keyword strin
 // searchError logs a failed SEARCH and wraps it: a canceled context stays
 // itself, anything else means the server couldn't be used.
 func (s *Session) searchError(folder string, err error) error {
-	if isCtxErr(err) {
+	if IsCtxErr(err) {
 		s.logger().Info("imap: search: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 		return fmt.Errorf("imap: search: %q: %w", folder, err)
 	}

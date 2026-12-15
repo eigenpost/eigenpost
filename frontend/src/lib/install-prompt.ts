@@ -19,10 +19,13 @@ function emit() {
   for (const listener of listeners) listener()
 }
 
+/** Whether this page runs as the installed app (home screen or app window), not in a browser tab. */
+export function runningStandalone(): boolean {
+  return window.matchMedia('(display-mode: standalone)').matches || (navigator as NavigatorWithStandalone).standalone === true
+}
+
 function runningInstalled(): boolean {
-  if (installed) return true
-  if (window.matchMedia('(display-mode: standalone)').matches) return true
-  return (navigator as NavigatorWithStandalone).standalone === true
+  return installed || runningStandalone()
 }
 
 /**

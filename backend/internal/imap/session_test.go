@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2/imapclient"
+
+	"github.com/eigenpost/webmail/backend/internal/leakcheck"
 )
 
 // TestSession_ConnectCloseCapabilities_HappyPath proves the full
@@ -155,7 +156,7 @@ func TestSession_Connect_CancellationDuringLogin(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Connect() error = nil, want a context error")
 	}
-	if !isCtxErr(err) {
+	if !IsCtxErr(err) {
 		t.Fatalf("Connect() error = %v, want a context cancellation/deadline error", err)
 	}
 
@@ -200,7 +201,7 @@ func TestSession_RunCommand_CancellationInFlight(t *testing.T) {
 	if err == nil {
 		t.Fatalf("runCommand() error = nil, want a context error")
 	}
-	if !isCtxErr(err) {
+	if !IsCtxErr(err) {
 		t.Fatalf("runCommand() error = %v, want a context cancellation/deadline error", err)
 	}
 	if elapsed > time.Second {
@@ -209,11 +210,11 @@ func TestSession_RunCommand_CancellationInFlight(t *testing.T) {
 }
 
 // TestSession_Cancellation_NoGoroutineLeak drives several cancellation
-// scenarios and confirms the goroutine count returns to (approximately)
-// baseline afterward, guarding against a broken cancellation wrapper
-// leaking the goroutine started in awaitLocked.
+// scenarios and confirms none of the goroutines they start outlives them,
+// guarding against a broken cancellation wrapper leaking the goroutine
+// started in awaitLocked.
 func TestSession_Cancellation_NoGoroutineLeak(t *testing.T) {
-	baseline := goroutineCountSettled(t)
+	before := leakcheck.Running()
 
 	func() {
 		srv := newFakeIMAPServer(t, withHangCommand("LOGIN"))
@@ -245,37 +246,7 @@ func TestSession_Cancellation_NoGoroutineLeak(t *testing.T) {
 		})
 	}()
 
-	after := goroutineCountSettled(t)
-
-	// Allow a little slack for test-runtime/background noise, but a genuine
-	// leak (one goroutine per cancellation left stuck on a closed conn)
-	// would show up as a persistent, larger delta than this.
-	const slack = 3
-	if after > baseline+slack {
-		t.Fatalf("goroutine count after cancellations = %d, baseline = %d (delta %d exceeds slack %d): possible goroutine leak",
-			after, baseline, after-baseline, slack)
-	}
-}
-
-// goroutineCountSettled polls runtime.NumGoroutine() briefly to let
-// recently-finished background goroutines actually exit (GC/scheduler
-// timing) before returning a stable reading, reducing test flakiness.
-func goroutineCountSettled(t *testing.T) int {
-	t.Helper()
-
-	runtime.Gosched()
-	last := runtime.NumGoroutine()
-	for i := 0; i < 20; i++ {
-		time.Sleep(10 * time.Millisecond)
-		runtime.GC()
-		runtime.Gosched()
-		current := runtime.NumGoroutine()
-		if current == last {
-			return current
-		}
-		last = current
-	}
-	return last
+	leakcheck.Check(t, before)
 }
 
 // testSessionConfig builds a SessionConfig pointed at addr with plaintext
@@ -428,15 +399,6 @@ func silentServer(t *testing.T, greeting string) string {
 	return ln.Addr().String()
 }
 
-// shortenHandshakeTimeout sets handshakeTimeout to d for the rest of the
-// test. Tests using it must not run in parallel.
-func shortenHandshakeTimeout(t *testing.T, d time.Duration) {
-	t.Helper()
-	old := handshakeTimeout
-	handshakeTimeout = d
-	t.Cleanup(func() { handshakeTimeout = old })
-}
-
 // connectWithin runs Connect and fails the test if it has not returned
 // within limit, so a hang shows up as a failure rather than a stuck test.
 func connectWithin(ctx context.Context, t *testing.T, s *Session, cfg SessionConfig, limit time.Duration) (time.Duration, error) {
@@ -465,7 +427,7 @@ func connectWithin(ctx context.Context, t *testing.T, s *Session, cfg SessionCon
 // or no TLS handshake) must fail Connect with ErrUnavailable once the
 // handshake deadline passes, even when ctx has no deadline of its own.
 func TestSession_Connect_SilentServerTimesOut(t *testing.T) {
-	shortenHandshakeTimeout(t, 200*time.Millisecond)
+	t.Parallel()
 
 	tests := []struct {
 		name     string
@@ -480,8 +442,10 @@ func TestSession_Connect_SilentServerTimesOut(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			cfg := testSessionConfig(silentServer(t, tt.greeting))
 			cfg.TLSMode = tt.mode
+			cfg.HandshakeTimeout = 200 * time.Millisecond
 
 			s := &Session{}
 			elapsed, err := connectWithin(context.Background(), t, s, cfg, 3*time.Second)
@@ -512,7 +476,7 @@ func TestSession_Connect_CtxEndsSilentStartTLS(t *testing.T) {
 
 	s := &Session{}
 	elapsed, err := connectWithin(ctx, t, s, cfg, 3*time.Second)
-	if !isCtxErr(err) {
+	if !IsCtxErr(err) {
 		t.Fatalf("Connect() error = %v, want a context error", err)
 	}
 	if elapsed > time.Second {
@@ -523,14 +487,16 @@ func TestSession_Connect_CtxEndsSilentStartTLS(t *testing.T) {
 // TestSession_HandshakeDeadlineLiftedAfterConnect: the handshake deadline
 // covers only connection setup; an idle connected session outlives it.
 func TestSession_HandshakeDeadlineLiftedAfterConnect(t *testing.T) {
-	shortenHandshakeTimeout(t, 100*time.Millisecond)
+	t.Parallel()
 	srv := newFakeIMAPServer(t)
 	defer srv.Close()
 
 	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
+	cfg := testSessionConfig(srv.Addr())
+	cfg.HandshakeTimeout = 100 * time.Millisecond
+	if err := s.Connect(ctx, cfg); err != nil {
 		t.Fatalf("Connect() error = %v", err)
 	}
 	defer s.Close(context.Background())

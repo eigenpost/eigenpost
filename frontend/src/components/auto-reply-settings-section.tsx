@@ -6,6 +6,7 @@
  */
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
@@ -250,6 +251,7 @@ function AutoReplyForm({ accountId, initial, onSaved, managedReason }: AutoReply
       <div>
         <UnavailableIf reason={managedReason ?? offlineReason}>
           <Button type="submit" disabled={pending !== null} focusableWhenDisabled>
+            {pending === 'save' && <Spinner data-icon="inline-start" />}
             {pending === 'save' ? t('settings.shared.saving') : t('common.save')}
           </Button>
         </UnavailableIf>

@@ -4,8 +4,8 @@ package main
 
 // The move of the data the webmail kept to the test network's mox, as main
 // wires it, over a mailbox signed in with tokens and a database of its own
-// (keysDatabase's schema): its trusted senders and two waiting messages,
-// one 200 days ahead.
+// (keysDatabase's schema): its trusted senders, its contacts and two waiting
+// messages, one 200 days ahead.
 
 import (
 	"context"
@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/api"
+	"github.com/eigenpost/webmail/backend/internal/auth"
+	"github.com/eigenpost/webmail/backend/internal/contacts"
 	"github.com/eigenpost/webmail/backend/internal/datamove"
 	"github.com/eigenpost/webmail/backend/internal/imap/pool"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin/moxtest"
@@ -61,7 +63,7 @@ func TestDataMove_Integration(t *testing.T) {
 			}
 			return r.creds.signsInWithTokens(account), nil
 		}))
-	job := datamove.New(moves, scheduler, trusted, quiet)
+	job := datamove.New(moves, scheduler, trusted, newMoxContacts(r.cfg, r.store, r.creds, r.pool, moves), quiet)
 
 	// Trusted senders in the database, one already on mox.
 	senders := []string{"bob@example.com", "carol@example.org", "dave@example.net"}
@@ -76,6 +78,22 @@ func TestDataMove_Integration(t *testing.T) {
 	}
 	if err := session.SetMetadata(ctx, api.TrustedSendersEntry, []byte("bob@example.com\nerin@example.org")); err != nil {
 		t.Fatal(err)
+	}
+
+	// Contacts in the database, and one already on mox, when it offers CardDAV.
+	for _, c := range []contacts.Contact{
+		contacts.New("Bob", []string{"bob@example.com"}, ""),
+		contacts.New("Carol", []string{"carol@example.org"}, "met at the fair"),
+	} {
+		if _, err := contacts.NewPostgresBook(r.pool, userID).Save(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	book, noCardDAV := r.moxBook(ctx, account)
+	if noCardDAV == nil {
+		if added, err := book.Add(ctx, contacts.New("Erin", []string{"erin@example.org"}, "")); err != nil || !added {
+			t.Fatalf("add Erin on mox: %v, %v", added, err)
+		}
 	}
 
 	// Two waiting messages, when this mox can hold them.
@@ -123,6 +141,8 @@ func TestDataMove_Integration(t *testing.T) {
 		count  int
 		states string
 		queued int
+		cards  int // contacts on mox
+		moved  int // contacts recorded moved
 	}
 	look := func() outcome {
 		t.Helper()
@@ -144,6 +164,16 @@ func TestDataMove_Integration(t *testing.T) {
 			states = append(states, string(got.State)+"/"+strconv.FormatInt(got.QueueID, 10))
 		}
 		o.states = strings.Join(states, ",")
+		if noCardDAV == nil {
+			list, err := book.List(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.cards = len(list)
+			if err := r.pool.QueryRow(ctx, `SELECT COALESCE((SELECT count FROM data_moves WHERE user_id = $1 AND kind = $2), -1)`, userID, datamove.Contacts).Scan(&o.moved); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if holds {
 			queued, err := r.tokens.ListScheduled(ctx, userID, account.ID)
 			if err != nil {
@@ -176,6 +206,18 @@ func TestDataMove_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Run("contacts", func(t *testing.T) {
+		if noCardDAV != nil {
+			t.Skip("the test mox offers no CardDAV: " + noCardDAV.Error())
+		}
+		if first.cards != 3 || first.moved != 2 {
+			t.Errorf("mox has %d contacts, %d recorded moved; want Bob and Carol added beside Erin, 2 moved", first.cards, first.moved)
+		}
+		if stored, err := contacts.NewPostgresBook(r.pool, userID).List(ctx); err != nil || len(stored) != 2 {
+			t.Errorf("the database holds %d contacts, %v; want its 2 rows kept", len(stored), err)
+		}
+	})
+
 	t.Run("scheduled", func(t *testing.T) {
 		if !holds {
 			t.Skip("the test mox can't hold scheduled mail as this needs: " + why)
@@ -193,6 +235,13 @@ func TestDataMove_Integration(t *testing.T) {
 			t.Error("the user is still found with data to move")
 		}
 	})
+}
+
+// moxBook opens account's address book on the test mox with its access token, or says why not:
+// a mox before the fork's CardDAV has none.
+func (r *identityRig) moxBook(ctx context.Context, account auth.MailAccount) (*contacts.CardDAVBook, error) {
+	b, _ := r.cfg.Bundled()
+	return contacts.NewCardDAVBookWithToken(ctx, b.ContactsURL, account.IMAPUsername, r.creds.identityToken(account, imapReauth))
 }
 
 // holdsAYearAhead reports whether the test mox can hold this account's mail

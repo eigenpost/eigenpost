@@ -65,9 +65,9 @@ func (h *Hub) wasMovedIn(accountID, folder string, uidValidity, uid uint32) bool
 }
 
 // RecordMoves wraps engine so the moves it makes for accountID are told to
-// h (MovedIn). With no hub it returns engine as it is.
+// h (MovedIn). A nil engine comes back as it is.
 func RecordMoves(engine imap.Engine, h *Hub, accountID string) imap.Engine {
-	if h == nil || engine == nil {
+	if engine == nil {
 		return engine
 	}
 	return &recordingEngine{Engine: engine, hub: h, accountID: accountID}

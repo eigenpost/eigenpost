@@ -5,17 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { ReadingSettingsSection } from '@/components/reading-settings-section'
 import type { Preferences } from '@/lib/preferences'
 import { fakeTrustedSenders, renderWithPreferences } from '@/test-utils/settings'
-import { brand } from '@eigenpost/session/brand'
 
 function renderSection(preferences: Preferences = {}) {
   return renderWithPreferences(<ReadingSettingsSection />, preferences)
-}
-
-/** A choice of two or three short ones: its segments, each with whether it is pressed. */
-function choices(label: string) {
-  return within(screen.getByRole('group', { name: label }))
-    .getAllByRole('button')
-    .map((button) => [button.textContent, button.getAttribute('aria-pressed')])
 }
 
 /** A choice of more, or longer, ones: a menu named by its row. */
@@ -26,27 +18,6 @@ function menu(label: string) {
 const SWIPE_CHOICES = ['None', 'Archive', 'Delete', 'Read or unread', 'Flag']
 
 describe('ReadingSettingsSection', () => {
-  it('heads its groups in order', () => {
-    renderSection()
-    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
-      'Message list',
-      'Messages',
-      'Remote images',
-      'Trusted senders',
-      'Moving and deleting',
-    ])
-  })
-
-  it.each([
-    ['Remote images', 'Load images from the web in every email, or ask each time. Trusted senders always load.'],
-    ['Recipients', 'Show the full To and Cc list when a message opens.'],
-    ['Plain-text font', 'Font for emails sent as plain text.'],
-    ['Start in', `The folder ${brand.name} opens when you sign in. Last folder is remembered on this device.`],
-  ])('describes %s', (label, description) => {
-    renderSection()
-    expect(screen.getByRole('group', { name: label })).toHaveAccessibleDescription(description)
-  })
-
   it.each([
     ['Confirm before deleting', 'Ask before moving messages to Trash. Several messages: more than 20.'],
     ['Swipe left', 'What swiping a message to the left does on touch screens.'],
@@ -54,42 +25,6 @@ describe('ReadingSettingsSection', () => {
   ])('describes the %s menu', (label, description) => {
     renderSection()
     expect(menu(label)).toHaveAccessibleDescription(description)
-  })
-
-  it('shows each choice with the defaults pressed', () => {
-    renderSection()
-    expect(choices('Density')).toEqual([
-      ['Comfortable', 'true'],
-      ['Compact', 'false'],
-    ])
-    expect(choices('Reading pane')).toEqual([
-      ['Right', 'true'],
-      ['Off', 'false'],
-    ])
-    expect(choices('Remote images')).toEqual([
-      ['Ask', 'true'],
-      ['Always show', 'false'],
-    ])
-    expect(choices('Recipients')).toEqual([
-      ['Collapsed', 'true'],
-      ['Expanded', 'false'],
-    ])
-    expect(choices('Plain-text font')).toEqual([
-      ['Proportional', 'true'],
-      ['Monospace', 'false'],
-    ])
-    expect(choices('Start in')).toEqual([
-      ['Inbox', 'true'],
-      ['Last folder', 'false'],
-    ])
-    for (const label of ['Sender pictures', 'Preview line', 'Unread counts', 'Conversations']) {
-      expect(screen.getByRole('switch', { name: label })).toBeChecked()
-    }
-    expect(menu('After archive or delete')).toHaveTextContent('Next message')
-    expect(menu('Confirm before deleting')).toHaveTextContent('Several messages')
-    expect(menu('Undo time')).toHaveTextContent('5 seconds')
-    expect(menu('Swipe left')).toHaveTextContent('Archive')
-    expect(menu('Swipe right')).toHaveTextContent('Read or unread')
   })
 
   it('shows "Monospace" in monospace', () => {

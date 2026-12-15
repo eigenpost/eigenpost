@@ -1,7 +1,9 @@
 package brand
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -39,6 +41,19 @@ servers:
 	return cfg
 }
 
+// fileStore serves cfg's file brands, copied as at the first start.
+func fileStore(t *testing.T, cfg *config.Config) *Store {
+	t.Helper()
+	s := NewStore(cfg)
+	if err := s.Open(context.Background(), newMemoryRows()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CopyFileBrands(context.Background(), slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func get(h http.Handler, host, path string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodGet, path, nil)
 	r.Host = host
@@ -49,7 +64,7 @@ func get(h http.Handler, host, path string) *httptest.ResponseRecorder {
 
 func TestBrandScript(t *testing.T) {
 	t.Parallel()
-	h := Handler(testConfig(t), "")
+	h := Handler(fileStore(t, testConfig(t)), "")
 	w := get(h, "mail.example.org", "/brand.js")
 	body := w.Body.String()
 	if !strings.Contains(body, `"logoUrl":"/brand/logo/`) || !strings.Contains(body, `"brand":"#0a66c2"`) {
@@ -69,9 +84,9 @@ func TestBrandScript(t *testing.T) {
 
 func TestLogo(t *testing.T) {
 	t.Parallel()
-	cfg := testConfig(t)
-	h := Handler(cfg, "")
-	w := get(h, "mail.example.net", cfg.BrandFor("example.org").LogoURL)
+	s := fileStore(t, testConfig(t))
+	h := Handler(s, "")
+	w := get(h, "mail.example.net", s.BrandFor("example.org").LogoURL)
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/svg+xml" {
 		t.Fatalf("code %d, type %q", w.Code, w.Header().Get("Content-Type"))
 	}
@@ -80,23 +95,6 @@ func TestLogo(t *testing.T) {
 	}
 	if code := get(h, "x", "/brand/logo/0000").Code; code != http.StatusNotFound {
 		t.Errorf("unknown hash: %d", code)
-	}
-}
-
-// TestBrandForHost: a branded address gets its brand, in any case; another
-// address, and the same name with a port the webmail doesn't have, get none.
-func TestBrandForHost(t *testing.T) {
-	t.Parallel()
-	cfg := testConfig(t)
-	for _, host := range []string{"mail.example.org", "MAIL.Example.org"} {
-		if b := cfg.BrandForHost(host); b == nil || b.Name != "Example </script> Co" {
-			t.Errorf("BrandForHost(%q) = %+v, want the example.org brand", host, b)
-		}
-	}
-	for _, host := range []string{"mail.example.net", "example.org", ""} {
-		if b := cfg.BrandForHost(host); b != nil {
-			t.Errorf("BrandForHost(%q) = %+v, want none", host, b)
-		}
 	}
 }
 
@@ -173,7 +171,7 @@ func runBrandScript(t *testing.T, h http.Handler, host, stored string) pageResul
 // reads it first and falls back on the address's brand.
 func TestBrandScriptPrefersStored(t *testing.T) {
 	t.Parallel()
-	body := get(Handler(testConfig(t), ""), "mail.example.org", "/brand.js").Body.String()
+	body := get(Handler(fileStore(t, testConfig(t)), ""), "mail.example.org", "/brand.js").Body.String()
 	if !strings.Contains(body, "localStorage.getItem('eigenpost-brand')") || !strings.Contains(body, "if(b==null)b=window.eigenpostHostBrand;") {
 		t.Errorf("the stored brand isn't read before the address's:\n%s", body)
 	}
@@ -187,7 +185,7 @@ func TestBrandScriptPrefersStored(t *testing.T) {
 // brand, else the default. The script never changes what is stored.
 func TestBrandScriptVectors(t *testing.T) {
 	t.Parallel()
-	h := Handler(testConfig(t), "")
+	h := Handler(fileStore(t, testConfig(t)), "")
 	const other = `{"name":"Other Co"}`
 	for _, tc := range []struct {
 		name, host, stored string
@@ -224,7 +222,7 @@ func TestBrandScriptVectors(t *testing.T) {
 // mode's selector.
 func TestBrandScriptTabIcon(t *testing.T) {
 	t.Parallel()
-	h := Handler(testConfig(t), "")
+	h := Handler(fileStore(t, testConfig(t)), "")
 	for _, tc := range []struct {
 		name, host, stored, want string
 	}{
@@ -256,7 +254,7 @@ func TestBrandScriptTabIcon(t *testing.T) {
 // selector as --logo-background, and a mode without one gets none.
 func TestBrandScriptLogoBackground(t *testing.T) {
 	t.Parallel()
-	h := Handler(testConfig(t), "")
+	h := Handler(fileStore(t, testConfig(t)), "")
 	for _, tc := range []struct {
 		name, stored, light, dark string // the plate in each block, "" for none
 	}{

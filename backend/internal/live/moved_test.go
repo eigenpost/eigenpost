@@ -106,7 +106,4 @@ func TestRecordMoves(t *testing.T) {
 	if !h.wasMovedIn("acct-1", "Work", 7, 31) {
 		t.Error("Not spam's move into Work not remembered")
 	}
-	if _, wrapped := RecordMoves(fakeMover{}, nil, "acct-1").(*recordingEngine); wrapped {
-		t.Error("no hub: the engine should come back as it is")
-	}
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  canAdd,
   dropTile,
   layout,
   leaves,
@@ -164,17 +163,9 @@ describe('zoneAt', () => {
   })
 })
 
-describe('canAdd', () => {
+describe('MAX_TILES', () => {
   it('allows four tiles at most', () => {
     expect(MAX_TILES).toBe(4)
-  })
-
-  it.each([
-    ['an empty area', null, true],
-    ['three tiles', split('x', leaf('a'), split('y', leaf('b'), leaf('c'))), true],
-    ['four tiles', split('x', split('y', leaf('a'), leaf('d')), split('y', leaf('b'), leaf('c'))), false],
-  ] as const)('with %s is %s', (_name, tree, expected) => {
-    expect(canAdd<string>(tree)).toBe(expected)
   })
 })
 

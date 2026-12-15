@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"strings"
 
 	"github.com/eigenpost/webmail/backend/internal/api"
@@ -91,10 +90,8 @@ func mountAssistants(d assistantDeps) error {
 		People:       d.service,
 		Clients:      oauth.NewPostgresClients(d.dbPool),
 		User:         api.UserFromContext,
-		ClientIP: func(r *http.Request) netip.Addr {
-			return api.ClientIP(r, d.operator.TrustedProxies())
-		},
-		Logger: d.logger,
+		ClientIP:     api.ClientIP,
+		Logger:       d.logger,
 	})
 	if err != nil {
 		return fmt.Errorf("assistant sign-in: %w", err)

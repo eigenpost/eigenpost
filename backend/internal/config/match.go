@@ -101,14 +101,6 @@ func glob(pattern, s string) bool {
 	return px == len(pattern)
 }
 
-// AccessList is an older allow list and block list, read only into the
-// access rules: the block list wins, and an empty allow list allows every
-// address not blocked.
-type AccessList struct {
-	allow []Pattern
-	block []Pattern
-}
-
 func patternStrings(ps []Pattern) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {

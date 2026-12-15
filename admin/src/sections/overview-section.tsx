@@ -19,7 +19,7 @@
  * the foot of the page brings the skipped ones back.
  */
 import { Link } from 'react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleIcon, ExternalLinkIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
 import {
   getOverview,
@@ -232,15 +232,15 @@ export function OverviewSection() {
       {!ready && !(data === null && error !== null) && (
         <div className="flex flex-col gap-6" role="status">
           <span className="sr-only">{t('admin.loading')}</span>
-          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full rounded-xl" />
           <div className="grid grid-cols-3 gap-2">
             {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-14" />
+              <Skeleton key={i} className="h-14 rounded-xl" />
             ))}
           </div>
           <div className="grid gap-8 @5xl:grid-cols-2">
-            <Skeleton className="h-40" />
-            <Skeleton className="h-40" />
+            <Skeleton className="h-40 rounded-xl" />
+            <Skeleton className="h-40 rounded-xl" />
           </div>
         </div>
       )}
@@ -669,65 +669,22 @@ function useNextSteps({
 }
 
 const SKIPPED_PREFERENCE = 'adminSkippedSteps'
-/** Where skips were kept on one device before they moved to the preferences. */
-export const SKIPPED_STEPS_KEY = 'eigenpost-admin-skipped-steps'
 
 function stepIds(value: unknown): StepId[] {
   return Array.isArray(value) ? STEP_IDS.filter((id) => value.includes(id)) : []
 }
 
-/** The skips this device kept before; blocked or unreadable storage has none to bring over. */
-function readLegacy(): StepId[] | null {
-  let raw: string | null
-  try {
-    raw = localStorage.getItem(SKIPPED_STEPS_KEY)
-  } catch (err) {
-    console.warn(`Couldn't read ${SKIPPED_STEPS_KEY} from this device`, err)
-    return null
-  }
-  if (raw === null) return null
-  try {
-    return stepIds(JSON.parse(raw))
-  } catch (err) {
-    console.warn(`Ignoring an unreadable ${SKIPPED_STEPS_KEY}`, err)
-    return []
-  }
-}
-
-function forgetLegacy(): void {
-  try {
-    localStorage.removeItem(SKIPPED_STEPS_KEY)
-  } catch (err) {
-    console.warn(`Couldn't remove ${SKIPPED_STEPS_KEY} from this device`, err)
-  }
-}
-
 /**
- * The steps this administrator skipped, kept in their preferences, with skip and undo. Skips this device
- * kept before are brought over once, when the preferences have none, and then forgotten here.
+ * The steps this administrator skipped, kept in their preferences, with skip and undo.
  */
 function useSkipped(): { skipped: StepId[]; ready: boolean; skip: (id: StepId) => void; undo: (id: StepId) => void } {
   const t = useT()
   const notify = useNotify()
   const prefs = useAdminLoad(loadPreferences)
-  const [legacy] = useState(readLegacy)
   // The latest change made here, ahead of the stored answer.
   const [changed, setChanged] = useState<StepId[] | null>(null)
   const stored = prefs.data?.preferences[SKIPPED_PREFERENCE]
-  const skipped = changed ?? (stored !== undefined ? stepIds(stored) : (legacy ?? []))
-
-  const migrated = useRef(false)
-  useEffect(() => {
-    if (prefs.data === null || legacy === null || migrated.current) return
-    migrated.current = true
-    if (prefs.data.preferences[SKIPPED_PREFERENCE] !== undefined || legacy.length === 0) {
-      forgetLegacy()
-      return
-    }
-    patchPreferences({ [SKIPPED_PREFERENCE]: legacy })
-      .then(forgetLegacy)
-      .catch((err: unknown) => console.warn('Moving the skipped steps to the preferences failed; tried again on the next visit', err))
-  }, [prefs.data, legacy])
+  const skipped = changed ?? stepIds(stored)
 
   function change(next: StepId[]) {
     const previous = skipped

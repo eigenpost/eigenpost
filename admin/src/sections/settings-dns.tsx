@@ -10,6 +10,7 @@ import { AlertTriangleIcon, CheckIcon, GlobeIcon, XIcon, type LucideIcon } from 
 import { ApiError, checkDns, getDnsSummary, getSettings, resetSetting } from '@eigenpost/api'
 import type { DnsCheck, DnsFields, DnsProvider, DnsSetting, DnsSettingUpdate, DnsTokenProblem, DnsWarning } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { DropdownMenuItem } from '@eigenpost/ui/components/dropdown-menu'
 import { Input } from '@eigenpost/ui/components/input'
@@ -130,9 +131,9 @@ export function DnsSettingsSection() {
   const certificates = summary.data?.certificates
   const summaryFailed = summary.error !== null && summary.data === null
   const isDomain = (zone: string) => domains.data?.some((item) => item.domain === zone) === true
-  // One zone short of records: the facts about records go straight to that domain's checks.
+  // One zone short of records: the facts about records go straight to that domain's DNS tab.
   const short = zones.filter((zone) => zone.inPlace < zone.records)
-  const recordsTo = short.length === 1 && short[0] !== undefined && isDomain(short[0].zone) ? domainPath(short[0].zone, 'checks') : '#zones'
+  const recordsTo = short.length === 1 && short[0] !== undefined && isDomain(short[0].zone) ? domainPath(short[0].zone, 'dns') : '#zones'
 
   return (
     <Page width="wide">
@@ -231,7 +232,7 @@ export function DnsSettingsSection() {
                   label: zone.zone,
                   name: isDomain(zone.zone) ? (
                     <Link
-                      to={domainPath(zone.zone, 'checks')}
+                      to={domainPath(zone.zone, 'dns')}
                       className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <EntryName match={zone.zone} />
@@ -581,11 +582,13 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
                 if (!busy) void runCheck()
               }}
             >
+              {checking && <Spinner data-icon="inline-start" />}
               {checking ? t('admin.providers.checking') : t('admin.dns.check')}
             </Button>
           </UnavailableIf>
           <UnavailableIf reason={reason}>
             <Button type="submit" form={`${id}-form`} aria-disabled={busy || undefined} aria-busy={saving || undefined}>
+              {saving && <Spinner data-icon="inline-start" />}
               {saving ? t('admin.saving') : primary}
             </Button>
           </UnavailableIf>

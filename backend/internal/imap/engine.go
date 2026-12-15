@@ -573,6 +573,10 @@ type SessionConfig struct {
 	// host the operator's configuration doesn't name. TLS
 	// still verifies the certificate for Host, never the address dialled.
 	Dial DialFunc
+	// HandshakeTimeout and CommandTimeout, when positive, replace
+	// defaultHandshakeTimeout and defaultCommandTimeout: tests shorten them.
+	HandshakeTimeout time.Duration
+	CommandTimeout   time.Duration
 }
 
 // FetchWindow bounds a ListMessages call.

@@ -12,8 +12,8 @@ export type RecordLine =
 
 const TYPES = new Set(['A', 'AAAA', 'CAA', 'CNAME', 'MX', 'NS', 'PTR', 'SRV', 'TLSA', 'TXT'])
 
-// `<name> [ttl] [IN] <TYPE> <value>`
-const LINE = /^(\S+)\s+(?:\d+\s+)?(?:IN\s+)?([A-Za-z]+)\s+(.+)$/
+// `<name> [ttl] [IN] <TYPE> <value>`; a long value (a DKIM key) comes split over several lines in ( ).
+const LINE = /^(\S+)\s+(?:\d+\s+)?(?:IN\s+)?([A-Za-z]+)\s+([\s\S]+)$/
 
 /**
  * A TXT value as forms want it: the text of its quoted strings joined into one, since a long
@@ -39,7 +39,7 @@ export function withoutTrailingDot(name: string): string {
  * records that fix it. `domain` tells the domain's own TLS reporting record from the mail host's.
  * `null` for a record no check covers.
  */
-export function recordArea(name: string, type: string, value: string, domain: string): string | null {
+function recordArea(name: string, type: string, value: string, domain: string): string | null {
   const lower = name.toLowerCase()
   if (type === 'MX') return 'mx'
   if (type === 'TLSA') return 'dane'
@@ -66,4 +66,34 @@ export function parseRecordLine(line: string, domain: string): RecordLine | null
   const value = type === 'TXT' ? txtValue(match[3]) : match[3].trim()
   const name = withoutTrailingDot(match[1])
   return { kind: 'record', name, type, value, area: recordArea(name, type, value, domain) }
+}
+
+// Set first, in this order: where mail goes, then who may send it. The rest keep the server's order.
+const FIRST = ['mx', 'spf', 'dkim', 'dmarc']
+
+/** Where a record goes in the list a DNS host's form is filled from: MX, the domain's SPF, DKIM, DMARC, then the rest. */
+export function recordRank(name: string, type: string, value: string, domain: string): number {
+  const bare = withoutTrailingDot(name)
+  const area = recordArea(bare, type, value, domain)
+  // The mail host's own SPF is set once for the machine, so it goes with the rest.
+  if (area === 'spf' && bare.toLowerCase() !== domain.toLowerCase()) return FIRST.length
+  const index = area === null ? -1 : FIRST.indexOf(area)
+  return index === -1 ? FIRST.length : index
+}
+
+/** The lines in `recordRank`'s order, each record with the comments above it; what comes before the first record stays first. */
+export function orderRecordLines(lines: RecordLine[], domain: string): RecordLine[] {
+  const blocks: Array<{ rank: number; lines: RecordLine[] }> = []
+  let pending: RecordLine[] = []
+  let seenRecord = false
+  for (const line of lines) {
+    pending.push(line)
+    if (line.kind === 'comment') continue
+    if (line.kind === 'record') seenRecord = true
+    const rank = line.kind === 'record' ? recordRank(line.name, line.type, line.value, domain) : seenRecord ? FIRST.length : -1
+    blocks.push({ rank, lines: pending })
+    pending = []
+  }
+  if (pending.length > 0) blocks.push({ rank: FIRST.length, lines: pending })
+  return blocks.sort((a, b) => a.rank - b.rank).flatMap((block) => block.lines)
 }

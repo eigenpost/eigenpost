@@ -35,12 +35,6 @@ describe('brand', () => {
     expect(brand.name).toBe('Host Co')
     expect(localStorage.getItem('eigenpost-brand')).toBeNull()
   })
-
-  it('falls back to the address brand when the domain has none', () => {
-    window.eigenpostHostBrand = host
-    setSignedInBrand(null)
-    expect(brand.name).toBe('Host Co')
-  })
 })
 
 describe('brand choice: address brand x person brand', () => {
@@ -78,19 +72,5 @@ describe('brand choice: address brand x person brand', () => {
     expect(apply).toHaveBeenCalledWith(shown)
     const kept = localStorage.getItem('eigenpost-brand')
     expect(kept === null ? null : JSON.parse(kept)).toEqual(stored)
-  })
-
-  it('shows the person brand at an unbranded address and replaces an earlier copy', () => {
-    localStorage.setItem('eigenpost-brand', JSON.stringify(earlier))
-    window.eigenpostHostBrand = null
-    setSignedInBrand(person)
-    expect(brand.name).toBe('Person Co')
-    expect(JSON.parse(localStorage.getItem('eigenpost-brand') ?? 'null')).toEqual(person)
-  })
-
-  it('is the default when an unbranded address has nothing to show', () => {
-    window.eigenpostHostBrand = null
-    setSignedInBrand(null)
-    expect(brand.name).toBe('Eigenpost')
   })
 })

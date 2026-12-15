@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import QRCode from 'qrcode'
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { Button } from '@eigenpost/ui/components/button'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
+import { QrCode } from '@/components/qr-code'
 import { VerifyDialog, type VerifiedStep } from '@/components/verify-dialog'
 import { SessionsSection } from '@/components/sessions-section'
 import { AppPasswordsSection } from '@/components/app-passwords'
@@ -11,6 +11,7 @@ import { SecondFactorsSection, type RecoveryAddressState } from '@/components/se
 import { needsReverifying } from '@/lib/reverify'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { useAccounts } from '@/hooks/use-accounts'
+import { useOnce } from '@/hooks/use-once'
 import { useSession } from '@/hooks/use-session'
 import {
   ApiError,
@@ -27,6 +28,7 @@ import {
 } from '@/lib/api'
 import type { FactorList } from '@eigenpost/api/types'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { cn } from '@eigenpost/ui/lib/utils'
 import { formatMessageDate } from '@eigenpost/i18n/format-date'
 import { accountProvider } from '@/lib/provider-features'
 import { useClock } from '@/hooks/use-clock'
@@ -101,9 +103,9 @@ export function SecuritySettings() {
             <ManagedPasswordRows />
           )}
           {factors === null && (
-            <div className={ROW} role="status">
+            <div className={cn(ROW, 'flex min-h-14 items-center')} role="status">
               <span className="sr-only">{t('common.loading')}</span>
-              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-3 w-1/3" />
             </div>
           )}
           {factors?.kind === 'own' && (
@@ -416,21 +418,10 @@ function TwoFactorRow() {
   )
 }
 
-/** Runs `run` once; a grant works once, and React may start an effect twice in development. */
-function useOnce(run: () => void) {
-  const first = useRef<(() => void) | null>(run)
-  useEffect(() => {
-    const pending = first.current
-    first.current = null
-    pending?.()
-  }, [])
-}
-
 function EnrollStep({ step, onEnabled }: { step: VerifiedStep; onEnabled: () => void }) {
   const t = useT()
   const offlineReason = useOfflineReason()
   const [uri, setUri] = useState<string | null>(null)
-  const [qr, setQr] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [codes, setCodes] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -439,10 +430,7 @@ function EnrollStep({ step, onEnabled }: { step: VerifiedStep; onEnabled: () => 
 
   useOnce(() => {
     enrollTwoFactor(step.grant)
-      .then(({ provisioningUri }) => {
-        setUri(provisioningUri)
-        return QRCode.toDataURL(provisioningUri).then(setQr)
-      })
+      .then(({ provisioningUri }) => setUri(provisioningUri))
       .catch((err: unknown) => {
         if (!needsReverifying(err, step)) setError(translate('settings.security.twoFactor.startFailed'))
       })
@@ -469,7 +457,10 @@ function EnrollStep({ step, onEnabled }: { step: VerifiedStep; onEnabled: () => 
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
       <p className="text-sm text-muted-foreground">{t('settings.security.twoFactor.scan')}</p>
-      {qr !== null && <img src={qr} alt={t('settings.security.twoFactor.qrAlt')} className="mx-auto size-44" />}
+      {/* Dark on white whatever the theme, as authenticator apps expect. */}
+      <div className="mx-auto rounded-md bg-white p-1 text-black">
+        <QrCode text={uri} label={t('settings.security.twoFactor.qrAlt')} />
+      </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-key`}>{t('settings.security.twoFactor.setupKey')}</Label>
         <Input id={`${id}-key`} readOnly value={new URL(uri).searchParams.get('secret') ?? uri} onFocus={(event) => event.target.select()} />

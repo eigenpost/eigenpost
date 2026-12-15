@@ -11,11 +11,17 @@ import (
 // connectWatching connects a session set up for IDLE notifications.
 func connectWatching(t *testing.T, srv *fakeIMAPServer) (*Session, context.Context) {
 	t.Helper()
+	return connectWatchingWith(t, testSessionConfig(srv.Addr()))
+}
+
+// connectWatchingWith is connectWatching with a config of the test's own.
+func connectWatchingWith(t *testing.T, cfg SessionConfig) (*Session, context.Context) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	t.Cleanup(cancel)
 	s := &Session{}
 	s.EnableUnilateralNotifications()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
+	if err := s.Connect(ctx, cfg); err != nil {
 		t.Fatalf("Connect() error = %v", err)
 	}
 	t.Cleanup(func() { s.Close(context.Background()) })

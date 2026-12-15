@@ -90,15 +90,6 @@ export interface MadeBy {
   name: string
 }
 
-/** Mirrors `PATCH .../messages/{uid}/flags`'s request body (message-actions plan). */
-export interface SetFlagsRequest {
-  add: string[]
-  remove: string[]
-  /** The folder's UIDVALIDITY when the UID was listed; a mismatch is a 409
-   * `uid_validity_changed` and nothing changes. */
-  uidValidity?: number
-}
-
 /**
  * Mirrors `POST .../messages/{uid}/move`'s `200 OK` response body (message-actions
  * plan). `newUid` is the moved message's UID in `destFolder` — IMAP UIDs are unique
@@ -388,6 +379,8 @@ export type ApiErrorCode =
   | 'dns_token_failed'
   | 'no_dns_provider'
   | 'name_not_in_zone'
+  // The human check
+  | 'human_check_secret_failed'
 
 export interface ApiErrorBody {
   error: ApiErrorCode
@@ -396,8 +389,9 @@ export interface ApiErrorBody {
   rejected?: Record<string, string>
   /** Only on `wrong_address`: where this mailbox signs in. */
   signInAt?: string
-  /** On `provider_test_failed`: what the provider refused; on `dns_token_failed`: why the token didn't work. */
-  problem?: ProviderProblem | DnsTokenProblem
+  /** On `provider_test_failed`: what the provider refused; on `dns_token_failed`: why the token didn't work; on
+   * `human_check_secret_failed`: why the secret didn't. */
+  problem?: ProviderProblem | DnsTokenProblem | HumanCheckProblem
   /** On `invalid_request`: the field refused. */
   field?: string
   /** On `mail_server_unreachable`: which server didn't answer. */
@@ -1623,6 +1617,19 @@ export interface AdminBrandAssignments {
   users: string[]
 }
 
+/** `POST /api/v1/admin/brands/{id}/mail/preview` and `…/mail/send`: a kind the brand's `mail` lists; `language` left out is the brand's, else English. */
+export interface BrandMailRequest {
+  kind: string
+  language?: string
+}
+
+/** A brand's system mail as its recipient reads it: `html` is a whole document, for a sandboxed frame. */
+export interface BrandMailPreview {
+  subject: string
+  text: string
+  html: string
+}
+
 /** `GET /api/v1/admin/providers`, one entry. */
 export interface AdminProvider {
   provider: SignInProvider
@@ -1895,6 +1902,22 @@ export interface DnsCertificate {
   lastError: string | null
 }
 
+/** `humanCheck`: the Turnstile widget's site key, `""` while the check is off; the secret is sealed and never answered. */
+export interface HumanCheckSetting {
+  siteKey: string
+  secretSet: boolean
+}
+
+/** `PUT settings/humanCheck`: `secret` left out keeps the one in force; `siteKey: ""` turns the check off. A secret
+ * Cloudflare refuses, or can't be asked about, is `422 human_check_secret_failed` with `problem`. */
+export interface HumanCheckUpdate {
+  siteKey: string
+  secret?: string
+}
+
+/** Why `PUT settings/humanCheck` refused the secret. */
+export type HumanCheckProblem = 'secret' | 'unreachable'
+
 /** A mail service outside this install whose accounts people may use here, in the order the settings answer them. */
 export type ExternalService = 'google' | 'microsoft' | 'yahoo' | 'icloud' | 'fastmail' | 'zoho' | 'aol' | 'gmx'
 
@@ -1962,6 +1985,7 @@ export interface OperatorSettings {
   adminHosts: Setting<AdminHostsSetting>
   externalAccounts: Setting<ExternalAccountsSetting>
   access: Setting<AccessSetting>
+  humanCheck: Setting<HumanCheckSetting>
   /** Answered only with a bundled server. */
   dns?: Setting<DnsSetting>
 }
@@ -1977,6 +2001,7 @@ export interface OperatorSettingUpdates {
   adminHosts: AdminHostsSetting
   externalAccounts: ExternalAccountsUpdate
   access: AccessSetting
+  humanCheck: HumanCheckUpdate
   dns: DnsSettingUpdate
 }
 

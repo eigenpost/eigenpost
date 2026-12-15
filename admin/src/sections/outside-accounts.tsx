@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
 import { Button, buttonVariants } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
@@ -156,7 +157,7 @@ function AdminNote({ text }: { text: string }) {
  * What going without a provider's sign-in page costs, and Set up now: Microsoft's accounts can't be used at all,
  * Google's only with app passwords. Without `onSetUp` the server doesn't offer the set-up, and Set up now says so.
  */
-export function SetUpLine({ provider, id, onSetUp, text }: { provider: SignInProvider; id: string; onSetUp?: () => void; text?: string }) {
+function SetUpLine({ provider, id, onSetUp, text }: { provider: SignInProvider; id: string; onSetUp?: () => void; text?: string }) {
   const t = useT()
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
@@ -799,6 +800,7 @@ export function ProviderCard({
             disabled={busy !== null || !tested}
             aria-describedby={tested ? undefined : `${id}-wait-reason`}
           >
+            {busy === 'save' && <Spinner data-icon="inline-start" />}
             {busy === 'save' ? t('admin.saving') : t('admin.save')}
           </Button>
         </UnavailableIf>

@@ -86,14 +86,6 @@ func (c *credentialStatuses) entry(accountID string) *accountStatus {
 	return e
 }
 
-// seed sets accountID's remembered status to one just read from the store.
-func (c *credentialStatuses) seed(accountID, status string) {
-	e := c.entry(accountID)
-	e.mu.Lock()
-	e.status = status
-	e.mu.Unlock()
-}
-
 // start is called before a login with cfg, the account's stored
 // credentials. It refuses with errStoredPasswordRefused while the account is
 // needs_update; otherwise done records the login's result.

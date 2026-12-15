@@ -3,8 +3,10 @@
  * `404 not_found` reads as there being no mail server to manage rather than as a failure), state
  * badges, the one way to fold something away, copying, the confirmations, and a searchable select.
  */
-import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
 import { ChevronRightIcon, ChevronsUpDownIcon, CopyIcon } from 'lucide-react'
 import {
   AlertDialog,
@@ -15,7 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
-import { Button } from '@eigenpost/ui/components/button'
+import { Button, buttonVariants } from '@eigenpost/ui/components/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@eigenpost/ui/components/collapsible'
 import {
   Combobox,
@@ -188,15 +190,18 @@ export function AdminLoadError({ error, fallback, onRetry }: { error: unknown; f
   )
 }
 
+const NAME_WIDTHS = ['w-1/2', 'w-2/5', 'w-7/12']
+
 /** Loading rows in the shape of a list. */
 export function AdminListSkeleton({ rows = 3 }: { rows?: number }) {
   const t = useT()
   return (
-    <div className={`${FRAME} flex flex-col divide-y`} role="status">
+    // The frame waits and fades in with its rows; a row is a name's line, as long as names run.
+    <div className={`${FRAME} flex flex-col divide-y loading-in`} role="status">
       <span className="sr-only">{t('admin.loading')}</span>
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="px-3 py-2.5">
-          <Skeleton className="h-4 w-2/3 max-w-80" />
+        <div key={i} className="flex h-10 items-center px-3">
+          <Skeleton className={`h-3 max-w-80 ${NAME_WIDTHS[i % NAME_WIDTHS.length]}`} />
         </div>
       ))}
     </div>
@@ -216,8 +221,8 @@ export function EmptyLine({ children, action }: { children: ReactNode; action?: 
 export { StatusBadge, type StatusTone } from '@eigenpost/ui/components/status-badge'
 
 /**
- * A few choices of which one holds (Failed / All, 1 / 7 / 30 days), as a radio group: one tab stop, the
- * arrow keys move the choice, Home and End go to the ends. The chosen one is a raised tile on the muted
+ * A few choices of which one holds (Failed / All, 1 / 7 / 30 days), as Base UI's radio group: one tab
+ * stop, the arrow keys move the choice. The chosen one is a raised tile on the muted
  * track, so it stands out in both themes. `stack` lays the choices one under another on a phone, for
  * labels too long to sit side by side.
  */
@@ -250,93 +255,44 @@ export function Segmented<T extends string | number>({
   stack?: boolean
   className?: string
 }) {
-  const enabled = options.filter((option) => !disabled && !option.disabled)
-  const chosen = options.findIndex((option) => option.value === value)
-  // The one tab stop: the chosen option, or the first that can be chosen when none is.
-  const stop = chosen >= 0 && !disabled && !options[chosen]?.disabled ? options[chosen] : enabled[0]
-
-  function move(event: KeyboardEvent<HTMLDivElement>) {
-    if (enabled.length === 0) return
-    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
-    const at = enabled.findIndex((option) => option.value === value)
-    const last = enabled.length - 1
-    // With nothing chosen yet, forward starts at the first choice and back at the last.
-    const step = (delta: 1 | -1) => (at < 0 ? (delta > 0 ? 0 : last) : at + delta)
-    let next: number
-    switch (event.key) {
-      case 'ArrowDown':
-        next = step(1)
-        break
-      case 'ArrowUp':
-        next = step(-1)
-        break
-      case 'ArrowRight':
-        next = step(rtl ? -1 : 1)
-        break
-      case 'ArrowLeft':
-        next = step(rtl ? 1 : -1)
-        break
-      case 'Home':
-        next = 0
-        break
-      case 'End':
-        next = last
-        break
-      default:
-        return
-    }
-    event.preventDefault()
-    const target = enabled[(next + enabled.length) % enabled.length]
-    if (target === undefined) return
-    if (target.value !== value) onChange(target.value)
-    event.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')[options.indexOf(target)]?.focus()
-  }
-
   return (
-    <div
+    <RadioGroup<T | null>
       id={id}
-      role="radiogroup"
       aria-label={label}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       aria-invalid={invalid || undefined}
-      aria-disabled={disabled || undefined}
+      disabled={disabled}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next)
+      }}
       className={cn(
         'inline-flex w-fit gap-0.5 rounded-lg bg-muted p-0.5',
         stack && 'max-sm:grid max-sm:w-full',
         className,
       )}
-      onKeyDown={move}
     >
-      {options.map((option) => {
-        const checked = option.value === value
-        return (
-          <Button
-            key={String(option.value)}
-            type="button"
-            size="sm"
-            variant="ghost"
-            role="radio"
-            aria-checked={checked}
-            tabIndex={option === stop ? 0 : -1}
-            disabled={disabled || option.disabled}
-            className={cn(
-              'text-muted-foreground hover:text-foreground',
-              stack && 'max-sm:justify-start',
-              // The tile's edge holds 3:1 against the light track (foreground at half over muted, about
-              // 4:1, mixed in oklab); the dark theme keeps its lighter tile and faint edge.
-              checked &&
-                'bg-background text-foreground shadow-sm ring-1 ring-foreground/50 hover:bg-background dark:bg-foreground/15 dark:ring-foreground/10 dark:hover:bg-foreground/15',
-            )}
-            onClick={() => {
-              if (!checked) onChange(option.value)
-            }}
-          >
-            {option.label}
-          </Button>
-        )
-      })}
-    </div>
+      {options.map((option) => (
+        <Radio.Root
+          key={String(option.value)}
+          value={option.value}
+          disabled={option.disabled}
+          nativeButton
+          render={<button type="button" />}
+          className={cn(
+            buttonVariants({ variant: 'ghost', size: 'sm' }),
+            'text-muted-foreground hover:text-foreground',
+            stack && 'max-sm:justify-start',
+            // The tile's edge holds 3:1 against the light track (foreground at half over muted, about
+            // 4:1, mixed in oklab); the dark theme keeps its lighter tile and faint edge.
+            'data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm data-checked:ring-1 data-checked:ring-foreground/50 data-checked:hover:bg-background dark:data-checked:bg-foreground/15 dark:data-checked:ring-foreground/10 dark:data-checked:hover:bg-foreground/15',
+          )}
+        >
+          {option.label}
+        </Radio.Root>
+      ))}
+    </RadioGroup>
   )
 }
 
@@ -383,10 +339,10 @@ export function Disclosure({
   )
 }
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
   const copy = useCopyText()
   return (
-    <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label={label} onClick={() => void copy(text)}>
+    <Button type="button" variant="ghost" size="icon-sm" className={cn('shrink-0', className)} aria-label={label} onClick={() => void copy(text)}>
       <CopyIcon />
     </Button>
   )

@@ -34,6 +34,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/setup"
 	"github.com/eigenpost/webmail/backend/internal/sieve"
 	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/backend/internal/turnstile"
 	"github.com/eigenpost/webmail/backend/internal/web"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -93,15 +94,9 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("operator configuration loaded", "path", os.Getenv("EIGENPOST_CONFIG"))
-	humanCheckVerifier, err := humanCheck(operatorConfig, os.Getenv)
-	if err != nil {
+	if err := humanCheck(operatorConfig, os.Getenv); err != nil {
 		logger.Error("invalid human check", "error", err)
 		os.Exit(1)
-	}
-	var pagePolicy []web.Option
-	if humanCheckVerifier != nil {
-		logger.Info("human check on for sign-in and the forgotten-password form", "siteKey", humanCheckVerifier.SiteKey())
-		pagePolicy = append(pagePolicy, web.WithHumanCheck())
 	}
 
 	// One resolver (configuration, then discovery, cached per domain) for
@@ -146,33 +141,36 @@ func main() {
 	//
 	// Every IMAP/SMTP/Sieve route below is backed by a per-authenticated-
 	// person, per-account resolver over the auth store; IMAP connections come
-	// from the connection pool unless EIGENPOST_IMAP_POOL=off.
+	// from the connection pool.
 	//
 	// Failure to set up the database/encryption prerequisites degrades
 	// gracefully: a warning is logged, and only the auth-dependent routes are
 	// left unmounted -- /healthz keeps working either way.
 	// --- Persistent IMAP connections ---
 	//
-	// With the pool on (the default), resolveIMAPEngine below lends a
-	// logged-in session per request instead of connecting and logging in
-	// every time, and the auth service closes an account's sessions when its
-	// credentials change, it is removed, or its user logs out.
-	// EIGENPOST_IMAP_POOL=off keeps the connection-per-request path.
+	// resolveIMAPEngine below lends a logged-in session per request instead
+	// of connecting and logging in every time, and the auth service closes
+	// an account's sessions when its credentials change, it is removed, or
+	// its user logs out.
 	poolCfg, err := pool.ConfigFromEnv()
 	if err != nil {
 		logger.Warn("invalid IMAP pool settings; using the defaults", "error", err)
 		poolCfg = pool.DefaultConfig()
 	}
-	var imapPool *pool.Pool
+	// Settings older versions read: still set, they change nothing.
+	for _, name := range []string{"EIGENPOST_IMAP_POOL", "EIGENPOST_IMAP_POOL_MAX", "EIGENPOST_IMAP_POOL_IDLE", "EIGENPOST_LIVE_POLL_INTERVAL", "EIGENPOST_LIVE_RECOVERY_WINDOW"} {
+		if _, set := os.LookupEnv(name); set {
+			logger.Warn("ignoring a setting this version no longer reads", "name", name)
+		}
+	}
 	// sievePool keeps each account's ManageSieve connection between calls; set with the Sieve
 	// routes, closed at shutdown.
 	var sievePool *sieve.Pool
 	var hub *live.Hub
 	// pushManager watches the mail of people with a push device; nil unless
-	// the pool, the database and push are all on.
+	// the database and push are both on.
 	var pushManager *push.Manager
-	// scheduler sends scheduled messages; nil unless the database and the
-	// pool are on.
+	// scheduler sends scheduled messages; nil without a database.
 	var scheduler *schedule.Scheduler
 	// Work that outlives its request, such as mailing a reset link, stops with the server.
 	jobs, stopJobs := context.WithCancel(context.Background())
@@ -197,8 +195,13 @@ func main() {
 	// database is up, then put in force through operatorConfig, which every
 	// part of the server reads.
 	operatorSettings := settings.NewStore(operatorConfig, keyring)
+	// The human check for sign-in and the forgotten-password form, as the
+	// admin app or the file sets it, read on each use.
+	humanCheckLive := turnstile.NewLive(operatorSettings.HumanCheck)
+	pagePolicy := []web.Option{web.WithHumanCheck(humanCheckLive.On)}
 	domainSenders := bundled.domainSender()
-	authOpts = append(authOpts, accountAccessOptions(operatorConfig, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders)...)
+	systemMail := newSystemMailer(operatorConfig, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders)
+	authOpts = append(authOpts, accountAccessOptions(operatorConfig, logger, brands.BrandForPerson, systemMail)...)
 	authOpts = append(authOpts, bundled.authOptions(resolver)...)
 	// With the bundled server's identity service, its mailboxes sign in with
 	// tokens and keep no password; idStore gets the database below.
@@ -207,6 +210,11 @@ func main() {
 		logger.Error("could not set up the bundled mail server's identity service", "error", err)
 		os.Exit(1)
 	}
+	// With it, the bundled server makes and sends Eigenpost's own mail, in
+	// the looks and languages handed to it.
+	bundled.useServerMail(operatorConfig, brands.Given, logger)
+	systemMail.server = bundled.serverMail()
+	brands.OnChange(bundled.serverMail().handOverLooks)
 	// dataMove moves the data the webmail kept for the people on the bundled
 	// mox to it; set below, before the server starts, when there is one.
 	var dataMove *datamove.Job
@@ -238,19 +246,15 @@ func main() {
 	if idTokens != nil {
 		statuses.setup = idTokens.SetupRequired
 	}
-	if poolCfg.Enabled {
-		poolCfg.Logger = logger
-		// Every login the pool performs -- for a request, a watch, a probe,
-		// a reconnect or a replacement -- goes through statuses.
-		poolCfg.StartLogin = statuses.start
-		imapPool = pool.New(poolCfg)
-		closer.pool = imapPool
-		closer.statuses = statuses
-		authOpts = append(authOpts, auth.WithConnectionCloser(closer))
-		logger.Info("imap connection pool on", "perAccount", poolCfg.PerAccount, "maxTotal", poolCfg.MaxTotal, "idleTimeout", poolCfg.IdleTimeout.String())
-	} else {
-		logger.Info("imap connection pool off: one connection per request (EIGENPOST_IMAP_POOL=off)")
-	}
+	poolCfg.Logger = logger
+	// Every login the pool performs -- for a request, a watch, a probe,
+	// a reconnect or a replacement -- goes through statuses.
+	poolCfg.StartLogin = statuses.start
+	imapPool := pool.New(poolCfg)
+	closer.pool = imapPool
+	closer.statuses = statuses
+	authOpts = append(authOpts, auth.WithConnectionCloser(closer))
+	logger.Info("imap connection pool on", "perAccount", poolCfg.PerAccount, "maxTotal", poolCfg.MaxTotal, "idleTimeout", poolCfg.IdleTimeout.String())
 
 	// sieveFinder fills in missing Sieve settings at sign-in, add-account
 	// and an account's first Sieve request.
@@ -283,6 +287,7 @@ func main() {
 		if idStore != nil {
 			idStore.store = store
 		}
+		bundled.serverMail().useDatabase(dbPool)
 		// Brands live in the admin app; the operator file's are copied in once.
 		if err := brands.Open(context.Background(), &brand.PostgresRows{Pool: dbPool}); err != nil {
 			logger.Error("could not read the brands; none is shown until a restart reads them", "error", err)
@@ -311,10 +316,11 @@ func main() {
 
 		// A user's notification stream reads their choices again after
 		// they change their preferences or accounts; hub is set below,
-		// before the server starts, and stays nil with the pool off.
+		// before the server starts.
 		// Push's stream for the user, ended by turning notifications off,
 		// opens again so it sees whether they are back on.
 		choicesChanged := api.AfterChange(func(userID string) {
+			bundled.serverMail().languageChanged(userID)
 			if hub != nil {
 				hub.ChoicesChanged(userID)
 			}
@@ -325,9 +331,9 @@ func main() {
 
 		// The client IP the limits count comes from X-Forwarded-For only on
 		// connections from a trustProxy range.
-		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithTrustedProxies(operatorConfig.TrustedProxies()), api.WithBrands(brands.BrandForPerson), api.WithWebmail(operatorConfig.Webmail),
+		mux.Handle("/api/v1/auth/", api.NewAuthHandlers(authService, secureCookies(), api.WithBrands(brands.BrandForPerson), api.WithWebmail(operatorConfig.Webmail),
 			// Sign-in on the admin app's host admits administrators only.
-			api.WithAdminHost(operatorConfig.IsAdminHost), api.WithHumanCheck(humanCheckVerifier)))
+			api.WithAdminHost(operatorConfig.IsAdminHost), api.WithHumanCheck(humanCheckLive.Verifier)))
 
 		// Every access-token request is checked against the rules in force;
 		// a refused User's sessions end. Session lookups get the same check
@@ -349,7 +355,7 @@ func main() {
 		// request body, not a session cookie, and
 		// is registered inside NewAuthHandlers alongside login/logout/
 		// session instead.
-		twoFactorHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTwoFactorHandlers(authService, operatorConfig.TrustedProxies()...))
+		twoFactorHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTwoFactorHandlers(authService))
 		mux.Handle("POST /api/v1/auth/2fa/enroll", twoFactorHandler)
 		mux.Handle("POST /api/v1/auth/2fa/verify", twoFactorHandler)
 		mux.Handle("POST /api/v1/auth/2fa/disable", twoFactorHandler)
@@ -366,7 +372,7 @@ func main() {
 		}
 
 		// Changing a password is the caller's own, like two-factor above.
-		accountAccessHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAccountAccessHandlers(authService, operatorConfig.TrustedProxies()...))
+		accountAccessHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAccountAccessHandlers(authService))
 		mux.Handle("GET /api/v1/auth/password", accountAccessHandler)
 		mux.Handle("POST /api/v1/auth/password", accountAccessHandler)
 		mux.Handle("GET /api/v1/auth/verify", accountAccessHandler)
@@ -385,7 +391,7 @@ func main() {
 		// when the operator configured a provider.
 		providerHandlers := mountProviderRoutes(mux, logger, providerSet, operatorConfig, rules, authService, keyring, grants, secureCookies())
 
-		accountRecoveryHandler := api.NewAccountRecoveryHandlers(authService, secureCookies(), providerSet.Names, rules, operatorConfig.IsAdminHost, humanCheckVerifier, operatorConfig.TrustedProxies()...)
+		accountRecoveryHandler := api.NewAccountRecoveryHandlers(authService, secureCookies(), providerSet.Names, rules, operatorConfig.IsAdminHost, humanCheckLive.Verifier)
 		mux.Handle("GET /api/v1/auth/options", accountRecoveryHandler)
 		mux.Handle("POST /api/v1/auth/password/forgot", accountRecoveryHandler)
 		mux.Handle("POST /api/v1/auth/password/reset", accountRecoveryHandler)
@@ -481,7 +487,7 @@ func main() {
 		// Moving another server's mailboxes into the bundled one, in the
 		// background until the server stops.
 		importHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewImportAdminHandlers(api.ImportAdmin{
-			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger))), Activity: activity,
+			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger, importSourceDial(dialFor)))), Activity: activity,
 		}))
 		for _, pattern := range api.ImportAdminRoutes {
 			mux.Handle(pattern, importHandler)
@@ -501,6 +507,13 @@ func main() {
 		}))
 		for _, pattern := range api.BrandAdminRoutes {
 			mux.Handle(pattern, brandAdminHandler)
+		}
+		// The brand editor's mail preview, made as the install makes mail.
+		brandMailHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewBrandMailHandlers(api.BrandMail{
+			Auth: authService, Brands: brands, Mailer: brandMail{server: bundled.serverMail(), mailer: systemMail, cfg: operatorConfig},
+		}))
+		for _, pattern := range api.BrandMailRoutes {
+			mux.Handle(pattern, brandMailHandler)
 		}
 		providerAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewProviderAdminHandlers(api.ProviderAdmin{
 			Auth: authService, Providers: providerSettings, Webmails: operatorConfig.WebmailAddresses, Activity: activity,
@@ -534,30 +547,11 @@ func main() {
 			if err != nil {
 				return nil, err
 			}
-			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return nil, errStoredPasswordRefused
-			}
-			cfg, err := imapSessionConfig(creds, dialFor, account)
+			cfg, err := mailboxConfig(creds, dialFor, account)
 			if err != nil {
 				return nil, err
 			}
-			if imapPool != nil {
-				return imapPool.Lease(ctx, userID, cfg)
-			}
-			statuses.seed(accountID, account.CredentialStatus)
-			done, err := statuses.start(userID, cfg)
-			if err != nil {
-				return nil, err
-			}
-			sess := &imap.Session{Logger: logger}
-			err = sess.Connect(ctx, cfg)
-			if err == nil || ctx.Err() == nil {
-				done(err)
-			}
-			if err != nil {
-				return nil, err
-			}
-			return sess, nil
+			return imapPool.Lease(ctx, userID, cfg)
 		}
 
 		// --- Trusted senders ---
@@ -577,7 +571,9 @@ func main() {
 		// --- Contacts ---
 		//
 		// Per signed-in User, like trusted senders: the address book is the person's own.
-		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool)))
+		// On the bundled mox it is kept there, over CardDAV.
+		contactsOnMox := newMoxContacts(operatorConfig, store, creds, dbPool, dataMoves)
+		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool, contactsOnMox)))
 		for _, route := range []string{
 			"GET /api/v1/contacts/source", "GET /api/v1/contacts", "POST /api/v1/contacts",
 			"PUT /api/v1/contacts/{id}", "DELETE /api/v1/contacts/{id}",
@@ -639,66 +635,41 @@ func main() {
 			return api.RequireAccessToken(tokens, accessCheck)(api.RequireAccountOwnership(checkOwnership)(h))
 		}
 
-		// resolveIMAPConfig returns the caller's account and its IMAP
+		// resolveIMAPConfig returns the caller and their account's IMAP
 		// settings; shared by the request resolver and the live-events
 		// stream below. fresh forces a Store lookup instead of the account
 		// the ownership middleware put in the request context: the live
 		// stream outlives its request, so it reads current credentials.
-		resolveIMAPConfig := func(ctx context.Context, accountID string, fresh bool) (auth.User, auth.MailAccount, imap.SessionConfig, error) {
+		resolveIMAPConfig := func(ctx context.Context, accountID string, fresh bool) (auth.User, imap.SessionConfig, error) {
 			user, ok := api.UserFromContext(ctx)
 			if !ok {
-				return auth.User{}, auth.MailAccount{}, imap.SessionConfig{}, fmt.Errorf("auth: no authenticated user in request context")
+				return auth.User{}, imap.SessionConfig{}, fmt.Errorf("auth: no authenticated user in request context")
 			}
 			account, ok := requestAccount(ctx, accountID)
 			if fresh || !ok {
 				var err error
 				account, err = store.GetMailAccount(ctx, user.ID, accountID)
 				if err != nil {
-					return auth.User{}, auth.MailAccount{}, imap.SessionConfig{}, err
+					return auth.User{}, imap.SessionConfig{}, err
 				}
 			}
-			cfg, err := imapSessionConfig(creds, dialFor, account)
+			cfg, err := mailboxConfig(creds, dialFor, account)
 			if err != nil {
-				return auth.User{}, auth.MailAccount{}, imap.SessionConfig{}, err
+				return auth.User{}, imap.SessionConfig{}, err
 			}
-			return user, account, cfg, nil
+			return user, cfg, nil
 		}
 
 		resolveIMAPEngine := func(ctx context.Context, accountID string) (imap.Engine, error) {
-			user, account, cfg, err := resolveIMAPConfig(ctx, accountID, false)
+			user, cfg, err := resolveIMAPConfig(ctx, accountID, false)
 			if err != nil {
 				return nil, err
 			}
-			// The account was just read for this request: a stored password
-			// the server refused isn't sent again.
-			if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return nil, errStoredPasswordRefused
-			}
-
-			if imapPool != nil {
-				lease, err := imapPool.Lease(ctx, user.ID, cfg)
-				if err != nil {
-					return nil, err
-				}
-				return lease, nil
-			}
-
-			// Without the pool nothing closes connections when the password
-			// changes, so the status just read is the one to go by.
-			statuses.seed(accountID, account.CredentialStatus)
-			done, err := statuses.start(user.ID, cfg)
+			lease, err := imapPool.Lease(ctx, user.ID, cfg)
 			if err != nil {
 				return nil, err
 			}
-			sess := &imap.Session{Logger: logger}
-			err = sess.Connect(ctx, cfg)
-			if err == nil || ctx.Err() == nil {
-				done(err)
-			}
-			if err != nil {
-				return nil, err
-			}
-			return sess, nil
+			return lease, nil
 		}
 		// Calendars, live over CalDAV on each account's own server. Message
 		// structures use them too, to place the invitations mail carries.
@@ -711,10 +682,7 @@ func main() {
 		}
 		openCalendars := calendarOpener(calendars, creds, calSources)
 		// Deferred previews fetch over several pooled sessions at once.
-		imapOpts := []api.ImapHandlersOption{api.WithInvitations(openCalendars)}
-		if imapPool != nil {
-			imapOpts = append(imapOpts, api.WithPreviewParallelism(api.PoolPreviewParallelism(imapPool)))
-		}
+		imapOpts := []api.ImapHandlersOption{api.WithInvitations(openCalendars), api.WithPreviewParallelism(api.PoolPreviewParallelism(imapPool))}
 		if store != nil {
 			imapOpts = append(imapOpts, api.WithAuthservID(authservFor(operatorConfig, store)))
 		}
@@ -732,8 +700,8 @@ func main() {
 		// quiet by the live hub; their junk settings.
 		bundledMailboxes := bundled.mailboxes()
 		imapOpts = append(imapOpts, api.WithBundledMailboxes(bundledMailboxes))
-		// The mail endpoints' moves are told to the live hub (set up below, when
-		// live updates are on), so mail the person puts back in a folder isn't
+		// The mail endpoints' moves are told to the live hub (set up below),
+		// so mail the person puts back in a folder isn't
 		// announced as new.
 		resolveMailEngine := func(ctx context.Context, accountID string) (imap.Engine, error) {
 			engine, err := resolveIMAPEngine(ctx, accountID)
@@ -747,13 +715,11 @@ func main() {
 		// --- Live updates ---
 		//
 		// One hub watches the folders open in browsers, on watch sessions
-		// from the pool; with the pool off the endpoint answers 404
-		// unsupported_extension.
+		// from the pool.
 		//
 		// --- Web Push ---
 		//
-		// Pushes need the hub's notifiers, so the pool, as well as push being
-		// on. The device routes are mounted either way: with push off they
+		// Pushes need the hub's notifiers. The device routes are mounted either way: with push off they
 		// say so, and a browser can still remove its device.
 		pushStore := push.NewStore(dbPool)
 		pushConfig := api.PushConfig{
@@ -764,8 +730,6 @@ func main() {
 		switch {
 		case !operatorConfig.PushEnabled():
 			logger.Info("push notifications off (push: false)")
-		case imapPool == nil:
-			logger.Info("push notifications off: they need the IMAP connection pool")
 		default:
 			keysCtx, keysCancel := context.WithTimeout(context.Background(), 10*time.Second)
 			keys, err := pushKeys(keysCtx, pushStore, keyring)
@@ -783,40 +747,28 @@ func main() {
 		mux.Handle("PUT /api/v1/push/devices", pushHandler)
 		mux.Handle("DELETE /api/v1/push/devices", pushHandler)
 
-		var liveEvents api.LiveEvents
-		if imapPool != nil {
-			liveCfg, err := live.ConfigFromEnv()
-			if err != nil {
-				logger.Warn("invalid live-update settings; using the defaults", "error", err)
-				liveCfg = live.Config{}
-			}
-			// A watch restarting after an error reads the account's current
-			// credentials; one whose account is gone ends.
-			// A notifier started for push resumes where the last one stood,
-			// and reports where it stands as it goes.
-			var resumeFor func(userID string) map[string]map[string]live.FolderPosition
-			hubOpts := []live.HubOption{live.WithResolver(liveWatchResolver(store.GetMailAccount, creds, dialFor)), live.WithMuter(muter)}
-			if pushManager != nil {
-				resumeFor = pushManager.ResumeFor
-				hubOpts = append(hubOpts, live.WithNotifyProgress(pushManager.Progress))
-			}
-			hubOpts = append(hubOpts, quietBundledFolders(bundledMailboxes, store.GetMailAccount)...)
-			hubOpts = append(hubOpts, live.WithNotifySource(notifySource(authService, store, creds, dialFor, resumeFor)))
-			hub = live.NewHub(liveCfg, imapPool, logger, hubOpts...)
-			liveEvents = hub
-			closer.hub = hub
-			if pushManager != nil {
-				pushManager.Start(context.Background(), hub)
-			}
+		// A watch restarting after an error reads the account's current
+		// credentials; one whose account is gone ends.
+		// A notifier started for push resumes where the last one stood,
+		// and reports where it stands as it goes.
+		var resumeFor func(userID string) map[string]map[string]live.FolderPosition
+		hubOpts := []live.HubOption{live.WithResolver(liveWatchResolver(store.GetMailAccount, creds, dialFor)), live.WithMuter(muter)}
+		if pushManager != nil {
+			resumeFor = pushManager.ResumeFor
+			hubOpts = append(hubOpts, live.WithNotifyProgress(pushManager.Progress))
+		}
+		hubOpts = append(hubOpts, quietBundledFolders(bundledMailboxes, store.GetMailAccount)...)
+		hubOpts = append(hubOpts, live.WithNotifySource(notifySource(authService, store, creds, dialFor, resumeFor)))
+		hub = live.NewHub(live.Config{}, imapPool, logger, hubOpts...)
+		closer.hub = hub
+		if pushManager != nil {
+			pushManager.Start(context.Background(), hub)
 		}
 		resolveLiveConfig := func(ctx context.Context, accountID string) (string, imap.SessionConfig, error) {
-			user, account, cfg, err := resolveIMAPConfig(ctx, accountID, true)
-			if err == nil && account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-				return "", imap.SessionConfig{}, errStoredPasswordRefused
-			}
+			user, cfg, err := resolveIMAPConfig(ctx, accountID, true)
 			return user.ID, cfg, err
 		}
-		mux.Handle("GET /api/v1/accounts/{accountID}/events", requireAuth(api.NewEventsHandler(liveEvents, resolveLiveConfig)))
+		mux.Handle("GET /api/v1/accounts/{accountID}/events", requireAuth(api.NewEventsHandler(hub, resolveLiveConfig)))
 
 		// Junk settings, on the bundled server only.
 		junkHandler := requireAuth(api.NewJunkHandlers(bundledMailboxes))
@@ -825,11 +777,7 @@ func main() {
 
 		// New mail across every account of the user: per user, so the
 		// access token alone, like the preferences.
-		var notificationEvents api.NotificationEvents
-		if hub != nil {
-			notificationEvents = hub
-		}
-		mux.Handle("GET /api/v1/notifications/events", api.RequireAccessToken(tokens, accessCheck)(api.NewNotificationsHandler(notificationEvents)))
+		mux.Handle("GET /api/v1/notifications/events", api.RequireAccessToken(tokens, accessCheck)(api.NewNotificationsHandler(hub)))
 
 		// One AccountLocks shared by the draft
 		// endpoints and the send endpoint's draft removal, so a send and a
@@ -858,45 +806,38 @@ func main() {
 		// Messages wait in the account's Scheduled folder and the scheduler
 		// sends them with nobody signed in, on sessions from the pool. It
 		// starts after the hub and stops before it.
-		if imapPool != nil {
-			var notifier schedule.Notifier
-			if pushManager != nil {
-				notifier = pushManager
-			}
-			scheduleStore := schedule.NewStore(dbPool)
-			accounts := scheduleAccounts{getAccount: store.GetMailAccount, creds: creds, dialFor: dialFor, pool: imapPool}
-			var scheduleOpts []schedule.Option
-			if idTokens != nil {
-				// Mailboxes on the bundled mox: mox holds their scheduled mail.
-				scheduleOpts = append(scheduleOpts, schedule.WithHold(idTokens, func(ctx context.Context, userID, accountID string) (bool, error) {
-					account, err := store.GetMailAccount(ctx, userID, accountID)
-					if err != nil {
-						return false, err
-					}
-					return creds.signsInWithTokens(account), nil
-				}))
-			}
-			scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger, scheduleOpts...)
-			scheduler.Start(context.Background())
-			scheduledHandler := requireAuth(api.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
-			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
-			mux.Handle("GET /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
-			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/send", scheduledHandler)
-			mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel", scheduledHandler)
-		} else {
-			logger.Info("scheduled send off: it needs the IMAP connection pool")
+		var notifier schedule.Notifier
+		if pushManager != nil {
+			notifier = pushManager
 		}
+		scheduleStore := schedule.NewStore(dbPool)
+		accounts := scheduleAccounts{getAccount: store.GetMailAccount, creds: creds, dialFor: dialFor, pool: imapPool}
+		var scheduleOpts []schedule.Option
+		if idTokens != nil {
+			// Mailboxes on the bundled mox: mox holds their scheduled mail.
+			scheduleOpts = append(scheduleOpts, schedule.WithHold(idTokens, func(ctx context.Context, userID, accountID string) (bool, error) {
+				account, err := store.GetMailAccount(ctx, userID, accountID)
+				if err != nil {
+					return false, err
+				}
+				return creds.signsInWithTokens(account), nil
+			}))
+		}
+		scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger, scheduleOpts...)
+		scheduler.Start(context.Background())
+		scheduledHandler := requireAuth(api.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
+		mux.Handle("POST /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
+		mux.Handle("GET /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
+		mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/send", scheduledHandler)
+		mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel", scheduledHandler)
 
 		// --- Data moved to the bundled mox ---
 		//
-		// Waiting scheduled messages and trusted senders kept here before mox
-		// could keep them are handed to it, for everyone, in the background.
+		// Waiting scheduled messages, trusted senders and contacts kept here
+		// before mox could keep them are handed to it, for everyone, in the
+		// background.
 		if idTokens != nil {
-			var held datamove.Scheduled
-			if scheduler != nil {
-				held = scheduler
-			}
-			dataMove = datamove.New(dataMoves, held, trustedSenders, logger)
+			dataMove = datamove.New(dataMoves, scheduler, trustedSenders, contactsOnMox, logger)
 			go dataMove.Run(jobs)
 		}
 
@@ -1116,13 +1057,11 @@ func main() {
 
 	// Then the IMAP pool (LOGOUT on idle sessions; leased ones close as
 	// they come back), then the database. Both always run before exiting.
-	if imapPool != nil {
-		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		if err := imapPool.Close(closeCtx); err != nil {
-			logger.Warn("closing IMAP connections timed out", "error", err)
-		}
-		closeCancel()
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := imapPool.Close(closeCtx); err != nil {
+		logger.Warn("closing IMAP connections timed out", "error", err)
 	}
+	closeCancel()
 	if sievePool != nil {
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		if err := sievePool.Close(closeCtx); err != nil {

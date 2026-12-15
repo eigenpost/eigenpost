@@ -9,7 +9,16 @@
     <script src="/brand.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The wait before the app's first screen, drawn as spinner.tsx's PageSpinner draws it, which
+           takes over from it. Hidden until the styles say otherwise (after their delay). -->
+      <div class="flex h-app items-center justify-center">
+        <svg data-slot="spinner" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="size-6 shrink-0 text-muted-foreground" style="opacity: 0">
+          <circle cx="12" cy="12" r="9" opacity="0.2" />
+          <path d="M12 3a9 9 0 0 1 9 9" />
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

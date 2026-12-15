@@ -41,19 +41,21 @@ func (f *fakeNotifications) user() string {
 
 // notificationsBehindToken is the handler behind the access token
 // middleware, with heartbeat as its heartbeat, and a token for user-1 that
-// lasts for ttl.
-func notificationsBehindToken(t *testing.T, events NotificationEvents, heartbeat, ttl time.Duration) (http.Handler, string) {
+// lasts an hour. ahead moves the handler's clock: an hour ahead, the token
+// has just expired for the stream, though not for the middleware.
+func notificationsBehindToken(t *testing.T, events NotificationEvents, heartbeat, ahead time.Duration) (http.Handler, string) {
 	t.Helper()
 	enc, err := auth.NewTokenSigner(middlewareTestKey(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(ttl)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := NewNotificationsHandler(events).(*notificationsHandler)
 	h.heartbeat = heartbeat
+	h.now = func() time.Time { return time.Now().Add(ahead) }
 	return RequireAccessToken(enc, AccessCheck{})(h), token
 }
 
@@ -96,7 +98,6 @@ func TestNotifications_Refused(t *testing.T) {
 	}{
 		{"no token", RequireAccessToken(enc, AccessCheck{})(NewNotificationsHandler(fake)), http.StatusUnauthorized, ""},
 		{"no user", NewNotificationsHandler(fake), http.StatusUnauthorized, "unauthenticated"},
-		{"live updates off", NewNotificationsHandler(nil), http.StatusNotFound, "unsupported_extension"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -115,7 +116,7 @@ func TestNotifications_Refused(t *testing.T) {
 func TestNotifications_StreamsEvents(t *testing.T) {
 	t.Parallel()
 	fake := newFakeNotifications()
-	h, token := notificationsBehindToken(t, fake, time.Hour, time.Hour)
+	h, token := notificationsBehindToken(t, fake, time.Hour, 0)
 	resp, r := openNotifications(t, h, token)
 
 	for k, want := range map[string]string{"Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no"} {
@@ -155,7 +156,7 @@ func TestNotifications_StreamsEvents(t *testing.T) {
 func TestNotifications_EndsWithOff(t *testing.T) {
 	t.Parallel()
 	fake := newFakeNotifications()
-	h, token := notificationsBehindToken(t, fake, time.Hour, time.Hour)
+	h, token := notificationsBehindToken(t, fake, time.Hour, 0)
 	_, r := openNotifications(t, h, token)
 
 	fake.events <- live.Event{Type: live.EventOff, Data: live.OffData{}}
@@ -174,7 +175,7 @@ func TestNotifications_EndsWithOff(t *testing.T) {
 
 func TestNotifications_Heartbeat(t *testing.T) {
 	t.Parallel()
-	h, token := notificationsBehindToken(t, newFakeNotifications(), 20*time.Millisecond, time.Hour)
+	h, token := notificationsBehindToken(t, newFakeNotifications(), 20*time.Millisecond, 0)
 	_, r := openNotifications(t, h, token)
 	if got := readBlock(t, r); got != ": heartbeat\n" {
 		t.Fatalf("block = %q, want a heartbeat", got)
@@ -183,7 +184,7 @@ func TestNotifications_Heartbeat(t *testing.T) {
 
 func TestNotifications_TokenExpiry(t *testing.T) {
 	t.Parallel()
-	h, token := notificationsBehindToken(t, newFakeNotifications(), time.Hour, 1500*time.Millisecond)
+	h, token := notificationsBehindToken(t, newFakeNotifications(), time.Hour, time.Hour)
 	_, r := openNotifications(t, h, token)
 	if got := readBlock(t, r); got != "event: token-expired\ndata: {}\n" {
 		t.Fatalf("block at token expiry = %q, want token-expired", got)

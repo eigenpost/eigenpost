@@ -351,8 +351,6 @@ func luminance(colour string) float64 {
 
 // loadBrandFiles reads each brand's logo and icon, relative to dir, so a bad file stops the start.
 func (c *Config) loadBrandFiles(dir string) error {
-	c.brandLogos = make(map[string]*brandLogo)
-	c.brandIcons = make(map[string]*brandIcon)
 	resolve := func(path string) string {
 		if filepath.IsAbs(path) {
 			return path
@@ -370,7 +368,6 @@ func (c *Config) loadBrandFiles(dir string) error {
 			}
 			hash := contentHash(b.logo.data)
 			b.LogoURL = "/brand/logo/" + hash
-			c.brandLogos[hash] = b.logo
 		}
 		if b.icon != nil {
 			if err := b.icon.read(resolve(b.icon.path)); err != nil {
@@ -379,7 +376,6 @@ func (c *Config) loadBrandFiles(dir string) error {
 			hash := contentHash(b.icon.data)
 			b.icon.url = "/brand/icon/" + hash
 			b.IconHref = b.icon.url
-			c.brandIcons[hash] = b.icon
 		}
 		// The operator file sets no mark; the icon or logo stands in.
 		b.setMark("", "")
@@ -500,28 +496,6 @@ func logoType(path string, data []byte) string {
 	return ""
 }
 
-// BrandFor returns the brand of a mail domain, nil for none.
-func (c *Config) BrandFor(domain string) *Brand {
-	if s, ok := c.ServerFor(domain); ok {
-		return s.Brand
-	}
-	return nil
-}
-
-// BrandForHost returns the brand of the entry whose webmail address is at host, nil for none.
-func (c *Config) BrandForHost(host string) *Brand {
-	host = strings.ToLower(host)
-	for _, e := range c.servers {
-		if e.server.Brand == nil {
-			continue
-		}
-		if _, h, ok := strings.Cut(e.server.Webmail, "://"); ok && h == host {
-			return e.server.Brand
-		}
-	}
-	return nil
-}
-
 // FileBrand is a `servers` entry's brand with what it is given to: the
 // entry's webmail host and its domains, as written (a pattern may hold '*').
 // It is only read to copy it into the admin app.
@@ -560,27 +534,6 @@ func (c *Config) FileBrands() []FileBrand {
 		out = append(out, fb)
 	}
 	return out
-}
-
-// BrandLogo returns a logo's bytes and type by its content hash.
-func (c *Config) BrandLogo(hash string) (data []byte, contentType string, ok bool) {
-	logo, ok := c.brandLogos[hash]
-	if !ok {
-		return nil, "", false
-	}
-	return logo.data, logo.contentType, true
-}
-
-// BrandFavicon returns a favicon by its content hash; the operator file sets none.
-func (c *Config) BrandFavicon(string) ([]byte, string, bool) { return nil, "", false }
-
-// BrandIcon returns a brand's app icon, a PNG, by its content hash.
-func (c *Config) BrandIcon(hash string) ([]byte, bool) {
-	icon, ok := c.brandIcons[hash]
-	if !ok {
-		return nil, false
-	}
-	return icon.data, true
 }
 
 // DashboardFields are what an administrator sets for a brand in the dashboard.

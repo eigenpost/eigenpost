@@ -235,9 +235,6 @@ func TestEvents_Errors(t *testing.T) {
 		return rec
 	}
 
-	if rec := get(NewEventsHandler(nil, staticLiveResolver), "?folder=INBOX"); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "unsupported_extension") {
-		t.Errorf("live updates off: %d %s, want 404 unsupported_extension", rec.Code, rec.Body.String())
-	}
 	if rec := get(NewEventsHandler(newFakeLiveEvents(), staticLiveResolver), ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("no folder: %d, want 400", rec.Code)
 	}
@@ -264,12 +261,15 @@ func TestEvents_TokenExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(1500 * time.Millisecond)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	fake := newFakeLiveEvents()
-	h := RequireAccessToken(enc, AccessCheck{})(NewEventsHandler(fake, staticLiveResolver, WithHeartbeat(time.Hour)))
+	events := NewEventsHandler(fake, staticLiveResolver, WithHeartbeat(time.Hour)).(*eventsHandler)
+	// An hour on for the stream: the token has just expired there, not for the middleware.
+	events.now = func() time.Time { return time.Now().Add(time.Hour) }
+	h := RequireAccessToken(enc, AccessCheck{})(events)
 	_, r, _ := openStream(t, h, http.Header{"Authorization": {"Bearer " + token}})
 	readPreamble(t, r, true)
 	if got := readBlock(t, r); got != "event: token-expired\ndata: {}\n" {

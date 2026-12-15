@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from '@eigenpost/ui/components/alert-dialog'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Checkbox } from '@eigenpost/ui/components/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Input } from '@eigenpost/ui/components/input'
@@ -564,6 +565,7 @@ function AssistantDialog({
               </Button>
               <UnavailableIf reason={offlineReason}>
                 <Button type="submit" form={`${id}-form`} disabled={pending} focusableWhenDisabled>
+                  {pending && <Spinner data-icon="inline-start" />}
                   {pending
                     ? t('settings.shared.saving')
                     : connection === null

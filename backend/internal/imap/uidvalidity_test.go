@@ -90,6 +90,7 @@ func TestSession_BodyFetchSelectRecordsUIDValidity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchBodyPart(Archive, 1) error = %v", err)
 	}
+	defer rc.Close() // a failed read must not leave the session locked for s.Close
 	if _, err := io.ReadAll(rc); err != nil {
 		t.Fatalf("reading the body: %v", err)
 	}

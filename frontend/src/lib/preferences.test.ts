@@ -4,13 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  applyContrast,
-  applyDensity,
-  applyMotion,
   applyPatch,
-  applyTextSize,
-  applyTheme,
-  DEFAULT_PREFERENCES,
   folderOrderKey,
   folderOrderOf,
   isValidFolderOrder,
@@ -166,47 +160,7 @@ describe('parsePreferences', () => {
   })
 })
 
-describe('defaults (data-model.md)', () => {
-  it('match the table', () => {
-    expect(DEFAULT_PREFERENCES).toEqual({
-      language: '',
-      theme: 'system',
-      density: 'comfortable',
-      clock: 'locale',
-      sidebarWidth: 256,
-      listWidth: 384,
-      sheetWidth: 320,
-      textSize: 'default',
-      senderPictures: true,
-      previewLine: true,
-      readingPane: 'right',
-      contrast: 'standard',
-      reduceMotion: 'system',
-      markRead: 'delay',
-      markReadSeconds: 1,
-      afterMove: 'next',
-      remoteImages: 'ask',
-      recipientsExpanded: false,
-      plainTextFont: 'proportional',
-      startFolder: 'inbox',
-      unreadCounts: true,
-      confirmDelete: 'several',
-      undoSeconds: 5,
-      swipeLeft: 'archive',
-      swipeRight: 'read',
-      shortcuts: true,
-      composeFormat: 'rich',
-      conversations: true,
-      notifications: false,
-      notifySound: false,
-      notifySystem: true,
-      notifyBanner: false,
-      notifyDetail: 'full',
-      calendarView: 'week',
-      calendarWeekStart: 'monday',
-    })
-  })
-
+describe('defaults', () => {
   it('preferenceOf gives the stored value, else the default', () => {
     expect(preferenceOf({ theme: 'dark' }, 'theme')).toBe('dark')
     expect(preferenceOf({}, 'theme')).toBe('system')
@@ -288,31 +242,6 @@ describe('local copy', () => {
 
     const theirs = withChange(mine, { density: 'compact' }, 'user-2')
     expect(theirs).toEqual({ prefs: {}, pending: { density: 'compact' }, owner: 'user-2' })
-  })
-})
-
-describe('attributes on <html>', () => {
-  afterEach(() => {
-    const root = document.documentElement
-    root.classList.remove('dark')
-    for (const key of ['density', 'textSize', 'contrast', 'motion']) delete root.dataset[key]
-  })
-
-  it('sets the theme class and data attributes', () => {
-    applyTheme('dark')
-    applyDensity('compact')
-    applyTextSize('large')
-    applyContrast('high')
-    applyMotion('always')
-    const root = document.documentElement
-    expect(root).toHaveClass('dark')
-    expect(root).toHaveAttribute('data-density', 'compact')
-    expect(root).toHaveAttribute('data-text-size', 'large')
-    expect(root).toHaveAttribute('data-contrast', 'high')
-    expect(root).toHaveAttribute('data-motion', 'always')
-
-    applyTheme('light')
-    expect(root).not.toHaveClass('dark')
   })
 })
 

@@ -9,27 +9,15 @@ The operator file is YAML, named by `EIGENPOST_CONFIG`. It is read once at start
 stops start-up with the error and its line. Eigenpost makes no mail server call at start-up. Secrets never go in it; they
 come from the environment.
 
-## Sign-in lists
+## Who may sign in
 
-```yaml
-signin:
-  allow: ["example.com", "*.example.net", "alice@example.org"]   # empty or absent = open
-  block: ["bob@example.com"]                                       # always wins
-addAccount:
-  allow: []                                                        # empty = any mailbox
-  block: ["biz.example"]
-```
-
-`signin` decides who may sign in; `addAccount` which mailboxes a signed-in person may add. One matcher serves both. A
-refused sign-in is `401 invalid_credentials`, a refused add `403 account_not_allowed`, and a user the lists refuse
-later is signed out on their next request ([accounts.md](accounts.md#refused-users)).
-
-With a `bundled` block, every domain the bundled server serves is allowed for `signin` and `addAccount` as if
-listed in `allow`; a `block` entry still refuses it.
+Who may sign in and which mailboxes may be added are the stored [access rules](access.md), set on the admin app's
+Access page. The `signin`, `addAccount` and `externalAccounts` keys of earlier files are no longer read: a file that
+still holds them starts, and each is logged once as ignored.
 
 ### Test vectors: address patterns
 
-Backend tests run these (one matcher for both lists). Address is trimmed and lower-cased first.
+Backend tests run these (the access rules' patterns). Address is trimmed and lower-cased first.
 
 | Pattern | Address | Match |
 |---|---|---|
@@ -45,14 +33,6 @@ Backend tests run these (one matcher for both lists). Address is trimmed and low
 | `alice@example.org` | `alice@example.org` | yes |
 | `alice@example.org` | `alice2@example.org` | no |
 | `*` | `anyone@example.net` | yes |
-
-| allow | block | Address | Allowed |
-|---|---|---|---|
-| (empty) | (empty) | `alice@example.com` | yes |
-| `example.com` | `bob@example.com` | `bob@example.com` | no |
-| `example.com` | (empty) | `carol@example.org` | no |
-| `*` | `*` | `alice@example.com` | no |
-| (empty) | `biz.example` | `dave@biz.example` | no |
 
 ## Servers and discovery
 
@@ -94,6 +74,7 @@ bundled:
   admin: "http://mail.example.com:1080/admin/"   # mox's admin interface, on the private network only
   adminPasswordFile: mox-admin-password          # beside the operator file, or an absolute path
   calendars: "http://mail.example.com:1080/dav/cal/"  # optional: its CalDAV listener; default: admin's origin + /dav/cal/
+  contacts: "http://mail.example.com:1080/dav/card/"  # optional: its CardDAV listener; default: admin's origin + /dav/card/
   identity: {url: "https://mail.example.com:1443/identity/", clientId: "eigenpost-webmail"}  # optional: sign in with tokens
 ```
 
@@ -114,25 +95,9 @@ before `identity` was set trades it once at its next use, and the stored passwor
 `identity`, bundled mailboxes keep the stored password as before. `url` is checked like `admin` (its host is
 trusted like `imap`'s); `clientId` is `[a-z0-9-]{1,64}`.
 
-A domain added in the dashboard signs in at once: routing and the sign-in lists both read the bundled server's
+A domain added in the dashboard signs in at once: routing and the access rules' `own` both read the bundled server's
 domain list. `EIGENPOST_BOOTSTRAP_ADMIN_EMAIL` is made an administrator at its first sign-in, so a fresh install
 needs no restart.
-
-### Test vectors: bundled domains in the sign-in lists
-
-`signin.allow` is `example.com`; the bundled server serves `example.org`. `addAccount` follows the same rules with
-its own lists.
-
-| Address | Block entry | Sign-in |
-|---|---|---|
-| alice@example.org | none | allowed |
-| Alice@Example.ORG | none | allowed |
-| alice@sub.example.org | none | refused |
-| alice@example.net | none | refused |
-| bob@example.org | `bob@example.org` | refused |
-| alice@example.org | `bob@example.org` | allowed |
-| alice@example.org | `example.org` | refused |
-| alice@example.org | no `bundled` block | refused |
 
 ### The admin app
 
@@ -248,8 +213,10 @@ turnstile:                     # optional; off when absent
 ```
 
 The widget's secret key comes from the environment, `EIGENPOST_TURNSTILE_SECRET`; a site key without it, or a secret
-without a site key, stops the server at start. With both, sign-in and the forgotten-password form need a Turnstile
-token ([accounts.md](accounts.md#human-check)), and the page policy adds `https://challenges.cloudflare.com` to
+without a site key, stops the server at start. Administrators can set both, or turn the check off, in the admin app
+([`humanCheck`](setup-and-settings.md#settings-administrators)); what they store wins over the file and the
+environment, without a restart. With both, sign-in and the forgotten-password form need a Turnstile
+token ([accounts.md](accounts.md#human-check)), and the page policy (decided on each request) adds `https://challenges.cloudflare.com` to
 `script-src` and `frame-src`. Without them the policy is unchanged. The widget's hostnames in the Cloudflare
 dashboard must include every webmail and admin host.
 

@@ -19,6 +19,8 @@ type fakes struct {
 	waiting map[string]map[string]int // by user, then account: messages waiting
 	trusted map[string]int            // by user: addresses in the store
 	moved   map[string]int            // by user: trusted senders moved
+	cards   map[string]int            // by user: contacts kept here
+	carded  map[string]int            // by user: contacts moved
 	onMox   map[string]bool
 	down    map[string]bool
 	calls   int
@@ -29,6 +31,8 @@ func newFakes() *fakes {
 		waiting: map[string]map[string]int{"alice": {"a1": 2, "a2": 1}, "bob": {"b1": 1}, "carol": {"c1": 1}},
 		trusted: map[string]int{"alice": 3, "bob": 2, "carol": 1},
 		moved:   map[string]int{},
+		cards:   map[string]int{"alice": 5, "bob": 4, "carol": 2},
+		carded:  map[string]int{},
 		onMox:   map[string]bool{"alice": true, "carol": true},
 		down:    map[string]bool{"carol": true},
 	}
@@ -101,6 +105,20 @@ func (f *fakes) MoveTrustedSenders(_ context.Context, userID string) (int, bool,
 	return f.trusted[userID], true, nil
 }
 
+func (f *fakes) MoveContacts(_ context.Context, userID string) (int, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if _, done := f.carded[userID]; done || !f.onMox[userID] {
+		return 0, false, nil
+	}
+	if f.down[userID] {
+		return 0, false, errors.New("tokens can't be renewed")
+	}
+	f.carded[userID] = f.cards[userID]
+	return f.cards[userID], true, nil
+}
+
 func (f *fakes) state() (alice, carol int, aliceMoved, carolMoved bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -113,7 +131,7 @@ func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)
 
 func TestJob_MovesThoseOnMoxAndSkipsTheUnreachable(t *testing.T) {
 	f := newFakes()
-	j := New(f, f, f, quiet())
+	j := New(f, f, f, f, quiet())
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -125,6 +143,11 @@ func TestJob_MovesThoseOnMoxAndSkipsTheUnreachable(t *testing.T) {
 	if carol != 1 || carolMoved {
 		t.Fatalf("carol: %d waiting, trusted moved %v; want her skipped", carol, carolMoved)
 	}
+	f.mu.Lock()
+	if len(f.carded) != 1 || f.carded["alice"] != 5 {
+		t.Errorf("contacts moved %v, want alice's 5 only", f.carded)
+	}
+	f.mu.Unlock()
 
 	// Her next sign-in, with fresh tokens, moves her.
 	f.mu.Lock()
@@ -146,7 +169,7 @@ func TestJob_MovesThoseOnMoxAndSkipsTheUnreachable(t *testing.T) {
 func TestJob_SecondRunChangesNothing(t *testing.T) {
 	f := newFakes()
 	f.down = map[string]bool{}
-	j := New(f, f, f, quiet())
+	j := New(f, f, f, f, quiet())
 	j.Run(context.Background())
 	before := len(f.moved)
 
@@ -155,6 +178,9 @@ func TestJob_SecondRunChangesNothing(t *testing.T) {
 	if len(f.moved) != before {
 		t.Fatalf("moved %d people, then %d", before, len(f.moved))
 	}
+	if _, ok := f.carded["bob"]; ok {
+		t.Fatal("bob's contacts were moved")
+	}
 	if f.waiting["bob"]["b1"] != 1 {
 		t.Fatal("bob's waiting message was touched")
 	}
@@ -162,7 +188,7 @@ func TestJob_SecondRunChangesNothing(t *testing.T) {
 
 func TestJob_SignedInBeforeRunDoesNothing(t *testing.T) {
 	f := newFakes()
-	New(f, f, f, quiet()).SignedIn("alice")
+	New(f, f, f, f, quiet()).SignedIn("alice")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.calls != 0 {

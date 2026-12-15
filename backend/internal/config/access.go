@@ -20,6 +20,13 @@ const (
 	accessServicePrefix = "service:"
 )
 
+// ExternalServices names the outside mail services, in the order the admin
+// app and the API list them.
+var ExternalServices = []string{"google", "microsoft", "yahoo", "icloud", "fastmail", "zoho", "aol", "gmx"}
+
+// IsExternalService reports whether name is one of ExternalServices.
+func IsExternalService(name string) bool { return slices.Contains(ExternalServices, name) }
+
 type accessKind int
 
 const (
@@ -305,80 +312,27 @@ func (c *Config) AccessBlocklist() AccessRules {
 	return AccessRules{}
 }
 
-// AccessRules are the rules in force: the admin app's, else those read from
-// the older lists and outside services' rules, which the settings store keeps
-// as the admin app's once the database is up. "own" stands only with a
-// bundled server.
+// AccessRules are the rules in force: the admin app's, else the built-in
+// rules, each use on. "own" stands only with a bundled server.
 func (c *Config) AccessRules() AccessRules {
-	if c == nil {
-		var out AccessRules
-		for _, name := range ExternalServices {
-			out = append(out, builtIn(accessService, name))
+	bundled := false
+	if c != nil {
+		_, bundled = c.Bundled()
+		if o := c.overrides(); o.Access != nil {
+			if bundled {
+				return *o.Access
+			}
+			return slices.DeleteFunc(slices.Clone(*o.Access), AccessRule.IsOwn)
 		}
-		return append(out, builtIn(accessAll, ""))
 	}
-	_, bundled := c.Bundled()
-	if o := c.overrides(); o.Access != nil {
-		if bundled {
-			return *o.Access
-		}
-		return slices.DeleteFunc(slices.Clone(*o.Access), AccessRule.IsOwn)
-	}
-	return c.olderAccessRules(bundled)
-}
-
-// OlderAccessSet reports whether the file or an older admin app set lists or
-// services' rules, which the settings store reads once into access rules.
-func (c *Config) OlderAccessSet() bool {
-	o := c.overrides()
-	return c != nil && (c.olderAccess || o.SignIn != nil || o.AddAccount != nil || o.ExternalAccounts != nil)
-}
-
-// olderAccessRules reads the older lists and services' rules, the stored
-// ones over the file's, into rules that decide as they did: "*" on for a use when its allow list admits
-// everyone and no block entry covers everyone; own as if named in both allow
-// lists; each pattern of either list once, on for a use when its allow list
-// admits everyone or names the pattern and its block list neither names it
-// nor covers everyone; each service its own rule, on only where "*" is too,
-// as an address had to pass both the lists and its service's rule.
-func (c *Config) olderAccessRules(bundled bool) AccessRules {
-	signIn, add := c.signIn, c.addAccount
-	o := c.overrides()
-	if o.SignIn != nil {
-		signIn = *o.SignIn
-	}
-	if o.AddAccount != nil {
-		add = *o.AddAccount
-	}
-	all := builtIn(accessAll, "")
-	all.SignIn, all.AddAccount = signIn.admitsAll() && !signIn.blocksAll(), add.admitsAll() && !add.blocksAll()
 	var out AccessRules
 	if bundled {
-		own := builtIn(accessOwn, "")
-		own.SignIn, own.AddAccount = !signIn.blocksAll(), !add.blocksAll()
-		out = append(out, own)
+		out = append(out, builtIn(accessOwn, ""))
 	}
 	for _, name := range ExternalServices {
-		r := builtIn(accessService, name)
-		s := c.externalService(name)
-		r.SignIn, r.AddAccount = s.SignIn && all.SignIn, s.AddAccount && all.AddAccount
-		out = append(out, r)
+		out = append(out, builtIn(accessService, name))
 	}
-	seen := map[string]bool{}
-	for _, list := range [][]Pattern{signIn.allow, signIn.block, add.allow, add.block} {
-		for _, p := range list {
-			// An entry covering everyone is what "*" says.
-			if p.matchesAll() || seen[p.text] {
-				continue
-			}
-			seen[p.text] = true
-			out = append(out, AccessRule{
-				Match: p.text, kind: accessPattern, pattern: p, sent: -1,
-				SignIn: signIn.listsOn(p), AddAccount: add.listsOn(p),
-			})
-		}
-	}
-	return append(out, all)
+	return append(out, builtIn(accessAll, ""))
 }
 
 // SignInDomainAllowed reports whether the rules let some address at domain
@@ -412,23 +366,6 @@ func (c *Config) SignInDomainAllowed(domain string, served bool) bool {
 	return rules[best].SignIn || slices.ContainsFunc(rules, func(r AccessRule) bool {
 		return r.kind == accessPattern && r.SignIn && r.Level() <= 2 && r.pattern.matchDomain(d)
 	})
-}
-
-// admitsAll reports whether the allow list lets anyone in: it is empty, or
-// an entry covers everyone.
-func (l AccessList) admitsAll() bool {
-	return len(l.allow) == 0 || slices.ContainsFunc(l.allow, Pattern.matchesAll)
-}
-
-// blocksAll reports whether a block entry covers everyone.
-func (l AccessList) blocksAll() bool { return slices.ContainsFunc(l.block, Pattern.matchesAll) }
-
-// listsOn reports whether the lists let in what p names: the allow list
-// admits everyone or names p, and the block list neither names it nor covers
-// everyone.
-func (l AccessList) listsOn(p Pattern) bool {
-	named := func(q Pattern) bool { return q.text == p.text }
-	return (l.admitsAll() || slices.ContainsFunc(l.allow, named)) && !slices.ContainsFunc(l.block, named) && !l.blocksAll()
 }
 
 // AccessDomain is one domain's own lists, for the people who sign in with

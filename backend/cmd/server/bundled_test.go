@@ -38,51 +38,14 @@ func bundledWith(t *testing.T, yaml string) (*config.Config, *discovery.Resolver
 	return cfg, resolver
 }
 
-// Read from the older lists, a domain the bundled server serves signs in and
-// can be added without being in the allow lists; a block entry still refuses
-// it.
-func TestOlderListsAllowBundledDomains(t *testing.T) {
-	for _, tc := range []struct {
-		name, yaml, address string
-		signIn, addAccount  bool
-	}{
-		{"bundled domain", "signin: {allow: [example.com]}\naddAccount: {allow: [example.com]}\n" + testBundled, "alice@example.org", true, true},
-		{"case doesn't matter", "signin: {allow: [example.com]}\n" + testBundled, "Alice@Example.ORG", true, true},
-		{"allowed domain", "signin: {allow: [example.com]}\naddAccount: {allow: [example.com]}\n" + testBundled, "alice@example.com", true, true},
-		{"another domain", "signin: {allow: [example.com]}\naddAccount: {allow: [example.com]}\n" + testBundled, "alice@example.net", false, false},
-		{"a subdomain isn't served", "signin: {allow: [example.com]}\naddAccount: {allow: [example.com]}\n" + testBundled, "alice@sub.example.org", false, false},
-		{"mailbox blocked", "signin: {allow: [example.com], block: [bob@example.org]}\naddAccount: {allow: [example.com], block: [bob@example.org]}\n" + testBundled, "bob@example.org", false, false},
-		{"another mailbox there", "signin: {allow: [example.com], block: [bob@example.org]}\n" + testBundled, "alice@example.org", true, true},
-		{"domain blocked", "signin: {allow: [example.com], block: [example.org]}\naddAccount: {block: [example.org]}\n" + testBundled, "alice@example.org", false, false},
-		{"no bundled block", "signin: {allow: [example.com]}\naddAccount: {allow: [example.com]}\n", "alice@example.org", false, false},
-		{"not an address", "signin: {allow: [example.com]}\n" + testBundled, "alice", false, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg, resolver := bundledWith(t, tc.yaml)
-			rules := accessRules(cfg, resolver, nil)
-			if got := rules.SignIn(context.Background(), tc.address, ""); got != tc.signIn {
-				t.Errorf("SignIn(%q) = %v, want %v", tc.address, got, tc.signIn)
-			}
-			if got, _ := rules.MayAdd(context.Background(), "", tc.address, ""); got != tc.addAccount {
-				t.Errorf("MayAdd(%q) = %v, want %v", tc.address, got, tc.addAccount)
-			}
-		})
-	}
-}
-
 func TestInvitationDomainsOfferBundledDomains(t *testing.T) {
-	cfg, resolver := bundledWith(t, "signin: {allow: [example.com]}\n"+testBundled)
+	cfg, resolver := bundledWith(t, testBundled)
 	if got := invitationDomains(cfg, resolver)(); len(got) != 1 || got[0] != "example.org" {
 		t.Errorf("offered %v, want the bundled example.org", got)
 	}
-	cfg, resolver = bundledWith(t, "signin: {allow: [example.com], block: [example.org]}\n"+testBundled)
-	if got := invitationDomains(cfg, resolver)(); len(got) != 0 {
-		t.Errorf("offered %v for a blocked domain", got)
-	}
 }
 
-// Stored rules alone decide which bundled domains get invitations: the file's
-// older lists are ignored.
+// Stored rules decide which bundled domains get invitations.
 func TestInvitationDomainsFollowStoredRules(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -99,8 +62,7 @@ func TestInvitationDomainsFollowStoredRules(t *testing.T) {
 		{"own on", []config.AccessRuleInput{{Match: "own", SignIn: true}, {Match: "*"}}, nil, "example.org"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// The file's lists would block the domain.
-			cfg, resolver := bundledWith(t, "signin: {allow: [example.com], block: [example.org]}\n"+testBundled)
+			cfg, resolver := bundledWith(t, testBundled)
 			rules, err := config.NewAccessRules(tc.rules, true)
 			if err != nil {
 				t.Fatal(err)

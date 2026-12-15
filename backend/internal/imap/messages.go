@@ -52,7 +52,7 @@ func (s *Session) ListMessages(ctx context.Context, folder string, window FetchW
 	}
 	selectData, uidValidity, err := s.selectFolderValidity(ctx, folder)
 	if err != nil {
-		if !isCtxErr(err) {
+		if !IsCtxErr(err) {
 			s.logger().Error("imap: list messages: select failed", "accountID", s.AccountID, "folder", folder, "error", err)
 		}
 		return nil, 0, fmt.Errorf("imap: list messages: select %q: %w", folder, err)
@@ -89,7 +89,7 @@ func (s *Session) FetchMessagesByUID(ctx context.Context, folder string, uids []
 	}
 	_, uidValidity, err := s.selectFolderValidity(ctx, folder)
 	if err != nil {
-		if !isCtxErr(err) {
+		if !IsCtxErr(err) {
 			s.logger().Error("imap: fetch messages by uid: select failed", "accountID", s.AccountID, "folder", folder, "error", err)
 		}
 		return nil, 0, fmt.Errorf("imap: fetch messages by uid: select %q: %w", folder, err)
@@ -149,7 +149,7 @@ func (s *Session) listMessages(ctx context.Context, folder string, selectData *i
 		if err != nil {
 			// A server that stopped answering won't answer the fallback
 			// either: report it rather than wait out another timeout.
-			if isCtxErr(err) || errors.Is(err, errCommandTimeout) {
+			if IsCtxErr(err) || errors.Is(err, errCommandTimeout) {
 				s.logger().Info("imap: list messages: sort canceled or timed out", "accountID", s.AccountID, "folder", folder, "error", err)
 				return nil, fmt.Errorf("imap: list messages: sort %q: %w", folder, err)
 			}
@@ -163,7 +163,7 @@ func (s *Session) listMessages(ctx context.Context, folder string, selectData *i
 		if !ok {
 			start, err := s.resumeAfterMissingCursor(ctx, orderedUIDs, window)
 			if err != nil {
-				if isCtxErr(err) {
+				if IsCtxErr(err) {
 					return nil, fmt.Errorf("imap: list messages: resume %q: %w", folder, err)
 				}
 				s.logger().Error("imap: list messages: locating a missing cursor failed", "accountID", s.AccountID, "folder", folder, "error", err)
@@ -208,7 +208,7 @@ func (s *Session) listMessagesByArrival(ctx context.Context, folder string, wind
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: list messages: search canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return nil, fmt.Errorf("imap: list messages: search %q: %w", folder, err)
 		}
@@ -442,13 +442,7 @@ func (s *Session) fetchSummariesForUIDs(ctx context.Context, folder string, uids
 		return []MessageSummary{}, nil
 	}
 
-	// options MUST be computed before entering runCommand's closure below,
-	// not inside it: fetchOptionsFor -> condstoreAvailable -> Capabilities
-	// takes s.mu itself via its own runCommand call, and s.mu is not
-	// reentrant -- computing it inside the closure that already holds s.mu
-	// (via this very runCommand call) deadlocks every call, silently, with
-	// nothing ever reaching the wire (confirmed live while building this).
-	options := s.fetchOptionsFor(ctx, listMessagesFetchOptions())
+	options := listMessagesFetchOptions()
 
 	// A message the server describes in a form go-imap cannot decode is
 	// left out of the page rather than failing it.
@@ -465,7 +459,7 @@ func (s *Session) fetchSummariesForUIDs(ctx context.Context, folder string, uids
 		return buffers, err
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: list messages: fetch canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return nil, fmt.Errorf("imap: list messages: fetch %q: %w", folder, err)
 		}
@@ -553,7 +547,7 @@ func (s *Session) selectFolderValidity(ctx context.Context, folder string) (*ima
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: select folder: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return nil, 0, err
 		}

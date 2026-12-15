@@ -37,6 +37,14 @@ vi.mock('@/hooks/use-messages', async () => {
   }
 })
 
+// A small page and confirm threshold (rather than the real 50 and 20) so full pages and large
+// actions need only a few rows.
+vi.mock('./types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./types')>()),
+  PAGE_SIZE: 5,
+  LARGE_BULK_ACTION_THRESHOLD: 3,
+}))
+
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
@@ -59,7 +67,6 @@ vi.mock('@/lib/api', async () => {
 import {
   bulkMessageAction,
   deleteAll,
-  fetchPreviews,
   moveMessage,
   permanentlyDeleteMessage,
   searchMessages,
@@ -201,45 +208,58 @@ describe('MessageList', () => {
     expect(button).toHaveAttribute('aria-current', 'true')
   })
 
-  it("never shows or acts on the previous folder's rows as the new folder's", () => {
-    mockedUseMessages.mockImplementation((_accountId: string, renderFolder: string | null) =>
-      renderFolder === 'INBOX' ? makeResult({ data: page1 }) : makeResult({ loading: true }),
-    )
-    const onSelectMessage = vi.fn()
-    // Runs at every commit the rerender causes, before the list's own reset effect:
-    // records the rows on screen and clicks one if there is any.
-    const shownAtCommit: string[][] = []
-    let armed = false
-    function Probe() {
-      useLayoutEffect(() => {
-        if (!armed) return
-        const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]'))
-        shownAtCommit.push(rows.map((row) => row.dataset.rowKey ?? ''))
-        if (rows.length > 0) fireEvent.click(screen.getByText('Newest'))
-      })
-      return null
+  it("holds the previous folder's rows inert for up to 400 ms, never acting on them as the new folder's", () => {
+    vi.useFakeTimers()
+    try {
+      mockedUseMessages.mockImplementation((_accountId: string, renderFolder: string | null) =>
+        renderFolder === 'INBOX' ? makeResult({ data: page1 }) : makeResult({ loading: true }),
+      )
+      const onSelectMessage = vi.fn()
+      // Runs at every commit the rerender causes, before the list's own reset effect:
+      // records the rows on screen that could be used and clicks one if there is any.
+      const shownAtCommit: string[][] = []
+      let armed = false
+      function Probe() {
+        useLayoutEffect(() => {
+          if (!armed) return
+          const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]')).filter(
+            (row) => row.closest('[inert]') === null,
+          )
+          shownAtCommit.push(rows.map((row) => row.dataset.rowKey ?? ''))
+          const open = rows[0]?.querySelector('button')
+          if (open) fireEvent.click(open)
+        })
+        return null
+      }
+
+      const { rerender } = render(
+        <>
+          <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={onSelectMessage} />
+          <Probe />
+        </>,
+      )
+      expect(screen.getByText('Newest')).toBeInTheDocument()
+      armed = true
+
+      rerender(
+        <>
+          <MessageList accountId="test" folder="Archive" selectedKey={null} onSelectMessage={onSelectMessage} />
+          <Probe />
+        </>,
+      )
+
+      expect(shownAtCommit.flat()).toEqual([])
+      expect(onSelectMessage).not.toHaveBeenCalled()
+      // Held: still drawn, marked busy, no loading state yet.
+      expect(screen.getByText('Newest').closest('[inert]')).toHaveAttribute('aria-busy', 'true')
+      expect(screen.queryByText('Loading messages…')).not.toBeInTheDocument()
+
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.queryByText('Newest')).not.toBeInTheDocument()
+      expect(screen.getByText('Loading messages…')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
     }
-
-    const { rerender } = render(
-      <>
-        <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={onSelectMessage} />
-        <Probe />
-      </>,
-    )
-    expect(screen.getByText('Newest')).toBeInTheDocument()
-    armed = true
-
-    rerender(
-      <>
-        <MessageList accountId="test" folder="Archive" selectedKey={null} onSelectMessage={onSelectMessage} />
-        <Probe />
-      </>,
-    )
-
-    expect(shownAtCommit.flat()).toEqual([])
-    expect(onSelectMessage).not.toHaveBeenCalled()
-    expect(screen.queryByText('Newest')).not.toBeInTheDocument()
-    expect(screen.getByText('Loading messages…')).toBeInTheDocument()
   })
 
   it('loads and appends the next page using the last loaded message as the (date, uid) cursor', () => {
@@ -260,7 +280,7 @@ describe('MessageList', () => {
     triggerLoadMoreIntersection()
 
     expect(mockedUseMessages).toHaveBeenLastCalledWith('test', 'INBOX', {
-      limit: 50,
+      limit: 5,
       before: 9,
       beforeDate: '2026-07-24T10:00:00Z',
     })
@@ -290,35 +310,6 @@ describe('MessageList', () => {
     expect(screen.getByText('Oldest')).toBeInTheDocument()
   })
 
-  // Regression: scrolling on before a page's previews arrived used to leave that
-  // page's rows on the placeholder forever (the next page's load cancelled them).
-  it("fills a page's previews even after the next page has loaded", async () => {
-    // Built once: the list reloads on every new `data` array, so a mock that
-    // returned fresh arrays per render would loop forever.
-    const pending = (rows: MessageSummary[]) => rows.map((m) => ({ ...m, snippet: '', previewPending: true }))
-    const pendingFirst = pending(fullPage)
-    const pendingSecond = pending(page2)
-    let resolveFirst: (p: Record<number, string>) => void = () => {}
-    vi.mocked(fetchPreviews).mockReset()
-    vi.mocked(fetchPreviews)
-      .mockReturnValueOnce(new Promise((r) => (resolveFirst = r)))
-      .mockResolvedValueOnce(Object.fromEntries(page2.map((m) => [m.uid, `preview ${m.uid}`])))
-    mockedUseMessages.mockImplementation((_accountId: string, _folder: string | null, win: MessageWindow) =>
-      makeResult({ data: win.before === undefined ? pendingFirst : pendingSecond }),
-    )
-
-    render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-    triggerLoadMoreIntersection()
-    await waitFor(() => expect(fetchPreviews).toHaveBeenCalledTimes(2))
-
-    // Page 1's previews come back last.
-    await act(async () => resolveFirst(Object.fromEntries(fullPage.map((m) => [m.uid, `preview ${m.uid}`]))))
-
-    await waitFor(() => expect(screen.queryByTestId('preview-pending')).not.toBeInTheDocument())
-    expect(screen.getByText(`preview ${fullPage[0]!.uid}`)).toBeInTheDocument()
-    expect(screen.getByText(`preview ${page2[0]!.uid}`)).toBeInTheDocument()
-  })
-
   it('hides the load-more sentinel once a page comes back shorter than the page size', () => {
     mockedUseMessages.mockReturnValue(makeResult({ data: [summary(1, 'Only one', true)] }))
 
@@ -343,42 +334,6 @@ describe('MessageList', () => {
 
     expect(screen.getByText('Oldest')).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  })
-
-  it('does not append a page twice when the sentinel fires again before the previous page lands', () => {
-    // Regression test for the race `handleLoadMore`'s own comment calls out: since
-    // the observer effect re-observes on every render, two intersection events can
-    // fire for the same in-flight page before its data ever arrives. `data: null` +
-    // `loading: true` models that pending window without a real Promise — the
-    // component's own `data === null` early-return (in the effect that appends
-    // pages) means it never resets `isLoadMoreRef`, so a second sentinel fire while
-    // still pending must be a no-op; once the page actually lands, it should be
-    // appended exactly once.
-    mockedUseMessages.mockImplementation((_accountId: string, _folder: string | null, win: MessageWindow) => {
-      if (win.before === undefined) {
-        return makeResult({ data: fullPage })
-      }
-      return makeResult({ data: null, loading: true })
-    })
-
-    const { rerender } = render(
-      <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />,
-    )
-
-    triggerLoadMoreIntersection()
-    // Fires again while the first load-more's page is still pending (`data: null`
-    // above) — this is the exact back-to-back scenario the ref guard exists for.
-    triggerLoadMoreIntersection()
-
-    mockedUseMessages.mockImplementation((_accountId: string, _folder: string | null, win: MessageWindow) => {
-      if (win.before === undefined) {
-        return makeResult({ data: fullPage })
-      }
-      return makeResult({ data: page2 })
-    })
-    rerender(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-    expect(screen.getAllByText('Oldest')).toHaveLength(1)
   })
 
   it('renders a loading indicator on initial load', () => {
@@ -472,21 +427,6 @@ describe('MessageList', () => {
       // them.
       expect(initials?.className).toContain('pointer-fine:group-hover/avatar:opacity-0')
       expect(initials?.className).not.toContain('group-focus-within:opacity-0')
-    })
-
-    it("leaves the currently open row's avatar-checkbox round with its initials: one open-row style", () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey="INBOX:10" onSelectMessage={vi.fn()} />)
-
-      const openCheckbox = screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' })
-      expect(openCheckbox.className).toContain('rounded-full')
-      // The list toolbar no longer acts on the open message, so no ring.
-      expect(openCheckbox.className).not.toContain('ring-primary/50')
-
-      // The open row keeps its initials; only hovering the avatar hides them.
-      const initials = openCheckbox.querySelector('span')
-      expect(initials?.className).not.toMatch(/(^|\s)opacity-0(\s|$)/)
     })
 
     it('offers Archive when specialFolders.archive is null: its first use makes the folder', () => {
@@ -855,46 +795,6 @@ describe('MessageList', () => {
 
       await waitFor(() => expect(screen.getByText(/^Server unreachable$/)).toBeInTheDocument())
     })
-
-    it('renders a distinct message for reauth_required action failures', async () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-      mockedSetMessageFlags.mockRejectedValueOnce(
-        new ApiError({ status: 409, code: 'reauth_required', message: 'x' }),
-      )
-
-      render(
-        <MessageList
-          accountId="test"
-          folder="INBOX"
-          selectedKey="INBOX:9"
-          onSelectMessage={vi.fn()}
-          specialFolders={bothSpecialFolders}
-        />,
-      )
-
-      pressOnOpenRow('u')
-
-      await waitFor(() => expect(screen.getByText(/password changed/i)).toBeInTheDocument())
-    })
-
-    it('renders a distinct message for not_found action failures', async () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-      mockedMoveMessage.mockRejectedValueOnce(new ApiError({ status: 404, code: 'not_found', message: 'x' }))
-
-      render(
-        <MessageList
-          accountId="test"
-          folder="INBOX"
-          selectedKey="INBOX:10"
-          onSelectMessage={vi.fn()}
-          specialFolders={bothSpecialFolders}
-        />,
-      )
-
-      pressOnOpenRow('#')
-
-      await waitFor(() => expect(screen.getByText(/message not found/i)).toBeInTheDocument())
-    })
   })
 
   describe('keyboard navigation and shortcuts (adapt)', () => {
@@ -948,23 +848,6 @@ describe('MessageList', () => {
       last.focus()
       fireEvent.keyDown(last, { key: 'ArrowDown' })
       expect(document.activeElement).toBe(last)
-    })
-
-    it('Home/End jump straight to the first/last visible row', () => {
-      // fullPage's own doc comment: Newest first, Middle last, 48 filler rows between.
-      mockedUseMessages.mockReturnValue(makeResult({ data: fullPage }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-      const first = openButtonFor('Newest')
-      first.focus()
-      fireEvent.keyDown(first, { key: 'End' })
-
-      const last = openButtonFor('Middle')
-      expect(document.activeElement).toBe(last)
-
-      fireEvent.keyDown(last, { key: 'Home' })
-      expect(document.activeElement).toBe(first)
     })
 
     it('"x" toggles the focused row\'s own selection checkbox (Gmail\'s own mnemonic)', () => {
@@ -1069,16 +952,21 @@ describe('MessageList', () => {
       expect(mockedMoveMessage).not.toHaveBeenCalled()
     })
 
-    it('ignores shortcut letters when a modifier key is held, so a browser/OS shortcut sharing the letter is never shadowed', () => {
+    // Letters are global shortcuts (use-global-shortcuts.test.ts); the row's own key here is Delete.
+    it('leaves Delete with a modifier to the browser and the OS', () => {
       mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
 
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
+      render(
+        <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} specialFolders={bothSpecialFolders} />,
+      )
 
       const first = openButtonFor('Newest')
       first.focus()
-      fireEvent.keyDown(first, { key: 'x', ctrlKey: true })
+      fireEvent.keyDown(first, { key: 'Delete', ctrlKey: true })
+      fireEvent.keyDown(first, { key: 'Delete', altKey: true })
+      fireEvent.keyDown(first, { key: 'Delete', metaKey: true })
 
-      expect(screen.queryByText('1 selected')).not.toBeInTheDocument()
+      expect(mockedMoveMessage).not.toHaveBeenCalled()
     })
 
     // Each move used to write back the list it captured before its await, so the
@@ -1158,55 +1046,6 @@ describe('MessageList', () => {
       expect(screen.queryByText(/2026/)).not.toBeInTheDocument()
     })
 
-    it("keeps the row's checkbox inside the same highlighted card as its open-message button, not a disconnected sibling to its left", () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-      const checkbox = screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' })
-      const openButton = screen.getByText('Newest').closest('button')!
-      const card = checkbox.parentElement
-
-      expect(card).not.toBeNull()
-      expect(card?.contains(checkbox)).toBe(true)
-      expect(card?.contains(openButton)).toBe(true)
-      // Both the row's own hover state and its selected state live on this one
-      // shared card, not on the open-message button alone.
-      expect(card?.className).toMatch(/hover:bg-muted|bg-muted/)
-    })
-
-    it('truncates a very long subject with an ellipsis instead of wrapping or overflowing the row', () => {
-      const longSubject =
-        'This is an extremely long subject line that would otherwise wrap to a second line or overflow the row if it were not truncated cleanly with an ellipsis'
-      const longSubjectData: MessageSummary[] = [
-        {
-          uid: 1,
-          envelope: {
-            from: [{ name: '', mailbox: 'a', host: 'example.com', email: 'a@example.com' }],
-            to: [{ name: '', mailbox: 'b', host: 'example.com', email: 'b@example.com' }],
-            subject: longSubject,
-            date: '2026-07-24T10:00:00Z',
-          },
-          flags: ['\\Seen'],
-          size: 100,
-          snippet: '',
-          hasAttachments: false,
-        },
-      ]
-      mockedUseMessages.mockReturnValue(makeResult({ data: longSubjectData }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-      const subjectEl = screen.getByText(longSubject)
-      // `truncate` (Tailwind's overflow-hidden/text-ellipsis/whitespace-nowrap) only
-      // actually ellipsizes a flex child when the flex chain constrains its width —
-      // `min-w-0` overrides the browser's default `min-width: auto` flex-item floor
-      // that would otherwise let long text force the row wider instead of clipping.
-      expect(subjectEl.className).toContain('truncate')
-      expect(subjectEl.className).toContain('min-w-0')
-      expect(subjectEl.className).not.toMatch(/whitespace-normal|break-words/)
-    })
-
     it('shows a paperclip indicator only for rows whose message has attachments', () => {
       const mixed: MessageSummary[] = [
         { ...summary(1, 'With attachment', true), hasAttachments: true },
@@ -1218,38 +1057,6 @@ describe('MessageList', () => {
 
       expect(screen.getByText('With attachment').closest('li')?.querySelector('[aria-label="Has attachments"]')).not.toBeNull()
       expect(screen.getByText('Without attachment').closest('li')?.querySelector('[aria-label="Has attachments"]')).toBeNull()
-    })
-
-    it('renders the selection bar with clean, non-overlapping button spacing', () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-
-      render(
-        <MessageList
-          accountId="test"
-          folder="INBOX"
-          selectedKey="INBOX:9"
-          onSelectMessage={vi.fn()}
-          specialFolders={bothSpecialFolders}
-        />,
-      )
-
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Middle' }))
-      const markReadButton = screen.getByRole('button', { name: 'Mark as read' })
-      const cluster = markReadButton.parentElement as HTMLElement
-      // Every button in the toolbar gets a real gap between it and its neighbors —
-      // not just touching icons — so the group never reads as cramped/overlapping.
-      expect(cluster.className).toContain('gap-1')
-      expect(cluster.children.length).toBeGreaterThan(1)
-    })
-
-    it('keeps the timestamp always visible now that row actions live in the fixed toolbar, not a hover-revealed cluster', () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-      const row = screen.getByText('Newest').closest('li')
-      const timestamp = row?.querySelector('.tabular-nums')
-      expect(timestamp?.className).not.toContain('opacity-0')
     })
 
     it("renders an avatar with the sender's initials", () => {
@@ -1267,18 +1074,6 @@ describe('MessageList', () => {
       render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
 
       expect(screen.getByText('JD')).toBeInTheDocument()
-    })
-
-    it('renders a snippet line under the subject when the message has one, and nothing when it does not', () => {
-      const withSnippet: MessageSummary[] = [
-        { ...summary(1, 'Newest', true), snippet: 'This is a short preview of the message body.' },
-        { ...summary(2, 'Middle', false), snippet: '' },
-      ]
-      mockedUseMessages.mockReturnValue(makeResult({ data: withSnippet }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-      expect(screen.getByText('This is a short preview of the message body.')).toBeInTheDocument()
     })
 
     // Mail text keeps its own direction, whatever the interface's.

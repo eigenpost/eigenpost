@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/eigenpost/webmail/backend/internal/api"
+	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/importer"
 	"github.com/eigenpost/webmail/backend/internal/secrets"
 )
@@ -33,8 +35,9 @@ holds one "address password" per line. Without --sieve-host, filters are looked 
 host's port 4190, unless that is this machine (a loopback source host, or the bundled server's
 own ManageSieve): give --sieve-host for a server moved onto this one.`
 
-// newImporter copies into the bundled server; nil without one.
-func newImporter(bundled *bundledServer, pool *pgxpool.Pool, keyring *secrets.Keyring, logger *slog.Logger) *importer.Importer {
+// newImporter copies into the bundled server; nil without one. dialSource
+// connects to the source; nil dials directly.
+func newImporter(bundled *bundledServer, pool *pgxpool.Pool, keyring *secrets.Keyring, logger *slog.Logger, dialSource importer.DialFunc) *importer.Importer {
 	if bundled == nil {
 		return nil
 	}
@@ -44,11 +47,30 @@ func newImporter(bundled *bundledServer, pool *pgxpool.Pool, keyring *secrets.Ke
 		Bundled: bundled.mox,
 		Target:  importer.Endpoint{Host: imap.Host, Port: imap.Port, TLS: string(imap.TLS)},
 		Logger:  logger,
+
+		DialSource: dialSource,
 	}
 	if s := bundled.config.Sieve; s != nil {
 		im.TargetSieve = &importer.Endpoint{Host: s.Host, Port: s.Port, TLS: string(s.TLS)}
 	}
 	return im
+}
+
+// importSourceDial dials an admin app import's source as every mail server
+// is dialled (dialPolicy): a host the configuration names directly, any
+// other through the guard against private and loopback addresses.
+func importSourceDial(dialFor auth.DialPolicy) importer.DialFunc {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, err
+		}
+		if dial := dialFor(host); dial != nil {
+			return dial(ctx, network, address)
+		}
+		var direct net.Dialer
+		return direct.DialContext(ctx, network, address)
+	}
 }
 
 // importRunner is the admin app's import runner, nil without a bundled server.
@@ -104,7 +126,8 @@ func runImportCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		return 1
 	}
 	defer pool.Close()
-	return importCommand(ctx, newImporter(bundled, pool, keyring, logger), req, stdout, stderr)
+	// The operator runs this on the server, for a source that may be this machine: dialled directly.
+	return importCommand(ctx, newImporter(bundled, pool, keyring, logger, nil), req, stdout, stderr)
 }
 
 // importCommand copies every mailbox of req in turn, printing a line per

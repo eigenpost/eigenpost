@@ -2,7 +2,7 @@
 import { chooseLanguage as chooseFor } from '@eigenpost/i18n/document-language'
 import { languageOf, type Preferences } from '@/lib/preferences'
 
-export { applyDocumentLanguage, directionOf, type Direction } from '@eigenpost/i18n/document-language'
+export { applyDocumentLanguage, directionOf } from '@eigenpost/i18n/document-language'
 
 /** The language for these preferences, the address's brand and the browser. */
 export function chooseLanguage(preferences: Preferences): string {

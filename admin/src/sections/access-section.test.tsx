@@ -42,6 +42,7 @@ function settings(): OperatorSettings {
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
     externalAccounts: externalAccounts(),
     access: access(),
+    humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
   }
 }
 
@@ -69,6 +70,9 @@ function sent(): AccessSetting {
   expect(vi.mocked(putSetting).mock.calls[0]?.[0]).toBe('access')
   return vi.mocked(putSetting).mock.calls[0]?.[1] as AccessSetting
 }
+
+/** The access rules' Save; the human check has its own. */
+const accessSave = () => within(screen.getByRole('region', { name: 'Who can use this webmail' })).getByRole('button', { name: 'Save' })
 
 /** An entry on a list, by its Remove. */
 const removeOf = (name: string) => screen.queryByRole('button', { name: `Remove ${name}` })
@@ -111,7 +115,7 @@ describe('Accounts: who may use this webmail', () => {
     await user.click(await screen.findByRole('radio', { name: 'Only mailboxes in your organization' }))
     await user.click(screen.getByRole('radio', { name: 'Your organization' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(accessSave())
     await waitFor(() => expect(putSetting).toHaveBeenCalled())
     for (const rule of sent().rules) {
       const own = rule.match === 'own'
@@ -128,7 +132,7 @@ describe('Accounts: who may use this webmail', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(`${ADMIN_ADDRESS} was added to the list`)
     expect(screen.getByRole('region', { name: 'Who can sign in? Allowlist' })).toBeInTheDocument()
     expect(removeOf(ADMIN_ADDRESS)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(accessSave())
     await waitFor(() => expect(putSetting).toHaveBeenCalled())
     expect(sent().rules.map((rule) => rule.match).slice(-2)).toEqual([ADMIN_ADDRESS, '*'])
   })
@@ -274,5 +278,41 @@ describe('Accounts: Google and Microsoft sign-in', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove Google sign-in settings?' })
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(deleteProvider).toHaveBeenCalledWith('google'))
+  })
+})
+
+describe('Access: the human check', () => {
+  const region = () => screen.findByRole('region', { name: 'Human check' })
+
+  it('saves the site key with a typed secret, and says why Cloudflare refused one', async () => {
+    const user = setup()
+    vi.mocked(putSetting).mockRejectedValueOnce(new ApiError({ status: 422, code: 'human_check_secret_failed', message: 'refused', problem: 'secret', field: 'secret' }))
+    vi.mocked(putSetting).mockResolvedValueOnce({ value: { siteKey: '0x4AAAAAAAexample', secretSet: true }, source: 'dashboard', fileSet: false } as never)
+    renderPage(<AccessSection />, '/settings/access')
+    const card = await region()
+    expect(within(card).getByText('Not set')).toBeInTheDocument()
+    await user.type(within(card).getByLabelText('Site key'), '0x4AAAAAAAexample')
+    await user.type(within(card).getByLabelText('Secret key'), 'wrong')
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    expect(await within(card).findByText('Cloudflare refused the secret key.')).toBeInTheDocument()
+    await user.clear(within(card).getByLabelText('Secret key'))
+    await user.type(within(card).getByLabelText('Secret key'), 'good')
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(putSetting).toHaveBeenLastCalledWith('humanCheck', { siteKey: '0x4AAAAAAAexample', secret: 'good' }))
+    expect(await within(card).findByText('Secret key set')).toBeInTheDocument()
+  })
+
+  it('turns the check off only once confirmed', async () => {
+    const user = setup()
+    vi.mocked(getSettings).mockResolvedValue({ ...settings(), humanCheck: { value: { siteKey: '0x4AAAAAAAexample', secretSet: true }, source: 'file', fileSet: true } })
+    vi.mocked(putSetting).mockResolvedValue({ value: { siteKey: '', secretSet: false }, source: 'dashboard', fileSet: true } as never)
+    renderPage(<AccessSection />, '/settings/access')
+    const card = await region()
+    await user.clear(within(card).getByLabelText('Site key'))
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Turn off the human check?' })
+    expect(putSetting).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Turn off human check' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('humanCheck', { siteKey: '' }))
   })
 })

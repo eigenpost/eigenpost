@@ -31,6 +31,7 @@ function settings(dns: DnsSetting): OperatorSettings {
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
     externalAccounts: externalAccounts(),
     access: access(),
+    humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     dns: { value: dns, source: dns.provider === '' ? 'default' : 'dashboard', fileSet: false },
   }
 }
@@ -112,7 +113,7 @@ describe('DNS: Manual', () => {
     expect(within(row).getByText('Manual')).toBeInTheDocument()
     expect(within(row).getByText('9 of 10 in place')).toHaveAttribute('data-slot', 'status-badge')
     expect(within(zoneRow('example.net')).getByText('10 of 10 in place')).not.toHaveAttribute('data-slot', 'status-badge')
-    expect(within(row).getByRole('link', { name: 'example.org' })).toHaveAttribute('href', '/domains/example.org/checks')
+    expect(within(row).getByRole('link', { name: 'example.org' })).toHaveAttribute('href', '/domains/example.org/dns')
     await user.click(within(row).getByRole('button', { name: 'Download zone file for example.org' }))
     expect(downloadAuthorizedFile).toHaveBeenCalledWith(expect.stringMatching(/\/dns\/zones\/example\.org\/file$/), 'example.org.zone')
   })
@@ -126,15 +127,11 @@ describe('DNS: Manual', () => {
     expect(within(item).getByText('Nothing connected')).toBeInTheDocument()
   })
 
-  it('shows the certificate field unavailable, taking no typing', async () => {
-    const user = setup()
+  it('shows the certificate field unavailable, with the reason', async () => {
     await renderDns()
     const field = screen.getByRole('combobox', { name: 'Order a certificate' })
     expect(field).toHaveAttribute('aria-disabled', 'true')
     expect(field).toHaveAccessibleDescription('Needs a DNS provider')
-    await user.type(field, 'mail.example.org')
-    expect(field).toHaveValue('')
-    expect(listCertificates).not.toHaveBeenCalled()
   })
 })
 

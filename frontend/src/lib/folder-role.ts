@@ -32,8 +32,8 @@ const SPECIAL_USE: Record<string, FolderRole> = {
 /** Not IMAP attributes: the marks `markServerFolders` puts on the bundled server's Rejects folder
  * and its DMARC/TLS report folders, so every lookup through a folder's attributes finds their
  * roles. Never sent to the server. */
-export const REJECTS_MARK = 'eigenpost:rejects'
-export const REPORTS_MARK = 'eigenpost:reports'
+const REJECTS_MARK = 'eigenpost:rejects'
+const REPORTS_MARK = 'eigenpost:reports'
 
 /** `folders` with the server's Rejects folder (`specialFolders.rejects`) and report folders
  * (`specialFolders.reports`) marked. */
@@ -176,6 +176,12 @@ export function holdsSpam(name: string, spamFolder: string | null, specialFolder
 }
 
 /** The folder Not spam moves to, when the account lists it. */
+/** The same folder: INBOX in any case (IMAP's rule), other names exactly. The app reaches the
+ * inbox both as "INBOX" and by the server's spelling ("Inbox" on mox). */
+export function sameFolder(a: string, b: string): boolean {
+  return a === b || (a.toUpperCase() === 'INBOX' && b.toUpperCase() === 'INBOX')
+}
+
 export function inboxFolderName(folders: Folder[] | null | undefined): string | null {
   return folders?.find((folder) => folder.name.toUpperCase() === 'INBOX')?.name ?? null
 }

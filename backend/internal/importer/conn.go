@@ -1,25 +1,22 @@
 package importer
 
 import (
-	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
-	"strconv"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/emersion/go-sasl"
+
+	imapengine "github.com/eigenpost/webmail/backend/internal/imap"
 )
 
 const (
-	// dialTimeout bounds reaching a server and its TLS handshake.
+	// dialTimeout bounds reaching a server, its TLS handshake and its greeting.
 	dialTimeout = 30 * time.Second
 	// idleTimeout is how long any one read or write may wait. The client reads
 	// all the time, between commands too, so it is far above any pause this
@@ -57,43 +54,7 @@ type session struct {
 	stop   func() bool
 	logger *slog.Logger
 	// greeting is the server's first line, as it came.
-	greeting *greetingConn
-}
-
-// greetingConn keeps the first line the server sends, which often names it.
-type greetingConn struct {
-	net.Conn
-
-	mu   sync.Mutex
-	line []byte
-	done bool
-}
-
-// maxGreeting is the most of the greeting kept; a server's name is near its start.
-const maxGreeting = 1024
-
-func (c *greetingConn) Read(p []byte) (int, error) {
-	n, err := c.Conn.Read(p)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.done {
-		got := p[:n]
-		if i := bytes.IndexByte(got, '\n'); i >= 0 {
-			got, c.done = got[:i], true
-		}
-		c.line = append(c.line, got[:min(len(got), maxGreeting-len(c.line))]...)
-		if len(c.line) >= maxGreeting {
-			c.done = true
-		}
-	}
-	return n, err
-}
-
-// text is the greeting as read so far.
-func (c *greetingConn) text() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return strings.TrimRight(string(c.line), "\r")
+	greeting string
 }
 
 // connect reaches ep and signs in with cred. When ctx ends, the connection is
@@ -115,40 +76,25 @@ func open(ctx context.Context, dial DialFunc, ep Endpoint, logger *slog.Logger) 
 	if dial == nil {
 		dial = (&net.Dialer{}).DialContext
 	}
-	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
-	defer cancel()
-	raw, err := dial(dialCtx, "tcp", net.JoinHostPort(ep.Host, strconv.Itoa(ep.Port)))
+	var raw net.Conn
+	idle := func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		raw = c
+		return idleConn{Conn: c}, nil
+	}
+	client, greeting, err := imapengine.Dial(ctx, dialTimeout, idle, imapengine.TLSMode(ep.TLS), ep.Host, ep.Port)
 	if err != nil {
 		return nil, err
 	}
-	if ep.TLS == "tls" {
-		tc := tls.Client(raw, &tls.Config{ServerName: ep.Host, NextProtos: []string{"imap"}})
-		if err := tc.HandshakeContext(dialCtx); err != nil {
-			return nil, errors.Join(err, closeConn(raw))
-		}
-		raw = tc
-	}
-	greeting := &greetingConn{Conn: idleConn{Conn: raw}}
 	stop := context.AfterFunc(ctx, func() {
 		if err := raw.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			logger.Debug("import: closing a connection on stop", "error", err)
 		}
 	})
-	var client *imapclient.Client
-	if ep.TLS == "starttls" {
-		client, err = imapclient.NewStartTLS(greeting, &imapclient.Options{TLSConfig: &tls.Config{ServerName: ep.Host}})
-		if err != nil {
-			stop()
-			return nil, errors.Join(err, closeConn(raw))
-		}
-	} else {
-		client = imapclient.New(greeting, nil)
-	}
-	s := &session{client: client, conn: raw, stop: stop, logger: logger, greeting: greeting}
-	if err := client.WaitGreeting(); err != nil {
-		return nil, errors.Join(err, s.close())
-	}
-	return s, nil
+	return &session{client: client, conn: raw, stop: stop, logger: logger, greeting: greeting}, nil
 }
 
 // errRefused is a server refusing the sign-in.

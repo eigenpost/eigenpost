@@ -126,7 +126,9 @@ func TestDecodeJSONMalformedKeepsErrorCode(t *testing.T) {
 		{name: "previews", group: "imap", method: http.MethodPost, path: "/api/v1/accounts/acct1/folders/INBOX/previews", wantError: "bad_request"},
 		{name: "create folder", group: "imap", method: http.MethodPost, path: "/api/v1/accounts/acct1/folders", wantError: "bad_request"},
 		{name: "accounts add", group: "accounts", method: http.MethodPost, path: "/api/v1/accounts", wantError: "invalid_request"},
+		{name: "accounts credentials", group: "accounts", method: http.MethodPut, path: "/api/v1/accounts/acct2/credentials", wantError: "invalid_request"},
 		{name: "auth login", group: "auth", method: http.MethodPost, path: "/api/v1/auth/login", wantError: "invalid_request"},
+		{name: "auth login second factor", group: "auth", method: http.MethodPost, path: "/api/v1/auth/login/2fa", wantError: "invalid_request"},
 		{name: "2fa verify", group: "2fa", method: http.MethodPost, path: "/api/v1/auth/2fa/verify", wantError: "invalid_request"},
 		{name: "drafts save", group: "drafts", method: http.MethodPost, path: "/api/v1/accounts/acct1/drafts", wantError: "invalid_request"},
 	}

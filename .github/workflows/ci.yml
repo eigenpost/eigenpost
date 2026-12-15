@@ -120,10 +120,10 @@ jobs:
     env:
       # The test mail server is Eigenpost's mox build (Sieve, ManageSieve, SORT, CalDAV, system mailboxes and send
       # keys, localserve's -hostname and -shorttimers, the client's address from a trusted proxy, the identity
-      # service, device profiles, the scheduled queue, two-factor lookup, relaxed DKIM, handed-in certificates), at
-      # the fork's tag v0.0.15.6. A release checks that the commit here carries a release tag, so the webmail is
-      # always tested against a mox operators can get.
-      MOX_REF: bac3e4bac300b0e444422b8ddccf0cbd3b7eef7b
+      # service, device profiles, the scheduled queue, two-factor lookup, relaxed DKIM, handed-in certificates,
+      # CardDAV, system mail with the brand's icon), at the fork's tag v0.0.15.8. A release checks that the commit here carries a release
+      # tag, so the webmail is always tested against a mox operators can get.
+      MOX_REF: 3da8a813fe5e591576b8981369de4a23d4fc965b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # mox is built once per commit and kept: building it took most of a minute on every run.
@@ -147,6 +147,22 @@ jobs:
       - name: Load Eigenpost's mox
         if: steps.mox.outputs.cache-hit == 'true'
         run: docker load -i mox-image.tar
+      # The test Dovecot is kept the same way while docker/dovecot stays the same: its apt install took
+      # about 14 seconds on every run.
+      - name: Test Dovecot, as built before
+        id: dovecot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dovecot-image.tar
+          key: dovecot-image-${{ hashFiles('docker/dovecot/**') }}
+      - name: Build the test Dovecot
+        if: steps.dovecot.outputs.cache-hit != 'true'
+        run: |
+          docker build -t eigenpost-test-dovecot docker/dovecot
+          docker save eigenpost-test-dovecot -o dovecot-image.tar
+      - name: Load the test Dovecot
+        if: steps.dovecot.outputs.cache-hit == 'true'
+        run: docker load -i dovecot-image.tar
       # The tests container's Go modules and build cache (with the race detector's), kept between runs while
       # the dependencies stay the same: downloading and compiling them took over a minute on every run.
       - name: Go caches, as left before
@@ -163,9 +179,10 @@ jobs:
           mkdir -p .go-cache/mod .go-cache/build
           docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/mod" eigenpost-go-mod
           docker volume create --opt type=none --opt o=bind --opt device="$PWD/.go-cache/build" eigenpost-go-build
-      # The tests run in a container on the test stack's own network, as `make test-integration` does.
+      # The tests run in a container on the test stack's own network, as `make test-integration` does, with
+      # the Dovecot loaded above.
       - name: Test
-        run: make test-integration
+        run: make test-integration TEST_BUILD=
 
   # The production image builds and runs: migrate, keys, the server and the page.
   image:

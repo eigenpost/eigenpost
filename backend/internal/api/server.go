@@ -53,12 +53,6 @@ func (s *Server) ListenAndServe() error {
 	return ignoreClosed(s.HTTP.ListenAndServe())
 }
 
-// Serve serves on l until Shutdown. It returns nil after a Shutdown, and
-// the error otherwise.
-func (s *Server) Serve(l net.Listener) error {
-	return ignoreClosed(s.HTTP.Serve(l))
-}
-
 // RegisterOnShutdown registers f to run when Shutdown starts, alongside
 // the base-context cancellation.
 func (s *Server) RegisterOnShutdown(f func()) {

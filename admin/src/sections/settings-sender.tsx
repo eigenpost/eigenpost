@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { ApiError, testSystemMail } from '@eigenpost/api'
 import type { SystemMailTest } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
@@ -14,7 +15,7 @@ import { useAdministratorAddress } from '@/setup/setup-address'
 import { adminErrorText } from '@/use-admin'
 import { useT, type TranslationKey } from '@/i18n'
 
-const STAGE_TEXT = {
+export const STAGE_TEXT = {
   connect: 'admin.settings.systemEmails.stage.connect',
   tls: 'admin.settings.systemEmails.stage.tls',
   auth: 'admin.settings.systemEmails.stage.auth',
@@ -57,6 +58,7 @@ export function SenderTest({ body, reason }: { body: SystemMailTest; reason: str
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <UnavailableIf reason={reason}>
         <Button type="button" variant="outline" disabled={testing} onClick={() => void run()}>
+          {testing && <Spinner data-icon="inline-start" />}
           {testing ? t('admin.settings.systemMail.sending') : t('admin.settings.systemMail.sendTest')}
         </Button>
       </UnavailableIf>

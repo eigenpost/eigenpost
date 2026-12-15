@@ -12,8 +12,8 @@ import type { ListRow } from '@/components/message-list/list-state'
 import { inTransaction, nextCacheEpoch, readCache, withCache, type CacheDatabase, type RowsEntry, type RowsView } from './db'
 
 /** Stored bytes past which the oldest-read messages go, and where that stops. */
-export const CACHE_LIMIT_BYTES = 500 * 1024 * 1024
-export const CACHE_TARGET_BYTES = 450 * 1024 * 1024
+const CACHE_LIMIT_BYTES = 500 * 1024 * 1024
+const CACHE_TARGET_BYTES = 450 * 1024 * 1024
 /** The largest part kept. */
 export const CACHE_PART_MAX_BYTES = 1024 * 1024
 /** Writes settle for this long before the total is checked. */
@@ -65,8 +65,23 @@ export function saveFolders(accountId: string, reply: FoldersResponse): Promise<
   })
 }
 
+/** The rows store's name for `folder`. IMAP names the inbox INBOX in any case, and the app reaches
+ * it both as "INBOX" (a new tab's start) and by the server's spelling ("Inbox" on mox, from the
+ * folder list): one first page under both, or each paints what it last saw, long gone. */
+function rowsFolder(folder: string): string {
+  return folder.toUpperCase() === 'INBOX' ? 'INBOX' : folder
+}
+
+/** `row` as listed under `folder`, the name it is read by: its key matches the server's rows. */
+function listedIn(row: ListRow, folder: string): ListRow {
+  return row.folder === folder || rowsFolder(row.folder) !== rowsFolder(folder) ? row : { ...row, folder }
+}
+
 export function readFirstPage(accountId: string, folder: string, view: RowsView): Promise<RowsEntry | null> {
-  return readCache(null, async (db) => (await db.get('rows', [accountId, folder, view])) ?? null)
+  return readCache(null, async (db) => {
+    const entry = await db.get('rows', [accountId, rowsFolder(folder), view])
+    return entry === undefined ? null : { ...entry, rows: entry.rows.map((row) => listedIn(row, folder)) }
+  })
 }
 
 export function saveFirstPage(
@@ -77,7 +92,15 @@ export function saveFirstPage(
   rows: ListRow[],
 ): Promise<void> {
   return withCache(undefined, async (db) => {
-    await db.put('rows', { accountId, folder, view, uidValidity, rows, size: jsonSize(rows), savedAt: Date.now() })
+    await db.put('rows', {
+      accountId,
+      folder: rowsFolder(folder),
+      view,
+      uidValidity,
+      rows,
+      size: jsonSize(rows),
+      savedAt: Date.now(),
+    })
     scheduleEviction()
   })
 }
@@ -91,9 +114,9 @@ export function readCachedRow(
 ): Promise<ListRow | null> {
   return readCache(null, async (db) => {
     for (const view of ['conversations', 'messages'] as const) {
-      const entry = await db.get('rows', [accountId, folder, view])
+      const entry = await db.get('rows', [accountId, rowsFolder(folder), view])
       const row = entry?.uidValidity === uidValidity ? entry.rows.find((r) => r.message.uid === uid) : undefined
-      if (row !== undefined) return row
+      if (row !== undefined) return listedIn(row, folder)
     }
     return null
   })
@@ -103,7 +126,7 @@ export function readCachedRow(
  * cache knows of go, since their UIDs named other messages. */
 export function dropFolderIfRenumbered(accountId: string, folder: string, uidValidity: number): Promise<void> {
   return withCache(undefined, async (db) => {
-    const pages = await db.getAll('rows', withPrefix([accountId, folder]))
+    const pages = await db.getAll('rows', withPrefix([accountId, rowsFolder(folder)]))
     const old = pages.filter((page) => page.uidValidity !== uidValidity)
     if (old.length === 0) return
     const stale = new Set(old.map((page) => page.uidValidity))
@@ -113,8 +136,8 @@ export function dropFolderIfRenumbered(accountId: string, folder: string, uidVal
       const rows = tx.objectStore('rows')
       // A page saved since the read above is already the new numbering's: it stays.
       for (const { view } of old) {
-        const page = await rows.get([accountId, folder, view])
-        if (page !== undefined && page.uidValidity !== uidValidity) await rows.delete([accountId, folder, view])
+        const page = await rows.get([accountId, rowsFolder(folder), view])
+        if (page !== undefined && page.uidValidity !== uidValidity) await rows.delete([accountId, rowsFolder(folder), view])
       }
       for (const key of await conversations.getAllKeys(withPrefix([accountId, folder]))) {
         if (stale.has(key[3])) await conversations.delete(key)

@@ -33,6 +33,7 @@ func TestBundledLoad(t *testing.T) {
 		AdminPasswordFile: "mox-admin",
 		AdminPassword:     "admin-secret-1",
 		CalendarsURL:      "http://mox:1080/dav/cal/",
+		ContactsURL:       "http://mox:1080/dav/card/",
 		ACMEDirectory:     LetsEncryptDirectory,
 	}
 	if b != want {
@@ -124,6 +125,14 @@ func TestBundledInvalid(t *testing.T) {
 		if _, err := Parse([]byte(yaml)); err == nil || !strings.Contains(err.Error(), tc.key) {
 			t.Errorf("admin %q: %v, want an error naming %s", tc.admin, err, tc.key)
 		}
+	}
+	if _, err := Parse([]byte(bundledYAML + "  contacts: \"mox:1080\"\n")); err == nil || !strings.Contains(err.Error(), "bundled.contacts") {
+		t.Errorf("a bad bundled.contacts: %v, want an error naming it", err)
+	}
+	if c, err := Parse([]byte(bundledYAML + "  contacts: \"https://mail.example.com/card/\"\n")); err != nil {
+		t.Error(err)
+	} else if b, _ := c.Bundled(); b.ContactsURL != "https://mail.example.com/card/" {
+		t.Errorf("ContactsURL = %q, want the file's", b.ContactsURL)
 	}
 	if _, err := Parse([]byte("bundled:\n  unknown: 1\n")); err == nil {
 		t.Error("an unknown key was accepted")

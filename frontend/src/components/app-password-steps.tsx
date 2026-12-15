@@ -25,7 +25,7 @@ const NAME_MAX = 64
 const SCOPES: AppPasswordScope[] = ['mail', 'calendar', 'both']
 
 /** What verifying leads to: the name and scope asked for, and the fresh grant. */
-export interface VerifiedDetails {
+interface VerifiedDetails {
   step: VerifiedStep
   name: string
   scope: AppPasswordScope

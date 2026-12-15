@@ -130,7 +130,7 @@ func (s *Session) lookupPart(ctx context.Context, folder string, uid uint32, par
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return classifiedPart{}, fmt.Errorf("imap: fetch body part %q: %w", folder, err)
 		}
 		s.logger().Error("imap: fetch body part: BODYSTRUCTURE failed", "accountID", s.AccountID, "folder", folder, "uid", uid, "error", err)
@@ -296,7 +296,7 @@ func (s *Session) streamSection(ctx context.Context, folder string, uid uint32, 
 // shouldRetryBodyLocked is shouldRetryRead for FetchBodyPart, which already
 // holds s.mu.
 func (s *Session) shouldRetryBodyLocked(ctx context.Context, err error) bool {
-	return ctx.Err() == nil && !isCtxErr(err) && s.broken && s.cfg.Host != ""
+	return ctx.Err() == nil && !IsCtxErr(err) && s.broken && s.cfg.Host != ""
 }
 
 // fetchBodyLocked does streamSection's work with s.mu held. On success the
@@ -318,7 +318,7 @@ func (s *Session) fetchBodyLocked(ctx context.Context, folder string, uid uint32
 			return nil
 		}); err != nil {
 			s.noteResultLocked(conn, err)
-			if isCtxErr(err) {
+			if IsCtxErr(err) {
 				s.logger().Info("imap: fetch body part: select canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 				return nil, err
 			}

@@ -9,6 +9,7 @@ import {
   ignoresReadState,
   markServerFolders,
   rejectsFolder,
+  sameFolder,
   sortFolders,
   type FolderRole,
 } from './folder-role'
@@ -63,6 +64,16 @@ describe('folderRole', () => {
     expect(folderRole('Sent/Receipts', [])).toBeNull()
     expect(folderRole('Recycle Bin Ideas', [])).toBeNull()
     expect(folderRole('Archived', [])).toBeNull()
+  })
+})
+
+describe('sameFolder', () => {
+  it('matches INBOX in any case and other names exactly', () => {
+    expect(sameFolder('Inbox', 'INBOX')).toBe(true)
+    expect(sameFolder('inbox', 'Inbox')).toBe(true)
+    expect(sameFolder('Archive', 'Archive')).toBe(true)
+    expect(sameFolder('Archive', 'archive')).toBe(false)
+    expect(sameFolder('INBOX/Work', 'Inbox/Work')).toBe(false)
   })
 })
 

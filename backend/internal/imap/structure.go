@@ -120,7 +120,7 @@ func (s *Session) FetchStructure(ctx context.Context, folder string, uid, uidVal
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return MessageStructure{}, fmt.Errorf("imap: fetch structure %q: %w", folder, err)
 		}
 		s.logger().Error("imap: fetch structure: FETCH failed", "accountID", s.AccountID, "folder", folder, "uid", uid, "error", err)
@@ -181,7 +181,7 @@ func (p classifiedPart) describe() MessagePart {
 		out.Disposition = strings.ToLower(strings.TrimSpace(disp.Value))
 	}
 	if out.Filename == "" && isMessagePart(sp) && sp.MessageRFC822 != nil && sp.MessageRFC822.Envelope != nil {
-		if subject := strings.TrimSpace(decodeWords(sp.MessageRFC822.Envelope.Subject)); subject != "" {
+		if subject := strings.TrimSpace(DecodeWords(sp.MessageRFC822.Envelope.Subject)); subject != "" {
 			out.Filename = subject + ".eml"
 		}
 	}
@@ -417,7 +417,7 @@ func paramValue(params map[string]string, name string) string {
 	if _, ok := params[name+"*0*"]; ok {
 		return decodeContinuations(params, name)
 	}
-	return strings.TrimSpace(decodeWords(params[name]))
+	return strings.TrimSpace(DecodeWords(params[name]))
 }
 
 // decodeContinuations joins RFC 2231 continuations name*0, name*1, ...
@@ -443,13 +443,13 @@ func decodeContinuations(params map[string]string, name string) string {
 		}
 		break
 	}
-	return toUTF8(charsetName, raw.Bytes())
+	return ToUTF8(charsetName, raw.Bytes())
 }
 
 // decodeExtValue decodes an RFC 2231 extended value, "charset'lang'%XX..".
 func decodeExtValue(v string) string {
 	charsetName, rest := splitExtValue(v)
-	return toUTF8(charsetName, []byte(percentDecode(rest)))
+	return ToUTF8(charsetName, []byte(percentDecode(rest)))
 }
 
 // splitExtValue splits "charset'lang'value" into the charset and value; a
@@ -482,10 +482,10 @@ func percentDecode(s string) string {
 	return b.String()
 }
 
-// toUTF8 converts raw from charsetName to UTF-8. An empty or unknown
+// ToUTF8 converts raw from charsetName to UTF-8. An empty or unknown
 // charset keeps raw when it is valid UTF-8, else replaces the invalid
 // bytes: the name is still shown, never dropped.
-func toUTF8(charsetName string, raw []byte) string {
+func ToUTF8(charsetName string, raw []byte) string {
 	charsetName = strings.TrimSpace(charsetName)
 	if charsetName != "" && !strings.EqualFold(charsetName, "utf-8") && !strings.EqualFold(charsetName, "us-ascii") {
 		if r, err := charset.Reader(charsetName, bytes.NewReader(raw)); err == nil {
@@ -501,10 +501,10 @@ func toUTF8(charsetName string, raw []byte) string {
 // knows.
 var wordDecoder = &mime.WordDecoder{CharsetReader: charset.Reader}
 
-// decodeWords decodes RFC 2047 encoded words in s. A value that can't be
+// DecodeWords decodes RFC 2047 encoded words in s. A value that can't be
 // decoded (an unknown charset, a malformed word) is shown as written, as
 // mail clients do, rather than dropped.
-func decodeWords(s string) string {
+func DecodeWords(s string) string {
 	if !strings.Contains(s, "=?") {
 		return strings.ToValidUTF8(s, "\uFFFD")
 	}
@@ -555,7 +555,7 @@ func parseMessageHeaders(raw []byte) MessageHeaders {
 	}
 	flush()
 
-	get := func(key string) string { return decodeWords(fields[key]) }
+	get := func(key string) string { return DecodeWords(fields[key]) }
 	return MessageHeaders{
 		From:       get("from"),
 		To:         get("to"),

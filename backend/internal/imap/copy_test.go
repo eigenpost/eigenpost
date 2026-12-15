@@ -27,17 +27,9 @@ func TestCopy_UIDPLUS(t *testing.T) {
 		{Name: "Receipts", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
 	// Default fake server capabilities include UIDPLUS.
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	caps, err := s.Capabilities(ctx)
 	if err != nil {
@@ -81,20 +73,12 @@ func TestCopy_NoUIDPLUS(t *testing.T) {
 		},
 		{Name: "Receipts", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t,
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	srv, s := connectFakeSession(t, ctx,
 		withFolders(folders),
 		withCapabilities([]string{"IMAP4rev1", "AUTH=PLAIN", "IDLE"}), // no UIDPLUS, no MOVE
 	)
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	caps, err := s.Capabilities(ctx)
 	if err != nil {
@@ -135,17 +119,9 @@ func TestCopy_DestFolderNotFound(t *testing.T) {
 			Messages:    []fakeMessage{{UID: 1, Subject: "hi", Body: "body"}},
 		},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	dest, err := s.Copy(ctx, "INBOX", 1, 0, "NoSuchFolder")
 	ok := dest.Known

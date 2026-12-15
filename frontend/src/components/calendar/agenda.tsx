@@ -95,7 +95,7 @@ function NewEventUnavailable({ reason }: { reason: string }) {
 }
 
 /** An icon button shown disabled with its reason. */
-export function UnavailableIcon({ reason, label, children }: { reason: string; label: string; children: ReactNode }) {
+function UnavailableIcon({ reason, label, children }: { reason: string; label: string; children: ReactNode }) {
   return (
     <Unavailable reason={reason}>
       <Button type="button" variant="ghost" size="icon-sm" aria-label={label}>

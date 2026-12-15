@@ -39,7 +39,7 @@ func (s *Session) RecentEnvelopes(ctx context.Context, folder string, limit int)
 		return err
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return nil, fmt.Errorf("imap: recent envelopes: search %q: %w", folder, err)
 		}
 		return nil, fmt.Errorf("imap: recent envelopes: search %q: %w", folder, &ErrUnavailable{Err: err})
@@ -64,7 +64,7 @@ func (s *Session) RecentEnvelopes(ctx context.Context, folder string, limit int)
 		return err
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return nil, fmt.Errorf("imap: recent envelopes: fetch %q: %w", folder, err)
 		}
 		return nil, fmt.Errorf("imap: recent envelopes: fetch %q: %w", folder, &ErrUnavailable{Err: err})
@@ -91,7 +91,7 @@ func (s *Session) RecentEnvelopes(ctx context.Context, folder string, limit int)
 func decodedAddresses(addrs []imap.Address) []Address {
 	out := mapAddresses(addrs)
 	for i := range out {
-		out[i].Name = decodeWords(out[i].Name)
+		out[i].Name = DecodeWords(out[i].Name)
 	}
 	return out
 }

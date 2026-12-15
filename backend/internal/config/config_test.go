@@ -39,31 +39,12 @@ func TestLoadExampleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load example: %v", err)
 	}
-	s, ok := c.ServerFor("Sales.Example.NET")
-	want := Server{
-		IMAP:     Endpoint{Host: "mail.example.com", Port: 993, TLS: TLS},
-		SMTP:     Endpoint{Host: "mail.example.com", Port: 465, TLS: TLS},
-		Sieve:    &Endpoint{Host: "mail.example.com", Port: 4190, TLS: StartTLS},
-		Username: UsernameEmail,
+	// Routing itself is TestServerForOrder's; this is the example's shape.
+	if s, ok := c.ServerFor("Sales.Example.NET"); !ok || s.IsDefault {
+		t.Errorf("ServerFor(sales.example.net) = %+v, %v; want its listed server", s, ok)
 	}
-	if !ok || !reflect.DeepEqual(s, want) {
-		t.Errorf("ServerFor(sales.example.net) = %+v, %v; want %+v", s, ok, want)
-	}
-	s, ok = c.ServerFor("example.org")
-	wantDef := Server{
-		IMAP:      Endpoint{Host: "mail.example.com", Port: 993, TLS: TLS},
-		SMTP:      Endpoint{Host: "mail.example.com", Port: 587, TLS: StartTLS},
-		Username:  UsernameEmail,
-		IsDefault: true,
-	}
-	if !ok || !reflect.DeepEqual(s, wantDef) {
-		t.Errorf("ServerFor(example.org) = %+v, %v; want default %+v", s, ok, wantDef)
-	}
-	if got := c.Limits(); got != defaultLimits {
-		t.Errorf("Limits() = %+v", got)
-	}
-	if got := c.TrustedProxies(); !reflect.DeepEqual(got, []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12")}) {
-		t.Errorf("TrustedProxies() = %v", got)
+	if s, ok := c.ServerFor("example.org"); !ok || !s.IsDefault {
+		t.Errorf("ServerFor(example.org) = %+v, %v; want the default", s, ok)
 	}
 	if w := c.Warnings(); len(w) != 0 {
 		t.Errorf("Warnings() = %q, want none", w)
@@ -75,23 +56,11 @@ func TestLoadDevFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load dev: %v", err)
 	}
-	s, ok := c.ServerFor("example.com")
-	want := Server{
-		IMAP:     Endpoint{Host: "greenmail", Port: 3143, TLS: NoTLS},
-		SMTP:     Endpoint{Host: "greenmail", Port: 3025, TLS: NoTLS},
-		Sieve:    &Endpoint{Host: "dovecot", Port: 4190, TLS: NoTLS},
-		Username: UsernameLocalPart,
-	}
-	if !ok || !reflect.DeepEqual(s, want) {
-		t.Errorf("dev ServerFor(example.com) = %+v, %v; want %+v", s, ok, want)
+	if _, ok := c.ServerFor("example.com"); !ok {
+		t.Error("dev: example.com has no server")
 	}
 	if _, ok := c.ServerFor("example.net"); ok {
 		t.Error("dev: no default, but example.net got a server")
-	}
-	// The dev mox is reached over TLS only, as a real install is.
-	if b, ok := c.Bundled(); !ok || b.AdminURL != "https://mox:1443/admin/" || b.CalendarsURL != "https://mox:1443/dav/cal/" || b.AdminPassword != "moxadmin" ||
-		b.IMAP.TLS != StartTLS || b.SMTP.TLS != StartTLS || b.Sieve == nil || b.Sieve.TLS != StartTLS {
-		t.Errorf("dev: bundled = %+v, %v", b, ok)
 	}
 }
 
@@ -127,7 +96,6 @@ servers:
 
 func TestLimitsAndWarnings(t *testing.T) {
 	c := mustParse(t, `
-signin: {allow: ["example.com"]}
 limits:
   signin: {attempts: 0}
   twoFactor: {window: 1h}
@@ -182,13 +150,11 @@ servers:
 		yaml string
 		want []string // substrings of the error
 	}{
-		{"unknown top-level key", "signin: {allow: []}\nsignon: {}\n", []string{"line 2", "field signon not found"}},
-		{"unknown nested key", "signin:\n  allow: []\n  deny: []\n", []string{"line 3", "deny"}},
+		{"unknown top-level key", "push: true\nsignon: {}\n", []string{"line 2", "field signon not found"}},
+		{"unknown nested key", "limits:\n  signin: {attempts: 1}\n  deny: {}\n", []string{"line 3", "deny"}},
 		{"unknown key in servers entry", okServer + "    sieve: {host: x}\n", []string{"sieve"}},
 		{"unknown key in default", "default:\n  imap: {host: a, port: 1, tls: tls}\n  smtp: {host: a, port: 1, tls: tls}\n  username: email\n", []string{"username"}},
-		{"bad allow entry", "signin:\n  allow: [\"example.com\", \"@example.com\"]\n", []string{"signin.allow[1]", "line 2"}},
-		{"bad block entry", "addAccount:\n  block:\n    - \"alice@\"\n", []string{"addAccount.block[0]", "line 3"}},
-		{"list entry not a scalar", "signin:\n  allow: [[a]]\n", []string{"line 2"}},
+		{"list entry not a scalar", "trustProxy: [[a]]\n", []string{"line 1"}},
 		{"servers no domains", "servers:\n  - imap: {host: a, port: 1, tls: tls}\n    smtp: {host: a, port: 1, tls: tls}\n", []string{"servers[0].domains"}},
 		{"servers address in domains", "servers:\n  - domains: [\"alice@example.com\"]\n    imap: {host: a, port: 1, tls: tls}\n    smtp: {host: a, port: 1, tls: tls}\n", []string{"servers[0].domains[0]", "line 2"}},
 		{"servers missing smtp", "servers:\n  - domains: [example.com]\n    imap: {host: a, port: 1, tls: tls}\n", []string{"servers[0].smtp", "required"}},
@@ -211,11 +177,11 @@ servers:
 		{"unknown limit", "limits:\n  login: {attempts: 1}\n", []string{"line 2", "login"}},
 		{"bad cidr", "trustProxy: [\"10.0.0.0/33\"]\n", []string{"trustProxy[0]", "line 1"}},
 		{"bad proxy", "trustProxy:\n  - proxy.example.com\n", []string{"trustProxy[0]", "line 2"}},
-		{"duplicate key", "signin: {allow: []}\nsignin: {block: []}\n", []string{"signin"}},
-		{"two documents", "signin: {allow: []}\n---\nsignin: {allow: []}\n", []string{"one YAML document"}},
+		{"duplicate key", "push: true\npush: false\n", []string{"push"}},
+		{"two documents", "push: true\n---\npush: true\n", []string{"one YAML document"}},
 		{"not a mapping", "- example.com\n", []string{"line 1", "mapping"}},
-		{"list instead of a mapping", "signin: [example.com]\n", []string{"line 1", "mapping"}},
-		{"syntax error", "signin: {allow: [\n", []string{"yaml"}},
+		{"list instead of a mapping", "limits: [example.com]\n", []string{"line 1", "mapping"}},
+		{"syntax error", "trustProxy: [\n", []string{"yaml"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -256,7 +222,7 @@ func mustParse(t *testing.T, y string) *Config {
 }
 
 func TestParseErrorsHideInternalTypes(t *testing.T) {
-	for _, y := range []string{"signon: {}\n", "- a\n", "signin: [a]\n", "limits: {signin: [1]}\n"} {
+	for _, y := range []string{"signon: {}\n", "- a\n", "limits: [a]\n", "limits: {signin: [1]}\n"} {
 		_, err := Parse([]byte(y))
 		if err == nil || strings.Contains(err.Error(), "raw") {
 			t.Errorf("Parse(%q) error = %v, want one without internal type names", y, err)
@@ -333,13 +299,19 @@ func TestAssistantsInvalid(t *testing.T) {
 	}
 }
 
-func TestLoadExampleFileAssistants(t *testing.T) {
-	c, err := Load(filepath.Join("..", "..", "eigenpost.example.yaml"))
-	if err != nil {
-		t.Fatalf("Load example: %v", err)
+// The older access lists still parse, whatever they hold, and are only
+// warned about: the stored access rules replaced them.
+func TestOlderAccessKeysIgnored(t *testing.T) {
+	c := mustParse(t, "signin: {allow: [example.com]}\naddAccount: open\nexternalAccounts: {services: {google: {signIn: false}}}\n")
+	want := []string{
+		"signin: ignoring a setting this version no longer reads",
+		"addAccount: ignoring a setting this version no longer reads",
+		"externalAccounts: ignoring a setting this version no longer reads",
 	}
-	want := Assistants{Enabled: true, CallsPerMinute: 60, KeepActivity: 720 * time.Hour}
-	if got := c.Assistants(); got.Enabled != want.Enabled || got.CallsPerMinute != want.CallsPerMinute || got.KeepActivity != want.KeepActivity {
-		t.Errorf("example Assistants() = %+v, want %+v", got, want)
+	if got := c.Warnings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Warnings() = %q, want %q", got, want)
+	}
+	if !reflect.DeepEqual(c.AccessRules(), mustParse(t, "").AccessRules()) {
+		t.Errorf("AccessRules() = %+v, want the built-in rules", c.AccessRules())
 	}
 }

@@ -173,7 +173,8 @@ Reset links, codes, confirmations and invitations are sent from `systemMail.from
   `Mail`. The address is always `systemMail.from`'s.
 - The action button uses the brand's light pair, and its dark pair in dark mode. In dark mode the page, card, border,
   code box and text use the brand's surfaces. Corners use its radius. Anything a brand doesn't set keeps the default.
-- No logo: most mail apps won't show an SVG, and embedded images can hurt delivery.
+- The brand's app icon (a PNG, never the logo) shows before the name, linked from the webmail's `/brand/icon/`, never
+  attached. With images blocked, the name still shows.
 - The language is chosen as in [preferences.md](preferences.md#system-mail).
 
 ## Installable app
@@ -280,6 +281,7 @@ a miss or a no-op, and a read slower than 1 s counts as a miss. Each value also 
 | Part read, entry present | bytes returned, no request, `readAt` updated |
 | Part read, entry absent | fetched, stored when `size` ≤ 1 MB and not an attachment role, returned |
 | Same folder and UID, other `uidValidity` | miss |
+| First page saved for `Inbox`, read for `INBOX` (any case) | the same page, its rows under `INBOX` |
 | List reply with a new `uidValidity` | the folder's old entries deleted |
 | `parts/-` (whole message) | never cached |
 | Stored bytes over 500 MB | oldest `readAt` messages deleted until under 450 MB |

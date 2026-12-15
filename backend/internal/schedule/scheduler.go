@@ -463,7 +463,7 @@ func (s *Scheduler) settle(ctx context.Context, log *slog.Logger, row Scheduled,
 		s.fail(ctx, log, row, raw, FailureRejected, err)
 	case errors.As(err, &unavailable):
 		s.retry(ctx, log, row, raw, err)
-	case smtpStarted && isCtxErr(err):
+	case smtpStarted && imap.IsCtxErr(err):
 		s.fail(ctx, log, row, raw, FailureUncertain, err)
 	case errors.Is(ctx.Err(), context.Canceled):
 		// Stopping before anything reached SMTP: nothing was sent.
@@ -597,8 +597,4 @@ func isGone(err error) bool {
 	var notFound *imap.ErrNotFound
 	var changed *imap.ErrUIDValidityChanged
 	return errors.As(err, &notFound) || errors.As(err, &changed) || errors.Is(err, imap.ErrFolderGone)
-}
-
-func isCtxErr(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }

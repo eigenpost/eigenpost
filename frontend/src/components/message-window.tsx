@@ -15,6 +15,7 @@ import type { ListRow } from '@/components/message-list/list-state'
 import { messageNotFound, openErrorText } from '@/components/mailbox/helpers'
 import { lookUpMessage } from '@/components/mailbox/look-up-message'
 import { NoticeSlot } from '@eigenpost/ui/components/notice-host'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { useOfflineReason } from '@/context/connection-context'
 import { useNotify, useUndoKey } from '@eigenpost/ui/lib/notify'
 import { useShowShortcuts } from '@/context/shortcuts-context'
@@ -235,7 +236,8 @@ function MessageWindowView({ accounts, accountId, folder, uid }: MessageWindowPr
   } else if (row === null || !foldersSettled) {
     view = (
       <div role="status" className="flex flex-1 items-center justify-center">
-        <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+        <span className="sr-only">{t('common.loading')}</span>
+        <Spinner className="size-6 text-muted-foreground" />
       </div>
     )
   } else if (conversation) {

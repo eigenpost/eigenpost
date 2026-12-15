@@ -4,13 +4,12 @@
  * on a question's list only while it says something other than Everything else for that question; a row that says
  * the same follows Everything else when an answer changes it, so the lists keep only what differs.
  */import type { AccessAddRule, AccessRule } from '@eigenpost/api/types'
+import { isBuiltIn } from '@/access-rules'
 
 /** Who may sign in. */
 export type SignInAnswer = 'organization' | 'listed' | 'anyone'
 /** What accounts people may add. */
 export type AddAnswer = 'any' | 'organization' | 'nothing'
-
-export const isService = (match: string) => match.startsWith('service:')
 
 type Uses = Pick<AccessAddRule, 'match' | 'addAccount'> & { signIn?: boolean }
 
@@ -75,10 +74,8 @@ export function removeFromList<R extends Row>(rules: readonly R[], field: ListFi
   if (rest === undefined) return [...rules]
   return rules
     .map((rule) => (rule.match === match ? { ...rule, [field]: rest[field] } : rule))
-    .filter((rule) => rule.match !== match || isBuiltInMatch(rule.match) || rule.addAccount !== rest.addAccount || rule.signIn !== rest.signIn)
+    .filter((rule) => rule.match !== match || isBuiltIn(rule.match) || rule.addAccount !== rest.addAccount || rule.signIn !== rest.signIn)
 }
-
-const isBuiltInMatch = (match: string) => match === 'own' || match === '*' || isService(match)
 
 /** Each question's list as it stood on each side of Everything else, kept while an answer changes back and forth. */
 export type ListMemory = Partial<Record<ListField, Partial<Record<'on' | 'off', string[]>>>>

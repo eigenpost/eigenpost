@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
+	"github.com/eigenpost/webmail/backend/internal/leakcheck"
 )
 
 // testSieveConfig returns a SieveConfig pointed at addr ("host:port"),
@@ -190,7 +190,7 @@ func TestConnect_CancellationDuringAuth(t *testing.T) {
 	if err == nil {
 		t.Fatalf("connect() error = nil, want a context error")
 	}
-	if !isCtxErr(err) {
+	if !imap.IsCtxErr(err) {
 		t.Fatalf("connect() error = %v, want a context cancellation/deadline error", err)
 	}
 
@@ -205,11 +205,11 @@ func TestConnect_CancellationDuringAuth(t *testing.T) {
 }
 
 // TestConnect_Cancellation_NoGoroutineLeak drives a hung-AUTHENTICATE
-// cancellation scenario and confirms the goroutine count returns to
-// (approximately) baseline afterward, guarding against a broken
-// cancellation wrapper leaking the goroutine started in awaitConn.
+// cancellation scenario and confirms none of the goroutines it starts
+// outlives it, guarding against a broken cancellation wrapper leaking the
+// goroutine started in awaitConn.
 func TestConnect_Cancellation_NoGoroutineLeak(t *testing.T) {
-	baseline := goroutineCountSettled(t)
+	before := leakcheck.Running()
 
 	func() {
 		srv := newFakeSieveServer(t, withSieveHangCommand("AUTHENTICATE"))
@@ -221,37 +221,7 @@ func TestConnect_Cancellation_NoGoroutineLeak(t *testing.T) {
 		_, _, _ = connect(ctx, testSieveConfig(srv.Addr()))
 	}()
 
-	after := goroutineCountSettled(t)
-
-	// Allow a little slack for test-runtime/background noise, but a genuine
-	// leak (one goroutine per cancellation left stuck on a closed conn)
-	// would show up as a persistent, larger delta than this.
-	const slack = 3
-	if after > baseline+slack {
-		t.Fatalf("goroutine count after cancellation = %d, baseline = %d (delta %d exceeds slack %d): possible goroutine leak",
-			after, baseline, after-baseline, slack)
-	}
-}
-
-// goroutineCountSettled polls runtime.NumGoroutine() briefly to let
-// recently-finished background goroutines actually exit (GC/scheduler
-// timing) before returning a stable reading, reducing test flakiness.
-func goroutineCountSettled(t *testing.T) int {
-	t.Helper()
-
-	runtime.Gosched()
-	last := runtime.NumGoroutine()
-	for i := 0; i < 20; i++ {
-		time.Sleep(10 * time.Millisecond)
-		runtime.GC()
-		runtime.Gosched()
-		current := runtime.NumGoroutine()
-		if current == last {
-			return current
-		}
-		last = current
-	}
-	return last
+	leakcheck.Check(t, before)
 }
 
 // TestConnect_HostileGreeting: a server-supplied literal
@@ -323,7 +293,7 @@ func TestConnect_HostileGreeting(t *testing.T) {
 					closeErr := c.Close()
 					t.Fatalf("connect() error = nil (close: %v), want an error", closeErr)
 				}
-				if isCtxErr(err) {
+				if imap.IsCtxErr(err) {
 					t.Fatalf("connect() error = %v, want an immediate protocol error, not a timeout", err)
 				}
 				return

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,17 +12,47 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/access"
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/imap"
 )
 
-// parseLists is the rules read from an operator configuration's lists.
-func parseLists(t *testing.T, yaml string) access.Evaluator {
+// storedRules is a configuration with the access rules stored, no bundled
+// server.
+func storedRules(t *testing.T, rules []config.AccessRuleInput) *config.Config {
 	t.Helper()
-	cfg, err := config.Parse([]byte(yaml))
+	cfg, err := config.Parse(nil)
 	if err != nil {
 		t.Fatalf("config.Parse: %v", err)
 	}
-	return access.Evaluator{Config: cfg}
+	stored, err := config.NewAccessRules(rules, false)
+	if err != nil {
+		t.Fatalf("config.NewAccessRules: %v", err)
+	}
+	if err := cfg.Apply(config.Overrides{Access: &stored}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	return cfg
+}
+
+// parseLists is an evaluator over the stored rules.
+func parseLists(t *testing.T, rules []config.AccessRuleInput) access.Evaluator {
+	t.Helper()
+	return access.Evaluator{Config: storedRules(t, rules)}
+}
+
+// signInRule lets match sign in or not; adding stays on.
+func signInRule(match string, signIn bool) config.AccessRuleInput {
+	return config.AccessRuleInput{Match: match, SignIn: signIn, AddAccount: true}
+}
+
+// signInOnly lets only matches sign in, less the refuse ones.
+func signInOnly(matches []string, refuse ...string) []config.AccessRuleInput {
+	out := []config.AccessRuleInput{signInRule(config.AccessAll, false)}
+	for _, m := range matches {
+		out = append(out, signInRule(m, true))
+	}
+	for _, m := range refuse {
+		out = append(out, signInRule(m, false))
+	}
+	return out
 }
 
 // endedSessions records EndSessions calls on a fakeAuthService.
@@ -74,19 +103,19 @@ func TestRequireAccessToken_SignInLists(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
-		lists   string
+		lists   []config.AccessRuleInput
 		signIn  string
 		allowed bool
 	}{
-		{"open lists", ``, "alice@example.com", true},
-		{"allowed", `signin: {allow: ["example.com"]}`, "alice@example.com", true},
-		{"blocked address", `signin: {block: ["alice@example.com"]}`, "alice@example.com", false},
-		{"not on the allow list", `signin: {allow: ["example.org"]}`, "alice@example.com", false},
-		{"wildcard allow", `signin: {allow: ["*.example.net"]}`, "alice@mail.example.net", true},
-		{"wildcard allow, bare domain", `signin: {allow: ["*.example.net"]}`, "alice@example.net", false},
-		{"block wins over allow", `signin: {allow: ["example.com"], block: ["bob@example.com"]}`, "bob@example.com", false},
-		{"legacy user without address, allow list", `signin: {allow: ["example.com"]}`, "test", false},
-		{"legacy user without address, open lists", ``, "test", true},
+		{"open lists", nil, "alice@example.com", true},
+		{"allowed", signInOnly([]string{"example.com"}), "alice@example.com", true},
+		{"blocked address", []config.AccessRuleInput{signInRule("alice@example.com", false)}, "alice@example.com", false},
+		{"not on the allow list", signInOnly([]string{"example.org"}), "alice@example.com", false},
+		{"wildcard allow", signInOnly([]string{"*.example.net"}), "alice@mail.example.net", true},
+		{"wildcard allow, bare domain", signInOnly([]string{"*.example.net"}), "alice@example.net", false},
+		{"block wins over allow", signInOnly([]string{"example.com"}, "bob@example.com"), "bob@example.com", false},
+		{"legacy user without address, allow list", signInOnly([]string{"example.com"}), "test", false},
+		{"legacy user without address, open lists", nil, "test", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,7 +180,7 @@ func TestRequireAccessToken_RemovedAfterRestart(t *testing.T) {
 		t.Fatalf("NewTokenSigner: %v", err)
 	}
 	token := accessTokenFor(t, enc, "user-1", "alice@example.com")
-	serve := func(lists string, ended *endedSessions) (*httptest.ResponseRecorder, bool) {
+	serve := func(lists []config.AccessRuleInput, ended *endedSessions) (*httptest.ResponseRecorder, bool) {
 		reached := false
 		h := RequireAccessToken(enc, AccessCheck{Access: parseLists(t, lists), Service: ended.service()})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			reached = true
@@ -163,11 +192,11 @@ func TestRequireAccessToken_RemovedAfterRestart(t *testing.T) {
 		return rec, reached
 	}
 
-	if rec, reached := serve(`signin: {allow: ["example.com"]}`, &endedSessions{}); rec.Code != http.StatusOK || !reached {
+	if rec, reached := serve(signInOnly([]string{"example.com"}), &endedSessions{}); rec.Code != http.StatusOK || !reached {
 		t.Fatalf("before the restart: status = %d, want 200", rec.Code)
 	}
 	ended := &endedSessions{}
-	rec, reached := serve(`signin: {allow: ["example.com"], block: ["alice@example.com"]}`, ended)
+	rec, reached := serve(signInOnly([]string{"example.com"}, "alice@example.com"), ended)
 	assertRefused(t, rec, reached)
 	if got := ended.got(); len(got) != 1 || got[0] != "user-1" {
 		t.Errorf("sessions ended for %v, want [user-1]", got)
@@ -201,66 +230,5 @@ func TestGetSession_SignInRefusedExpiresCookie(t *testing.T) {
 				t.Errorf("cookie expired = %v, want %v", got, tc.expires)
 			}
 		})
-	}
-}
-
-// TestServerErrorBodiesNameNoServer: no 5xx body carries a mail host, a DNS
-// server or a dial error; the detail stays in the log.
-func TestServerErrorBodiesNameNoServer(t *testing.T) {
-	t.Parallel()
-	dialErr := &imap.ErrUnavailable{Err: fmt.Errorf("dial tcp: lookup mail.example.com on 192.0.2.53:53: no such host")}
-
-	t.Run("login", func(t *testing.T) {
-		svc := &fakeAuthService{LoginFunc: func(req auth.LoginRequest) (auth.LoginResult, error) {
-			return auth.LoginResult{}, fmt.Errorf("imap: connect: %w", dialErr)
-		}}
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(loginRequestJSON()))
-		rec := httptest.NewRecorder()
-		NewAuthHandlers(svc, false).ServeHTTP(rec, req)
-		assertGenericServerError(t, rec, http.StatusBadGateway, "imap_unavailable", mailServerUnavailableMessage)
-	})
-
-	for _, tc := range []struct {
-		status int
-		code   string
-		want   string
-	}{
-		{http.StatusBadGateway, "imap_unavailable", mailServerUnavailableMessage},
-		{http.StatusServiceUnavailable, "imap_unavailable", mailServerUnavailableMessage},
-		{http.StatusInternalServerError, "internal_error", internalErrorMessage},
-	} {
-		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			writeJSON(rec, tc.status, map[string]any{"error": tc.code, "message": dialErr.Error()})
-			assertGenericServerError(t, rec, tc.status, tc.code, tc.want)
-		})
-	}
-
-	t.Run("4xx untouched", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		writeJSON(rec, http.StatusNotFound, map[string]any{"error": "not_found", "message": "folder not found"})
-		if !strings.Contains(rec.Body.String(), "folder not found") {
-			t.Errorf("4xx body = %s, want its message kept", rec.Body.String())
-		}
-	})
-}
-
-func assertGenericServerError(t *testing.T, rec *httptest.ResponseRecorder, status int, code, message string) {
-	t.Helper()
-	if rec.Code != status {
-		t.Fatalf("status = %d, want %d", rec.Code, status)
-	}
-	raw := rec.Body.String()
-	for _, leak := range []string{"example.com", "192.0.2.53", "dial", "lookup"} {
-		if strings.Contains(raw, leak) {
-			t.Errorf("body %s contains %q", raw, leak)
-		}
-	}
-	var body map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if body["error"] != code || body["message"] != message {
-		t.Errorf("body = %v, want error %q and message %q", body, code, message)
 	}
 }

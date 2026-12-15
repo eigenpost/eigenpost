@@ -62,14 +62,9 @@ All optional; the defaults suit most servers.
 
 | Name | Default | What it does |
 |---|---|---|
-| `EIGENPOST_IMAP_POOL` | `on` | Keeps signed-in IMAP connections open and reuses them across requests. `off` opens a connection per request and turns live updates off. |
 | `EIGENPOST_IMAP_POOL_PER_ACCOUNT` | `4` | Most connections one mailbox may hold at once, the one watching the open folder included. At least 2. Some providers cap connections per mailbox across all of a person's mail apps (Gmail at 15), so keep it small. |
-| `EIGENPOST_IMAP_POOL_MAX` | `200` | Most connections across all mailboxes. At the limit, the least recently used idle one closes first. |
-| `EIGENPOST_IMAP_POOL_IDLE` | `5m` | Closes a connection idle this long. A Go duration: `90s`, `5m`, `1h`. |
-| `EIGENPOST_LIVE_POLL_INTERVAL` | `60s` | How often an open folder is checked for changes on a server without IMAP IDLE. |
-| `EIGENPOST_LIVE_RECOVERY_WINDOW` | `10m` | How long missed live events are kept, so a browser that reconnects within it catches up without reloading the folder. |
 
-An invalid value in any of these stops the backend with the variable's name.
+An invalid value stops the backend with the variable's name.
 
 ### Set by the compose file or the image
 
@@ -105,7 +100,7 @@ run of characters within its part; case doesn't matter.
 
 Who may sign in and which further mailboxes people may add is set on the admin app's Access page, not
 here. A file from an earlier release may still hold `signin`, `addAccount` and `externalAccounts`: they
-are read once, at the first start without Access rules stored, into those rules, and ignored after.
+are no longer read, and each is logged once at start as ignored.
 
 ### `assistants`
 
@@ -137,8 +132,8 @@ steps). Off unless set.
 | `providers.microsoft.clientSecretFile` | A file holding the client secret value |
 | `providers.microsoft.tenant` | `common` (default: work and personal accounts), `organizations`, `consumers`, or one tenant ID |
 
-A provider with a client ID but no readable, non-empty secret file stops start-up, naming the setting. The sign-in
-and add-account lists apply to their addresses as to any other. Read at start: restart after a change.
+A provider with a client ID but no readable, non-empty secret file stops start-up, naming the setting. The access
+rules apply to their addresses as to any other. Read at start: restart after a change.
 
 ### `servers`
 

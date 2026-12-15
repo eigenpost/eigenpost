@@ -59,14 +59,14 @@ Bulk actions answer `200` with one result per target. A failed target's `error` 
 
 | Code | Status | When |
 |---|---|---|
-| `unauthenticated` | 401 | Missing, expired or invalid session or access token, or a user the sign-in lists now refuse (their session is deleted). The only code that should trigger a token refresh |
+| `unauthenticated` | 401 | Missing, expired or invalid session or access token, or a user the [access rules](access.md) now refuse (their session is deleted). The only code that should trigger a token refresh |
 | `invalid_credentials` | 401 | Sign-in or its second step failed; one generic answer for a wrong password, an unknown address, a refused address and a domain with no servers. `422` on `PUT .../accounts/{accountID}/password` |
 | `too_many_attempts` | 429 | A sign-in, two-factor, forgotten-password, emailed-link or password-check limit is reached; with `Retry-After` |
 | `wrong_address` | 403 | The mailbox's domain signs in at its own address; carries `signInAt` |
 | `administrator_required` | 403 | An administrator route called by someone else |
-| `account_not_allowed` | 403 | Adding a mailbox the add-account lists, or the [access rules](access.md), refuse |
+| `account_not_allowed` | 403 | Adding a mailbox the [access rules](access.md) refuse |
 | `external_account_off` | 403 | Adding an account of an external service an administrator turned off for adding; carries `service` |
-| `signin_locks_you_out` | 422 | Saving sign-in lists or [access rules](access.md) that would refuse the administrator saving them; carries `field` |
+| `signin_locks_you_out` | 422 | Saving [access rules](access.md) that would refuse the administrator saving them; carries `field` |
 | `verification_required` | 403 | An action that needs a `grant` got none or an invalid one |
 | `primary_account_immutable` | 400 | Removing the primary account |
 | `invalid_account` | 422 | Connection details failed the live check, or a secret was sent for a protocol the account has no settings for |
@@ -77,7 +77,7 @@ Bulk actions answer `200` with one result per target. A failed target's `error` 
 | `password_rejected` | 422 | The mail server refused the new password; `message` is its reason |
 | `two_factor_required` | 422 | A password reset that needs the person's two-factor code |
 | `invalid_address` | 422 | A recovery, invitation or set-password address that is empty, malformed or one of the person's (or the mailbox's) own addresses |
-| `domain_not_allowed` | 422 | An invitation for a domain that isn't on the mail server or that the sign-in lists refuse |
+| `domain_not_allowed` | 422 | An invitation for a domain that isn't on the mail server or that the access rules refuse |
 | `no_recovery_address` | 409 | An emailed code asked for with no confirmed recovery address |
 | `reset_unavailable` | 409 | A reset on a server other than the bundled one whose stored password is out of date, or whose credential has administrator power |
 | `address_taken` | 409 | An invitation or acceptance for a mailbox that already exists |
@@ -219,3 +219,4 @@ The sign-in callback redirects with `error=<code>` (to `/login` or `/settings/ac
 | `dns_token_failed` | 422 | Saving a DNS provider token that doesn't work; `problem` says why: `token`, `unreachable` or `no_zone` |
 | `no_dns_provider` | 409 | A DNS or certificate route with no DNS provider connected |
 | `name_not_in_zone` | 400 | A certificate for a name in no zone the DNS token reaches; carries `field` |
+| `human_check_secret_failed` | 422 | Saving a human check whose secret doesn't work; `field: "secret"`, `problem` says why: `secret` (Cloudflare refused it) or `unreachable` |

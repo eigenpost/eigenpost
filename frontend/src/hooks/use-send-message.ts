@@ -6,10 +6,10 @@
  * reused for a second send without remounting.
  */
 import { useCallback, useState } from 'react'
-import { ApiError, sendMessage, type OutgoingComposeMessage } from '@/lib/api'
+import { ApiError, sendMessage, toApiError, type OutgoingComposeMessage } from '@/lib/api'
 import type { SendMessageResponse } from '@eigenpost/api/types'
 
-export type SendMessageStatus = 'idle' | 'sending' | 'sent' | 'error'
+type SendMessageStatus = 'idle' | 'sending' | 'sent' | 'error'
 
 export interface UseSendMessageResult {
   status: SendMessageStatus
@@ -34,7 +34,7 @@ export function useSendMessage(accountId: string): UseSendMessageResult {
         setResult(response)
         setStatus('sent')
       } catch (err) {
-        setError(err instanceof ApiError ? err : new ApiError({ status: 0, code: undefined, message: String(err) }))
+        setError(toApiError(err))
         setStatus('error')
       }
     },

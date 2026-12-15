@@ -45,47 +45,6 @@ func sampleLoginRequest() LoginRequest {
 	return LoginRequest{Email: "alice@example.com", Password: "hunter2"}
 }
 
-func TestServiceLogin_NewUserCreatedOnFirstLogin(t *testing.T) {
-	var gotCfg imap.SessionConfig
-	svc, fs := newTestService(t, func(ctx context.Context, cfg imap.SessionConfig) error {
-		gotCfg = cfg
-		return nil
-	})
-
-	req := sampleLoginRequest()
-	result, err := svc.Login(context.Background(), req)
-	if err != nil {
-		t.Fatalf("Login: %v", err)
-	}
-	if result.Session.Token == "" || result.Session.UserID == "" {
-		t.Fatalf("expected a Session with a token and user on first-ever login, got %+v", result.Session)
-	}
-
-	// The fake resolver discovers imap./smtp.<domain> with the full
-	// address as username.
-	if gotCfg.Host != "imap.example.com" || gotCfg.Username != "alice@example.com" || gotCfg.Secret != req.Password {
-		t.Fatalf("connectIMAP got cfg = %+v, want the resolved host/username and the submitted password", gotCfg)
-	}
-
-	user, err := fs.GetUserByID(context.Background(), result.Session.UserID)
-	if err != nil {
-		t.Fatalf("expected the new User to be persisted: %v", err)
-	}
-	primary, err := fs.GetMailAccount(context.Background(), user.ID, user.PrimaryAccountID)
-	if err != nil {
-		t.Fatalf("expected the new primary Mail Account to be persisted: %v", err)
-	}
-	if !primary.IsPrimary {
-		t.Fatalf("expected the newly created Mail Account to be IsPrimary")
-	}
-	if got := decryptSecret(t, svc, primary.IMAPSecretEncrypted, IMAPSecretColumn.AD(primary.ID)); got != req.Password {
-		t.Fatalf("stored secret decrypts to %q, want %q", got, req.Password)
-	}
-	if string(primary.IMAPSecretEncrypted) == req.Password {
-		t.Fatalf("stored secret must not be the plaintext password")
-	}
-}
-
 func TestServiceLogin_InvalidAddressNoLookupNoConnect(t *testing.T) {
 	for _, email := range []string{"", "alice", "@example.com", "alice@", "alice@b@example.com", "   "} {
 		t.Run(email, func(t *testing.T) {

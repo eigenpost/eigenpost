@@ -8,9 +8,6 @@ Each stream starts with the comment `: connected` and sends a `: heartbeat` comm
 quiet stream from a dead one. When the access token expires, the stream sends `event: token-expired` with data `{}` and
 ends; the client refreshes its token and reconnects.
 
-Live updates need the backend's kept-open IMAP connections. When the operator turns them off
-(`EIGENPOST_IMAP_POOL=off`), both streams answer `404 unsupported_extension` and clients fall back to manual refresh.
-
 ## Folder events
 
 `GET /api/v1/accounts/{accountID}/events?folder={folder}`
@@ -52,8 +49,7 @@ data: {"folder":"INBOX","changes":[{"uid":12455,"flags":["\\Seen"]}]}
   `event: reload`.
 - Clients ignore events they don't know.
 - **Errors before the stream starts**, as JSON bodies: `401 unauthenticated`; `400 bad_request` without `folder`;
-  `404 not_found` for an unknown folder or another user's account; `404 unsupported_extension` when live updates are
-  off; `409 reauth_required`; `502 imap_unavailable`.
+  `404 not_found` for an unknown folder or another user's account; `409 reauth_required`; `502 imap_unavailable`.
 - **Limits**: one watch per account and folder serves any number of streams. Opening a stream never takes more than
   the account's allowance of watching connections.
 
@@ -112,7 +108,7 @@ expected; a second from the same person is served alike.
   Starred and Important), which would count every arrival twice.
 - The stream reads the person's choices ([preferences](preferences.md#notifications)) at connect and again when they
   change. The server always sends the full event; the browser shows what the person's choices ask for.
-- **Errors**: `401 unauthenticated`; `404 unsupported_extension` when live updates are off.
+- **Errors**: `401 unauthenticated`.
 
 ### Test vectors: new-mail stream
 

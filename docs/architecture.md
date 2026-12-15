@@ -55,8 +55,7 @@ People sign in with email and password only. The operator's YAML file (`EIGENPOS
 `backend/eigenpost.example.yaml`, dev `backend/eigenpost.dev.yaml`) is read **once at start**; edits apply on
 restart, and an invalid file stops start-up. It holds mail servers per domain plus a default, `limits`
 (0 = off, warned) and `trustProxy`. Who may sign in and be added is the access rules stored from the
-admin app's Access page; the sign-in and add-account lists of earlier files are read into them once, at
-the first start without stored rules, and ignored after. Servers come from a matching `servers` entry, then `default`,
+admin app's Access page; the sign-in and add-account lists of earlier files are logged as ignored. Servers come from a matching `servers` entry, then `default`,
 then discovery (`internal/discovery`); a `servers` entry overrides an account's stored settings, so moving
 a domain to another mail server is a config edit. The rules are checked before any lookup or connection and on
 every authenticated request. Session tokens are stored only as SHA-256 hashes, and changing 2FA needs a

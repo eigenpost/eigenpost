@@ -56,7 +56,7 @@ func TestClientIP(t *testing.T) {
 			for _, v := range tt.xff {
 				r.Header.Add("X-Forwarded-For", v)
 			}
-			if got := ClientIP(r, tt.trusted).String(); got != tt.want {
+			if got := forwardedClient(r, tt.trusted).String(); got != tt.want {
 				t.Fatalf("ClientIP = %s, want %s", got, tt.want)
 			}
 		})
@@ -85,7 +85,7 @@ func TestHandleLogin_TooManyAttempts(t *testing.T) {
 					return auth.LoginResult{}, &auth.ErrTooManyAttempts{RetryAfter: tt.wait}
 				},
 			}
-			handler := NewAuthHandlers(svc, true, WithTrustedProxies([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}))
+			handler := WithClientAddress([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}, NewAuthHandlers(svc, true))
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(loginRequestJSON()))
 			req.RemoteAddr = "192.0.2.1:443"
 			req.Header.Set("X-Forwarded-For", "203.0.113.7")

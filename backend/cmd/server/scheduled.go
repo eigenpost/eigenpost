@@ -24,11 +24,7 @@ func (a scheduleAccounts) Mailbox(ctx context.Context, userID, accountID string)
 	if err != nil {
 		return nil, err
 	}
-	// A password the server refused isn't sent again, as for requests.
-	if account.CredentialStatus == auth.CredentialStatusNeedsUpdate {
-		return nil, errStoredPasswordRefused
-	}
-	cfg, err := imapSessionConfig(a.creds, a.dialFor, account)
+	cfg, err := mailboxConfig(a.creds, a.dialFor, account)
 	if err != nil {
 		return nil, err
 	}

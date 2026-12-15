@@ -1,8 +1,5 @@
 # Development configuration: the dev Greenmail serves example.com, so the
 # seeded user signs in as test@example.com. See eigenpost.example.yaml for every key.
-signin:
-  allow: ["example.com", "example.org", "example.net"]
-
 servers:
   - domains: ["example.com"]
     imap: {host: "greenmail", port: 3143, tls: "none"}

@@ -86,8 +86,6 @@ cp eigenpost.example.yaml config/eigenpost.yaml
 Edit `config/eigenpost.yaml`. At least:
 
 ```yaml
-signin:
-  allow: ["example.com"]        # who may sign in; empty means anyone with a mailbox anywhere
 servers:
   - domains: ["example.com"]
     imap:  {host: "mail.example.com", port: 993,  tls: "tls"}

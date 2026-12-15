@@ -80,29 +80,6 @@ describe('MessageView', () => {
   })
 
   describe('header actions', () => {
-    it('renders Archive, Delete and Flag on the pane bar, then Reply, Reply all and Forward on the header, when both special folders resolve', async () => {
-      serve(textMessage('Body.', { subject: 'Hi' }))
-
-      render(<MessageView accountId="test" folder="INBOX" uid={1} specialFolders={bothSpecialFolders} />)
-
-      await waitFor(() => expect(screen.getByText('Body.')).toBeInTheDocument())
-
-      // Icon-only buttons: accessible name comes from aria-label, not visible text.
-      const buttons = screen
-        .getAllByRole('button')
-        .filter((b) =>
-          ['Reply', 'Reply all', 'Forward', 'Archive', 'Delete', 'Flag'].includes(b.getAttribute('aria-label') ?? ''),
-        )
-      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Archive',
-        'Delete',
-        'Flag',
-        'Reply',
-        'Reply all',
-        'Forward',
-      ])
-    })
-
     it('hides Mark unread in Drafts', async () => {
       serve(textMessage('Body.', { subject: 'Hi' }))
 

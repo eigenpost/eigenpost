@@ -3,11 +3,14 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log/slog"
+	"maps"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/eigenpost/webmail/backend/internal/i18n"
@@ -16,6 +19,10 @@ import (
 
 // SystemMessage is one of Eigenpost's own emails, before it's rendered.
 type SystemMessage struct {
+	// Kind and Values are what the message was made from (see mailKinds),
+	// which is all the bundled server needs to make it again.
+	Kind    string
+	Values  map[string]string
 	Subject string
 	Lead    string
 	// Code is a one-time code to show large, if any.
@@ -30,6 +37,9 @@ type SystemMessage struct {
 	// Lang is the language the message is written in, which its own labels
 	// and direction follow. Empty reads as English.
 	Lang string
+	// Look is the look to send it in instead of the brand of Account, such
+	// as the brand an administrator previews; nil for that brand.
+	Look *MailLook
 }
 
 // Text is the plain-text form, for mail apps that don't show HTML.
@@ -66,7 +76,7 @@ var systemMailLayout = template.Must(template.New("mail").Parse(`<!doctype html>
 <body class="m-page" style="margin:0;padding:0;background:{{.LightPage}}">
 <table role="presentation" class="m-page" dir="{{.Dir}}" width="100%" cellpadding="0" cellspacing="0" style="background:{{.LightPage}}"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" dir="{{.Dir}}" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;text-align:start;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b">
-<tr><td class="m-text" style="text-align:start;padding:0 4px 16px;font-size:14px;font-weight:600;color:#18181b">{{.Brand}}</td></tr>
+<tr><td class="m-text" style="text-align:start;padding:0 4px 16px;font-size:14px;font-weight:600;color:#18181b">{{if .Icon}}<img src="{{.Icon}}" width="24" height="24" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:6px">&#160;&#160;<span style="vertical-align:middle">{{.Brand}}</span>{{else}}{{.Brand}}{{end}}</td></tr>
 <tr><td class="m-card" style="text-align:start;background:{{.LightCard}};border:1px solid {{.LightBorder}};border-radius:{{.CardRadius}};padding:32px">
 <h1 class="m-text" style="margin:0 0 8px;font-size:20px;line-height:28px;font-weight:600;color:#18181b">{{.Subject}}</h1>
 <p class="m-lead" style="margin:0;font-size:15px;line-height:24px;color:#3f3f46">{{.Lead}}</p>
@@ -79,24 +89,28 @@ var systemMailLayout = template.Must(template.New("mail").Parse(`<!doctype html>
 `))
 
 // MailLook is how a brand changes system mail. An empty field keeps the default.
+// The bundled server takes it as JSON, with these names.
 type MailLook struct {
-	Name           string
-	ButtonColour   string
-	ButtonText     string
-	Radius         string
-	CardRadius     string
-	LightPage      string
-	LightCard      string
-	LightBorder    string
-	DarkPage       string
-	DarkCard       string
-	DarkBorder     string
-	DarkText       string
-	DarkLead       string
-	DarkMuted      string
-	DarkCode       string
-	DarkButton     string
-	DarkButtonText string
+	Name string `json:"name,omitempty"`
+	// Icon is the absolute https URL of the brand's square PNG app icon, shown
+	// before the name. Linked, never attached: with images blocked the name stays.
+	Icon           string `json:"icon,omitempty"`
+	ButtonColour   string `json:"buttonColour,omitempty"`
+	ButtonText     string `json:"buttonText,omitempty"`
+	Radius         string `json:"radius,omitempty"`
+	CardRadius     string `json:"cardRadius,omitempty"`
+	LightPage      string `json:"lightPage,omitempty"`
+	LightCard      string `json:"lightCard,omitempty"`
+	LightBorder    string `json:"lightBorder,omitempty"`
+	DarkPage       string `json:"darkPage,omitempty"`
+	DarkCard       string `json:"darkCard,omitempty"`
+	DarkBorder     string `json:"darkBorder,omitempty"`
+	DarkText       string `json:"darkText,omitempty"`
+	DarkLead       string `json:"darkLead,omitempty"`
+	DarkMuted      string `json:"darkMuted,omitempty"`
+	DarkCode       string `json:"darkCode,omitempty"`
+	DarkButton     string `json:"darkButton,omitempty"`
+	DarkButtonText string `json:"darkButtonText,omitempty"`
 }
 
 func (l MailLook) withDefaults() MailLook {
@@ -207,7 +221,9 @@ func (m *SMTPSystemMailer) SendSystemMail(ctx context.Context, to string, msg Sy
 // operator's own sender name in the default look.
 func (m *SMTPSystemMailer) lookOf(msg SystemMessage, senderName string) MailLook {
 	var look MailLook
-	if m.BrandLook != nil {
+	if msg.Look != nil {
+		look = *msg.Look
+	} else if m.BrandLook != nil {
 		look = m.BrandLook(msg.Account)
 	}
 	if look.Name == "" {
@@ -305,6 +321,14 @@ func (s *service) noticeLanguage(ctx context.Context, userID string) string {
 	return s.personLanguage(ctx, userID, user.SignInSubject())
 }
 
+// serverAlerts reports whether the bundled server tells the person of the
+// mailbox at address itself that its password changed, as it does for its
+// own mailboxes when its identity service is on: then the webmail doesn't,
+// so the change mails once.
+func (s *service) serverAlerts(address string) bool {
+	return s.identity != nil && s.bundledFor(domainOf(strings.ToLower(address))) != nil
+}
+
 // WithBackground bounds work that outlives its request, such as sending a
 // reset link: it stops when ctx ends.
 func WithBackground(ctx context.Context) ServiceOption {
@@ -356,70 +380,117 @@ func (s *service) link(address, path, token string) string {
 	return s.webmailFor(domainOf(address)) + path + "#token=" + url.QueryEscape(token)
 }
 
-// mailText reads one part of a system message in lang.
-func mailText(lang, message, part string, values map[string]any) string {
-	return i18n.T(lang, "mail."+message+"."+part, values)
+// mailKind is what a kind of system message shows: its strings, below
+// "mail.", and whether it has a button to values["link"] or values["code"].
+// Every part may use any of the values.
+type mailKind struct {
+	key          string
+	button, code bool
+}
+
+// mailKinds are the system messages the webmail sends. The bundled server
+// renders the same kinds from the same strings, and more of its own; the
+// shared vectors in testdata/system-mail-vectors.json pin both.
+var mailKinds = map[string]mailKind{
+	"reset":                  {key: "reset", button: true},
+	"confirmRecovery":        {key: "confirmRecovery", button: true},
+	"invitation":             {key: "invitation", button: true},
+	"invitationAccepted":     {key: "invitationAccepted"},
+	"setPassword":            {key: "setPassword", button: true},
+	"test":                   {key: "test"},
+	"verificationCode":       {key: "verificationCode", code: true},
+	"resetNotice":            {key: "resetNotice"},
+	"passwordChanged":        {key: "securityNotice.passwordChanged"},
+	"recoveryAddressChanged": {key: "securityNotice.recoveryAddressChanged"},
+	"twoFactorOn":            {key: "securityNotice.twoFactorOn"},
+	"twoFactorOff":           {key: "securityNotice.twoFactorOff"},
+	"recoveryCodesCreated":   {key: "securityNotice.recoveryCodesCreated"},
+}
+
+// MailKinds are the kinds of system message the webmail renders, sorted.
+func MailKinds() []string {
+	return slices.Sorted(maps.Keys(mailKinds))
+}
+
+// ErrUnknownMailKind is a kind of system message the webmail doesn't render.
+var ErrUnknownMailKind = errors.New("auth: unknown kind of system mail")
+
+// newSystemMessage makes a message of kind in lang from values.
+func newSystemMessage(kind, lang string, values map[string]string) SystemMessage {
+	k := mailKinds[kind]
+	filled := make(map[string]any, len(values))
+	for name, v := range values {
+		filled[name] = v
+	}
+	part := func(p string) string { return i18n.T(lang, "mail."+k.key+"."+p, filled) }
+	m := SystemMessage{Kind: kind, Values: values, Subject: part("subject"), Lead: part("lead"), Foot: part("foot"), Lang: lang}
+	if strings.HasPrefix(k.key, "securityNotice.") {
+		m.Foot = i18n.T(lang, "mail.securityNotice.foot", nil)
+	}
+	if k.button {
+		m.Button, m.URL = part("button"), values["link"]
+	}
+	if k.code {
+		m.Code = values["code"]
+	}
+	return m
+}
+
+// RenderedMail is a system message as its recipient reads it.
+type RenderedMail struct {
+	Subject string `json:"subject"`
+	Text    string `json:"text"`
+	HTML    string `json:"html"`
+}
+
+// RenderSystemMail renders a message of kind in lang from values, in look:
+// what the bundled server renders from the same.
+func RenderSystemMail(kind, lang string, values map[string]string, look MailLook) (RenderedMail, error) {
+	if _, ok := mailKinds[kind]; !ok {
+		return RenderedMail{}, ErrUnknownMailKind
+	}
+	m := newSystemMessage(kind, i18n.Choose(lang, ""), values)
+	html, err := m.render(look)
+	if err != nil {
+		return RenderedMail{}, err
+	}
+	return RenderedMail{Subject: m.Subject, Text: m.Text(), HTML: html}, nil
+}
+
+// NewSystemMessage makes a message of kind in lang, a shipped language, from
+// values; ErrUnknownMailKind for a kind the webmail doesn't make.
+func NewSystemMessage(kind, lang string, values map[string]string) (SystemMessage, error) {
+	if _, ok := mailKinds[kind]; !ok {
+		return SystemMessage{}, ErrUnknownMailKind
+	}
+	return newSystemMessage(kind, lang, values), nil
 }
 
 func resetMessage(lang, link string) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "reset", "subject", nil),
-		Lead:    mailText(lang, "reset", "lead", nil),
-		Button:  mailText(lang, "reset", "button", nil), URL: link,
-		Foot: mailText(lang, "reset", "foot", nil),
-		Lang: lang,
-	}
+	return newSystemMessage("reset", lang, map[string]string{"link": link})
 }
 
 func confirmRecoveryMessage(lang, mailbox, link string) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "confirmRecovery", "subject", nil),
-		Lead:    mailText(lang, "confirmRecovery", "lead", map[string]any{"mailbox": mailbox}),
-		Button:  mailText(lang, "confirmRecovery", "button", nil), URL: link,
-		Foot: mailText(lang, "confirmRecovery", "foot", nil),
-		Lang: lang,
-	}
+	return newSystemMessage("confirmRecovery", lang, map[string]string{"mailbox": mailbox, "link": link})
 }
 
 func invitationMessage(lang, mailbox, link string) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "invitation", "subject", nil),
-		Lead:    mailText(lang, "invitation", "lead", map[string]any{"mailbox": mailbox}),
-		Button:  mailText(lang, "invitation", "button", nil), URL: link,
-		Foot: mailText(lang, "invitation", "foot", nil),
-		Lang: lang,
-	}
+	return newSystemMessage("invitation", lang, map[string]string{"mailbox": mailbox, "link": link})
 }
 
 // invitationAcceptedMessage tells the administrator who sent an invitation that
 // it was taken up; the mail's date says when.
 func invitationAcceptedMessage(lang, mailbox string) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "invitationAccepted", "subject", nil),
-		Lead:    mailText(lang, "invitationAccepted", "lead", map[string]any{"mailbox": mailbox}),
-		Foot:    mailText(lang, "invitationAccepted", "foot", nil),
-		Lang:    lang,
-	}
+	return newSystemMessage("invitationAccepted", lang, map[string]string{"mailbox": mailbox})
 }
 
 func verificationCodeMessage(lang, code string) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "verificationCode", "subject", nil),
-		Lead:    mailText(lang, "verificationCode", "lead", nil),
-		Code:    code,
-		Foot:    mailText(lang, "verificationCode", "foot", nil),
-		Lang:    lang,
-	}
+	return newSystemMessage("verificationCode", lang, map[string]string{"code": code})
 }
 
 // testMessage is the message an administrator sends themself to try a sender.
 func testMessage(lang string) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "test", "subject", nil),
-		Lead:    mailText(lang, "test", "lead", nil),
-		Foot:    mailText(lang, "test", "foot", nil),
-		Lang:    lang,
-	}
+	return newSystemMessage("test", lang, nil)
 }
 
 // TestSystemMail implements Service.TestSystemMail.
@@ -439,19 +510,13 @@ func (s *service) TestSystemMail(ctx context.Context, adminID string, mailer Sys
 
 // securityNotice is a short "this just happened" mail about kind, in lang.
 func securityNotice(lang, kind string, values map[string]any) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "securityNotice."+kind, "subject", values),
-		Lead:    mailText(lang, "securityNotice."+kind, "lead", values),
-		Foot:    i18n.T(lang, "mail.securityNotice.foot", nil),
-		Lang:    lang,
+	filled := make(map[string]string, len(values))
+	for name, v := range values {
+		filled[name] = fmt.Sprint(v)
 	}
+	return newSystemMessage(kind, lang, filled)
 }
 
 func resetNoticeMessage(lang string) SystemMessage {
-	return SystemMessage{
-		Subject: mailText(lang, "resetNotice", "subject", nil),
-		Lead:    mailText(lang, "resetNotice", "lead", nil),
-		Foot:    mailText(lang, "resetNotice", "foot", nil),
-		Lang:    lang,
-	}
+	return newSystemMessage("resetNotice", lang, nil)
 }

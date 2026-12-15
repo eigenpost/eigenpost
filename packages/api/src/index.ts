@@ -10,6 +10,7 @@
 export {
   DEFAULT_BASE_URL,
   ApiError,
+  toApiError,
   setAccessToken,
   getAccessToken,
   setSessionRefreshHandlers,
@@ -255,6 +256,9 @@ export {
   updateBrand,
   deleteBrand,
   setBrandAssignments,
+  listBrandMailKinds,
+  previewBrandMail,
+  sendBrandMail,
   listProviders,
   testProvider,
   putProvider,
