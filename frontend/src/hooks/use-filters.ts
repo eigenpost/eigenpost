@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useOffline } from '@/context/connection-context'
-import { activateFilters, ApiError, getFilters, putFilters } from '@/lib/api'
+import { activateFilters, ApiError, getFilters, putFilters, toApiError } from '@/lib/api'
 import { t } from '@/i18n'
 import type { FiltersResponse, Rule } from '@eigenpost/api/types'
 
@@ -33,10 +33,6 @@ interface FiltersState {
   data: FiltersResponse | null
   status: FiltersStatus
   error: ApiError | null
-}
-
-function toApiError(err: unknown): ApiError {
-  return err instanceof ApiError ? err : new ApiError({ status: 0, code: undefined, message: String(err) })
 }
 
 function failedStatus(error: ApiError): FiltersStatus {

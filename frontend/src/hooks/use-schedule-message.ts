@@ -5,7 +5,7 @@
  * a slot.
  */
 import { useCallback, useState } from 'react'
-import { ApiError, scheduleMessage, type OutgoingComposeMessage } from '@/lib/api'
+import { ApiError, scheduleMessage, toApiError, type OutgoingComposeMessage } from '@/lib/api'
 import type { ScheduledMessageResponse } from '@eigenpost/api/types'
 
 type ScheduleMessageStatus = 'idle' | 'scheduling' | 'scheduled' | 'error'
@@ -32,7 +32,7 @@ export function useScheduleMessage(accountId: string): UseScheduleMessageResult 
         setResult(await scheduleMessage(accountId, message))
         setStatus('scheduled')
       } catch (err) {
-        setError(err instanceof ApiError ? err : new ApiError({ status: 0, code: undefined, message: String(err) }))
+        setError(toApiError(err))
         setStatus('error')
       }
     },
