@@ -158,7 +158,7 @@ func main() {
 		poolCfg = pool.DefaultConfig()
 	}
 	// Settings older versions read: still set, they change nothing.
-	for _, name := range []string{"EIGENPOST_IMAP_POOL"} {
+	for _, name := range []string{"EIGENPOST_IMAP_POOL", "EIGENPOST_IMAP_POOL_MAX", "EIGENPOST_IMAP_POOL_IDLE", "EIGENPOST_LIVE_POLL_INTERVAL", "EIGENPOST_LIVE_RECOVERY_WINDOW"} {
 		if _, set := os.LookupEnv(name); set {
 			logger.Warn("ignoring a setting this version no longer reads", "name", name)
 		}
@@ -755,11 +755,6 @@ func main() {
 		mux.Handle("PUT /api/v1/push/devices", pushHandler)
 		mux.Handle("DELETE /api/v1/push/devices", pushHandler)
 
-		liveCfg, err := live.ConfigFromEnv()
-		if err != nil {
-			logger.Warn("invalid live-update settings; using the defaults", "error", err)
-			liveCfg = live.Config{}
-		}
 		// A watch restarting after an error reads the account's current
 		// credentials; one whose account is gone ends.
 		// A notifier started for push resumes where the last one stood,
@@ -772,7 +767,7 @@ func main() {
 		}
 		hubOpts = append(hubOpts, quietBundledFolders(bundledMailboxes, store.GetMailAccount)...)
 		hubOpts = append(hubOpts, live.WithNotifySource(notifySource(authService, store, creds, dialFor, resumeFor)))
-		hub = live.NewHub(liveCfg, imapPool, logger, hubOpts...)
+		hub = live.NewHub(live.Config{}, imapPool, logger, hubOpts...)
 		closer.hub = hub
 		if pushManager != nil {
 			pushManager.Start(context.Background(), hub)

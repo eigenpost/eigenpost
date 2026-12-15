@@ -206,11 +206,7 @@ func newHarness(t *testing.T, p, recipient provider) *harness {
 	mux.Handle("DELETE /api/v1/accounts/{accountID}/drafts/{uid}", drafts)
 	mux.Handle("POST /api/v1/accounts/{accountID}/messages", api.NewSmtpHandlers(&smtp.Client{}, resolveSMTP, resolve, locks))
 	// Live events, as cmd/server mounts them (without auth).
-	liveCfg, err := live.ConfigFromEnv()
-	if err != nil {
-		t.Fatalf("live settings: %v", err)
-	}
-	hub := live.NewHub(liveCfg, imapPool, nil)
+	hub := live.NewHub(live.Config{}, imapPool, nil)
 	t.Cleanup(hub.Close) // runs before the pool's cleanup
 	mux.Handle("GET /api/v1/accounts/{accountID}/events", api.NewEventsHandler(hub, func(context.Context, string) (string, imap.SessionConfig, error) {
 		return "provider-test", p.imap, nil

@@ -105,9 +105,8 @@ func DefaultConfig() Config {
 	}
 }
 
-// ConfigFromEnv reads EIGENPOST_IMAP_POOL_PER_ACCOUNT,
-// EIGENPOST_IMAP_POOL_MAX and EIGENPOST_IMAP_POOL_IDLE. Unset variables keep their
-// defaults; unparseable or out-of-range values are an error.
+// ConfigFromEnv reads EIGENPOST_IMAP_POOL_PER_ACCOUNT. Unset, it keeps its
+// default; an unparseable or out-of-range value is an error.
 func ConfigFromEnv() (Config, error) {
 	return configFrom(os.Getenv)
 }
@@ -126,28 +125,6 @@ func configFrom(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_PER_ACCOUNT: must be at least 2, got %d", n)
 		}
 		cfg.PerAccount = n
-	}
-
-	if v := strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL_MAX")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_MAX: %w", err)
-		}
-		if n < cfg.PerAccount {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_MAX: must be at least the per-account limit (%d), got %d", cfg.PerAccount, n)
-		}
-		cfg.MaxTotal = n
-	}
-
-	if v := strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL_IDLE")); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_IDLE: %w", err)
-		}
-		if d <= 0 {
-			return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL_IDLE: must be positive, got %s", d)
-		}
-		cfg.IdleTimeout = d
 	}
 
 	return cfg, nil
