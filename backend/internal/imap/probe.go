@@ -49,7 +49,7 @@ func probe(ctx context.Context, dial DialFunc, host string, port int, mode TLSMo
 	}
 	// Closing the socket when ctx ends unblocks the TLS handshake, the
 	// greeting wait and STARTTLS.
-	stop := context.AfterFunc(ctx, func() { closeConnQuietly(raw) })
+	stop := context.AfterFunc(ctx, func() { CloseConnQuietly(raw) })
 	defer stop()
 
 	err = probeGreeting(ctx, raw, host, mode, capabilities)
@@ -68,7 +68,7 @@ func probeGreeting(ctx context.Context, raw net.Conn, host string, mode TLSMode,
 	if mode == TLSModeTLS {
 		tc := tls.Client(raw, &tls.Config{ServerName: host, NextProtos: []string{"imap"}})
 		if err := tc.HandshakeContext(ctx); err != nil {
-			closeConnQuietly(raw)
+			CloseConnQuietly(raw)
 			return fmt.Errorf("tls: %w", err)
 		}
 		conn = tc
@@ -119,10 +119,11 @@ func closeProbeClient(c *imapclient.Client) error {
 	return nil
 }
 
-func closeConnQuietly(c net.Conn) {
-	// A second close (the probe already finished, or ctx closed it first)
-	// is expected; any other close error leaves nothing to clean up.
+// CloseConnQuietly closes a connection being given up. A second close (the
+// probe already finished, or ctx closed it first) is expected; any other
+// close error leaves nothing to clean up, so it is only logged.
+func CloseConnQuietly(c net.Conn) {
 	if err := c.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-		slog.Default().Debug("imap: probe: close connection", "error", err)
+		slog.Default().Debug("close connection", "error", err)
 	}
 }

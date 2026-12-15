@@ -73,7 +73,7 @@ func (s *Session) DeleteAll(ctx context.Context, folder string, uidValidity, uid
 
 	selectErr, staleErr := s.selectForAction(ctx, folder, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: delete all: select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return DeleteAllResult{}, fmt.Errorf("imap: delete all: select %q: %w", folder, selectErr)
@@ -103,7 +103,7 @@ func (s *Session) DeleteAll(ctx context.Context, folder string, uidValidity, uid
 	} else {
 		data, err := s.moveUIDs(ctx, folder, uidSet, trash)
 		if err != nil {
-			if isCtxErr(err) {
+			if IsCtxErr(err) {
 				s.logger().Info("imap: delete all: move canceled", "accountID", s.AccountID, "error", err)
 			} else {
 				s.logger().Error("imap: delete all: move failed", "accountID", s.AccountID, "folder", folder, "destFolder", trash, "error", err)
@@ -151,7 +151,7 @@ func (s *Session) MoveUIDs(ctx context.Context, folder string, uidValidity uint3
 
 	selectErr, staleErr := s.selectForAction(ctx, folder, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: move uids: select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return fmt.Errorf("imap: move uids: select %q: %w", folder, selectErr)
@@ -165,7 +165,7 @@ func (s *Session) MoveUIDs(ctx context.Context, folder string, uidValidity uint3
 		uidSet.AddRange(imap.UID(r.First), imap.UID(r.Last))
 	}
 	if _, err := s.moveUIDs(ctx, folder, uidSet, destFolder); err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: move uids: canceled", "accountID", s.AccountID, "error", err)
 			return err
 		}
@@ -197,7 +197,7 @@ func (s *Session) countUIDs(ctx context.Context, folder string, uidSet imap.UIDS
 		return err
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: count: search canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return 0, err
 		}
@@ -222,7 +222,7 @@ func (s *Session) selectTrash(ctx context.Context, op string, uidValidity uint32
 
 	selectErr, staleErr := s.selectForAction(ctx, trash, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: "+op+": select failed", "accountID", s.AccountID, "folder", trash, "error", selectErr)
 		}
 		return "", fmt.Errorf("imap: %s: select %q: %w", op, trash, selectErr)
@@ -263,7 +263,7 @@ func (s *Session) hardDeleteUIDPlusOnly(ctx context.Context, folder string, uidS
 		return err
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: hard delete: UID EXPUNGE canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return err
 		}

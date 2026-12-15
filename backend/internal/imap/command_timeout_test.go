@@ -101,7 +101,7 @@ func TestSession_CommandTimeout_WarmSession(t *testing.T) {
 			if !errors.Is(err, errCommandTimeout) {
 				t.Errorf("error = %v, want it to name the command timeout", err)
 			}
-			if isCtxErr(err) {
+			if IsCtxErr(err) {
 				t.Errorf("error = %v; the caller's context did not end", err)
 			}
 			// A read retries once on a fresh connection, which stalls too. Counted in

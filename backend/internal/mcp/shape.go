@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/emersion/go-message/charset"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
@@ -70,7 +68,7 @@ func newSummary(folder string, m imap.MessageSummary) summaryOut {
 		UID:            m.UID,
 		From:           formatAddresses(m.Envelope.From),
 		To:             formatAddresses(m.Envelope.To),
-		Subject:        decodeWords(m.Envelope.Subject),
+		Subject:        imap.DecodeWords(m.Envelope.Subject),
 		Unread:         !hasFlag(m.Flags, `\Seen`),
 		Flagged:        hasFlag(m.Flags, `\Flagged`),
 		HasAttachments: m.HasAttachments,
@@ -97,7 +95,7 @@ func formatAddresses(as []imap.Address) string {
 	parts := make([]string, 0, len(as))
 	for _, a := range as {
 		email := a.Email()
-		name := decodeWords(a.Name)
+		name := imap.DecodeWords(a.Name)
 		switch {
 		case email == "" && name == "":
 		case email == "":
@@ -109,19 +107,6 @@ func formatAddresses(as []imap.Address) string {
 		}
 	}
 	return strings.Join(parts, ", ")
-}
-
-var wordDecoder = &mime.WordDecoder{CharsetReader: charset.Reader}
-
-// decodeWords decodes RFC 2047 encoded words; a value that can't be decoded
-// is kept as written, as mail clients show it.
-func decodeWords(s string) string {
-	if strings.Contains(s, "=?") {
-		if decoded, err := wordDecoder.DecodeHeader(s); err == nil {
-			s = decoded
-		}
-	}
-	return strings.ToValidUTF8(s, "�")
 }
 
 // attachmentsOf lists the parts the app shows as attachments: their names
@@ -162,25 +147,11 @@ func bodyText(ctx context.Context, r MailReader, folder string, uid, uidValidity
 	if err := errors.Join(readErr, rc.Close()); err != nil {
 		return "", fmt.Errorf("mcp: read body part %s: %w", path, err)
 	}
-	text := decodeCharset(label, raw)
+	text := imap.ToUTF8(label, raw)
 	if isHTML {
 		return imap.HTMLToText(text), nil
 	}
 	return strings.ReplaceAll(text, "\r\n", "\n"), nil
-}
-
-// decodeCharset converts raw from label to UTF-8. An unknown charset keeps
-// the bytes, with invalid ones replaced, so the text is still there.
-func decodeCharset(label string, raw []byte) string {
-	label = strings.TrimSpace(label)
-	if label != "" && !strings.EqualFold(label, "utf-8") && !strings.EqualFold(label, "us-ascii") {
-		if cr, err := charset.Reader(label, strings.NewReader(string(raw))); err == nil {
-			if converted, err := io.ReadAll(cr); err == nil {
-				return strings.ToValidUTF8(string(converted), "�")
-			}
-		}
-	}
-	return strings.ToValidUTF8(string(raw), "�")
 }
 
 // textBudgetLeft hands out one call's characters of message text, message

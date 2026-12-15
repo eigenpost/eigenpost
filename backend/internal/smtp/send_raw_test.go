@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/eigenpost/webmail/backend/internal/imap"
 )
 
 // rawFixture is a stored message as it would come back from the mail
@@ -149,7 +151,7 @@ func TestSendRaw_Canceled(t *testing.T) {
 	defer cancel()
 
 	err := (&Client{}).SendRaw(ctx, testSMTPConfig(srv.Addr()), "alice@example.com", []string{"bob@example.com"}, rawFixture, time.Time{})
-	if !isCtxErr(err) {
+	if !imap.IsCtxErr(err) {
 		t.Fatalf("SendRaw() error = %v, want a context error", err)
 	}
 }

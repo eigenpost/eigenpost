@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"github.com/eigenpost/webmail/backend/internal/imap"
 )
 
 // Client is the concrete Manager implementation backed by this package's
@@ -49,7 +51,7 @@ func (c *Client) ListScripts(ctx context.Context, cfg SieveConfig) ([]ScriptSumm
 func listScripts(ctx context.Context, log *slog.Logger, cn *conn, cfg SieveConfig) ([]ScriptSummary, error) {
 	resp, err := runSimpleCommand(ctx, cn, "LISTSCRIPTS")
 	if err != nil {
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			log.Info("sieve: listscripts: canceled", "accountID", cfg.AccountID, "error", err)
 			return nil, err
 		}
@@ -99,7 +101,7 @@ func (c *Client) GetScript(ctx context.Context, cfg SieveConfig, name string) (S
 func getScript(ctx context.Context, log *slog.Logger, cn *conn, cfg SieveConfig, name string) (SieveScript, error) {
 	resp, err := runSimpleCommand(ctx, cn, "GETSCRIPT "+quoteString(name))
 	if err != nil {
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			log.Info("sieve: getscript: canceled", "accountID", cfg.AccountID, "name", name, "error", err)
 			return SieveScript{}, err
 		}
@@ -159,7 +161,7 @@ func putScript(ctx context.Context, log *slog.Logger, cn *conn, cfg SieveConfig,
 		return cc.readResponse()
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			log.Info("sieve: putscript: canceled", "accountID", cfg.AccountID, "name", name, "error", err)
 			return err
 		}
@@ -197,7 +199,7 @@ func (c *Client) DeleteScript(ctx context.Context, cfg SieveConfig, name string)
 func deleteScript(ctx context.Context, log *slog.Logger, cn *conn, cfg SieveConfig, name string) error {
 	resp, err := runSimpleCommand(ctx, cn, "DELETESCRIPT "+quoteString(name))
 	if err != nil {
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			log.Info("sieve: deletescript: canceled", "accountID", cfg.AccountID, "name", name, "error", err)
 			return err
 		}
@@ -234,7 +236,7 @@ func (c *Client) SetActive(ctx context.Context, cfg SieveConfig, name string) er
 func setActive(ctx context.Context, log *slog.Logger, cn *conn, cfg SieveConfig, name string) error {
 	resp, err := runSimpleCommand(ctx, cn, "SETACTIVE "+quoteString(name))
 	if err != nil {
-		if isCtxErr(err) {
+		if imap.IsCtxErr(err) {
 			log.Info("sieve: setactive: canceled", "accountID", cfg.AccountID, "name", name, "error", err)
 			return err
 		}

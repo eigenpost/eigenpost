@@ -39,7 +39,7 @@ func (s *Session) SetFlags(ctx context.Context, folder string, uid, uidValidity 
 
 	selectErr, staleErr := s.selectForAction(ctx, folder, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: set flags: select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return fmt.Errorf("imap: set flags: select %q: %w", folder, selectErr)
@@ -127,7 +127,7 @@ func (s *Session) storeFlags(ctx context.Context, numSet imap.NumSet, op imap.St
 		return err
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: store flags: canceled", "accountID", s.AccountID, "error", err)
 			return err
 		}
@@ -231,7 +231,7 @@ func (s *Session) Move(ctx context.Context, folder string, uid, uidValidity uint
 
 	selectErr, staleErr := s.selectForAction(ctx, folder, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: move: select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return DestUID{}, fmt.Errorf("imap: move: select %q: %w", folder, selectErr)
@@ -245,7 +245,7 @@ func (s *Session) Move(ctx context.Context, folder string, uid, uidValidity uint
 
 	data, moveErr := s.moveUIDs(ctx, folder, uidSet, destFolder)
 	if moveErr != nil {
-		if isCtxErr(moveErr) {
+		if IsCtxErr(moveErr) {
 			s.logger().Info("imap: move: canceled", "accountID", s.AccountID, "error", moveErr)
 			return DestUID{}, moveErr
 		}
@@ -320,7 +320,7 @@ func (s *Session) moveUIDs(ctx context.Context, folder string, uidSet imap.UIDSe
 	}
 
 	if err := s.hardDeleteUIDPlusOnly(ctx, folder, uidSet); err != nil {
-		if !isCtxErr(err) {
+		if !IsCtxErr(err) {
 			s.logger().Error("imap: move: copied but source not removed", "accountID", s.AccountID, "folder", folder, "destFolder", destFolder, "error", err)
 		}
 		return nil, fmt.Errorf("remove source after copy: %w", err)

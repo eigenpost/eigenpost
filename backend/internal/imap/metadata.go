@@ -18,7 +18,7 @@ func (s *Session) GetMetadata(ctx context.Context, entry string) (value []byte, 
 		return err
 	})
 	if err != nil {
-		if !isCtxErr(err) {
+		if !IsCtxErr(err) {
 			s.logger().Error("imap: get metadata failed", "accountID", s.AccountID, "entry", entry, "error", err)
 		}
 		return nil, false, fmt.Errorf("imap: get metadata %q: %w", entry, err)
@@ -41,7 +41,7 @@ func (s *Session) SetMetadata(ctx context.Context, entry string, value []byte) e
 		return c.SetMetadata("", map[string]*[]byte{entry: v}).Wait()
 	})
 	if err != nil {
-		if !isCtxErr(err) {
+		if !IsCtxErr(err) {
 			s.logger().Error("imap: set metadata failed", "accountID", s.AccountID, "entry", entry, "error", err)
 		}
 		return fmt.Errorf("imap: set metadata %q: %w", entry, err)

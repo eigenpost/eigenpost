@@ -295,7 +295,7 @@ func (s *Session) selectChecked(ctx context.Context, folder string, uidValidity 
 // readFailure wraps a failed read command: a context error as is, anything
 // else as ErrUnavailable, logged.
 func (s *Session) readFailure(op, folder string, err error) error {
-	if isCtxErr(err) {
+	if IsCtxErr(err) {
 		return fmt.Errorf("imap: %s %q: %w", op, folder, err)
 	}
 	s.logger().Error("imap: "+op+" failed", "accountID", s.AccountID, "folder", folder, "error", err)

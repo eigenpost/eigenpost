@@ -26,7 +26,7 @@ func (s *Session) MarkAllRead(ctx context.Context, folder string, uidValidity, u
 
 	selectErr, staleErr := s.selectForAction(ctx, folder, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: mark all read: select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return MarkAllReadResult{}, fmt.Errorf("imap: mark all read: select %q: %w", folder, selectErr)
@@ -48,7 +48,7 @@ func (s *Session) MarkAllRead(ctx context.Context, folder string, uidValidity, u
 		return err
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			s.logger().Info("imap: mark all read: search canceled", "accountID", s.AccountID, "folder", folder, "error", err)
 			return MarkAllReadResult{}, err
 		}
@@ -88,7 +88,7 @@ func (s *Session) SetFlagsUIDs(ctx context.Context, folder string, uidValidity u
 
 	selectErr, staleErr := s.selectForAction(ctx, folder, uidValidity)
 	if selectErr != nil {
-		if !isCtxErr(selectErr) {
+		if !IsCtxErr(selectErr) {
 			s.logger().Error("imap: set flags uids: select failed", "accountID", s.AccountID, "folder", folder, "error", selectErr)
 		}
 		return fmt.Errorf("imap: set flags uids: select %q: %w", folder, selectErr)

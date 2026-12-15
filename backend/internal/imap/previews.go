@@ -54,7 +54,7 @@ func (s *Session) FetchPreviews(ctx context.Context, folder string, uids []uint3
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return nil, fmt.Errorf("imap: fetch previews %q: %w", folder, err)
 		}
 		s.logger().Error("imap: fetch previews: FETCH failed", "accountID", s.AccountID, "folder", folder, "error", err)
@@ -145,7 +145,7 @@ func (s *Session) fetchSnippets(ctx context.Context, folder string, buffers []*i
 		return nil
 	})
 	if err != nil {
-		if isCtxErr(err) {
+		if IsCtxErr(err) {
 			return nil, fmt.Errorf("imap: fetch previews %q: %w", folder, err)
 		}
 		s.logger().Error("imap: fetch previews: part FETCH failed", "accountID", s.AccountID, "folder", folder, "error", err)
