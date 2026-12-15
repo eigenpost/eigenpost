@@ -336,10 +336,10 @@ export function Disclosure({
   )
 }
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
   const copy = useCopyText()
   return (
-    <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label={label} onClick={() => void copy(text)}>
+    <Button type="button" variant="ghost" size="icon-sm" className={cn('shrink-0', className)} aria-label={label} onClick={() => void copy(text)}>
       <CopyIcon />
     </Button>
   )

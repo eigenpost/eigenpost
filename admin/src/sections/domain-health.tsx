@@ -1,9 +1,9 @@
 /**
  * A domain's DNS health as a list of things to fix: each failing area in one plain line and the mail
  * server's own text folded behind Details; what passed folds into one line. Its records are its DNS tab's:
- * every record the domain needs, each marked by how its area's check went. With a DNS provider connected,
- * the records come from its zone instead, each published, wrong, missing or manual, with Fix and Fix all.
- * Either way the zone's records download as a zone file.
+ * every record the domain needs, MX, SPF, DKIM and DMARC first, each marked by how its area's check went.
+ * With a DNS provider connected, the records come from its zone instead, each published, wrong, missing or
+ * manual, with Fix and Fix all. Either way the zone's records download as a zone file from the tab's header.
  */
 import { useCallback, useState, type ReactNode } from 'react'
 import { DownloadIcon } from 'lucide-react'
@@ -16,8 +16,8 @@ import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { cn } from '@eigenpost/ui/lib/utils'
-import { ConfirmDialog, CopyButton, Disclosure, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
-import { parseRecordLine, withoutTrailingDot, type RecordLine } from '@/dns-record'
+import { ConfirmDialog, CopyButton, Disclosure, PageHeader, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
+import { orderRecordLines, parseRecordLine, recordRank, withoutTrailingDot, type RecordLine } from '@/dns-record'
 import { useOfflineReason } from '@/offline'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { formatCount } from '@eigenpost/i18n/format-number'
@@ -137,7 +137,17 @@ export function DomainHealth({ state, status }: { state: CheckState; status?: Re
   )
 }
 
-/** Every record the domain needs: from the DNS provider's zone with Fix when one is connected, else to copy by hand. */
+/** The DNS tab's header; its actions are the records' own. */
+function DnsHeader({ children }: { children: ReactNode }) {
+  const t = useT()
+  return (
+    <PageHeader title={t('admin.dns.page')} lead={t('admin.dns.domainLead')}>
+      {children}
+    </PageHeader>
+  )
+}
+
+/** The DNS tab: every record the domain needs, from the DNS provider's zone with Fix when one is connected, else to copy by hand. */
 export function DomainRecords({ domain, checks }: { domain: string; checks: DomainCheck[] }) {
   const t = useT()
   const load = useCallback(() => getDomainRecords(domain), [domain])
@@ -146,45 +156,44 @@ export function DomainRecords({ domain, checks }: { domain: string; checks: Doma
   const dns = useAdminLoad(loadDns)
   // Until the provider's answer is in, it isn't known which list shows.
   const dnsSettled = dns.data !== null || dns.error !== null
-  const lines = (records.data?.records ?? []).map((line) => parseRecordLine(line, domain)).filter((line) => line !== null)
+  const parsed = (records.data?.records ?? []).map((line) => parseRecordLine(line, domain)).filter((line) => line !== null)
+  const lines = orderRecordLines(parsed, domain)
 
+  if (dns.data !== null) return <ProviderRecords key={`${domain}-${dns.loadedAt?.getTime()}`} domain={domain} loaded={dns.data} />
   return (
     <>
-      {dns.data !== null && <ProviderRecords key={`${domain}-${dns.loadedAt?.getTime()}`} domain={domain} loaded={dns.data} />}
-      {dns.data === null && (
-        <section className="flex flex-col gap-3" aria-labelledby="domain-records">
-          <SectionHeading id="domain-records" title={t('admin.records.title')}>
-            {/* Without a provider the server finds the zone itself; the domain names it. */}
-            <ZoneFileButton zone={domain} disabled={!dnsSettled} />
-          </SectionHeading>
-          {dns.error !== null && !noDnsProvider(dns.error) && (
-            <Notice
-              tone="danger"
-              action={
-                <Button type="button" variant="outline" size="sm" onClick={dns.reload}>
-                  {t('admin.retry')}
-                </Button>
-              }
-            >
-              {adminErrorText(dns.error, 'admin.dns.loadFailed')}
-            </Notice>
-          )}
-          {records.error !== null && (
-            <Notice
-              tone="danger"
-              action={
-                <Button type="button" variant="outline" size="sm" onClick={records.reload}>
-                  {t('admin.retry')}
-                </Button>
-              }
-            >
-              {adminErrorText(records.error, 'admin.records.loadFailed')}
-            </Notice>
-          )}
-          {(!dnsSettled || (records.data === null && records.error === null)) && <PanelSkeleton rows={1} />}
-          {dnsSettled && records.data !== null && <RecordTable lines={lines} checks={checks} />}
-        </section>
-      )}
+      <DnsHeader>
+        {/* Without a provider the server finds the zone itself; the domain names it. */}
+        <ZoneFileButton zone={domain} disabled={!dnsSettled} />
+      </DnsHeader>
+      <section className="flex flex-col gap-3" aria-label={t('admin.records.title')}>
+        {dns.error !== null && !noDnsProvider(dns.error) && (
+          <Notice
+            tone="danger"
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={dns.reload}>
+                {t('admin.retry')}
+              </Button>
+            }
+          >
+            {adminErrorText(dns.error, 'admin.dns.loadFailed')}
+          </Notice>
+        )}
+        {records.error !== null && (
+          <Notice
+            tone="danger"
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={records.reload}>
+                {t('admin.retry')}
+              </Button>
+            }
+          >
+            {adminErrorText(records.error, 'admin.records.loadFailed')}
+          </Notice>
+        )}
+        {(!dnsSettled || (records.data === null && records.error === null)) && <PanelSkeleton rows={1} />}
+        {dnsSettled && records.data !== null && <RecordTable lines={lines} checks={checks} />}
+      </section>
     </>
   )
 }
@@ -275,18 +284,25 @@ function RecordFields({ line }: { line: Extract<RecordLine, { kind: 'record' }> 
         </code>
       </RecordField>
       <RecordField label={t('admin.records.name')}>
-        <code dir="ltr" className="min-w-0 flex-1 py-1 font-mono text-xs break-all">
-          {line.name}
-        </code>
-        <CopyButton text={line.name} label={t('admin.records.copyName', { type: line.type })} />
+        <CopyValue text={line.name} label={t('admin.records.copyName', { type: line.type })} />
       </RecordField>
       <RecordField label={t('admin.records.value')}>
-        <code dir="ltr" className="min-w-0 flex-1 py-1 font-mono text-xs break-all">
-          {line.value}
-        </code>
-        <CopyButton text={line.value} label={t('admin.records.copyValue', { type: line.type })} />
+        <CopyValue text={line.value} label={t('admin.records.copyValue', { type: line.type })} />
       </RecordField>
     </>
+  )
+}
+
+/** A value and its Copy right after it, on its last line when it wraps. */
+function CopyValue({ text, label }: { text: string; label: string }) {
+  return (
+    <p className="min-w-0 py-1 text-xs">
+      <code dir="ltr" className="font-mono break-all whitespace-pre-wrap">
+        {text}
+      </code>
+      {/* The negative margin keeps the button from heightening the line it ends. */}
+      <CopyButton text={text} label={label} className="-my-1.5 ms-1 align-middle" />
+    </p>
   )
 }
 
@@ -325,11 +341,8 @@ function RecordTable({ lines, checks }: { lines: RecordLine[]; checks: DomainChe
           }
           if (line.kind === 'raw') {
             return (
-              <li key={index} className="flex items-start gap-1 rounded-md bg-muted/50 py-1 ps-2.5 pe-1">
-                <code dir="ltr" className="min-w-0 flex-1 py-1 font-mono text-xs break-all whitespace-pre-wrap">
-                  {line.text}
-                </code>
-                <CopyButton text={line.text} label={t('admin.records.copy')} />
+              <li key={index} className="rounded-md bg-muted/50 py-1.5 ps-2.5 pe-1">
+                <CopyValue text={line.text} label={t('admin.records.copy')} />
               </li>
             )
           }
@@ -384,7 +397,8 @@ function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns
   const [answer, setAnswer] = useState<DomainDns>(loaded)
   const [fixing, setFixing] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<DnsRecord | 'all' | null>(null)
-  const records = answer.records
+  const rank = (record: DnsRecord) => recordRank(record.name, record.type, record.value, domain)
+  const records = answer.records.toSorted((a, b) => rank(a) - rank(b))
   const fixable = records.filter((record) => record.state === 'wrong' || record.state === 'missing')
   const published = records.filter((record) => record.state === 'published').length
   const keyOf = (record: DnsRecord) => `${record.type} ${record.name} ${record.value}`
@@ -454,12 +468,13 @@ function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns
   const replaced = confirming === null ? [] : (confirming === 'all' ? fixable : [confirming]).filter((record) => record.state === 'wrong')
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="domain-records">
-      <SectionHeading
-        id="domain-records"
-        title={t('admin.records.title')}
-        count={records.length > 0 ? t('admin.dns.publishedOf', { published: formatCount(published), total: formatCount(records.length) }) : undefined}
-      >
+    <>
+      <DnsHeader>
+        {records.length > 0 && (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {t('admin.dns.publishedOf', { published: formatCount(published), total: formatCount(records.length) })}
+          </span>
+        )}
         <ZoneFileButton zone={withoutTrailingDot(answer.zone)} />
         {fixable.length > 0 && (
           <UnavailableIf reason={offlineReason}>
@@ -468,39 +483,41 @@ function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns
             </Button>
           </UnavailableIf>
         )}
-      </SectionHeading>
-      <div className="flex flex-col gap-1">
-        <div aria-hidden="true" className={cn('hidden gap-x-3 px-2.5 text-xs font-medium text-muted-foreground @3xl:grid', PROVIDER_COLUMNS)}>
-          <span>{t('admin.records.type')}</span>
-          <span>{t('admin.records.name')}</span>
-          <span>{t('admin.records.value')}</span>
-          <span>{t('admin.dns.state')}</span>
+      </DnsHeader>
+      <section className="flex flex-col gap-3" aria-label={t('admin.records.title')}>
+        <div className="flex flex-col gap-1">
+          <div aria-hidden="true" className={cn('hidden gap-x-3 px-2.5 text-xs font-medium text-muted-foreground @3xl:grid', PROVIDER_COLUMNS)}>
+            <span>{t('admin.records.type')}</span>
+            <span>{t('admin.records.name')}</span>
+            <span>{t('admin.records.value')}</span>
+            <span>{t('admin.dns.state')}</span>
+          </div>
+          {attention.length > 0 && <ul className="flex flex-col gap-1">{attention.map(row)}</ul>}
+          {done.length > 0 && (
+            <Disclosure label={t('admin.dns.publishedCount', { count: done.length })} defaultOpen={attention.length === 0}>
+              <ul className="flex flex-col gap-1">{done.map(row)}</ul>
+            </Disclosure>
+          )}
         </div>
-        {attention.length > 0 && <ul className="flex flex-col gap-1">{attention.map(row)}</ul>}
-        {done.length > 0 && (
-          <Disclosure label={t('admin.dns.publishedCount', { count: done.length })} defaultOpen={attention.length === 0}>
-            <ul className="flex flex-col gap-1">{done.map(row)}</ul>
-          </Disclosure>
-        )}
-      </div>
-      <ConfirmDialog
-        open={confirming !== null}
-        title={
-          confirming === 'all' || confirming === null
-            ? t('admin.dns.fixAllTitle')
-            : t('admin.dns.fixTitle', { type: confirming.type, name: withoutTrailingDot(confirming.name) })
-        }
-        body={replaced.length > 0 ? t('admin.dns.replaces', { records: replacedText(replaced) }) : undefined}
-        confirm={confirming === 'all' ? t('admin.dns.fixAll') : t('admin.dns.fix')}
-        destructive={replaced.length > 0}
-        failed="admin.dns.fixFailed"
-        onConfirm={async () => {
-          if (confirming === null) return
-          await fix(confirming === 'all' ? null : confirming)
-          notify({ tone: 'success', text: t('admin.dns.fixed') })
-        }}
-        onClose={() => setConfirming(null)}
-      />
-    </section>
+        <ConfirmDialog
+          open={confirming !== null}
+          title={
+            confirming === 'all' || confirming === null
+              ? t('admin.dns.fixAllTitle')
+              : t('admin.dns.fixTitle', { type: confirming.type, name: withoutTrailingDot(confirming.name) })
+          }
+          body={replaced.length > 0 ? t('admin.dns.replaces', { records: replacedText(replaced) }) : undefined}
+          confirm={confirming === 'all' ? t('admin.dns.fixAll') : t('admin.dns.fix')}
+          destructive={replaced.length > 0}
+          failed="admin.dns.fixFailed"
+          onConfirm={async () => {
+            if (confirming === null) return
+            await fix(confirming === 'all' ? null : confirming)
+            notify({ tone: 'success', text: t('admin.dns.fixed') })
+          }}
+          onClose={() => setConfirming(null)}
+        />
+      </section>
+    </>
   )
 }
