@@ -96,10 +96,12 @@ func newAccount(t *testing.T, admin *mailadmin.Mox) string {
 
 // signedInFrom waits for mox to record a failed sign-in of address over protocol,
 // which it writes in the background, and returns the addresses it records them from.
+// Each look is a request, which mox counts against the tests' address, so the
+// looks back off.
 func signedInFrom(t *testing.T, admin *mailadmin.Mox, address, protocol string) []string {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
-	for {
+	for wait := 100 * time.Millisecond; ; wait = min(2*wait, 2*time.Second) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		all, err := admin.SignIns(ctx, "", 1000)
 		cancel()
@@ -121,7 +123,7 @@ func signedInFrom(t *testing.T, admin *mailadmin.Mox, address, protocol string) 
 		if time.Now().After(deadline) {
 			t.Fatalf("no %s sign-in of %s recorded", protocol, address)
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(wait)
 	}
 }
 
