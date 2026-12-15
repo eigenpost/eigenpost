@@ -69,11 +69,12 @@ authentication with the client id and secret (`401 invalid_client` otherwise). B
 | Method and path | Request | Response |
 |---|---|---|
 | `POST system-mail` | `{"kind", "to", "account", "language", "values", "look", "from", "preview"}`. `account` is the address the message is about: its look (the address's own, else its domain's, else the default) and its person's language. `language` and `look` (fields as [below](#looks)), when set, are used instead. `from`, when set, must be an address on the server: the System emails test of it | `204` once queued; with `preview: true`, `200 {"subject", "text", "html"}` and nothing sent (`to` not needed) |
-| `POST system-mail/looks` | `{"from": "noreply@example.com", "default": {look}, "looks": {"example.com": {look}, "alex@example.org": {look}}}`: every look, by domain or by person's address, and the System emails address. Replaces those before | `204` |
+| `POST system-mail/looks` | `{"from": "noreply@example.com", "default": {look}, "looks": {"example.com": {look}, "alex@example.org": {look}}}`: every look, by domain or by person's address, and the System emails address. Replaces those before | `204`; `400 invalid_request` with `reason` `look` for a look refused as in `system-mail` |
 | `POST system-mail/languages` | `{"languages": {"alex@example.org": "de", "sam@example.org": ""}}`: the person's language by mailbox address, `""` for none. Others stay as they are; an address not on the server is skipped | `204` |
 
 `system-mail` refuses with `400 invalid_request` and `reason` `kind` (unknown), `values` (more than 10, or one over
-2000 characters), `link` (not an `http` or `https` address) or `look` (a field over 100 characters), and
+2000 characters), `link` (not an `http` or `https` address) or `look` (a field over 100 characters, or an `icon` that isn't an
+`https` address of at most 300 characters), and
 `400 invalid_address` with `reason` `to` or `from`.
 
 The server picks the language as: `language`, else the person's, else the brand's (`look.language`), else English.
@@ -83,10 +84,17 @@ person's language whenever they change it.
 
 ### Looks
 
-`{"name", "language", "buttonColour", "buttonText", "radius", "cardRadius", "lightPage", "lightCard",
+`{"name", "icon", "language", "buttonColour", "buttonText", "radius", "cardRadius", "lightPage", "lightCard",
 "lightBorder", "darkPage", "darkCard", "darkBorder", "darkText", "darkLead", "darkMuted", "darkCode", "darkButton",
 "darkButtonText"}`, every field optional: unset ones take the default look (`name` `Mail`, black and white). The
-webmail makes a look from a brand as its own mail does: name, accent pair, radius and surfaces.
+webmail makes a look from a brand as its own mail does: name, accent pair, radius and surfaces, and `icon`, the
+brand's app icon at the host of the account's mail links (`https://<host>/brand/icon/<hash>`), when it has one and
+that host is `https`.
+
+With `icon` set, the header cell's content becomes `<img src="ICON" width="24" height="24" alt=""
+style="display:inline-block;vertical-align:middle;border:0;border-radius:6px">&#160;&#160;<span
+style="vertical-align:middle">NAME</span>`, the cell's own attributes unchanged; without it, the cell holds the name
+alone. The plain text doesn't change.
 
 ## Test vectors
 

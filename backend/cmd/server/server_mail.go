@@ -94,7 +94,9 @@ func (m *serverMail) handOverLooks() {
 			}
 		}
 		for key, b := range m.brandsOf() {
-			looks.Looks[key] = serverLook{MailLook: mailLook(b), Language: b.Language}
+			// A key is an address or a domain.
+			domain := key[strings.LastIndexByte(key, '@')+1:]
+			looks.Looks[key] = serverLook{MailLook: mailLook(b, m.cfg.WebmailFor(domain)), Language: b.Language}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), handOverTimeout)
 		defer cancel()
@@ -187,6 +189,8 @@ type brandMail struct {
 	server *serverMail
 	// mailer is the install's sender of system mail.
 	mailer auth.SystemMailer
+	// cfg gives the webmail address a brand's samples link to: the default.
+	cfg *config.Config
 }
 
 // MailKinds implements api.BrandMailer.
@@ -202,14 +206,14 @@ func (b brandMail) MailKinds() []string {
 // PreviewMail implements api.BrandMailer.
 func (b brandMail) PreviewMail(ctx context.Context, kind, lang string, values map[string]string, brand *config.Brand) (auth.RenderedMail, error) {
 	if b.server != nil {
-		return b.server.preview(ctx, kind, lang, values, mailLook(brand))
+		return b.server.preview(ctx, kind, lang, values, mailLook(brand, b.cfg.Webmail()))
 	}
-	return auth.RenderSystemMail(kind, lang, values, mailLook(brand))
+	return auth.RenderSystemMail(kind, lang, values, mailLook(brand, b.cfg.Webmail()))
 }
 
 // SampleSender implements api.BrandMailer.
 func (b brandMail) SampleSender(kind, lang string, values map[string]string, brand *config.Brand) auth.SystemMailer {
-	return sampleSender{b: b, kind: kind, lang: lang, values: values, look: mailLook(brand)}
+	return sampleSender{b: b, kind: kind, lang: lang, values: values, look: mailLook(brand, b.cfg.Webmail())}
 }
 
 // sampleSender sends a sample of one kind in place of the message it is
