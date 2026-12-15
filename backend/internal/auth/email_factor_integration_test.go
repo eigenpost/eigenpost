@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"regexp"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -182,8 +182,12 @@ type codeInbox struct {
 	user, pass string
 }
 
-// codeSubject starts the subject of every code the server mails.
-const codeSubject = "Your code: "
+// codeSubject is the subject of every code the server mails, in English; the
+// code is in its text.
+const codeSubject = "Your verification code"
+
+// codeText finds the code in a code message's plain text.
+var codeText = regexp.MustCompile(`Your code is ([0-9]{6})`)
 
 // nextCode waits for a code mailed after the message with UID after and
 // returns it with its message's UID. Delivery is local, but through mox's
@@ -225,7 +229,7 @@ func (m *codeInbox) newest(after goimap.UID) (code string, uid goimap.UID, err e
 	if _, err := c.Select("INBOX", &goimap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
 		return "", 0, fmt.Errorf("select: %w", err)
 	}
-	data, err := c.UIDSearch(&goimap.SearchCriteria{Header: []goimap.SearchCriteriaHeaderField{{Key: "Subject", Value: strings.TrimSpace(codeSubject)}}}, nil).Wait()
+	data, err := c.UIDSearch(&goimap.SearchCriteria{Header: []goimap.SearchCriteriaHeaderField{{Key: "Subject", Value: codeSubject}}}, nil).Wait()
 	if err != nil {
 		return "", 0, fmt.Errorf("search: %w", err)
 	}
@@ -238,16 +242,17 @@ func (m *codeInbox) newest(after goimap.UID) (code string, uid goimap.UID, err e
 	if len(uids) == 0 {
 		return "", 0, nil
 	}
-	msgs, err := c.Fetch(goimap.UIDSetNum(uids...), &goimap.FetchOptions{UID: true, Envelope: true}).Collect()
+	text := &goimap.FetchItemBodySection{Peek: true}
+	msgs, err := c.Fetch(goimap.UIDSetNum(uids...), &goimap.FetchOptions{UID: true, BodySection: []*goimap.FetchItemBodySection{text}}).Collect()
 	if err != nil {
 		return "", 0, fmt.Errorf("fetch: %w", err)
 	}
 	for _, msg := range msgs {
-		if msg.Envelope == nil || msg.UID <= uid {
+		if msg.UID <= uid {
 			continue
 		}
-		if rest, ok := strings.CutPrefix(msg.Envelope.Subject, codeSubject); ok {
-			code, uid = strings.TrimSpace(rest), msg.UID
+		if m := codeText.FindSubmatch(msg.FindBodySection(text)); m != nil {
+			code, uid = string(m[1]), msg.UID
 		}
 	}
 	return code, uid, nil
