@@ -91,7 +91,8 @@ func TestSession_CommandTimeout_WarmSession(t *testing.T) {
 			}
 
 			srv.HangCommand(tt.hang)
-			elapsed, err := within(t, 5*time.Second, func() error { return tt.run(ctx, s) })
+			logins := srv.Logins()
+			_, err := within(t, 5*time.Second, func() error { return tt.run(ctx, s) })
 
 			var unavailable *ErrUnavailable
 			if !errors.As(err, &unavailable) {
@@ -103,9 +104,10 @@ func TestSession_CommandTimeout_WarmSession(t *testing.T) {
 			if isCtxErr(err) {
 				t.Errorf("error = %v; the caller's context did not end", err)
 			}
-			// A read retries once on a fresh connection, which stalls too.
-			if elapsed > 4*timeout {
-				t.Errorf("took %v, want about one or two command timeouts (%v)", elapsed, timeout)
+			// A read retries once on a fresh connection, which stalls too. Counted in
+			// sign-ins, not wall time, so a loaded machine cannot fail it.
+			if n := srv.Logins() - logins; n > 1 {
+				t.Errorf("signed in %d times after the stall, want at most one retry", n)
 			}
 			if s.Usable() {
 				t.Fatal("Usable() = true after a command timed out; the pool would reuse a dead connection")
