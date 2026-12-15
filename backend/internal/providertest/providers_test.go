@@ -160,8 +160,7 @@ type harness struct {
 	p         provider
 	recipient provider // whose mailbox receives test sends; p itself when only one provider is configured
 	srv       *httptest.Server
-	// pool lends the handlers' sessions, as in cmd/server; nil with
-	// EIGENPOST_IMAP_POOL=off (one connection per request).
+	// pool lends the handlers' sessions, as in cmd/server.
 	pool     *pool.Pool
 	observer *imap.Session
 	runTag   string
@@ -172,32 +171,24 @@ func newHarness(t *testing.T, p, recipient provider) *harness {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
 
-	// The same switch cmd/server reads, so the suite checks both modes.
+	// The same settings cmd/server reads.
 	poolCfg, err := pool.ConfigFromEnv()
 	if err != nil {
 		t.Fatalf("pool settings: %v", err)
 	}
-	var imapPool *pool.Pool
-	if poolCfg.Enabled {
-		imapPool = pool.New(poolCfg)
-		t.Cleanup(func() { _ = imapPool.Close(context.Background()) })
-		t.Logf("IMAP pool on (%d per account)", poolCfg.PerAccount)
-	} else {
-		t.Log("IMAP pool off: one connection per request")
-	}
-	resolve := func(ctx context.Context, _ string) (imap.Engine, error) {
-		if imapPool != nil {
-			l, err := imapPool.Lease(ctx, "provider-test", p.imap)
-			if err != nil {
-				return nil, err
-			}
-			return l, nil
+	imapPool := pool.New(poolCfg)
+	t.Cleanup(func() {
+		if err := imapPool.Close(context.Background()); err != nil {
+			t.Logf("closing the IMAP pool: %v", err)
 		}
-		s := &imap.Session{}
-		if err := s.Connect(ctx, p.imap); err != nil {
+	})
+	t.Logf("IMAP pool on (%d per account)", poolCfg.PerAccount)
+	resolve := func(ctx context.Context, _ string) (imap.Engine, error) {
+		l, err := imapPool.Lease(ctx, "provider-test", p.imap)
+		if err != nil {
 			return nil, err
 		}
-		return s, nil
+		return l, nil
 	}
 	resolveSMTP := func(context.Context, string) (smtp.SMTPConfig, error) {
 		if p.smtp.Host == "" {
@@ -209,27 +200,19 @@ func newHarness(t *testing.T, p, recipient provider) *harness {
 	locks := api.NewAccountLocks()
 	drafts := api.NewDraftHandlers(resolve, locks)
 	mux := http.NewServeMux()
-	var imapOpts []api.ImapHandlersOption
-	if imapPool != nil {
-		imapOpts = append(imapOpts, api.WithPreviewParallelism(api.PoolPreviewParallelism(imapPool)))
-	}
-	mux.Handle("/api/v1/accounts/", api.NewImapHandlers(resolve, imapOpts...))
+	mux.Handle("/api/v1/accounts/", api.NewImapHandlers(resolve, api.WithPreviewParallelism(api.PoolPreviewParallelism(imapPool))))
 	mux.Handle("POST /api/v1/accounts/{accountID}/drafts", drafts)
 	mux.Handle("PUT /api/v1/accounts/{accountID}/drafts/{uid}", drafts)
 	mux.Handle("DELETE /api/v1/accounts/{accountID}/drafts/{uid}", drafts)
 	mux.Handle("POST /api/v1/accounts/{accountID}/messages", api.NewSmtpHandlers(&smtp.Client{}, resolveSMTP, resolve, locks))
 	// Live events, as cmd/server mounts them (without auth).
-	var liveEvents api.LiveEvents
-	if imapPool != nil {
-		liveCfg, err := live.ConfigFromEnv()
-		if err != nil {
-			t.Fatalf("live settings: %v", err)
-		}
-		hub := live.NewHub(liveCfg, imapPool, nil)
-		t.Cleanup(hub.Close) // runs before the pool's cleanup
-		liveEvents = hub
+	liveCfg, err := live.ConfigFromEnv()
+	if err != nil {
+		t.Fatalf("live settings: %v", err)
 	}
-	mux.Handle("GET /api/v1/accounts/{accountID}/events", api.NewEventsHandler(liveEvents, func(context.Context, string) (string, imap.SessionConfig, error) {
+	hub := live.NewHub(liveCfg, imapPool, nil)
+	t.Cleanup(hub.Close) // runs before the pool's cleanup
+	mux.Handle("GET /api/v1/accounts/{accountID}/events", api.NewEventsHandler(hub, func(context.Context, string) (string, imap.SessionConfig, error) {
 		return "provider-test", p.imap, nil
 	}))
 	srv := httptest.NewServer(mux)
@@ -315,17 +298,15 @@ func (h *harness) testInboxPages(t *testing.T) {
 	if len(first.msgs) == 0 {
 		t.Skip("INBOX is empty")
 	}
-	if h.pool != nil {
-		// Page 1's preview fetch asked the pool for more sessions; let them
-		// open, as they would while the user reads page 1.
-		limit := h.pool.Config().PerAccount - 1
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			if idle, _, _ := h.pool.Stats(h.p.imap.AccountID); idle >= limit {
-				break
-			}
-			time.Sleep(100 * time.Millisecond)
+	// Page 1's preview fetch asked the pool for more sessions; let them
+	// open, as they would while the user reads page 1.
+	limit := h.pool.Config().PerAccount - 1
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if idle, _, _ := h.pool.Stats(h.p.imap.AccountID); idle >= limit {
+			break
 		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	last := first.msgs[len(first.msgs)-1].(map[string]any)
 	envelope := last["envelope"].(map[string]any)
@@ -341,9 +322,6 @@ func (h *harness) testInboxPages(t *testing.T) {
 		}
 	}
 
-	if h.pool == nil {
-		return // the comparison below is for kept-open connections
-	}
 	// Single samples over the internet: logged to compare, not held to a target.
 	cold := h.coldPageTime(t, true)
 	baseline := h.coldPageTime(t, false)
@@ -440,11 +418,8 @@ func (h *harness) testDraftLifecycle(t *testing.T) {
 		t.Errorf("saved draft flags = %v, want \\Draft", msgs[0].Flags)
 	}
 
-	// With kept-open connections, autosave is timed over 20 replaces.
-	replaces := 3
-	if h.pool != nil {
-		replaces = 20
-	}
+	// Autosave is timed over 20 replaces.
+	replaces := 20
 	var took []time.Duration
 	for i := range replaces {
 		body["textBody"] = fmt.Sprintf("version %d", i)
@@ -946,9 +921,6 @@ func (h *harness) testFreshAfterOutsideChange(t *testing.T) {
 // testConnectionLimit: a burst of 30 requests for one account all succeed
 // on at most the per-account number of connections.
 func (h *harness) testConnectionLimit(t *testing.T) {
-	if h.pool == nil {
-		t.Skip("IMAP pool off")
-	}
 	limit := h.pool.Config().PerAccount
 	var (
 		wg       sync.WaitGroup
@@ -1105,9 +1077,6 @@ func hasUID(e sseEvent, uid uint32) bool {
 // testLiveNewMail: with the inbox stream open, mail sent from the other
 // provider arrives as a "new" event within 10 s of reaching the mailbox.
 func (h *harness) testLiveNewMail(t *testing.T) {
-	if h.pool == nil {
-		t.Skip("IMAP pool off: no live updates")
-	}
 	if h.recipient.name == h.p.name || h.recipient.smtp.Host == "" || !h.p.checkInbox {
 		t.Skip("needs a second provider to send from")
 	}
@@ -1177,9 +1146,6 @@ func (h *harness) saveOutsideDraft(t *testing.T, label string) (string, uint32) 
 // testLiveChanges: with the stream open, a message added, flagged and
 // deleted through another connection arrives as events within 10 s each.
 func (h *harness) testLiveChanges(t *testing.T) {
-	if h.pool == nil {
-		t.Skip("IMAP pool off: no live updates")
-	}
 	drafts, err := h.observer.EnsureSpecialFolder(h.ctx, imap.SpecialFolderDrafts)
 	if err != nil {
 		t.Fatal(err)
@@ -1211,9 +1177,6 @@ func (h *harness) testLiveChanges(t *testing.T) {
 // testRecovery: a stream that reconnects with Last-Event-ID gets the
 // changes it missed within 30 s; an unknown id gets "reload".
 func (h *harness) testRecovery(t *testing.T) {
-	if h.pool == nil {
-		t.Skip("IMAP pool off: no live updates")
-	}
 	drafts, err := h.observer.EnsureSpecialFolder(h.ctx, imap.SpecialFolderDrafts)
 	if err != nil {
 		t.Fatal(err)

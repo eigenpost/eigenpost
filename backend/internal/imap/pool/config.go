@@ -13,9 +13,6 @@ import (
 
 // Config tunes a Pool.
 type Config struct {
-	// Enabled is false when EIGENPOST_IMAP_POOL=off: callers then keep the
-	// connection-per-request path and disable live events.
-	Enabled bool
 	// PerAccount is the most sessions one account may hold at once, normal
 	// and watching together.
 	PerAccount int
@@ -91,10 +88,9 @@ const (
 	DefaultStallAfter   = 5 * time.Second
 )
 
-// DefaultConfig returns an enabled Config with every default applied.
+// DefaultConfig returns a Config with every default applied.
 func DefaultConfig() Config {
 	return Config{
-		Enabled:       true,
 		PerAccount:    DefaultPerAccount,
 		MaxTotal:      DefaultMaxTotal,
 		IdleTimeout:   DefaultIdleTimeout,
@@ -109,7 +105,7 @@ func DefaultConfig() Config {
 	}
 }
 
-// ConfigFromEnv reads EIGENPOST_IMAP_POOL, EIGENPOST_IMAP_POOL_PER_ACCOUNT,
+// ConfigFromEnv reads EIGENPOST_IMAP_POOL_PER_ACCOUNT,
 // EIGENPOST_IMAP_POOL_MAX and EIGENPOST_IMAP_POOL_IDLE. Unset variables keep their
 // defaults; unparseable or out-of-range values are an error.
 func ConfigFromEnv() (Config, error) {
@@ -118,14 +114,6 @@ func ConfigFromEnv() (Config, error) {
 
 func configFrom(getenv func(string) string) (Config, error) {
 	cfg := DefaultConfig()
-
-	switch v := strings.ToLower(strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL"))); v {
-	case "", "on", "true", "1":
-	case "off", "false", "0":
-		cfg.Enabled = false
-	default:
-		return Config{}, fmt.Errorf("EIGENPOST_IMAP_POOL: want on or off, got %q", v)
-	}
 
 	if v := strings.TrimSpace(getenv("EIGENPOST_IMAP_POOL_PER_ACCOUNT")); v != "" {
 		n, err := strconv.Atoi(v)

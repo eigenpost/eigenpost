@@ -13,11 +13,6 @@ func TestConfigFrom(t *testing.T) {
 		want    func(Config) bool
 		wantErr bool
 	}{
-		{name: "unset: on", env: nil, want: func(c Config) bool { return c.Enabled }},
-		{name: "off", env: map[string]string{"EIGENPOST_IMAP_POOL": "off"}, want: func(c Config) bool { return !c.Enabled }},
-		{name: "OFF upper case", env: map[string]string{"EIGENPOST_IMAP_POOL": "OFF"}, want: func(c Config) bool { return !c.Enabled }},
-		{name: "on", env: map[string]string{"EIGENPOST_IMAP_POOL": "on"}, want: func(c Config) bool { return c.Enabled }},
-		{name: "bad switch", env: map[string]string{"EIGENPOST_IMAP_POOL": "maybe"}, wantErr: true},
 		{name: "per account", env: map[string]string{"EIGENPOST_IMAP_POOL_PER_ACCOUNT": "6"}, want: func(c Config) bool { return c.PerAccount == 6 }},
 		{name: "per account below 2", env: map[string]string{"EIGENPOST_IMAP_POOL_PER_ACCOUNT": "1"}, wantErr: true},
 		{name: "per account not a number", env: map[string]string{"EIGENPOST_IMAP_POOL_PER_ACCOUNT": "four"}, wantErr: true},

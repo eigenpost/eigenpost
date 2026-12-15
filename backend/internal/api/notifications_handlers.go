@@ -24,21 +24,12 @@ type notificationsHandler struct {
 
 // NewNotificationsHandler serves GET /api/v1/notifications/events: a
 // text/event-stream of new mail and unread counts across every account of
-// the signed-in user. Mount it behind RequireAccessToken. events is nil when
-// live updates are off (EIGENPOST_IMAP_POOL=off); the endpoint then answers
-// 404 unsupported_extension, as the folder event stream does.
+// the signed-in user. Mount it behind RequireAccessToken.
 func NewNotificationsHandler(events NotificationEvents) http.Handler {
 	return &notificationsHandler{events: events, heartbeat: 25 * time.Second, now: time.Now}
 }
 
 func (h *notificationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.events == nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error":   "unsupported_extension",
-			"message": "live updates are turned off on this server",
-		})
-		return
-	}
 	user, ok := UserFromContext(r.Context())
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthenticated"})

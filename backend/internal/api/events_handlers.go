@@ -43,10 +43,7 @@ type eventsHandler struct {
 }
 
 // NewEventsHandler serves GET /api/v1/accounts/{accountID}/events?folder=:
-// a text/event-stream of the open
-// folder's changes. events is nil when live updates are off
-// (EIGENPOST_IMAP_POOL=off); the endpoint then answers 404
-// unsupported_extension and the client refreshes by hand.
+// a text/event-stream of the open folder's changes.
 func NewEventsHandler(events LiveEvents, resolve LiveConfigResolver, opts ...EventsOption) http.Handler {
 	h := &eventsHandler{events: events, resolve: resolve, heartbeat: 25 * time.Second, now: time.Now}
 	for _, opt := range opts {
@@ -56,13 +53,6 @@ func NewEventsHandler(events LiveEvents, resolve LiveConfigResolver, opts ...Eve
 }
 
 func (h *eventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.events == nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error":   "unsupported_extension",
-			"message": "live updates are turned off on this server",
-		})
-		return
-	}
 	folder := r.URL.Query().Get("folder")
 	if folder == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_request", "message": "folder query parameter is required"})

@@ -235,9 +235,6 @@ func TestEvents_Errors(t *testing.T) {
 		return rec
 	}
 
-	if rec := get(NewEventsHandler(nil, staticLiveResolver), "?folder=INBOX"); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "unsupported_extension") {
-		t.Errorf("live updates off: %d %s, want 404 unsupported_extension", rec.Code, rec.Body.String())
-	}
 	if rec := get(NewEventsHandler(newFakeLiveEvents(), staticLiveResolver), ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("no folder: %d, want 400", rec.Code)
 	}
