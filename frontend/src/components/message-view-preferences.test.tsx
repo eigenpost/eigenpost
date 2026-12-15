@@ -97,23 +97,11 @@ describe('MessageView preferences', () => {
     expect(screen.queryByRole('button', { name: 'Load images' })).not.toBeInTheDocument()
   })
 
-  it('remote images "ask" keeps them hidden behind Load images', async () => {
-    serve(htmlMessage('<p>News</p><img src="https://example.com/img/logo.png" alt="Example Weekly">'))
-
-    renderWith({ remoteImages: 'ask' })
-
-    expect(await screen.findByRole('button', { name: 'Load images' })).toBeInTheDocument()
-    expect(await srcDoc()).not.toMatch(/\ssrc="https:/)
-  })
-
-  it('plain-text font monospace sets plain text in mono', async () => {
+  it('plain-text font monospace sets plain text in mono, the default does not', async () => {
     serve(textMessage('Body.', { subject: 'Hi' }))
-    renderWith({ plainTextFont: 'monospace' })
+    const mono = renderWith({ plainTextFont: 'monospace' })
     expect(await screen.findByText('Body.')).toHaveClass('font-mono')
-  })
-
-  it('plain-text font proportional (default) does not', async () => {
-    serve(textMessage('Body.', { subject: 'Hi' }))
+    mono.unmount()
     renderWith({})
     expect(await screen.findByText('Body.')).not.toHaveClass('font-mono')
   })

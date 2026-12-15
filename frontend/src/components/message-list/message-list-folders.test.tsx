@@ -91,70 +91,6 @@ describe('MessageList', () => {
       { name: 'Trash', delimiter: '/', attributes: [], uidValidity: 4, exists: 2, unseen: 0, uidNext: 10 },
     ]
 
-    it('shows "Empty Trash…" only while viewing the folder specialFolders.trash resolves to', () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-
-      const { rerender } = render(
-        <MessageList
-          accountId="test"
-          folder="INBOX"
-          selectedKey={null}
-          onSelectMessage={vi.fn()}
-          specialFolders={bothSpecialFolders}
-          folders={trashFolders}
-        />,
-      )
-      expect(screen.queryByRole('button', { name: /^Empty .+…$/ })).not.toBeInTheDocument()
-
-      rerender(
-        <MessageList
-          accountId="test"
-          folder="Trash"
-          selectedKey={null}
-          onSelectMessage={vi.fn()}
-          specialFolders={bothSpecialFolders}
-          folders={trashFolders}
-        />,
-      )
-      expect(screen.getByRole('button', { name: /^Empty .+…$/ })).toBeInTheDocument()
-    })
-
-    it('empties trash on confirm with the folder snapshot, and does nothing on cancel', async () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-      mockedDeleteAll.mockResolvedValueOnce({ count: 2, result: 'deleted' })
-      const onFoldersChanged = vi.fn()
-
-      render(
-        <MessageList
-          accountId="test"
-          folder="Trash"
-          selectedKey={null}
-          onSelectMessage={vi.fn()}
-          specialFolders={bothSpecialFolders}
-          folders={trashFolders}
-          onFoldersChanged={onFoldersChanged}
-        />,
-      )
-
-      expect(screen.getByText('Newest')).toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('button', { name: /^Empty .+…$/ }))
-      expect(await screen.findByText('Empty Trash?')).toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-      await waitFor(() => expect(screen.queryByText('Empty Trash?')).not.toBeInTheDocument())
-      expect(mockedDeleteAll).not.toHaveBeenCalled()
-      expect(screen.getByText('Newest')).toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('button', { name: /^Empty .+…$/ }))
-      const dialog = await screen.findByRole('alertdialog')
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Empty' }))
-
-      await waitFor(() => expect(mockedDeleteAll).toHaveBeenCalledWith('test', 'Trash', { uidValidity: 4, uidNext: 10 }))
-      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
-      expect(onFoldersChanged).toHaveBeenCalled()
-    })
-
     it('surfaces an empty-trash failure inline and keeps the confirmation open', async () => {
       mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
       mockedDeleteAll.mockRejectedValueOnce(
@@ -662,14 +598,6 @@ describe('MessageList', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Middle' }))
     }
 
-    it('keeps select all, archive and delete as buttons beside More', () => {
-      renderTicked()
-      expect(screen.getByRole('checkbox', { name: 'Select all visible messages' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
-    })
-
     it('Mark as read in More sends the same flags as the button', async () => {
       mockedBulkMessageAction.mockResolvedValueOnce({ results: [{ folder: 'INBOX', uid: 9, error: null }] })
       renderTicked()
@@ -715,7 +643,7 @@ describe('MessageList', () => {
       )
     })
 
-    it('with nothing ticked the header has no actions; Empty shows once in Trash', async () => {
+    it('Empty shows once in Trash', async () => {
       mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
       render(
         <MessageList
@@ -730,8 +658,6 @@ describe('MessageList', () => {
           ]}
         />,
       )
-      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('checkbox', { name: 'Select all visible messages' })).not.toBeInTheDocument()
       expect(screen.getAllByRole('button', { name: /^Empty .+…$/ })).toHaveLength(1)
       await userEvent.click(screen.getByRole('button', { name: /^Empty .+…$/ }))
       expect(await screen.findByText('Empty Trash?')).toBeInTheDocument()

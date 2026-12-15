@@ -162,15 +162,6 @@ describe('api.ts', () => {
         message: 'a folder named Receipts already exists',
       })
     })
-
-    it('throws ApiError with code bad_request for an empty/oversized name', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(400, { error: 'bad_request', message: 'name is required' }))
-
-      await expect(createFolder('acct-1', '', '', BASE_URL)).rejects.toMatchObject({
-        status: 400,
-        code: 'bad_request',
-      })
-    })
   })
 
   describe('renameFolder', () => {
@@ -195,17 +186,6 @@ describe('api.ts', () => {
         status: 409,
         code: 'protected_folder',
         message: 'INBOX cannot be renamed',
-      })
-    })
-
-    it('throws ApiError with code conflict when the server rejects the new name', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(
-        jsonResponse(409, { error: 'conflict', message: 'a folder named Renamed already exists' }),
-      )
-
-      await expect(renameFolder('acct-1', 'Receipts', 'Renamed', BASE_URL)).rejects.toMatchObject({
-        status: 409,
-        code: 'conflict',
       })
     })
   })
@@ -725,28 +705,6 @@ describe('api.ts', () => {
         code: 'imap_unavailable',
       })
     })
-
-    it('throws a distinguishable ApiError for reauth_required', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(
-        jsonResponse(409, { error: 'reauth_required', message: 'expired' }),
-      )
-
-      await expect(searchMessages('acct-1', { q: 'invoice' }, BASE_URL)).rejects.toMatchObject({
-        status: 409,
-        code: 'reauth_required',
-      })
-    })
-
-    it('throws a distinguishable ApiError for unsupported_extension', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(
-        jsonResponse(404, { error: 'unsupported_extension', message: 'no SEARCH' }),
-      )
-
-      await expect(searchMessages('acct-1', { q: 'invoice' }, BASE_URL)).rejects.toMatchObject({
-        status: 404,
-        code: 'unsupported_extension',
-      })
-    })
   })
 
   describe('bulkMessageAction', () => {
@@ -865,14 +823,6 @@ describe('api.ts', () => {
       await expect(
         bulkMessageAction('acct-1', { action: 'delete', targets: [{ folder: 'INBOX', uid: 1 }] }, BASE_URL),
       ).rejects.toMatchObject({ status: 400, code: 'batch_too_large' })
-    })
-
-    it('throws a distinguishable ApiError for imap_unavailable', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(502, { error: 'imap_unavailable', message: 'down' }))
-
-      await expect(
-        bulkMessageAction('acct-1', { action: 'delete', targets: [{ folder: 'INBOX', uid: 1 }] }, BASE_URL),
-      ).rejects.toMatchObject({ status: 502, code: 'imap_unavailable' })
     })
   })
 

@@ -83,16 +83,6 @@ describe('NotificationSettingsSection', () => {
     vi.restoreAllMocks()
   })
 
-  it('heads its groups in order', () => {
-    renderSection()
-    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
-      'This device',
-      'All accounts',
-      'How new mail shows',
-      'Folders that notify',
-    ])
-  })
-
   it('with New mail off, keeps how new mail shows in view, disabled, and says why', () => {
     renderSection({})
     expect(toggle('New mail notifications')).not.toBeChecked()

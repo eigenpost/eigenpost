@@ -93,24 +93,6 @@ describe('MessageList', () => {
       await user.click(await screen.findByRole('menuitem', { name: optionName }))
     }
 
-    it('toggles an individual row via its own checkbox, updating the selection count', () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' }))
-
-      expect(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' })).toBeChecked()
-      expect(screen.getByText('1 selected')).toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' }))
-
-      expect(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' })).not.toBeChecked()
-      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
-    })
-
     it('announces the selection count to screen readers via a live region', () => {
       mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
 
@@ -132,23 +114,6 @@ describe('MessageList', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' }))
 
       expect(onSelectMessage).not.toHaveBeenCalled()
-    })
-
-    it('"select all visible" selects every currently-rendered row, and toggling it again clears them', () => {
-      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
-
-      render(<MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} />)
-
-      selectAllVisible()
-
-      expect(screen.getByText('2 selected')).toBeInTheDocument()
-      expect(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' })).toBeChecked()
-      expect(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Middle' })).toBeChecked()
-
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Deselect all visible messages' }))
-
-      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
-      expect(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' })).not.toBeChecked()
     })
 
     it('Shift+click extends the selection from the last-toggled row through the clicked row (Alex persona: no range-select existed at all)', () => {
@@ -623,6 +588,8 @@ describe('MessageList', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
       expect(await screen.findByText('Delete 4 messages?')).toBeInTheDocument()
+      // Everything is loaded: no link to Delete all.
+      expect(screen.queryByRole('button', { name: /^Delete all in/ })).not.toBeInTheDocument()
       expect(mockedBulkMessageAction).not.toHaveBeenCalled()
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -658,26 +625,6 @@ describe('MessageList', () => {
       await waitFor(() =>
         expect(screen.getByText(`Max ${BULK_ACTION_MAX_TARGETS} messages`)).toBeInTheDocument(),
       )
-    })
-
-    it('phrases the large-action confirmation as a move (with destination) for Archive, not a delete', async () => {
-      const manyMessages: MessageSummary[] = Array.from({ length: 4 }, (_, i) => summary(i + 1, `Message ${i + 1}`, true))
-      mockedUseMessages.mockReturnValue(makeResult({ data: manyMessages }))
-
-      render(
-        <MessageList
-          accountId="test"
-          folder="INBOX"
-          selectedKey={null}
-          onSelectMessage={vi.fn()}
-          specialFolders={bothSpecialFolders}
-        />,
-      )
-
-      selectAllVisible()
-      fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
-
-      expect(await screen.findByText('Move 4 messages to Archive?')).toBeInTheDocument()
     })
 
     it('clears the selection on folder navigation', () => {

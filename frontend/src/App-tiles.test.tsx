@@ -243,13 +243,6 @@ describe('App options', () => {
     expect(list.closest('section')).not.toHaveAttribute('inert')
   })
 
-  it('reading pane right (default) shows both on desktop', async () => {
-    render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Open message 1' }))
-    expect(screen.getByRole('list', { name: 'List INBOX' }).closest('section')).not.toHaveAttribute('inert')
-    expect(screen.queryByRole('button', { name: 'Header back' })).not.toBeInTheDocument()
-  })
-
   describe('start in', () => {
     const remember = (folder: string) =>
       window.localStorage.setItem('eigenpost-last-folder', JSON.stringify({ 'acct-1': folder }))
