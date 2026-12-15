@@ -14,8 +14,7 @@ export function AppInfoProvider({ children }: { children: ReactNode }) {
     let cancelled = false
     getAdminApp()
       .then((value) => {
-        // An older server leaves `bundled` out; it always ran its own mail server.
-        if (!cancelled) setInfo({ ...value, bundled: value.bundled !== false })
+        if (!cancelled) setInfo(value)
       })
       .catch((err: unknown) => {
         console.warn('Could not load the admin app information', err)

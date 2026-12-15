@@ -72,6 +72,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Any thrown value as an `ApiError`: one already is, anything else becomes a status-0 one with its text. */
+export function toApiError(err: unknown): ApiError {
+  return err instanceof ApiError ? err : new ApiError({ status: 0, code: undefined, message: String(err) })
+}
+
 /**
  * What an app wants to hear about requests, set once at its start (`setRequestHooks`): the webmail
  * pauses its background fetching while a mail request someone is waiting on runs, notes each answer

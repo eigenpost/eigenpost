@@ -10,6 +10,7 @@
 export {
   DEFAULT_BASE_URL,
   ApiError,
+  toApiError,
   setAccessToken,
   getAccessToken,
   setSessionRefreshHandlers,

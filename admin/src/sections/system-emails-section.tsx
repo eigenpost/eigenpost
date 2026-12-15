@@ -6,7 +6,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { ApiError, addSystemMailbox, getSettings, listSystemMailboxes } from '@eigenpost/api'
-import type { ServerEndpoint, ServerSecurity, Setting, SystemMailSetting, SystemMailTest, SystemMailUpdate } from '@eigenpost/api/types'
+import type { ServerEndpoint, Setting, SystemMailSetting, SystemMailTest, SystemMailUpdate } from '@eigenpost/api/types'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
@@ -25,7 +25,8 @@ import {
   type InvitationsDraft,
   type SignInMode,
 } from '@/sections/settings-sender-draft'
-import { USUAL_PORTS, emptyEndpoint, endpointPortValid } from '@/server-endpoint'
+import { emptyEndpoint, endpointPortValid } from '@/server-endpoint'
+import { EndpointFields } from '@/server-fields'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { useOfflineReason } from '@/offline'
 import { useT, type TranslationKey } from '@/i18n'
@@ -293,12 +294,6 @@ function SystemEmailsForm({
     set({ source, invitationsMailbox: draft.invitationsMailbox === source ? '' : draft.invitationsMailbox })
   }
 
-  function setSecurity(security: ServerSecurity) {
-    const usual = USUAL_PORTS.smtp
-    const port = draft.smtp.port === usual[draft.smtp.tls] ? usual[security] : draft.smtp.port
-    set({ smtp: { ...draft.smtp, tls: security, port } })
-  }
-
   const fields: Record<string, string> = {
     mailbox: `${id}-source`,
     name: `${id}-name`,
@@ -314,11 +309,6 @@ function SystemEmailsForm({
     'invitations.username': `${id}-invitations-username`,
     'invitations.password': `${id}-invitations-password`,
   }
-  const securityChoices: Array<{ value: ServerSecurity; label: string }> = [
-    { value: 'tls', label: t('admin.server.tls') },
-    { value: 'starttls', label: t('admin.server.starttls') },
-    { value: 'none', label: t('admin.settings.systemEmails.noEncryption') },
-  ]
   const missingText = held === null ? null : t(held.key)
   const markedProps = (name: string) =>
     marked === name ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-missing` } : {}
@@ -454,65 +444,16 @@ function SystemEmailsForm({
               />
               {missingFor('from')}
             </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[minmax(0,1fr)_6rem_9rem]">
-              <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1">
-                <Label htmlFor={`${id}-host`}>{t('admin.settings.systemEmails.server')}</Label>
-                <Input
-                  id={`${id}-host`}
-                  dir="ltr"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="smtp.example.com"
-                  value={draft.smtp.host}
-                  disabled={busy}
-                  {...markedProps('host')}
-                  onChange={(event) => set({ smtp: { ...draft.smtp, host: event.target.value.trim() } })}
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <Label htmlFor={`${id}-port`}>{t('auth.credentials.port')}</Label>
-                <Input
-                  id={`${id}-port`}
-                  dir="ltr"
-                  // Text, not a number field: a scroll wheel or an arrow key must never change a port.
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={5}
-                  autoComplete="off"
-                  className="tabular-nums"
-                  value={Number.isNaN(draft.smtp.port) ? '' : String(draft.smtp.port)}
-                  disabled={busy}
-                  {...markedProps('port')}
-                  onChange={(event) => {
-                    const digits = event.target.value.replace(/\D/g, '')
-                    set({ smtp: { ...draft.smtp, port: digits === '' ? Number.NaN : Number(digits) } })
-                  }}
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <Label htmlFor={`${id}-encryption`}>{t('admin.settings.systemEmails.encryption')}</Label>
-                <Select
-                  value={draft.smtp.tls}
-                  items={securityChoices}
-                  disabled={busy}
-                  onValueChange={(next) => {
-                    if (next === 'tls' || next === 'starttls' || next === 'none') setSecurity(next)
-                  }}
-                >
-                  <SelectTrigger id={`${id}-encryption`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {securityChoices.map((choice) => (
-                      <SelectItem key={choice.value} value={choice.value}>
-                        {choice.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+            <EndpointFields
+              part="smtp"
+              id={id}
+              legendHidden
+              value={draft.smtp}
+              onChange={(smtp) => set({ smtp })}
+              disabled={busy}
+              invalid={marked === 'host' || marked === 'port' ? marked : undefined}
+              describedBy={`${id}-missing`}
+            />
             {missingFor('host', 'port')}
             <SignInFields
               id={id}
