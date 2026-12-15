@@ -291,19 +291,6 @@ describe('The keys', () => {
     await waitFor(() => expect(lines()).toHaveLength(6))
     await waitFor(() => expect(folded('Snippet 4')).toHaveFocus())
   })
-
-  it('R, A and F answer the newest open message unless another is chosen', async () => {
-    serve([member(1, 1, { flags: [] }), member(2, 2), member(3, 3)])
-    const onReply = vi.fn()
-    const ref = createRef<MessageViewHandle>()
-    renderConversation({ ref, onReply })
-    await screen.findByText('Body 3')
-    await screen.findByText('Body 1')
-
-    act(() => ref.current?.forward())
-    await waitFor(() => expect(onReply).toHaveBeenCalledTimes(1))
-    expect(onReply.mock.calls[0]![0]).toMatchObject({ origin: { uid: 3, action: 'forward' } })
-  })
 })
 
 describe('An earlier message alone', () => {

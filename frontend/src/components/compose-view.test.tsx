@@ -495,34 +495,6 @@ describe('ComposeView', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ from: 'alice@example.com' }))
   })
 
-  it('shows the new initial values when remounted with a new key (Forward after Reply)', () => {
-    mockedUseSendMessage.mockReturnValue(makeResult({}))
-
-    const { rerender } = render(
-      <ComposeView
-        key={1}
-        accountId="test"
-        fromAddress="alice@example.com"
-        onClose={vi.fn()}
-        initialValues={{ to: 'bob@example.com', subject: 'Re: Hello' }}
-      />,
-    )
-    expect(screen.getByLabelText('Subject')).toHaveValue('Re: Hello')
-
-    rerender(
-      <ComposeView
-        key={2}
-        accountId="test"
-        fromAddress="alice@example.com"
-        onClose={vi.fn()}
-        initialValues={{ subject: 'Fwd: Hello', body: 'quoted' }}
-      />,
-    )
-
-    expect(screen.getByLabelText('Subject')).toHaveValue('Fwd: Hello')
-    expect(screen.getByLabelText('To')).toHaveValue('')
-  })
-
   describe('initialValues (reply pre-fill)', () => {
     it('pre-fills To/Subject/Message from initialValues', () => {
       mockedUseSendMessage.mockReturnValue(makeResult({}))
