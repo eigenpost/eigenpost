@@ -27,6 +27,7 @@ function settings(rest: Partial<OperatorSettings> = {}): OperatorSettings {
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
     externalAccounts: externalAccounts(),
     access: access(),
+    humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     ...rest,
   }
 }

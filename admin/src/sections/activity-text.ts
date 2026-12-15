@@ -67,6 +67,7 @@ const ACTIONS: Record<string, TranslationKey> = {
   'settings.adminHosts': 'admin.activity.settings.adminHosts',
   'settings.externalAccounts': 'admin.activity.settings.externalAccounts',
   'settings.access': 'admin.activity.settings.access',
+  'settings.humanCheck': 'admin.activity.settings.humanCheck',
 }
 
 /**

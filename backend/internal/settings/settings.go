@@ -19,16 +19,18 @@ import (
 
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/backend/internal/turnstile"
 )
 
 // Keys lists every setting, in the order the admin app shows them. With a
 // bundled server the DNS provider follows them.
 var Keys = []string{
 	config.KeyAssistants, config.KeyMailServers, config.KeyAccess, config.KeyWebmail, config.KeySystemMail, config.KeyAdminHosts,
+	config.KeyHumanCheck,
 }
 
-// SealedColumn is where the system mailbox's password and the DNS provider's
-// token are kept, sealed with the keyset and bound to their setting's row.
+// SealedColumn is where the system mailbox's password, the DNS provider's
+// token and the human check's secret are kept, sealed with the keyset and bound to their setting's row.
 var SealedColumn = secrets.Column{Table: "operator_settings", Name: "sealed", IDColumn: "key"}
 
 // InvitationsSealedColumn is where the invitation sender's password is kept,
@@ -297,6 +299,13 @@ func (s *Store) entry(key string) Entry {
 			v.Fields = map[string]string{}
 		}
 		value = v
+	case config.KeyHumanCheck:
+		siteKey, secretSet := s.file.TurnstileSiteKey(), s.env(turnstile.SecretEnv) != ""
+		if dashboard {
+			siteKey = value.(HumanCheck).SiteKey
+			secretSet = secretSet || s.stored[key].Sealed != nil
+		}
+		value = HumanCheck{SiteKey: siteKey, SecretSet: siteKey != "" && secretSet}
 	case config.KeyAccess:
 		// Every rule in force, built-in ones filled in.
 		value = accessOf(s.file.AccessRules(), s.file.AccessDomains(), s.file.AccessBlocklist())
@@ -399,6 +408,11 @@ func (s *Store) Put(ctx context.Context, key string, body []byte, adminID string
 			return Entry{}, &config.SettingError{Key: key, Reason: "not a valid value"}
 		}
 		if row.Sealed, err = s.sealSent(s.stored[key].Sealed, sent.Token, SealedColumn.AD(key)); err != nil {
+			return Entry{}, err
+		}
+	}
+	if key == config.KeyHumanCheck {
+		if row.Sealed, err = s.sealHumanCheck(key, body, p.value.(HumanCheck).SiteKey); err != nil {
 			return Entry{}, err
 		}
 	}
@@ -518,6 +532,67 @@ func (s *Store) DNSToken() (string, error) {
 	plain, err := s.keys.Open(sealed, SealedColumn.AD(config.KeyDNS))
 	if err != nil {
 		return "", fmt.Errorf("settings: open the DNS token: %w", err)
+	}
+	return string(plain), nil
+}
+
+// sealHumanCheck is the human check's secret to keep with siteKey: the one
+// sent, else the stored one; none when the check is off. A site key needs a
+// secret, stored or in the environment. Called with mu held.
+func (s *Store) sealHumanCheck(key string, body []byte, siteKey string) ([]byte, error) {
+	var sent struct {
+		Secret *string `json:"secret"`
+	}
+	if err := json.Unmarshal(body, &sent); err != nil {
+		return nil, &config.SettingError{Key: key, Reason: "not a valid value"}
+	}
+	if siteKey == "" {
+		if sent.Secret != nil && *sent.Secret != "" {
+			return nil, &config.SettingError{Key: key, Field: "siteKey", Reason: "required"}
+		}
+		return nil, nil
+	}
+	sealed, err := s.sealSent(s.stored[key].Sealed, sent.Secret, SealedColumn.AD(key))
+	if err != nil {
+		return nil, err
+	}
+	if sealed == nil && s.env(turnstile.SecretEnv) == "" {
+		return nil, &config.SettingError{Key: key, Field: "secret", Reason: "required"}
+	}
+	return sealed, nil
+}
+
+// HumanCheck is the human check in force: the admin app's site key, else
+// the file's, and its secret; "" and "" when the check is off.
+func (s *Store) HumanCheck() (siteKey, secret string, err error) {
+	s.mu.Lock()
+	value, dashboard := s.values[config.KeyHumanCheck]
+	s.mu.Unlock()
+	siteKey = s.file.TurnstileSiteKey()
+	if dashboard {
+		siteKey = value.(HumanCheck).SiteKey
+	}
+	if siteKey == "" {
+		return "", "", nil
+	}
+	if secret, err = s.HumanCheckSecret(); err != nil {
+		return "", "", err
+	}
+	return siteKey, secret, nil
+}
+
+// HumanCheckSecret is the human check's secret: the admin app's, else the
+// environment's, "" for none.
+func (s *Store) HumanCheckSecret() (string, error) {
+	s.mu.Lock()
+	sealed := s.stored[config.KeyHumanCheck].Sealed
+	s.mu.Unlock()
+	if sealed == nil {
+		return s.env(turnstile.SecretEnv), nil
+	}
+	plain, err := s.keys.Open(sealed, SealedColumn.AD(config.KeyHumanCheck))
+	if err != nil {
+		return "", fmt.Errorf("settings: open the human check's secret: %w", err)
 	}
 	return string(plain), nil
 }

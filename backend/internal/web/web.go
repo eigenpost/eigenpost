@@ -36,11 +36,13 @@ const HumanCheckPolicy = "default-src 'none'; script-src 'self' " + humanCheckOr
 type Option func(*options)
 
 type options struct {
-	policy string
+	humanCheck func() bool
 }
 
-// WithHumanCheck serves HumanCheckPolicy in place of PagePolicy.
-func WithHumanCheck() Option { return func(o *options) { o.policy = HumanCheckPolicy } }
+// WithHumanCheck serves HumanCheckPolicy in place of PagePolicy while on
+// reports the check on; it is asked on each request, as an administrator
+// can switch the check at any time.
+func WithHumanCheck(on func() bool) Option { return func(o *options) { o.humanCheck = on } }
 
 const (
 	immutable = "public, max-age=31536000, immutable"
@@ -53,7 +55,7 @@ const (
 // file, and index.html for every other path so the app's own routes load. /api/* never reaches it
 // from the server's mux except for unknown API paths, which get a 404.
 func Handler(dir string, opts ...Option) (http.Handler, error) {
-	o := options{policy: PagePolicy}
+	o := options{humanCheck: func() bool { return false }}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -74,7 +76,11 @@ func Handler(dir string, opts ...Option) (http.Handler, error) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", o.policy)
+		policy := PagePolicy
+		if o.humanCheck() {
+			policy = HumanCheckPolicy
+		}
+		w.Header().Set("Content-Security-Policy", policy)
 
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if strings.HasPrefix(name, "assets/") {

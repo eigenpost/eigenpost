@@ -21,6 +21,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/setup"
 	"github.com/eigenpost/webmail/backend/internal/sieve"
 	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/backend/internal/turnstile"
 )
 
 // systemMailer sends Eigenpost's own mail through the sender in force at each
@@ -276,6 +277,9 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 		Users: d.service, Access: &d.access,
 		SystemMailboxes: systemMailboxes,
 		DNSCheck:        dnsTokenCheck(d.bundled.server()), DNSWrite: dnsWriteCheck(d.bundled.server()), DNS: d.dns,
+		HumanCheckTest: func(ctx context.Context, secret string) error {
+			return turnstile.New("", secret).CheckSecret(ctx)
+		},
 	}))
 	for _, pattern := range api.SettingsAdminRoutes {
 		mux.Handle(pattern, settingsHandler)

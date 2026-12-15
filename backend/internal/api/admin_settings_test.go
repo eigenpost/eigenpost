@@ -24,6 +24,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/mailadmin/moxtest"
 	"github.com/eigenpost/webmail/backend/internal/publicaddr"
 	"github.com/eigenpost/webmail/backend/internal/settings"
+	"github.com/eigenpost/webmail/backend/internal/turnstile"
 )
 
 // memSettingRows keeps the settings in memory.
@@ -196,6 +197,15 @@ webmail: "https://mail.example.com"
 		},
 		PublicAddresses: func(context.Context) publicaddr.Addresses {
 			return publicaddr.Addresses{IPv4: netip.MustParseAddr("192.0.2.10")}
+		},
+		HumanCheckTest: func(_ context.Context, secret string) error {
+			switch secret {
+			case "wrong":
+				return turnstile.ErrSecretRefused
+			case "down":
+				return turnstile.ErrUnreachable
+			}
+			return nil
 		},
 		checkTimeout: 200 * time.Millisecond,
 	})

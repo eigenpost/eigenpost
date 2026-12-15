@@ -92,6 +92,9 @@ type SettingsAdmin struct {
 	// DNS publishes the records new admin hosts or a new provider need; nil
 	// without a bundled server.
 	DNS *dnspub.Publisher
+	// HumanCheckTest checks a human check's secret with Cloudflare before
+	// it is saved.
+	HumanCheckTest HumanCheckTest
 	// checkTimeout replaces hostCheckTimeout when set, so a test needn't
 	// wait the full time.
 	checkTimeout time.Duration
@@ -182,6 +185,10 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 	}
 	if key == config.KeyDNS {
 		d.putDNS(w, r, adminID, body)
+		return
+	}
+	if key == config.KeyHumanCheck {
+		d.putHumanCheck(w, r, adminID, body)
 		return
 	}
 	if key == config.KeyAccess && d.Users != nil && d.Access != nil {

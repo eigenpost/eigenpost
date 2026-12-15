@@ -14,7 +14,7 @@ import (
 
 // fakeHumanCheck is a siteverify that passes a token "pass|action|host" for
 // that action and host and refuses every other one. It counts its calls.
-func fakeHumanCheck(t *testing.T) (*turnstile.Verifier, *atomic.Int32) {
+func fakeHumanCheck(t *testing.T) (func() *turnstile.Verifier, *atomic.Int32) {
 	t.Helper()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +38,8 @@ func fakeHumanCheck(t *testing.T) (*turnstile.Verifier, *atomic.Int32) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return turnstile.New("1x00000000000000000000AA", "0x4AAAAAAAexample", turnstile.WithURL(srv.URL)), &calls
+	v := turnstile.New("1x00000000000000000000AA", "0x4AAAAAAAexample", turnstile.WithURL(srv.URL))
+	return func() *turnstile.Verifier { return v }, &calls
 }
 
 func TestLoginHumanCheck(t *testing.T) {

@@ -37,9 +37,25 @@ default. `400 invalid_request` with `field`. Changes apply within a second, no r
 | `POST settings/systemMail/test` | the same body as `PUT` plus `which: "system" \| "invitations"` (default `"system"`; all optional: what is left out comes from the setting in force) → `204` once a test message from that sender to the signed-in administrator's address was accepted; `422 system_mail_failed` with `stage: "connect"\|"tls"\|"auth"\|"send"` and a plain `message`; `400 invalid_request` with `field` for a body that fails validation; `429 too_many_attempts` with `Retry-After` past 5 tests a minute per administrator (each sends real mail). Nothing is saved |
 | `GET settings/systemMail/mailboxes` | `{mailboxes: [address]}`: every address of the bundled server's system mailboxes, sorted. `404 not_supported` without a bundled server running the Eigenpost build of mox |
 | `dns` | `{provider, fields, tokenSet, zones: [zone], warnings: [warning]}`; `provider` is one of `"cloudflare"`, `"hetzner"`, `"route53"`, `"digitalocean"`, `"desec"`, `"rfc2136"`, or `""` (none); `fields` are the provider's plain settings, answered: `route53` has `accessKeyId` and `region` (default `us-east-1`), `rfc2136` has `server` (`host:port`), `keyName` and `keyAlgorithm` (default `hmac-sha256`; also `hmac-sha512`, `hmac-sha384`, `hmac-sha224`, `hmac-sha1`), the others none (`{}`). The `token` is the provider's one secret: its API token, Route 53's secret access key, or the TSIG key (base64); sealed and never answered. `zones` are the zones the provider answers for that hold one of the server's domains, sorted. `PUT` takes `{provider, fields, token}` (`token` omitted keeps the stored one, only while `provider` stays the same) and checks the provider first: `400 invalid_request` with `field: "fields.<name>"` for a missing, unknown or malformed field, or `field: "token"` for none at all; `422 dns_token_failed` with `problem`: `token` (refused), `unreachable` or `no_zone` (it reaches none of the server's domains); saved with `warnings`: `more_zones` (it reaches zones the server has no domain in; only for providers that list their zones) and `more_than_dns` (it can change more than DNS; Cloudflare only). `DELETE settings/dns` disconnects; records already published stay. Bundled only |
+| `humanCheck` | `{siteKey, secretSet}`: the Cloudflare Turnstile widget's site key, `""` while the check is off, and whether its secret is set; the secret is sealed and never answered. Without a stored value it is the operator file's `turnstile.siteKey` with `EIGENPOST_TURNSTILE_SECRET`; a stored value wins over both, and is in force at the next sign-in. `PUT` takes `{siteKey, secret}`: `secret` omitted keeps the one in force; `siteKey: ""` turns the check off (even over the file's) and drops the stored secret. A site key is checked with Cloudflare first, by a `siteverify` call with its secret: `422 human_check_secret_failed` with `field: "secret"` and `problem`: `secret` (Cloudflare refused it) or `unreachable`; nothing is saved. `400 invalid_request` with `field: "siteKey"` for a malformed key or a secret sent without one, `field: "secret"` for a site key with no secret anywhere. See [Test vectors: human check](#test-vectors-human-check) |
 | `adminHosts` | `{hosts: [name]}` (host names or IP addresses, the latter for reaching the admin app by address); on the bundled server each is added to mox's web server, which gets its certificate; a host mox already serves as another site (a handler that isn't Eigenpost's, or a domain redirect) is refused with `409 host_in_use` and `field: "hosts[i]"`; with no webmail site on mox to copy, `409 webmail_site_missing` and `field: "hosts"`; a save mox refuses, `409 web_server_refused`; mox not answering, `503 mail_server_unavailable`. Nothing is kept on any of them |
 
 `POST /api/v1/admin/settings/mailServers/test` with a server → `{ok, which: null\|"imap"\|"smtp"\|"sieve"}`.
+
+### Test vectors: human check
+
+`PUT /api/v1/admin/settings/humanCheck`, starting from no stored value and no file check; Cloudflare knows `good`,
+refuses `wrong`. Each row starts from the state the row above left.
+
+| Body | Answer | `value` after |
+|---|---|---|
+| `{"siteKey":"0x4AAAAAAAexample"}` | `400`, `field: "secret"` | `{"siteKey":"","secretSet":false}` |
+| `{"siteKey":"0x4AAAAAAAexample","secret":"wrong"}` | `422 human_check_secret_failed`, `problem: "secret"` | `{"siteKey":"","secretSet":false}` |
+| `{"siteKey":"not a key","secret":"good"}` | `400`, `field: "siteKey"` | `{"siteKey":"","secretSet":false}` |
+| `{"siteKey":"0x4AAAAAAAexample","secret":"good"}` | `200` | `{"siteKey":"0x4AAAAAAAexample","secretSet":true}` |
+| `{"siteKey":"0x4AAAAAAAother","secretSet":true}` | `200` (secret `good` kept) | `{"siteKey":"0x4AAAAAAAother","secretSet":true}` |
+| `{"siteKey":"","secret":"good"}` | `400`, `field: "siteKey"` | `{"siteKey":"0x4AAAAAAAother","secretSet":true}` |
+| `{"siteKey":""}` | `200` (off) | `{"siteKey":"","secretSet":false}` |
 
 ## Keys (administrators)
 
