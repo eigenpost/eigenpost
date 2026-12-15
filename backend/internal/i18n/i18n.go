@@ -126,15 +126,6 @@ func T(lang, key string, values map[string]any) string {
 // Shipped returns the built-in language codes, sorted.
 func Shipped() []string { return defaultCatalog.Codes() }
 
-// Name returns a language's name in that language, or "" when it isn't shipped.
-func Name(code string) string {
-	p, ok := defaultCatalog.phrases[code]
-	if !ok {
-		return ""
-	}
-	return p["language.name"]
-}
-
 // IsRTL reports whether a language is written right to left.
 func IsRTL(code string) bool { return code == "ar" }
 

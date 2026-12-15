@@ -91,10 +91,3 @@ func hostIP(host string) (netip.Addr, bool) {
 	}
 	return ip.Unmap(), true
 }
-
-// IsIPHost reports whether an admin app host is an IP address rather than a
-// name.
-func IsIPHost(host string) bool {
-	_, ok := hostIP(host)
-	return ok
-}
