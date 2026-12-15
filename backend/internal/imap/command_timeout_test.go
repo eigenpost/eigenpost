@@ -16,16 +16,6 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/imap/imaptest"
 )
 
-// shortenCommandTimeout sets commandTimeout to d for the rest of the test.
-// Sessions read it when they connect, so call it before Connect. Tests
-// using it must not run in parallel.
-func shortenCommandTimeout(t *testing.T, d time.Duration) {
-	t.Helper()
-	old := commandTimeout
-	commandTimeout = d
-	t.Cleanup(func() { commandTimeout = old })
-}
-
 // within runs fn and fails the test if it has not returned within limit,
 // so a hang shows up as a failure rather than a stuck test.
 func within(t *testing.T, limit time.Duration, fn func() error) (time.Duration, error) {
@@ -48,6 +38,7 @@ func within(t *testing.T, limit time.Duration, fn func() error) (time.Duration, 
 // the command timeout, not hang until the caller gives up, and the session
 // must be left unusable so the pool discards it.
 func TestSession_CommandTimeout_WarmSession(t *testing.T) {
+	t.Parallel()
 	const timeout = 200 * time.Millisecond
 	tests := []struct {
 		name string
@@ -80,7 +71,7 @@ func TestSession_CommandTimeout_WarmSession(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			shortenCommandTimeout(t, timeout)
+			t.Parallel()
 			srv := newFakeIMAPServer(t, withFolders([]fakeFolder{inboxWithMessages(fakeMessage{UID: 1, Body: "x"})}))
 			s := &Session{}
 			// Stop the server first: it unblocks anything still hanging.
@@ -89,7 +80,9 @@ func TestSession_CommandTimeout_WarmSession(t *testing.T) {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
+			cfg := testSessionConfig(srv.Addr())
+			cfg.CommandTimeout = timeout
+			if err := s.Connect(ctx, cfg); err != nil {
 				t.Fatalf("Connect() error = %v", err)
 			}
 			// Warm: a folder selected, commands answered.
@@ -194,14 +187,16 @@ func TestSession_ConnectionFailed(t *testing.T) {
 // only. A pooled session left quiet for longer than the command timeout is
 // still usable afterwards.
 func TestSession_CommandTimeout_IdleSessionKept(t *testing.T) {
-	shortenCommandTimeout(t, 50*time.Millisecond)
+	t.Parallel()
 	srv := newFakeIMAPServer(t)
 	defer srv.Close()
 
 	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
+	cfg := testSessionConfig(srv.Addr())
+	cfg.CommandTimeout = 50 * time.Millisecond
+	if err := s.Connect(ctx, cfg); err != nil {
 		t.Fatalf("Connect() error = %v", err)
 	}
 	defer s.Close(context.Background())
@@ -218,12 +213,14 @@ func TestSession_CommandTimeout_IdleSessionKept(t *testing.T) {
 // TestWaitForChange_NotCutByCommandTimeout: IDLE waits on a quiet server
 // by design; the command deadline must not end it.
 func TestWaitForChange_NotCutByCommandTimeout(t *testing.T) {
+	t.Parallel()
 	// Idling four command timeouts; each timeout leaves a loaded machine room to answer IDLE and DONE.
 	const timeout = 150 * time.Millisecond
-	shortenCommandTimeout(t, timeout)
 	srv := newFakeIMAPServer(t)
 	defer srv.Close()
-	s, ctx := connectWatching(t, srv)
+	cfg := testSessionConfig(srv.Addr())
+	cfg.CommandTimeout = timeout
+	s, ctx := connectWatchingWith(t, cfg)
 	if _, _, err := s.FolderDelta(ctx, "INBOX", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -244,8 +241,8 @@ func TestWaitForChange_NotCutByCommandTimeout(t *testing.T) {
 // for no progress, not total time. A download that keeps arriving but
 // takes several command timeouts in all completes.
 func TestFetchBodyPart_SlowBodyOutlivesCommandTimeout(t *testing.T) {
+	t.Parallel()
 	const timeout = 150 * time.Millisecond
-	shortenCommandTimeout(t, timeout)
 	// longBody is ~170 bytes: ~22 chunks of 8 bytes, 30ms apart.
 	srv := newFakeIMAPServer(t, bodyFolder(longBody), imaptest.WithBodyChunkDelay(30*time.Millisecond))
 	defer srv.Close()
@@ -253,7 +250,9 @@ func TestFetchBodyPart_SlowBodyOutlivesCommandTimeout(t *testing.T) {
 	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
+	cfg := testSessionConfig(srv.Addr())
+	cfg.CommandTimeout = timeout
+	if err := s.Connect(ctx, cfg); err != nil {
 		t.Fatalf("Connect() error = %v", err)
 	}
 	defer s.Close(context.Background())
@@ -285,8 +284,7 @@ func TestFetchBodyPart_SlowBodyOutlivesCommandTimeout(t *testing.T) {
 // the read with ErrUnavailable once nothing has come for the command
 // timeout, and the session is discarded.
 func TestFetchBodyPart_StalledBodyTimesOut(t *testing.T) {
-	const timeout = 150 * time.Millisecond
-	shortenCommandTimeout(t, timeout)
+	t.Parallel()
 	srv := newFakeIMAPServer(t, bodyFolder(longBody), withStallMidBody())
 	s := &Session{}
 	defer s.Close(context.Background())
@@ -294,7 +292,9 @@ func TestFetchBodyPart_StalledBodyTimesOut(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
+	cfg := testSessionConfig(srv.Addr())
+	cfg.CommandTimeout = 150 * time.Millisecond
+	if err := s.Connect(ctx, cfg); err != nil {
 		t.Fatalf("Connect() error = %v", err)
 	}
 	rc, _, err := s.FetchBodyPart(ctx, "INBOX", 7, 0, "")
