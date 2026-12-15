@@ -12,7 +12,7 @@ export const prefs = {
   autoReply: { available: false } as Record<string, unknown>,
 }
 
-export function makeViewHandle(): { [K in keyof MessageViewHandle]: Mock<MessageViewHandle[K]> } {
+function makeViewHandle(): { [K in keyof MessageViewHandle]: Mock<MessageViewHandle[K]> } {
   return {
     reply: vi.fn(),
     replyAll: vi.fn(),
@@ -28,7 +28,7 @@ export function makeViewHandle(): { [K in keyof MessageViewHandle]: Mock<Message
   }
 }
 
-export function deferred() {
+function deferred() {
   let resolve: () => void = () => {}
   const promise = new Promise<void>((done) => {
     resolve = done

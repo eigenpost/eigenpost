@@ -8,7 +8,7 @@ import { useCallback, useState } from 'react'
 import { ApiError, scheduleMessage, type OutgoingComposeMessage } from '@/lib/api'
 import type { ScheduledMessageResponse } from '@eigenpost/api/types'
 
-export type ScheduleMessageStatus = 'idle' | 'scheduling' | 'scheduled' | 'error'
+type ScheduleMessageStatus = 'idle' | 'scheduling' | 'scheduled' | 'error'
 
 export interface UseScheduleMessageResult {
   status: ScheduleMessageStatus

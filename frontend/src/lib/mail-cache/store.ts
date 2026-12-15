@@ -12,8 +12,8 @@ import type { ListRow } from '@/components/message-list/list-state'
 import { inTransaction, nextCacheEpoch, readCache, withCache, type CacheDatabase, type RowsEntry, type RowsView } from './db'
 
 /** Stored bytes past which the oldest-read messages go, and where that stops. */
-export const CACHE_LIMIT_BYTES = 500 * 1024 * 1024
-export const CACHE_TARGET_BYTES = 450 * 1024 * 1024
+const CACHE_LIMIT_BYTES = 500 * 1024 * 1024
+const CACHE_TARGET_BYTES = 450 * 1024 * 1024
 /** The largest part kept. */
 export const CACHE_PART_MAX_BYTES = 1024 * 1024
 /** Writes settle for this long before the total is checked. */

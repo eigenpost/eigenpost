@@ -6,7 +6,7 @@
 import type { EventColor } from '@eigenpost/api/types'
 import type { TranslationKey } from '@/i18n'
 
-export const DEFAULT_EVENT_COLOUR = '#3b82f6'
+const DEFAULT_EVENT_COLOUR = '#3b82f6'
 
 export const SWATCHES: { name: EventColor; colour: string; label: TranslationKey }[] = [
   { name: 'blue', colour: DEFAULT_EVENT_COLOUR, label: 'calendar.colour.blue' },

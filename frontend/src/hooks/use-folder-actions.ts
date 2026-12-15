@@ -28,9 +28,9 @@ import {
   unsubscribeFolder as unsubscribeFolderRequest,
 } from '@/lib/api'
 
-export type FolderMutationKind = 'create' | 'rename' | 'delete' | 'subscribe' | 'unsubscribe'
+type FolderMutationKind = 'create' | 'rename' | 'delete' | 'subscribe' | 'unsubscribe'
 
-export type FolderMutationState =
+type FolderMutationState =
   | { status: 'idle' }
   | { status: 'pending'; kind: FolderMutationKind; folder: string }
   | { status: 'error'; kind: FolderMutationKind; folder: string; message: string }

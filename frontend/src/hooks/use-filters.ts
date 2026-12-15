@@ -14,7 +14,7 @@ import { activateFilters, ApiError, getFilters, putFilters } from '@/lib/api'
 import { t } from '@/i18n'
 import type { FiltersResponse, Rule } from '@eigenpost/api/types'
 
-export type FiltersStatus = 'loading' | 'ready' | 'not-configured' | 'unsupported' | 'error'
+type FiltersStatus = 'loading' | 'ready' | 'not-configured' | 'unsupported' | 'error'
 
 export interface UseFiltersResult {
   /** `null` until the first load for the account, or when it failed. */

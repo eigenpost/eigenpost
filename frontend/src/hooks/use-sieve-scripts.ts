@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { activateScript, ApiError, deleteScript, listScripts, putScript } from '@/lib/api'
 import type { ScriptSummary } from '@eigenpost/api/types'
 
-export type SieveScriptsStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'unsupported' | 'error'
+type SieveScriptsStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'unsupported' | 'error'
 
 export interface UseSieveScriptsResult {
   scripts: ScriptSummary[]

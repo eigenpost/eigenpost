@@ -151,8 +151,6 @@ export const ACCOUNT_ROWS = {
   remove: 'settings.accounts.removeAccount',
 } as const satisfies Record<string, TranslationKey>
 
-export type AccountRowId = keyof typeof ACCOUNT_ROWS
-
 export function isSettingsPage(value: string | undefined): value is SettingsPageId {
   return SETTINGS_PAGES.some((page) => page === value)
 }

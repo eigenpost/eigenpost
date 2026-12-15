@@ -586,7 +586,7 @@ function withoutDefaultColours(sanitizedHtml: string): string {
 const DARK_QUERY = /@media[^{]*\(\s*prefers-color-scheme\s*:\s*dark\s*\)/i
 
 /** Whether sanitized mail has its own dark styles, the standard media query. */
-export function hasDarkStyles(sanitizedHtml: string): boolean {
+function hasDarkStyles(sanitizedHtml: string): boolean {
   const doc = new DOMParser().parseFromString(sanitizedHtml, 'text/html')
   return Array.from(doc.querySelectorAll('style')).some((style) => DARK_QUERY.test(style.textContent ?? ''))
 }

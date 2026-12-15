@@ -9,7 +9,7 @@ import { useCallback, useState } from 'react'
 import { ApiError, sendMessage, type OutgoingComposeMessage } from '@/lib/api'
 import type { SendMessageResponse } from '@eigenpost/api/types'
 
-export type SendMessageStatus = 'idle' | 'sending' | 'sent' | 'error'
+type SendMessageStatus = 'idle' | 'sending' | 'sent' | 'error'
 
 export interface UseSendMessageResult {
   status: SendMessageStatus

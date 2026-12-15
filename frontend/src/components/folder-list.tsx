@@ -86,7 +86,7 @@ export interface FolderListProps {
   }
 }
 
-export interface FolderMenuProps {
+interface FolderMenuProps {
   accountId: string
   specialFolders: SpecialFolders | null
   refetch: () => void
