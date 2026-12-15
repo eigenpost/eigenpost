@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/auth"
 	"github.com/eigenpost/webmail/backend/internal/config"
 	"github.com/eigenpost/webmail/backend/internal/contacts"
+	"github.com/eigenpost/webmail/backend/internal/datamove"
 	"github.com/eigenpost/webmail/backend/internal/secrets"
 )
 
@@ -22,14 +24,27 @@ type accountReader interface {
 	GetMailAccount(ctx context.Context, ownerUserID string, accountID string) (auth.MailAccount, error)
 }
 
-// contactsSource opens a person's address book: their primary mailbox's server's, when the operator
-// named one for its domain, else the one Eigenpost keeps.
-func contactsSource(cfg *config.Config, accounts accountReader, keyring *secrets.Keyring, pool *pgxpool.Pool) api.ContactsSource {
+// contactsSource opens a person's address book: on the bundled mox for a mailbox there signing in
+// with tokens, else their primary mailbox's server's, when the operator named one for its domain,
+// else the one Eigenpost keeps.
+func contactsSource(cfg *config.Config, accounts accountReader, keyring *secrets.Keyring, pool *pgxpool.Pool, mox moxContacts) api.ContactsSource {
 	return func(ctx context.Context, caller auth.User) (contacts.Book, string, error) {
 		// A request carries only the person's id; their addresses are in the store.
 		user, err := accounts.GetUserByID(ctx, caller.ID)
 		if err != nil {
 			return nil, api.ContactsInEigenpost, fmt.Errorf("contacts: user: %w", err)
+		}
+		if book, onMox, err := mox.open(ctx, user); onMox {
+			if err == nil {
+				return book, api.ContactsOnServer, nil
+			}
+			moved, movedErr := mox.moves.Moved(ctx, user.ID, datamove.Contacts)
+			if movedErr != nil || moved {
+				return nil, api.ContactsOnServer, errors.Join(err, movedErr)
+			}
+			// Not moved yet, and mox can't take them now: the contacts kept here, until it can.
+			slog.Default().WarnContext(ctx, "contacts: not moved to the mail server yet; reading the ones kept here", "userID", user.ID, "error", err)
+			return eigenpostBook(ctx, pool, user), api.ContactsInEigenpost, nil
 		}
 		domain := domainOf(user.SignInSubject())
 		server, ok := cfg.ServerFor(domain)
@@ -41,8 +56,8 @@ func contactsSource(cfg *config.Config, accounts accountReader, keyring *secrets
 			return nil, api.ContactsOnServer, fmt.Errorf("contacts: primary account: %w", err)
 		}
 		// An account signed in through Google or Microsoft, or with tokens from
-		// the bundled server, has no password for the server's address book,
-		// so Eigenpost keeps it.
+		// a bundled server whose address book isn't used here, has no password
+		// for the server's address book, so Eigenpost keeps it.
 		if account.IsProvider() || account.SignsInWithTokens() {
 			return eigenpostBook(ctx, pool, user), api.ContactsInEigenpost, nil
 		}
@@ -56,6 +71,96 @@ func contactsSource(cfg *config.Config, accounts accountReader, keyring *secrets
 		}
 		return book, api.ContactsOnServer, nil
 	}
+}
+
+// moxContacts keeps the address book of a person whose primary account is a mailbox on the bundled
+// mox, signing in with tokens, in mox over CardDAV. Their contacts kept here, and any an import
+// holds for them, are copied there once (data_moves), at their first use or by the move at start.
+// The zero value keeps everyone's here.
+type moxContacts struct {
+	accounts accountReader
+	creds    mailCredentials
+	url      string // the bundled server's CardDAV address
+	pool     *pgxpool.Pool
+	moves    api.DataMoves
+}
+
+func newMoxContacts(cfg *config.Config, accounts accountReader, creds mailCredentials, pool *pgxpool.Pool, moves api.DataMoves) moxContacts {
+	b, ok := cfg.Bundled()
+	if !ok || creds.identity == nil || pool == nil {
+		return moxContacts{}
+	}
+	return moxContacts{accounts: accounts, creds: creds, url: b.ContactsURL, pool: pool, moves: moves}
+}
+
+// open opens user's address book on mox, with their contacts moved in; onMox is false when it isn't
+// kept there.
+func (m moxContacts) open(ctx context.Context, user auth.User) (*contacts.CardDAVBook, bool, error) {
+	book, onMox, err := m.book(ctx, user)
+	if !onMox || err != nil {
+		return nil, onMox, err
+	}
+	if _, _, err := m.moveInto(ctx, user, book); err != nil {
+		return nil, true, err
+	}
+	return book, true, nil
+}
+
+// book opens user's address book on mox, signed in with their primary account's access token;
+// onMox is false when it isn't kept there.
+func (m moxContacts) book(ctx context.Context, user auth.User) (book *contacts.CardDAVBook, onMox bool, err error) {
+	if m.url == "" || user.PrimaryAccountID == "" {
+		return nil, false, nil
+	}
+	account, err := m.accounts.GetMailAccount(ctx, user.ID, user.PrimaryAccountID)
+	if err != nil {
+		return nil, false, fmt.Errorf("contacts: primary account: %w", err)
+	}
+	if !m.creds.signsInWithTokens(account) {
+		return nil, false, nil
+	}
+	book, err = contacts.NewCardDAVBookWithToken(ctx, m.url, account.IMAPUsername, m.creds.identityToken(account, imapReauth))
+	return book, true, err
+}
+
+// moveInto copies user's contacts kept here into book unless they were before, and the cards an
+// import holds for them every time, as one may come later. moved is false when nothing was moved now.
+func (m moxContacts) moveInto(ctx context.Context, user auth.User, book *contacts.CardDAVBook) (count int, moved bool, err error) {
+	done, err := m.moves.Moved(ctx, user.ID, datamove.Contacts)
+	if err != nil {
+		return 0, false, err
+	}
+	if !done {
+		if count, err = contacts.MoveStored(ctx, m.pool, user.ID, book); err != nil {
+			return 0, false, err
+		}
+	}
+	if _, err := contacts.ClaimImportedInto(ctx, m.pool, user.SignInSubject(), book); err != nil {
+		return 0, false, err
+	}
+	if done {
+		return 0, false, nil
+	}
+	if err := m.moves.RecordMove(ctx, user.ID, datamove.Contacts, count); err != nil {
+		return 0, false, err
+	}
+	return count, true, nil
+}
+
+// MoveContacts moves userID's contacts to mox when it keeps theirs; the move job's mover.
+func (m moxContacts) MoveContacts(ctx context.Context, userID string) (count int, moved bool, err error) {
+	if m.url == "" {
+		return 0, false, nil
+	}
+	user, err := m.accounts.GetUserByID(ctx, userID)
+	if err != nil {
+		return 0, false, err
+	}
+	book, onMox, err := m.book(ctx, user)
+	if !onMox || err != nil {
+		return 0, false, err
+	}
+	return m.moveInto(ctx, user, book)
 }
 
 // eigenpostBook is the address book Eigenpost keeps for user, with any contacts an
