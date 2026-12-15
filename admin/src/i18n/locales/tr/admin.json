@@ -1433,6 +1433,7 @@
   "admin.brand.look.custom": "Özel",
   "admin.brand.tooFaint": "Fazla soluk",
   "admin.dns.page": "DNS",
+  "admin.dns.domainLead": "Bu alan adının DNS sağlayıcısında gerektirdiği tüm kayıtlar.",
   "admin.humanCheck.title": "İnsan doğrulaması",
   "admin.humanCheck.siteKey": "Site anahtarı",
   "admin.humanCheck.secret": "Gizli anahtar",

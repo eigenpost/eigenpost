@@ -1497,6 +1497,7 @@
   "admin.brand.look.custom": "Свой",
   "admin.brand.tooFaint": "Слишком бледный",
   "admin.dns.page": "DNS",
+  "admin.dns.domainLead": "Все записи, нужные этому домену у его DNS-провайдера.",
   "admin.humanCheck.title": "Проверка на человека",
   "admin.humanCheck.siteKey": "Ключ сайта",
   "admin.humanCheck.secret": "Секретный ключ",

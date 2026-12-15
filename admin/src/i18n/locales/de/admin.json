@@ -1433,6 +1433,7 @@
   "admin.brand.look.custom": "Eigene",
   "admin.brand.tooFaint": "Zu blass",
   "admin.dns.page": "DNS",
+  "admin.dns.domainLead": "Alle Einträge, die diese Domain bei ihrem DNS-Anbieter braucht.",
   "admin.humanCheck.title": "Bot-Prüfung",
   "admin.humanCheck.siteKey": "Websiteschlüssel",
   "admin.humanCheck.secret": "Geheimer Schlüssel",

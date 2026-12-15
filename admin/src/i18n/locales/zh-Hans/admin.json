@@ -1401,6 +1401,7 @@
   "admin.brand.look.custom": "自定义",
   "admin.brand.tooFaint": "太淡",
   "admin.dns.page": "DNS",
+  "admin.dns.domainLead": "此域名在其 DNS 托管商处所需的全部记录。",
   "admin.humanCheck.title": "人机验证",
   "admin.humanCheck.siteKey": "站点密钥",
   "admin.humanCheck.secret": "密钥",

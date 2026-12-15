@@ -1561,6 +1561,7 @@
   "admin.brand.look.custom": "مخصصة",
   "admin.brand.tooFaint": "باهت جدًا",
   "admin.dns.page": "DNS",
+  "admin.dns.domainLead": "كل السجلات التي يحتاجها هذا النطاق لدى مزوّد DNS الخاص به.",
   "admin.humanCheck.title": "التحقق البشري",
   "admin.humanCheck.siteKey": "مفتاح الموقع",
   "admin.humanCheck.secret": "المفتاح السري",

@@ -1465,6 +1465,7 @@
   "admin.brand.look.custom": "Personnalisé",
   "admin.brand.tooFaint": "Trop pâle",
   "admin.dns.page": "DNS",
+  "admin.dns.domainLead": "Tous les enregistrements dont ce domaine a besoin chez son hébergeur DNS.",
   "admin.humanCheck.title": "Vérification humaine",
   "admin.humanCheck.siteKey": "Clé de site",
   "admin.humanCheck.secret": "Clé secrète",

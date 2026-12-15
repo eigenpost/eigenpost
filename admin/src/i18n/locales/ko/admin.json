@@ -1401,6 +1401,7 @@
   "admin.brand.look.custom": "사용자 지정",
   "admin.brand.tooFaint": "너무 흐림",
   "admin.dns.page": "DNS",
+  "admin.dns.domainLead": "이 도메인이 DNS 호스트에 필요로 하는 모든 레코드입니다.",
   "admin.humanCheck.title": "사람 확인",
   "admin.humanCheck.siteKey": "사이트 키",
   "admin.humanCheck.secret": "비밀 키",
