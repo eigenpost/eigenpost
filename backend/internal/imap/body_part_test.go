@@ -107,6 +107,7 @@ func readPart(t *testing.T, s *Session, path string) ([]byte, BodyPartMeta) {
 	if err != nil {
 		t.Fatalf("FetchBodyPart(%q) error = %v", path, err)
 	}
+	defer rc.Close() // a failed read must not leave the session locked for s.Close
 	var got bytes.Buffer
 	if _, err := io.CopyBuffer(&got, struct{ io.Reader }{rc}, make([]byte, 7)); err != nil {
 		t.Fatalf("reading part %q: %v", path, err)
@@ -262,6 +263,7 @@ func TestFetchBodyPart_UIDValidity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("FetchBodyPart(%q, uidValidity 1) error = %v", path, err)
 		}
+		defer rc.Close() // a failed read must not leave the session locked for s.Close
 		if _, err := io.ReadAll(rc); err != nil {
 			t.Fatalf("reading %q: %v", path, err)
 		}

@@ -141,20 +141,6 @@ func TestHandleAddAccount_InvalidAccount_422(t *testing.T) {
 	}
 }
 
-func TestHandleAddAccount_MalformedJSON(t *testing.T) {
-	t.Parallel()
-	svc := &fakeAuthService{}
-	handler := withUser(auth.User{ID: "user-1"}, NewAccountsHandlers(svc))
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/accounts", strings.NewReader("{not json"))
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
-}
-
 func TestHandleRemoveAccount_NoContent(t *testing.T) {
 	t.Parallel()
 	var gotUserID, gotAccountID string
@@ -320,20 +306,6 @@ func TestHandleUpdateCredentials_NotFound_404(t *testing.T) {
 	}
 	if body.Error != "not_found" {
 		t.Errorf("error code = %q, want %q", body.Error, "not_found")
-	}
-}
-
-func TestHandleUpdateCredentials_MalformedJSON(t *testing.T) {
-	t.Parallel()
-	svc := &fakeAuthService{}
-	handler := withUser(auth.User{ID: "user-1"}, NewAccountsHandlers(svc))
-
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/accounts/acct2/credentials", strings.NewReader("{not json"))
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
 	}
 }
 

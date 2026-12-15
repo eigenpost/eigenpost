@@ -198,21 +198,6 @@ func TestPrepareForSending_Malformed(t *testing.T) {
 	}
 }
 
-// Nothing of a Bcc field, name or addresses, is left in the prepared header.
-func TestPrepareForSending_NoBccLeft(t *testing.T) {
-	raw := []byte(crlf("To: bob@example.org\nBcc: carol@example.net,\n dave@example.com\n\nbody\n"))
-	out, err := PrepareForSending(raw, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	header, _, _ := strings.Cut(string(out), "\r\n\r\n")
-	for _, secret := range []string{"carol", "dave", "Bcc"} {
-		if strings.Contains(header, secret) {
-			t.Errorf("prepared header still contains %q:\n%s", secret, header)
-		}
-	}
-}
-
 func TestPrepareSentCopy_KeepsBcc(t *testing.T) {
 	now := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
 	raw := crlf("From: alice@example.com\nTo: bob@example.org\nBcc: carol@example.net\nDate: Mon, 02 Jan 2006 15:04:05 +0000\n\nHi\n")

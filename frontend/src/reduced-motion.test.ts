@@ -27,6 +27,8 @@ describe('the reduced-motion rule', () => {
     const all = blockAfter(rule, '&, *, *::before, *::after')
     expect(all).toMatch(/transition-duration:\s*0\.01ms\s*!important/)
     expect(all).toMatch(/animation-duration:\s*0\.01ms\s*!important/)
+    expect(all).toMatch(/animation-iteration-count:\s*1\s*!important/)
+    expect(all).toMatch(/scroll-behavior:\s*auto\s*!important/)
   })
 
   it('keeps a motion-fade element fading opacity only, for at most 150 ms', () => {

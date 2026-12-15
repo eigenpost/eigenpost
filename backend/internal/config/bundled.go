@@ -26,6 +26,10 @@ type Bundled struct {
 	// the file's `calendars`, else the administration interface's scheme and
 	// host with /dav/cal/, where mox serves it.
 	CalendarsURL string
+	// ContactsURL is its CardDAV listener, such as http://mox:1080/dav/card/:
+	// the file's `contacts`, else the administration interface's scheme and
+	// host with /dav/card/, where mox serves it.
+	ContactsURL string
 	// AdminPassword is read from AdminPasswordFile when the file is loaded
 	// (Load); empty in a configuration from Parse, which reads no files.
 	AdminPassword Secret
@@ -78,6 +82,7 @@ type rawBundled struct {
 	Admin             yString      `yaml:"admin"`
 	AdminPasswordFile yString      `yaml:"adminPasswordFile"`
 	Calendars         yString      `yaml:"calendars"`
+	Contacts          yString      `yaml:"contacts"`
 	Identity          *rawIdentity `yaml:"identity"`
 	ACMEDirectory     yString      `yaml:"acmeDirectory"`
 }
@@ -127,6 +132,12 @@ func buildBundled(r *rawBundled) (*Bundled, error) {
 			return nil, err
 		}
 	}
+	contacts := (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/dav/card/"}).String()
+	if r.Contacts.set {
+		if contacts, err = parseCalendarsURL("bundled.contacts", r.Contacts); err != nil {
+			return nil, err
+		}
+	}
 	identity, err := buildIdentity(r.Identity)
 	if err != nil {
 		return nil, err
@@ -138,7 +149,7 @@ func buildBundled(r *rawBundled) (*Bundled, error) {
 			return nil, fieldErr("bundled.acmeDirectory", r.ACMEDirectory.line, "%q must be an https address like %s", directory, LetsEncryptDirectory)
 		}
 	}
-	return &Bundled{IMAP: imap, SMTP: smtp, Sieve: sieve, AdminURL: admin, AdminPasswordFile: file, CalendarsURL: calendars, Identity: identity, ACMEDirectory: directory}, nil
+	return &Bundled{IMAP: imap, SMTP: smtp, Sieve: sieve, AdminURL: admin, AdminPasswordFile: file, CalendarsURL: calendars, ContactsURL: contacts, Identity: identity, ACMEDirectory: directory}, nil
 }
 
 // buildIdentity checks the identity service's address as the administration

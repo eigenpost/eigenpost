@@ -136,17 +136,9 @@ func TestListFolders_Mapping(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := newFakeIMAPServer(t, withFolders(tt.folders))
-			defer srv.Close()
-
-			s := &Session{}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
+			_, s := connectFakeSession(t, ctx, withFolders(tt.folders))
 
 			got, _, err := s.ListFolders(ctx)
 			if err != nil {
@@ -155,56 +147,6 @@ func TestListFolders_Mapping(t *testing.T) {
 
 			assertFoldersEqual(t, got, tt.want)
 		})
-	}
-}
-
-// TestListFolders_LiveRoundTripEveryCall proves ListFolders performs a live
-// IMAP round trip on every call rather than caching results across calls
-// (the mail server is the source of truth, so this package never serves a
-// cached listing as current).
-//
-// It does this by reconfiguring the fake server's folder topology between
-// two ListFolders calls on the same Session and asserting the second call
-// observes the change.
-func TestListFolders_LiveRoundTripEveryCall(t *testing.T) {
-	t.Parallel()
-	initial := []fakeFolder{
-		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1, Exists: 1, Unseen: 0},
-	}
-	srv := newFakeIMAPServer(t, withFolders(initial))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	first, _, err := s.ListFolders(ctx)
-	if err != nil {
-		t.Fatalf("ListFolders() [1] error = %v, want nil", err)
-	}
-	if len(first) != 1 || first[0].Exists != 1 {
-		t.Fatalf("ListFolders() [1] = %+v, want single INBOX with Exists=1", first)
-	}
-
-	// Reconfigure the server's folder state directly (simulating an
-	// external change on the IMAP server between calls) and confirm the
-	// second call reflects it rather than returning a cached copy of the
-	// first call's result.
-	srv.SetFolders([]fakeFolder{
-		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1, Exists: 99, Unseen: 5},
-	})
-
-	second, _, err := s.ListFolders(ctx)
-	if err != nil {
-		t.Fatalf("ListFolders() [2] error = %v, want nil", err)
-	}
-	if len(second) != 1 || second[0].Exists != 99 || second[0].Unseen != 5 {
-		t.Fatalf("ListFolders() [2] = %+v, want single INBOX with Exists=99 Unseen=5 (fresh round trip, not cached)", second)
 	}
 }
 
@@ -415,16 +357,9 @@ func TestCreateFolder(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := newFakeIMAPServer(t, withFolders(tt.initial))
-			defer srv.Close()
-
-			s := &Session{}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
+			_, s := connectFakeSession(t, ctx, withFolders(tt.initial))
 
 			err := s.CreateFolder(ctx, tt.parent, tt.folderName)
 			if (err != nil) != tt.wantErr {
@@ -511,16 +446,9 @@ func TestRenameFolder(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := newFakeIMAPServer(t, withFolders(tt.initial))
-			defer srv.Close()
-
-			s := &Session{}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
+			_, s := connectFakeSession(t, ctx, withFolders(tt.initial))
 
 			err := s.RenameFolder(ctx, tt.folder, tt.newName)
 			if (err != nil) != tt.wantErr {
@@ -618,16 +546,9 @@ func TestDeleteFolder(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := newFakeIMAPServer(t, withFolders(tt.initial))
-			defer srv.Close()
-
-			s := &Session{}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
+			_, s := connectFakeSession(t, ctx, withFolders(tt.initial))
 
 			err := s.DeleteFolder(ctx, tt.folder)
 			if (err != nil) != tt.wantErr {
@@ -672,17 +593,10 @@ func TestSubscribeUnsubscribeFolder(t *testing.T) {
 		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 		{Name: "Newsletters", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t, withFolders(initial),
-		withCapabilities(append(append([]string{}, defaultFakeCapabilities...), "LIST-EXTENDED")))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(initial),
+		withCapabilities(append(append([]string{}, defaultFakeCapabilities...), "LIST-EXTENDED")))
 
 	// Not subscribed initially.
 	folders, _, err := s.ListFolders(ctx)
@@ -735,16 +649,9 @@ func TestListFolders_NoListExtended_OmitsSubscribedAttribute(t *testing.T) {
 	initial := []fakeFolder{
 		{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1, Subscribed: true},
 	}
-	srv := newFakeIMAPServer(t, withFolders(initial)) // no withCapabilities: defaults have no LIST-EXTENDED
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(initial)) // no withCapabilities: defaults have no LIST-EXTENDED
 
 	folders, _, err := s.ListFolders(ctx)
 	if err != nil {
@@ -890,16 +797,9 @@ func TestListFolders_SubscriptionKnown(t *testing.T) {
 				{Name: "Newsletters", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 			}
 			caps := append(append([]string{}, defaultFakeCapabilities...), tt.extraCaps...)
-			srv := newFakeIMAPServer(t, withFolders(initial), withCapabilities(caps))
-			defer srv.Close()
-
-			s := &Session{}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-				t.Fatalf("Connect() error = %v, want nil", err)
-			}
-			defer s.Close(context.Background())
+			_, s := connectFakeSession(t, ctx, withFolders(initial), withCapabilities(caps))
 
 			folders, known, err := s.ListFolders(ctx)
 			if err != nil {

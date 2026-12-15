@@ -146,6 +146,7 @@ func TestSettingsFromFileAndDefault(t *testing.T) {
 		"webmail":     `{"value":{"url":"https://mail.example.com"},"source":"file","fileSet":true}`,
 		"systemMail":  `{"value":{"address":"","name":"","mailbox":"","smtp":{"host":"","port":0,"tls":"tls"},"username":"","passwordSet":false,"invitations":{"address":"","mailbox":"","username":"","passwordSet":false}},"source":"default","fileSet":false}`,
 		"adminHosts":  `{"value":{"hosts":[]},"source":"default","fileSet":false}`,
+		"humanCheck":  `{"value":{"siteKey":"","secretSet":false},"source":"default","fileSet":false}`,
 		// Nothing older to read in: everyone may do both.
 		"access": `{"value":{"rules":[` + allServicesOn + `,{"match":"*","signIn":true,"addAccount":true}],"domains":[],"blocklist":[]},"source":"default","fileSet":false}`,
 	}

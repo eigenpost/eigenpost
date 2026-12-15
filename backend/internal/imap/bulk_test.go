@@ -179,17 +179,9 @@ func TestBulkSetFlags_SameFolderBatching(t *testing.T) {
 			},
 		},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	targets := []BulkTarget{
 		{Folder: "INBOX", UID: 1},
@@ -256,17 +248,9 @@ func TestBulkSetFlags_MixedFolderGrouping(t *testing.T) {
 			},
 		},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	targets := []BulkTarget{
 		{Folder: "Receipts", UID: 5},
@@ -348,17 +332,9 @@ func TestBulkSetFlags_PartialFailure(t *testing.T) {
 			},
 		},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	connectCtx, cancelConnect := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelConnect()
-
-	if err := s.Connect(connectCtx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, connectCtx, withFolders(folders))
 
 	// Pre-select INBOX with a real, successful round trip -- BulkSetFlags'
 	// own eventual SELECT("INBOX") will then be a no-op cache hit
@@ -405,62 +381,6 @@ func TestBulkSetFlags_PartialFailure(t *testing.T) {
 	}
 }
 
-// TestBulkMove_SameFolderBatching proves a single BulkMove call moves every
-// target sharing one source folder into destFolder via one batched Move,
-// producing one successful BulkResult per target in request order and
-// leaving the destination-only targets out of the source folder afterward.
-func TestBulkMove_SameFolderBatching(t *testing.T) {
-	t.Parallel()
-	folders := []fakeFolder{
-		{
-			Name:        "INBOX",
-			Delimiter:   "/",
-			Attributes:  []string{`\HasNoChildren`},
-			UIDValidity: 1,
-			Messages: []fakeMessage{
-				{UID: 1, Subject: "keep", Body: "keep-body"},
-				{UID: 2, Subject: "move-me-1", Body: "b1"},
-				{UID: 3, Subject: "move-me-2", Body: "b2"},
-			},
-		},
-		{Name: "Archive", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
-	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
-
-	targets := []BulkTarget{
-		{Folder: "INBOX", UID: 2},
-		{Folder: "INBOX", UID: 3},
-	}
-	results := s.BulkMove(ctx, targets, "Archive")
-
-	if len(results) != 2 {
-		t.Fatalf("len(results) = %d, want 2", len(results))
-	}
-	for i, r := range results {
-		if r.Err != nil {
-			t.Errorf("results[%d].Err = %v, want nil", i, r.Err)
-		}
-		if r.Folder != "INBOX" || r.UID != targets[i].UID {
-			t.Errorf("results[%d] = %+v, want folder=INBOX uid=%d", i, r, targets[i].UID)
-		}
-	}
-
-	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1})
-	if got := folderMessageCount(t, srv, "Archive"); got != 2 {
-		t.Errorf("Archive message count = %d, want 2", got)
-	}
-}
-
 // TestBulkMove_MixedFolderGrouping_NewUIDMapping proves a single BulkMove
 // call spanning two distinct source folders moves every target into the
 // shared destFolder, and -- since each source folder in this test
@@ -491,17 +411,9 @@ func TestBulkMove_MixedFolderGrouping_NewUIDMapping(t *testing.T) {
 		},
 		{Name: "Archive", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	targets := []BulkTarget{
 		{Folder: "Receipts", UID: 55},
@@ -561,17 +473,9 @@ func TestBulkMove_PartialFailure(t *testing.T) {
 		},
 		{Name: "Archive", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	connectCtx, cancelConnect := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelConnect()
-
-	if err := s.Connect(connectCtx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, connectCtx, withFolders(folders))
 
 	if _, err := s.selectFolder(connectCtx, "INBOX"); err != nil {
 		t.Fatalf("selectFolder(INBOX) error = %v, want nil", err)
@@ -623,17 +527,9 @@ func TestBulkDelete_MovesToTrash(t *testing.T) {
 		},
 		{Name: "Trash", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	targets := []BulkTarget{
 		{Folder: "INBOX", UID: 2},
@@ -675,17 +571,9 @@ func TestBulkDelete_TrashUnresolvable_AllTargetsCarryError(t *testing.T) {
 		// No Trash-named/attributed folder present.
 		{Name: "Random", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 1},
 	}
-	srv := newFakeIMAPServer(t, withFolders(folders))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
+	_, s := connectFakeSession(t, ctx, withFolders(folders))
 
 	targets := []BulkTarget{
 		{Folder: "INBOX", UID: 1},
@@ -829,7 +717,8 @@ func TestBulkMove_NoMoveNoUIDPlus_ErrUnsupported(t *testing.T) {
 }
 
 // TestBulkMove_WithMove_OneUIDMove: a server with MOVE gets one batched
-// UID MOVE and none of the fallback commands.
+// UID MOVE and none of the fallback commands, and each result keeps its
+// target's folder and UID in request order.
 func TestBulkMove_WithMove_OneUIDMove(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -837,9 +726,15 @@ func TestBulkMove_WithMove_OneUIDMove(t *testing.T) {
 	srv, s := connectFakeSession(t, ctx, withFolders(bulkMoveFallbackFolders()))
 
 	results := s.BulkMove(ctx, bulkMoveFallbackTargets, "Archive")
+	if len(results) != len(bulkMoveFallbackTargets) {
+		t.Fatalf("len(results) = %d, want %d", len(results), len(bulkMoveFallbackTargets))
+	}
 	for i, r := range results {
 		if r.Err != nil {
 			t.Errorf("results[%d].Err = %v, want nil", i, r.Err)
+		}
+		if r.Folder != "INBOX" || r.UID != bulkMoveFallbackTargets[i].UID {
+			t.Errorf("results[%d] = %+v, want folder=INBOX uid=%d", i, r, bulkMoveFallbackTargets[i].UID)
 		}
 	}
 	assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1})

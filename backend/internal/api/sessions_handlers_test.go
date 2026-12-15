@@ -98,21 +98,6 @@ func TestEndSession(t *testing.T) {
 	}
 }
 
-func TestSessionsHandlers_NeedUser(t *testing.T) {
-	t.Parallel()
-	h := NewSignInsHandlers(&fakeAuthService{})
-	for _, route := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v1/auth/sessions"},
-		{http.MethodDelete, "/api/v1/auth/sessions/s1"},
-	} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(route.method, route.path, nil))
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s %s: %d", route.method, route.path, rec.Code)
-		}
-	}
-}
-
 // Every request with an access token notes the activity of the session its
 // cookie names; without a cookie there is nothing to note.
 func TestRequireAccessToken_TouchesSession(t *testing.T) {

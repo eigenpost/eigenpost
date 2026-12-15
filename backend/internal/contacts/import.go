@@ -130,6 +130,49 @@ func ClaimImported(ctx context.Context, pool *pgxpool.Pool, userID, address stri
 }
 
 func claim(ctx context.Context, tx pgx.Tx, userID, address string) (int, error) {
+	return claimHeld(ctx, tx, address, func(c Contact) (bool, error) {
+		var raw bytes.Buffer
+		if err := vcard.NewEncoder(&raw).Encode(c.Card()); err != nil {
+			return false, fmt.Errorf("contacts: claim: %w", err)
+		}
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO contacts (user_id, id, name, addresses, vcard, updated_at)
+			VALUES ($1, $2, $3, $4, $5, now())
+			ON CONFLICT (user_id, id) DO NOTHING`,
+			userID, c.ID, c.Name, c.Addresses, raw.String())
+		if err != nil {
+			return false, fmt.Errorf("contacts: claim: %w", err)
+		}
+		return tag.RowsAffected() > 0, nil
+	})
+}
+
+// ClaimImportedInto moves the cards held for address into book on the person's mail server, as
+// ClaimImported does into the book Eigenpost keeps, and returns how many were added. A card book has
+// already is left as book has it. The held cards are removed only once every one was copied.
+func ClaimImportedInto(ctx context.Context, pool *pgxpool.Pool, address string, book *CardDAVBook) (int, error) {
+	if address == "" {
+		return 0, nil
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("contacts: claim: %w", err)
+	}
+	added, err := claimHeld(ctx, tx, strings.ToLower(address), func(c Contact) (bool, error) {
+		return book.Add(ctx, c)
+	})
+	if err != nil {
+		return 0, errors.Join(err, rollback(ctx, tx))
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("contacts: claim: %w", err)
+	}
+	return added, nil
+}
+
+// claimHeld takes the cards held for address in tx and passes each with an address to add, which
+// reports whether it was added, and returns how many were.
+func claimHeld(ctx context.Context, tx pgx.Tx, address string, add func(Contact) (bool, error)) (int, error) {
 	rows, err := tx.Query(ctx, `DELETE FROM import_contacts WHERE address = $1 RETURNING id, vcard`, address)
 	if err != nil {
 		return 0, fmt.Errorf("contacts: claim: %w", err)
@@ -161,19 +204,13 @@ func claim(ctx context.Context, tx pgx.Tx, userID, address string) (int, error) 
 		if c.ID == "" {
 			c.ID = h.id
 		}
-		var raw bytes.Buffer
-		if err := vcard.NewEncoder(&raw).Encode(c.Card()); err != nil {
-			return 0, fmt.Errorf("contacts: claim: %w", err)
-		}
-		tag, err := tx.Exec(ctx, `
-			INSERT INTO contacts (user_id, id, name, addresses, vcard, updated_at)
-			VALUES ($1, $2, $3, $4, $5, now())
-			ON CONFLICT (user_id, id) DO NOTHING`,
-			userID, c.ID, c.Name, c.Addresses, raw.String())
+		ok, err = add(c)
 		if err != nil {
-			return 0, fmt.Errorf("contacts: claim: %w", err)
+			return 0, err
 		}
-		added += int(tag.RowsAffected())
+		if ok {
+			added++
+		}
 	}
 	return added, nil
 }

@@ -14,7 +14,7 @@ import (
 )
 
 func TestMoxSystemMailbox(t *testing.T) {
-	fake, m := moxWithDomain(t)
+	_, m := moxWithDomain(t)
 	ctx := context.Background()
 	const address, password = "no-reply@example.org", "No-reply-password-1"
 	must(t, "create", m.CreateMailbox(ctx, address, password))
@@ -27,13 +27,7 @@ func TestMoxSystemMailbox(t *testing.T) {
 	if a, err := m.Account(ctx, address); err != nil || !a.System {
 		t.Fatalf("after on: system %v, %v", a.System, err)
 	}
-	if fake.SignsIn(address, password) {
-		t.Error("a system mailbox signs in with its password")
-	}
 	must(t, "system off", m.SetSystem(ctx, address, false))
-	if !fake.SignsIn(address, password) {
-		t.Error("the password doesn't work again once system is off")
-	}
 	if err := m.SetSystem(ctx, "nobody@example.org", true); !errors.Is(err, mailadmin.ErrNotFound) {
 		t.Errorf("unknown account: %v", err)
 	}

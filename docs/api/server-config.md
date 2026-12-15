@@ -94,6 +94,7 @@ bundled:
   admin: "http://mail.example.com:1080/admin/"   # mox's admin interface, on the private network only
   adminPasswordFile: mox-admin-password          # beside the operator file, or an absolute path
   calendars: "http://mail.example.com:1080/dav/cal/"  # optional: its CalDAV listener; default: admin's origin + /dav/cal/
+  contacts: "http://mail.example.com:1080/dav/card/"  # optional: its CardDAV listener; default: admin's origin + /dav/card/
   identity: {url: "https://mail.example.com:1443/identity/", clientId: "eigenpost-webmail"}  # optional: sign in with tokens
 ```
 
@@ -248,8 +249,10 @@ turnstile:                     # optional; off when absent
 ```
 
 The widget's secret key comes from the environment, `EIGENPOST_TURNSTILE_SECRET`; a site key without it, or a secret
-without a site key, stops the server at start. With both, sign-in and the forgotten-password form need a Turnstile
-token ([accounts.md](accounts.md#human-check)), and the page policy adds `https://challenges.cloudflare.com` to
+without a site key, stops the server at start. Administrators can set both, or turn the check off, in the admin app
+([`humanCheck`](setup-and-settings.md#settings-administrators)); what they store wins over the file and the
+environment, without a restart. With both, sign-in and the forgotten-password form need a Turnstile
+token ([accounts.md](accounts.md#human-check)), and the page policy (decided on each request) adds `https://challenges.cloudflare.com` to
 `script-src` and `frame-src`. Without them the policy is unchanged. The widget's hostnames in the Cloudflare
 dashboard must include every webmail and admin host.
 

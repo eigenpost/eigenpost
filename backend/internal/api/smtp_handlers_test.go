@@ -271,6 +271,7 @@ func TestSendMessage_AttachmentBase64DecodedIntoReader(t *testing.T) {
 
 func TestSendMessage_ErrorMapping(t *testing.T) {
 	t.Parallel()
+	// One row: the route goes through writeSmtpError, whose rows are TestErrorCodes_Writers'.
 	tests := []struct {
 		name         string
 		err          error
@@ -279,18 +280,6 @@ func TestSendMessage_ErrorMapping(t *testing.T) {
 		wantRejected map[string]string
 	}{
 		{
-			name:       "ErrUnavailable maps to 502 imap_unavailable",
-			err:        &smtp.ErrUnavailable{Err: errNewForTest("dial tcp: connection refused")},
-			wantStatus: http.StatusBadGateway,
-			wantCode:   "imap_unavailable",
-		},
-		{
-			name:       "ErrReauthRequired maps to 409 reauth_required",
-			err:        &smtp.ErrReauthRequired{Err: errNewForTest("535 authentication failed")},
-			wantStatus: http.StatusConflict,
-			wantCode:   "reauth_required",
-		},
-		{
 			name: "SendRejected maps to 422 send_rejected with rejected map echoed",
 			err: &smtp.SendRejected{
 				Rejected: map[string]string{"bad@example.com": "550 no such user"},
@@ -298,30 +287,6 @@ func TestSendMessage_ErrorMapping(t *testing.T) {
 			wantStatus:   http.StatusUnprocessableEntity,
 			wantCode:     "send_rejected",
 			wantRejected: map[string]string{"bad@example.com": msgMailRefused},
-		},
-		{
-			name:       "over-cap ErrInvalidMessage maps to 413 payload_too_large",
-			err:        &smtp.ErrInvalidMessage{Reason: "compose: too large", Err: smtp.ErrMessageTooLarge},
-			wantStatus: http.StatusRequestEntityTooLarge,
-			wantCode:   "payload_too_large",
-		},
-		{
-			name:       "other ErrInvalidMessage maps to 400 invalid_request",
-			err:        &smtp.ErrInvalidMessage{Reason: "from is required"},
-			wantStatus: http.StatusBadRequest,
-			wantCode:   "invalid_request",
-		},
-		{
-			name:       "ErrUnsupported maps to 404 unsupported_extension",
-			err:        &smtp.ErrUnsupported{Capability: "STARTTLS"},
-			wantStatus: http.StatusNotFound,
-			wantCode:   "unsupported_extension",
-		},
-		{
-			name:       "unclassified error maps to 500 internal_error",
-			err:        errNewForTest("smtp: unexpected reply"),
-			wantStatus: http.StatusInternalServerError,
-			wantCode:   "internal_error",
 		},
 	}
 
@@ -413,35 +378,6 @@ func TestSendMessage_InvalidRequest_MissingFrom(t *testing.T) {
 		t.Errorf("message = %q, want non-empty human-readable detail", body.Message)
 	}
 }
-
-// TestSendMessage_InvalidRequest_MalformedJSON proves a request body that
-// isn't even valid JSON also maps to 400 invalid_request, without ever
-// reaching Sender.Send.
-func TestSendMessage_InvalidRequest_MalformedJSON(t *testing.T) {
-	t.Parallel()
-	sender := &fakeSender{} // SendFunc intentionally unset: must not be called.
-	handler := newTestSmtpHandler(sender)
-
-	rec := postMessage(t, handler, "acct1", []byte(`{not valid json`))
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
-
-	var body sendMessageErrorBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("json.Unmarshal: %v; body = %s", err, rec.Body.String())
-	}
-	if body.Error != "invalid_request" {
-		t.Errorf("error code = %q, want %q", body.Error, "invalid_request")
-	}
-}
-
-// errNewForTest is a tiny local helper so this file doesn't need to import
-// the "errors" package solely for errors.New in table-driven fixtures.
-type errNewForTest string
-
-func (e errNewForTest) Error() string { return string(e) }
 
 // serverFilingEngine is a fakeEngine for send tests that don't exercise the
 // Sent copy: the provider "files sent mail itself", so the handler makes no

@@ -59,28 +59,15 @@ func TestMoxManagesDomainsAndMailboxes(t *testing.T) {
 	}
 
 	must(t, "add mailbox", m.AccountAdd(ctx, "alice", "alice@example.org"))
+	// What a password, a disable or an enable does to signing in is TestMox_Real's.
 	must(t, "set password", m.SetPassword(ctx, "alice", "Alice-password-1"))
-	if !fake.SignsIn("alice", "Alice-password-1") {
-		t.Error("the new password doesn't sign in")
-	}
-	must(t, "reset password", m.SetPassword(ctx, "alice", "Alice-password-2"))
-	if fake.SignsIn("alice", "Alice-password-1") || !fake.SignsIn("alice", "Alice-password-2") {
-		t.Error("the reset didn't replace the password")
-	}
-
 	must(t, "disable", m.SetLoginDisabled(ctx, "alice", "Disabled by an administrator."))
-	if fake.SignsIn("alice", "Alice-password-2") {
-		t.Error("a disabled mailbox signs in")
-	}
 	all, disabled, err := m.Accounts(ctx)
 	must(t, "accounts", err)
 	if !reflect.DeepEqual(all, []string{"alice", "postmaster-example-org"}) || !reflect.DeepEqual(disabled, []string{"alice"}) {
 		t.Errorf("accounts = %v, disabled %v", all, disabled)
 	}
 	must(t, "enable", m.SetLoginDisabled(ctx, "alice", ""))
-	if !fake.SignsIn("alice", "Alice-password-2") {
-		t.Error("an enabled mailbox doesn't sign in")
-	}
 
 	must(t, "add address", m.AddressAdd(ctx, "al@example.org", "alice"))
 	account, err := m.Account(ctx, "alice")

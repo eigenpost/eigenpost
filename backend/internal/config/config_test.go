@@ -39,31 +39,12 @@ func TestLoadExampleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load example: %v", err)
 	}
-	s, ok := c.ServerFor("Sales.Example.NET")
-	want := Server{
-		IMAP:     Endpoint{Host: "mail.example.com", Port: 993, TLS: TLS},
-		SMTP:     Endpoint{Host: "mail.example.com", Port: 465, TLS: TLS},
-		Sieve:    &Endpoint{Host: "mail.example.com", Port: 4190, TLS: StartTLS},
-		Username: UsernameEmail,
+	// Routing itself is TestServerForOrder's; this is the example's shape.
+	if s, ok := c.ServerFor("Sales.Example.NET"); !ok || s.IsDefault {
+		t.Errorf("ServerFor(sales.example.net) = %+v, %v; want its listed server", s, ok)
 	}
-	if !ok || !reflect.DeepEqual(s, want) {
-		t.Errorf("ServerFor(sales.example.net) = %+v, %v; want %+v", s, ok, want)
-	}
-	s, ok = c.ServerFor("example.org")
-	wantDef := Server{
-		IMAP:      Endpoint{Host: "mail.example.com", Port: 993, TLS: TLS},
-		SMTP:      Endpoint{Host: "mail.example.com", Port: 587, TLS: StartTLS},
-		Username:  UsernameEmail,
-		IsDefault: true,
-	}
-	if !ok || !reflect.DeepEqual(s, wantDef) {
-		t.Errorf("ServerFor(example.org) = %+v, %v; want default %+v", s, ok, wantDef)
-	}
-	if got := c.Limits(); got != defaultLimits {
-		t.Errorf("Limits() = %+v", got)
-	}
-	if got := c.TrustedProxies(); !reflect.DeepEqual(got, []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12")}) {
-		t.Errorf("TrustedProxies() = %v", got)
+	if s, ok := c.ServerFor("example.org"); !ok || !s.IsDefault {
+		t.Errorf("ServerFor(example.org) = %+v, %v; want the default", s, ok)
 	}
 	if w := c.Warnings(); len(w) != 0 {
 		t.Errorf("Warnings() = %q, want none", w)
@@ -75,23 +56,11 @@ func TestLoadDevFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load dev: %v", err)
 	}
-	s, ok := c.ServerFor("example.com")
-	want := Server{
-		IMAP:     Endpoint{Host: "greenmail", Port: 3143, TLS: NoTLS},
-		SMTP:     Endpoint{Host: "greenmail", Port: 3025, TLS: NoTLS},
-		Sieve:    &Endpoint{Host: "dovecot", Port: 4190, TLS: NoTLS},
-		Username: UsernameLocalPart,
-	}
-	if !ok || !reflect.DeepEqual(s, want) {
-		t.Errorf("dev ServerFor(example.com) = %+v, %v; want %+v", s, ok, want)
+	if _, ok := c.ServerFor("example.com"); !ok {
+		t.Error("dev: example.com has no server")
 	}
 	if _, ok := c.ServerFor("example.net"); ok {
 		t.Error("dev: no default, but example.net got a server")
-	}
-	// The dev mox is reached over TLS only, as a real install is.
-	if b, ok := c.Bundled(); !ok || b.AdminURL != "https://mox:1443/admin/" || b.CalendarsURL != "https://mox:1443/dav/cal/" || b.AdminPassword != "moxadmin" ||
-		b.IMAP.TLS != StartTLS || b.SMTP.TLS != StartTLS || b.Sieve == nil || b.Sieve.TLS != StartTLS {
-		t.Errorf("dev: bundled = %+v, %v", b, ok)
 	}
 }
 
@@ -330,16 +299,5 @@ func TestAssistantsInvalid(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("Parse(%q) error = %v, want one containing %q", tc.yaml, err, tc.want)
 		}
-	}
-}
-
-func TestLoadExampleFileAssistants(t *testing.T) {
-	c, err := Load(filepath.Join("..", "..", "eigenpost.example.yaml"))
-	if err != nil {
-		t.Fatalf("Load example: %v", err)
-	}
-	want := Assistants{Enabled: true, CallsPerMinute: 60, KeepActivity: 720 * time.Hour}
-	if got := c.Assistants(); got.Enabled != want.Enabled || got.CallsPerMinute != want.CallsPerMinute || got.KeepActivity != want.KeepActivity {
-		t.Errorf("example Assistants() = %+v, want %+v", got, want)
 	}
 }

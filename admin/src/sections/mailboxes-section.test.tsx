@@ -71,15 +71,11 @@ describe('Mailboxes: invitations', () => {
     await waitFor(() => expect(inviteMailbox).toHaveBeenCalledWith('dave@example.org', 'dave@example.net'))
   })
 
-  it.each([
-    ['a space', 'al ice'],
-    ['an @', 'alice@example.org'],
-    ['a leading dot', '.alice'],
-    ['a double dot', 'al..ice'],
-  ])('refuses a user name with %s without asking the server', async (_, name) => {
+  // The rules themselves: local-part.test.ts.
+  it('refuses an invalid user name without asking the server', async () => {
     render()
     const dialog = await openNewMailbox()
-    fill('Address', name)
+    fill('Address', 'al ice')
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Invitation' }))
     fill('Send to', 'alice@example.net')
     fireEvent.submit(within(dialog).getByRole('button', { name: 'Send invitation' }).closest('[role=dialog]')!.querySelector('form')!)

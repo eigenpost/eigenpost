@@ -171,22 +171,3 @@ describe('high contrast', () => {
     })
   })
 })
-
-describe('reduced motion', () => {
-  it('turns every transition and animation off when the system or the preference asks for less motion', () => {
-    const variantStart = css.indexOf('@custom-variant reduced-motion {')
-    expect(variantStart).toBeGreaterThan(-1)
-    const variant = css.slice(variantStart, css.indexOf('\n}', variantStart))
-    expect(variant).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(variant).toContain('&:where([data-motion=always])')
-
-    const start = css.indexOf('@variant reduced-motion {')
-    expect(start).toBeGreaterThan(-1)
-    const block = css.slice(start, css.indexOf('}', start))
-    expect(block).toMatch(/&,\s*\*,\s*\*::before,\s*\*::after\s*\{/)
-    expect(block).toMatch(/transition-duration:\s*0\.01ms\s*!important/)
-    expect(block).toMatch(/animation-duration:\s*0\.01ms\s*!important/)
-    expect(block).toMatch(/animation-iteration-count:\s*1\s*!important/)
-    expect(block).toMatch(/scroll-behavior:\s*auto\s*!important/)
-  })
-})

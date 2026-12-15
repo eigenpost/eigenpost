@@ -146,3 +146,51 @@ func TestVerifyCallerGone(t *testing.T) {
 		t.Fatalf("Verify = %v, want the caller's deadline", err)
 	}
 }
+
+// A secret Cloudflare doesn't know is refused; one it knows passes, though
+// the test token never does; no answer is unreachable.
+func TestCheckSecret(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		answer string
+		want   error
+	}{
+		{name: "known", status: 200, answer: `{"success":false,"error-codes":["invalid-input-response"]}`},
+		{name: "test secret", status: 200, answer: `{"success":true}`},
+		{name: "unknown", status: 200, answer: `{"success":false,"error-codes":["invalid-input-secret"]}`, want: ErrSecretRefused},
+		{name: "outage", status: 503, answer: `{}`, want: ErrUnreachable},
+	} {
+		f := &fakeSiteverify{status: tc.status, answer: tc.answer}
+		srv := f.start(t)
+		if err := New("", realSecret, WithURL(srv.URL)).CheckSecret(context.Background()); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)
+		}
+		if got := f.got.Load(); got == nil || got.Secret != realSecret {
+			t.Errorf("%s: sent %+v", tc.name, got)
+		}
+	}
+}
+
+// The live check follows its keys: off while either is missing or can't be
+// read, the same verifier while they stay the same.
+func TestLive(t *testing.T) {
+	siteKey, secret, err := "", "", error(nil)
+	l := NewLive(func() (string, string, error) { return siteKey, secret, err })
+	if l.On() {
+		t.Error("on without keys")
+	}
+	siteKey, secret = "1x00000000000000000000AA", passSecret
+	first := l.Verifier()
+	if first == nil || first.SiteKey() != siteKey || l.Verifier() != first {
+		t.Fatalf("verifier = %+v", first)
+	}
+	siteKey = "0x4AAAAAAAother"
+	if v := l.Verifier(); v == first || v.SiteKey() != siteKey {
+		t.Errorf("a new site key kept %+v", v)
+	}
+	err = errors.New("sealed secret unreadable")
+	if l.On() {
+		t.Error("on with an unreadable secret")
+	}
+}

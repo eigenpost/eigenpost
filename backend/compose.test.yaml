@@ -21,6 +21,8 @@ services:
 
   dovecot:
     build: ../docker/dovecot
+    # The name CI caches the built image under.
+    image: eigenpost-test-dovecot
     # More users, since go test runs packages at once: the auto-reply tests'
     # active script must not collide with internal/sieve's, which uses `test`,
     # and the import counts a mailbox the auto-reply tests deliver into, so it
@@ -90,7 +92,7 @@ services:
       - >-
         mox localserve -dir /mox/localserve -ip 0.0.0.0 -hostname "$$MOX_NAME" -initonly &&
         sed -i '/^\t\t\tNoRequireSTARTTLS: true$$/d' /mox/localserve/mox.conf &&
-        sed -i 's/^\t\tIMAPS:$$/\t\tManageSieve:\n\t\t\tEnabled: true\n\t\tCalDAVHTTPS:\n\t\t\tEnabled: true\n\t\t\tPort: 1443\n\t\tIMAPS:/' /mox/localserve/mox.conf &&
+        sed -i 's/^\t\tIMAPS:$$/\t\tManageSieve:\n\t\t\tEnabled: true\n\t\tCalDAVHTTPS:\n\t\t\tEnabled: true\n\t\t\tPort: 1443\n\t\tCardDAVHTTPS:\n\t\t\tEnabled: true\n\t\t\tPort: 1443\n\t\tIMAPS:/' /mox/localserve/mox.conf &&
         printf 'Identity:\n\tClients:\n\t\teigenpost-webmail:\n\t\t\tName: Eigenpost webmail\n\t\t\tSecretHash: %s\n\t\t\tOrigins:\n\t\t\t\t- https://webmail.example.net\n' '$$2a$$10$$cFv0blY2MuW99k8WjmOUTe0DME3PcZMUQbzlbXzDIJIWgGldFI83m' >> /mox/localserve/mox.conf &&
         cp /mox/localserve/localhost.crt "/mox-ca/$$MOX_NAME.crt" &&
         exec mox localserve -dir /mox/localserve -shorttimers
@@ -324,7 +326,7 @@ services:
       EIGENPOST_TEST_BIND_SERVER: bind:53
       EIGENPOST_TEST_BIND_KEY: oxYb6MiFco7aXBNAMcqGlFRIDo/al2qE4Vz/v0/q7fc=
       EIGENPOST_TEST_BIND_ACME_DIRECTORY: https://pebble:14001/dir
-    command: ["go", "test", "-race", "-count=1", "-tags", "integration", "./..."]
+    command: ["sh", "integration-tests.sh"]
     depends_on:
       greenmail:
         condition: service_healthy

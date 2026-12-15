@@ -24,7 +24,9 @@ func TestFetchBodyPart_Streaming(t *testing.T) {
 		"whole IMAP literal into memory before returning the io.ReadCloser to the caller. " +
 		"Padding padding padding padding padding padding padding padding.\r\n"
 
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 		{
 			Name:        "INBOX",
 			Delimiter:   "/",
@@ -36,16 +38,6 @@ func TestFetchBodyPart_Streaming(t *testing.T) {
 			},
 		},
 	}))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	rc, meta, err := s.FetchBodyPart(ctx, "INBOX", 7, 0, "")
 	if err != nil {
@@ -143,7 +135,9 @@ func TestFetchBodyPart_Streaming(t *testing.T) {
 // deliberately does NOT assert errors.As against any specific sentinel type.
 func TestFetchBodyPart_NotFound(t *testing.T) {
 	t.Parallel()
-	srv := newFakeIMAPServer(t, withFolders([]fakeFolder{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{
 		{
 			Name:        "INBOX",
 			Delimiter:   "/",
@@ -155,16 +149,6 @@ func TestFetchBodyPart_NotFound(t *testing.T) {
 			},
 		},
 	}))
-	defer srv.Close()
-
-	s := &Session{}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v, want nil", err)
-	}
-	defer s.Close(context.Background())
 
 	rc, _, err := s.FetchBodyPart(ctx, "INBOX", 999, 0, "")
 	if err == nil {
@@ -259,22 +243,16 @@ func TestFetchBodyPart_EarlyCloseOnStalledServer(t *testing.T) {
 // the session cleanly for the next command.
 func TestFetchBodyPart_FullReadKeepsSession(t *testing.T) {
 	t.Parallel()
-	srv := newFakeIMAPServer(t, bodyFolder(longBody))
-	defer srv.Close()
-
-	s := &Session{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := s.Connect(ctx, testSessionConfig(srv.Addr())); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
-	defer s.Close(context.Background())
+	srv, s := connectFakeSession(t, ctx, bodyFolder(longBody))
 
 	for i := range 2 {
 		rc, _, err := s.FetchBodyPart(ctx, "INBOX", 7, 0, "")
 		if err != nil {
 			t.Fatalf("FetchBodyPart() #%d error = %v", i+1, err)
 		}
+		defer rc.Close() // a failed read must not leave the session locked for s.Close
 		got, err := io.ReadAll(rc)
 		if err != nil {
 			t.Fatalf("ReadAll() #%d error = %v", i+1, err)

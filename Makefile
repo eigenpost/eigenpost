@@ -163,10 +163,12 @@ test-frontend:
 	cd frontend && timeout 600 pnpm exec vitest run
 	cd admin && timeout 600 pnpm exec vitest run
 
-# Runs in backend/compose.test.yaml's own network and always tears it down.
+# Runs in backend/compose.test.yaml's own network and always tears it down. CI passes TEST_BUILD= after
+# loading the Dovecot image it keeps.
+TEST_BUILD ?= --build
 test-integration:
 	$(GO_CACHES)
-	$(TESTS) run --rm --build tests; status=$$?; $(TESTS) down --remove-orphans; exit $$status
+	$(TESTS) run --rm $(TEST_BUILD) tests; status=$$?; $(TESTS) down --remove-orphans; exit $$status
 
 # The dev and test stacks' mox (EIGENPOST_MOX_IMAGE, default eigenpost-mox:sieve), built from a checkout of
 # Eigenpost's mox fork until its published image is pinned.
