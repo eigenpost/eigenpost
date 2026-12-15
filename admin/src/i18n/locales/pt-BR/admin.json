@@ -1467,6 +1467,7 @@
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Todos os registros de que este domínio precisa no seu provedor de DNS.",
   "admin.humanCheck.title": "Verificação humana",
+  "admin.humanCheck.description": "Cloudflare Turnstile no login e na redefinição de senha.",
   "admin.humanCheck.siteKey": "Chave do site",
   "admin.humanCheck.secret": "Chave secreta",
   "admin.humanCheck.secretSet": "Chave secreta definida",

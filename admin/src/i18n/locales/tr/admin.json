@@ -1435,6 +1435,7 @@
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Bu alan adının DNS sağlayıcısında gerektirdiği tüm kayıtlar.",
   "admin.humanCheck.title": "İnsan doğrulaması",
+  "admin.humanCheck.description": "Oturum açmada ve parola sıfırlamada Cloudflare Turnstile.",
   "admin.humanCheck.siteKey": "Site anahtarı",
   "admin.humanCheck.secret": "Gizli anahtar",
   "admin.humanCheck.secretSet": "Gizli anahtar ayarlandı",

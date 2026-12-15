@@ -1403,6 +1403,7 @@
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "このドメインがDNSホストで必要とするすべてのレコードです。",
   "admin.humanCheck.title": "人間確認",
+  "admin.humanCheck.description": "サインインとパスワードリセットでのCloudflare Turnstileです。",
   "admin.humanCheck.siteKey": "サイトキー",
   "admin.humanCheck.secret": "シークレットキー",
   "admin.humanCheck.secretSet": "シークレットキー設定済み",

@@ -1435,6 +1435,7 @@
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Every record this domain needs at its DNS host.",
   "admin.humanCheck.title": "Human check",
+  "admin.humanCheck.description": "Cloudflare Turnstile on sign-in and password reset.",
   "admin.humanCheck.siteKey": "Site key",
   "admin.humanCheck.secret": "Secret key",
   "admin.humanCheck.secretSet": "Secret key set",

@@ -1499,6 +1499,7 @@
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Все записи, нужные этому домену у его DNS-провайдера.",
   "admin.humanCheck.title": "Проверка на человека",
+  "admin.humanCheck.description": "Cloudflare Turnstile при входе и сбросе пароля.",
   "admin.humanCheck.siteKey": "Ключ сайта",
   "admin.humanCheck.secret": "Секретный ключ",
   "admin.humanCheck.secretSet": "Секретный ключ задан",

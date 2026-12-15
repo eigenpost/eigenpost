@@ -1563,6 +1563,7 @@
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "كل السجلات التي يحتاجها هذا النطاق لدى مزوّد DNS الخاص به.",
   "admin.humanCheck.title": "التحقق البشري",
+  "admin.humanCheck.description": "Cloudflare Turnstile عند تسجيل الدخول وإعادة تعيين كلمة المرور.",
   "admin.humanCheck.siteKey": "مفتاح الموقع",
   "admin.humanCheck.secret": "المفتاح السري",
   "admin.humanCheck.secretSet": "تم تعيين المفتاح السري",

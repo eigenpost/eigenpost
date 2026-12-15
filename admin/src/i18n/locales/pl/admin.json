@@ -1499,6 +1499,7 @@
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Wszystkie rekordy, których ta domena potrzebuje u swojego dostawcy DNS.",
   "admin.humanCheck.title": "Weryfikacja człowieka",
+  "admin.humanCheck.description": "Cloudflare Turnstile przy logowaniu i resetowaniu hasła.",
   "admin.humanCheck.siteKey": "Klucz witryny",
   "admin.humanCheck.secret": "Klucz tajny",
   "admin.humanCheck.secretSet": "Klucz tajny ustawiony",
