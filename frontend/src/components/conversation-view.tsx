@@ -60,7 +60,7 @@ import type { ApiErrorCode, ConversationMember, Envelope, Folder, SpecialFolders
 import type { ComposeInitialValues } from '@/components/compose-view'
 import type { MessageViewHandle } from '@/components/message-view'
 import { PaneBottomBar, PaneToolbar } from '@/components/pane-toolbar'
-import { useEnsureFolder, type EnsurableRole } from '@/hooks/use-ensure-folder'
+import { useEnsureFolder } from '@/hooks/use-ensure-folder'
 import { LOCAL_MESSAGE_ACTIONS, paneCommand, type PaneAction } from '@/components/pane-action'
 import { needingServer, useOfflineReason } from '@/context/connection-context'
 import type { ComposeMode } from '@/components/message-list/types'
@@ -123,7 +123,7 @@ export interface ItemActions {
 }
 
 /** A message read alone: its caller acts on it, and hears about it, as on a message. */
-export interface SingleMessage {
+interface SingleMessage {
   /** Its flags when it was listed. */
   flags?: string[]
   actions: ItemActions
@@ -270,7 +270,9 @@ export function ConversationView({
   const t = useT()
   const offlineReason = useOfflineReason()
   const undoKey = useUndoKey()
-  const ensureFolder = useEnsureFolder(accountId, onFoldersChanged)
+  const folderFor = useEnsureFolder(accountId, onFoldersChanged, (err, startedAt) =>
+    report({ tone: 'danger', text: describeActionError(err), startedAt }),
+  )
   const lastNotice = useRef<(() => void) | null>(null)
   const report = useCallback(
     (input: NotifyInput) => {
@@ -847,28 +849,16 @@ export function ConversationView({
     })
   }
 
-  /** The folder for `role`, made first when the account has none; `null` once the
-   * reason it couldn't be is shown. */
-  async function folderFor(role: EnsurableRole, known: string | null | undefined): Promise<string | null> {
-    const startedAt = Date.now()
-    try {
-      return await ensureFolder(role, known)
-    } catch (err) {
-      report({ tone: 'danger', text: describeActionError(err), startedAt })
-      return null
-    }
-  }
-
   async function archiveToggle() {
     // Straight on when the folder is there; only a missing one waits to be made.
-    const destFolder = isViewingArchive ? 'INBOX' : (specialFolders?.archive ?? (await folderFor('archive', null)))
+    const destFolder = isViewingArchive ? 'INBOX' : (specialFolders?.archive ?? (await folderFor('archive')))
     if (!destFolder) return
     await moveMembers(inFolder, destFolder, isViewingArchive ? 'unarchived' : 'archived', true)
   }
 
   /** Deletes the conversation, or one message of it alone. */
   async function deleteMembers(target: 'conversation' | ShownMember) {
-    const trash = specialFolders?.trash ?? (await folderFor('trash', null))
+    const trash = specialFolders?.trash ?? (await folderFor('trash'))
     if (!trash) return
     if (target === 'conversation') await moveMembers(inFolder, trash, 'deleted', true)
     else await moveMembers([target], trash, 'deleted', false)
@@ -903,7 +893,7 @@ export function ConversationView({
       await moveMembers(inFolder, spamMove.destFolder, spamMove.kind, true)
       return
     }
-    const junk = await folderFor('junk', null)
+    const junk = await folderFor('junk')
     if (junk) await moveMembers(inFolder, junk, 'spam', true)
   }
 
@@ -1093,7 +1083,7 @@ export function ConversationView({
   const acts = known && !isGone && !listSelecting && !actionPending
 
   async function archiveMember(member: ShownMember) {
-    const destFolder = specialFolders?.archive ?? (await folderFor('archive', null))
+    const destFolder = specialFolders?.archive ?? (await folderFor('archive'))
     if (destFolder) await moveMembers([member], destFolder, 'archived', false)
   }
 

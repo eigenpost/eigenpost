@@ -124,19 +124,11 @@ describe('useFolderOrder', () => {
 describe('useEnsureFolder', () => {
   beforeEach(() => vi.mocked(ensureSpecialFolder).mockReset())
 
-  it('uses the folder the account has, asking nothing', async () => {
-    const onCreated = vi.fn()
-    const { result } = renderHook(() => useEnsureFolder('a1', onCreated))
-    await expect(result.current('archive', 'Archive')).resolves.toBe('Archive')
-    expect(ensureSpecialFolder).not.toHaveBeenCalled()
-    expect(onCreated).not.toHaveBeenCalled()
-  })
-
   it('has the server make a missing one, then refreshes the folders', async () => {
     vi.mocked(ensureSpecialFolder).mockResolvedValue('Archive')
     const onCreated = vi.fn()
-    const { result } = renderHook(() => useEnsureFolder('a1', onCreated))
-    await expect(result.current('archive', null)).resolves.toBe('Archive')
+    const { result } = renderHook(() => useEnsureFolder('a1', onCreated, vi.fn()))
+    await expect(result.current('archive')).resolves.toBe('Archive')
     expect(ensureSpecialFolder).toHaveBeenCalledWith('a1', 'archive')
     expect(onCreated).toHaveBeenCalledTimes(1)
   })
