@@ -11,6 +11,7 @@ import { AsteriskIcon, GlobeIcon, PlusIcon } from 'lucide-react'
 import { ApiError, findMailServer, putSetting, testMailServer } from '@eigenpost/api'
 import type { MailServer, MailServerPart, MailServersSetting, ServerEndpoint, Setting } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
@@ -448,11 +449,13 @@ function ServerDialog({
               disabled={busy !== null}
               onClick={() => void runTest()}
             >
+              {busy === 'test' && <Spinner data-icon="inline-start" />}
               {busy === 'test' ? t('admin.providers.testing') : t('admin.providers.test')}
             </Button>
           </UnavailableIf>
           <UnavailableIf reason={unavailable}>
             <Button type="submit" form={`${id}-form`} variant={passed ? 'default' : 'outline'} disabled={busy !== null}>
+              {busy === 'save' && <Spinner data-icon="inline-start" />}
               {busy === 'save' ? t('admin.saving') : t('admin.save')}
             </Button>
           </UnavailableIf>

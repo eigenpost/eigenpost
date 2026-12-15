@@ -20,14 +20,13 @@ import {
 import { Button } from '@eigenpost/ui/components/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@eigenpost/ui/components/select'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { StatusBadge } from '@eigenpost/ui/components/status-badge'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { formatFullDate, formatMessageDate } from '@eigenpost/i18n/format-date'
 import { AddDeviceDialog } from '@/components/add-device'
-import { ROW, SettingRow, SettingsGroup } from '@/components/settings/rows'
+import { ROW, RowSkeleton, SettingRow, SettingsGroup } from '@/components/settings/rows'
 import { AppPasswordSteps, CreatedView, MakeOnce } from '@/components/app-password-steps'
 import { useOffline, useOfflineReason } from '@/context/connection-context'
 import { useAccounts } from '@/hooks/use-accounts'
@@ -189,7 +188,7 @@ export function AppPasswordsSection() {
       {accountId && current === null && (
         <div role="status" className={ROW}>
           <span className="sr-only">{t('settings.appPasswords.loading')}</span>
-          <Skeleton className="h-10 w-full" />
+          <RowSkeleton />
         </div>
       )}
 

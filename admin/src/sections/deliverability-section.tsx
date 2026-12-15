@@ -111,7 +111,7 @@ function Reports() {
       {data === null && error === null && (
         <div className="flex flex-col gap-2" role="status">
           <span className="sr-only">{t('admin.loading')}</span>
-          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full rounded-xl" />
         </div>
       )}
       {data !== null && (

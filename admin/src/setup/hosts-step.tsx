@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { getSettings, putSetting } from '@eigenpost/api'
 import type { PublicAddresses } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { AdminHostReach, AdminHostRecords, AdminHostsField, LeaveOutDialog } from '@/admin-hosts'
@@ -118,6 +119,7 @@ function HostsForm({
       >
         <UnavailableIf reason={hosts.length === 0 ? t('admin.setup.hosts.needOne') : undefined}>
           <Button type="button" disabled={busy} onClick={save}>
+            {busy && <Spinner data-icon="inline-start" />}
             {busy ? t('admin.saving') : t('admin.setup.continue')}
           </Button>
         </UnavailableIf>

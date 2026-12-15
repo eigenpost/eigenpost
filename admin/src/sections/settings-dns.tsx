@@ -10,6 +10,7 @@ import { AlertTriangleIcon, CheckIcon, GlobeIcon, XIcon, type LucideIcon } from 
 import { ApiError, checkDns, getDnsSummary, getSettings, resetSetting } from '@eigenpost/api'
 import type { DnsCheck, DnsFields, DnsProvider, DnsSetting, DnsSettingUpdate, DnsTokenProblem, DnsWarning } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { DropdownMenuItem } from '@eigenpost/ui/components/dropdown-menu'
 import { Input } from '@eigenpost/ui/components/input'
@@ -581,11 +582,13 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
                 if (!busy) void runCheck()
               }}
             >
+              {checking && <Spinner data-icon="inline-start" />}
               {checking ? t('admin.providers.checking') : t('admin.dns.check')}
             </Button>
           </UnavailableIf>
           <UnavailableIf reason={reason}>
             <Button type="submit" form={`${id}-form`} aria-disabled={busy || undefined} aria-busy={saving || undefined}>
+              {saving && <Spinner data-icon="inline-start" />}
               {saving ? t('admin.saving') : primary}
             </Button>
           </UnavailableIf>

@@ -28,6 +28,7 @@ import {
 } from '@/lib/api'
 import type { FactorList } from '@eigenpost/api/types'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { cn } from '@eigenpost/ui/lib/utils'
 import { formatMessageDate } from '@eigenpost/i18n/format-date'
 import { accountProvider } from '@/lib/provider-features'
 import { useClock } from '@/hooks/use-clock'
@@ -102,9 +103,9 @@ export function SecuritySettings() {
             <ManagedPasswordRows />
           )}
           {factors === null && (
-            <div className={ROW} role="status">
+            <div className={cn(ROW, 'flex min-h-14 items-center')} role="status">
               <span className="sr-only">{t('common.loading')}</span>
-              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-3 w-1/3" />
             </div>
           )}
           {factors?.kind === 'own' && (

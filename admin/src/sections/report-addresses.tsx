@@ -76,7 +76,7 @@ export function ReportAddressesCard({ domain }: { domain: string }) {
       <div className="flex max-w-3xl flex-col gap-3" role="status">
         <span className="sr-only">{t('admin.loading')}</span>
         <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full rounded-xl" />
       </div>
     )
   }

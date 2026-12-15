@@ -242,10 +242,15 @@ export function FolderList({
   if (!data) {
     if (loading) {
       return (
-        <div className={cn('flex flex-col gap-2', iconOnly && 'items-center')} role="status">
+        // The usual folders (Inbox, Drafts, Sent, Archive, Spam, Trash) as the rail draws them: an
+        // icon and a short name per row.
+        <div className={cn('flex flex-col', iconOnly && 'items-center')} role="status">
           <span className="sr-only">{t('shell.folderList.loading')}</span>
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className={cn('h-9 shrink-0 rounded-md', iconOnly ? 'w-9' : 'w-full')} />
+          {['w-10', 'w-12', 'w-9', 'w-14', 'w-10', 'w-11'].map((width, i) => (
+            <div key={i} className={cn('flex h-8 shrink-0 items-center gap-2 p-2', iconOnly && 'w-8')}>
+              <Skeleton className="size-4 shrink-0 rounded-sm" />
+              {!iconOnly && <Skeleton className={cn('h-3', width)} />}
+            </div>
           ))}
         </div>
       )

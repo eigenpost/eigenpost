@@ -10,7 +10,8 @@
  */
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ArrowRightIcon, LoaderCircleIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
+import { ArrowRightIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import {
   addDomain,
   getClientSettings,
@@ -72,7 +73,7 @@ function DomainStatus({ domain }: { domain: AdminDomain }) {
     <span role={status.checking ? 'status' : undefined} className="inline-flex items-center gap-1.5">
       <StatusBadge tone={status.tone}>{status.text}</StatusBadge>
       {status.checking && status.text !== t('admin.domains.checking') && (
-        <LoaderCircleIcon aria-label={t('admin.domains.checking')} className="size-3.5 text-muted-foreground motion-safe:animate-spin" />
+        <Spinner role="img" aria-label={t('admin.domains.checking')} className="size-3.5 text-muted-foreground" />
       )}
     </span>
   )

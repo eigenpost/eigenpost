@@ -163,7 +163,7 @@ function MailboxView({ domain, address, tab }: { domain: string; address: string
           <div className="flex flex-col gap-3" role="status">
             <span className="sr-only">{t('admin.loading')}</span>
             <Skeleton className="h-6 w-48" />
-            <Skeleton className="h-32 w-full max-w-3xl" />
+            <Skeleton className="h-32 w-full max-w-3xl rounded-xl" />
           </div>
         )}
         {mailbox !== null && (

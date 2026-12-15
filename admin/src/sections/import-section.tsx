@@ -13,7 +13,8 @@
  */
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronRightIcon, ImportIcon, LoaderCircleIcon, PlusIcon, XIcon } from 'lucide-react'
+import { ChevronRightIcon, ImportIcon, PlusIcon, XIcon } from 'lucide-react'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { ApiError, listImports, probeImport, startImport, stopImport } from '@eigenpost/api'
 import type { ImportForm, ImportJob, ImportJobState, ImportMailbox, ImportMailboxState, ImportProbe, ImportRequest, ServerEndpoint } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
@@ -274,7 +275,7 @@ function JobView({
           )}
         </SectionHeading>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          <StatusBadge tone={state.tone} icon={job.state === 'running' ? <LoaderCircleIcon className="motion-safe:animate-spin" /> : undefined}>
+          <StatusBadge tone={state.tone} icon={job.state === 'running' ? <Spinner /> : undefined}>
             {t(state.key)}
           </StatusBadge>
           <span className="tabular-nums">
@@ -337,7 +338,7 @@ function MailboxRow({ mailbox }: { mailbox: ImportMailbox }) {
       </DataCell>
       <DataCell label={t('admin.status')}>
         <span className="flex flex-col items-start gap-1">
-          <StatusBadge tone={state.tone} icon={mailbox.state === 'copying' ? <LoaderCircleIcon className="motion-safe:animate-spin" /> : undefined}>
+          <StatusBadge tone={state.tone} icon={mailbox.state === 'copying' ? <Spinner /> : undefined}>
             {t(state.key)}
           </StatusBadge>
           {failure !== null && (
@@ -792,7 +793,7 @@ function StartWizard({
             label: t('admin.import.server'),
             value: (
               <span role="status" className="inline-flex items-center gap-1.5">
-                {probed.status === 'probing' && <LoaderCircleIcon aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />}
+                {probed.status === 'probing' && <Spinner className="size-3.5" />}
                 {serverFact}
               </span>
             ),

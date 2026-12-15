@@ -34,9 +34,9 @@ export function TrustedSendersList() {
   return (
     <div className="flex flex-col">
       {state.status === 'loading' && (
-        <div className="flex flex-col gap-1 p-4" role="status">
+        <div className="flex min-h-14 items-center px-4 py-2.5" role="status">
           <span className="sr-only">{t('settings.trustedSenders.loading')}</span>
-          <Skeleton className="h-8 rounded-lg" />
+          <Skeleton className="h-3 w-2/5" />
         </div>
       )}
 

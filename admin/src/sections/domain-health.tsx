@@ -12,11 +12,10 @@ import type { DnsRecord, DnsRecordState, DomainCheck, DomainDns } from '@eigenpo
 import { REQUIRED, failing, noDnsProvider, type CheckState } from '@/sections/domain-checks'
 import { Button } from '@eigenpost/ui/components/button'
 import { Notice } from '@eigenpost/ui/components/notice'
-import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { cn } from '@eigenpost/ui/lib/utils'
-import { ConfirmDialog, CopyButton, Disclosure, PageHeader, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
+import { AdminListSkeleton, ConfirmDialog, CopyButton, Disclosure, PageHeader, SectionHeading, StatusBadge, type StatusTone } from '@/sections/admin-shared'
 import { orderRecordLines, parseRecordLine, recordRank, withoutTrailingDot, type RecordLine } from '@/dns-record'
 import { useOfflineReason } from '@/offline'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
@@ -74,18 +73,6 @@ function problemLine(check: DomainCheck, t: Translate): string {
   }
 }
 
-function PanelSkeleton({ rows }: { rows: number }) {
-  const t = useT()
-  return (
-    <div className="flex flex-col gap-1.5" role="status">
-      <span className="sr-only">{t('admin.loading')}</span>
-      {Array.from({ length: rows }).map((_, i) => (
-        <Skeleton key={i} className="h-10 w-full" />
-      ))}
-    </div>
-  )
-}
-
 /** The checks, what fails first. */
 export function DomainHealth({ state, status }: { state: CheckState; status?: ReactNode }) {
   const t = useT()
@@ -112,7 +99,7 @@ export function DomainHealth({ state, status }: { state: CheckState; status?: Re
         {status}
       </SectionHeading>
       {state.error !== null && <Notice tone="danger">{adminErrorText(state.error, 'admin.records.checkFailed')}</Notice>}
-      {nothingYet && checking && state.error === null && <PanelSkeleton rows={3} />}
+      {nothingYet && checking && state.error === null && <AdminListSkeleton rows={3} />}
       {checks.length > 0 && (
         <ul className={`${FRAME} flex flex-col divide-y`}>
           {[...problems, ...warnings].map((check) => (
@@ -191,7 +178,7 @@ export function DomainRecords({ domain, checks }: { domain: string; checks: Doma
             {adminErrorText(records.error, 'admin.records.loadFailed')}
           </Notice>
         )}
-        {(!dnsSettled || (records.data === null && records.error === null)) && <PanelSkeleton rows={1} />}
+        {(!dnsSettled || (records.data === null && records.error === null)) && <AdminListSkeleton rows={1} />}
         {dnsSettled && records.data !== null && <RecordTable lines={lines} checks={checks} />}
       </section>
     </>

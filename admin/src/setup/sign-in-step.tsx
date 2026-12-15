@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { getSettings, putSetting } from '@eigenpost/api'
 import type { AccessSetting, Setting } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { addToList, applySignIn, signInAnswer } from '@/access-answers'
 import { AnswerGroup } from '@/sections/access-rows'
@@ -83,6 +84,7 @@ function PurposeForm({ access: setting, domain, onDone }: { access: Setting<Acce
       />
       <SetupActions>
         <Button type="button" disabled={busy} onClick={() => void save()}>
+          {busy && <Spinner data-icon="inline-start" />}
           {busy ? t('admin.saving') : t('admin.setup.continue')}
         </Button>
       </SetupActions>

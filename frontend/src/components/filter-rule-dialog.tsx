@@ -11,6 +11,7 @@ import { PlusIcon, XIcon } from 'lucide-react'
 import { ChoiceGroup } from '@/components/preference-choice-group'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
@@ -288,6 +289,7 @@ function RuleForm({
         </Button>
         <UnavailableIf reason={offlineReason}>
           <Button type="submit" form={formId} disabled={saving} focusableWhenDisabled>
+            {saving && <Spinner data-icon="inline-start" />}
             {saving ? t('settings.shared.saving') : t('common.save')}
           </Button>
         </UnavailableIf>

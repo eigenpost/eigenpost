@@ -4,7 +4,6 @@
  * events didn't go in.
  */
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import { LoaderCircleIcon } from 'lucide-react'
 import type {
   Calendar,
   CalendarImportResult,
@@ -14,6 +13,7 @@ import type {
 } from '@eigenpost/api/types'
 import type { CalendarOwner } from '@eigenpost/api'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
@@ -124,7 +124,7 @@ function Footer({ formId, pending, label, onCancel }: { formId: string; pending:
       </Button>
       <UnavailableIf reason={offlineReason}>
         <Button type="submit" form={formId} disabled={pending} aria-busy={pending || undefined}>
-          {pending && <LoaderCircleIcon className="animate-spin" aria-hidden="true" />}
+          {pending && <Spinner data-icon="inline-start" />}
           {label}
         </Button>
       </UnavailableIf>

@@ -7,6 +7,7 @@
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ArchiveIcon, CalendarClockIcon, CalendarDaysIcon, ChevronDownIcon, SendIcon, SunriseIcon } from 'lucide-react'
 import { Button } from '@eigenpost/ui/components/button'
+import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import {
   DropdownMenu,
@@ -76,7 +77,7 @@ export function SendButton({ formId, busy, disabled, scheduleUnavailable, onSche
         className="rounded-s-full rounded-e-none ps-4 pe-3 pointer-coarse:h-11"
         disabled={disabled}
       >
-        <SendIcon className="rtl:-scale-x-100" />
+        {busy === null ? <SendIcon className="rtl:-scale-x-100" /> : <Spinner />}
         {busy === 'sending' ? t('compose.sending') : busy === 'scheduling' ? t('compose.schedule.scheduling') : t('compose.send')}
       </Button>
       <DropdownMenu

@@ -190,15 +190,18 @@ export function AdminLoadError({ error, fallback, onRetry }: { error: unknown; f
   )
 }
 
+const NAME_WIDTHS = ['w-1/2', 'w-2/5', 'w-7/12']
+
 /** Loading rows in the shape of a list. */
 export function AdminListSkeleton({ rows = 3 }: { rows?: number }) {
   const t = useT()
   return (
-    <div className={`${FRAME} flex flex-col divide-y`} role="status">
+    // The frame waits and fades in with its rows; a row is a name's line, as long as names run.
+    <div className={`${FRAME} flex flex-col divide-y loading-in`} role="status">
       <span className="sr-only">{t('admin.loading')}</span>
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="px-3 py-2.5">
-          <Skeleton className="h-4 w-2/3 max-w-80" />
+        <div key={i} className="flex h-10 items-center px-3">
+          <Skeleton className={`h-3 max-w-80 ${NAME_WIDTHS[i % NAME_WIDTHS.length]}`} />
         </div>
       ))}
     </div>
