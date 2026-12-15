@@ -122,6 +122,16 @@ func (b *memoryBackend) PutAddressObject(_ context.Context, p string, card vcard
 	if _, ok := b.objects[p]; ok && opts.IfNoneMatch.IsWildcard() {
 		return nil, webdav.NewHTTPError(http.StatusPreconditionFailed, errors.New("exists"))
 	}
+	// As mox: a card needs a UID, used by one card only.
+	uid := card.Value(vcard.FieldUID)
+	if uid == "" {
+		return nil, carddav.NewPreconditionError(carddav.PreconditionValidAddressData)
+	}
+	for other, c := range b.objects {
+		if other != p && c.Value(vcard.FieldUID) == uid {
+			return nil, carddav.NewPreconditionError(carddav.PreconditionNoUIDConflict)
+		}
+	}
 	b.objects[p] = card
 	return &carddav.AddressObject{Path: p, Card: card}, nil
 }
@@ -197,13 +207,25 @@ func TestCardDAVBookWithTokenAdd(t *testing.T) {
 	if backend.objects[path.Join(book, "abc.vcf")].PreferredValue(vcard.FieldFormattedName) == "Alice Changed" {
 		t.Error("Add replaced the server's card")
 	}
+	// The same UID under another name is the server's card too.
+	twin := New("Alice Twin", []string{"alice@example.org"}, "")
+	twin.ID = "abc-twin"
+	twin.card = vcard.Card{}
+	twin.card.SetValue(vcard.FieldUID, "abc")
+	if added, err := b.Add(ctx, twin); err != nil || added {
+		t.Fatalf("Add with the server's UID = %v, %v; want skipped", added, err)
+	}
+	// A new contact, still without an id, gets one.
+	if added, err := b.Add(ctx, New("Erin", []string{"erin@example.org"}, "")); err != nil || !added {
+		t.Fatalf("Add without an id = %v, %v; want added", added, err)
+	}
 	odd := New("Carol", []string{"carol@example.net"}, "")
 	odd.ID = "a/b c"
 	if added, err := b.Add(ctx, odd); err != nil || !added {
 		t.Fatalf("Add = %v, %v", added, err)
 	}
 	list, err := b.List(ctx)
-	if err != nil || len(list) != 2 {
+	if err != nil || len(list) != 3 {
 		t.Fatalf("List = %+v, %v", list, err)
 	}
 	for _, c := range list {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"regexp"
@@ -73,8 +74,12 @@ func openCardDAVBook(ctx context.Context, url, username string, httpClient webda
 	return &CardDAVBook{client: client, book: books[0].Path}, nil
 }
 
-// statusError is an answer other than a success; go-webdav's own error type is internal.
-type statusError struct{ code int }
+// statusError is an answer other than a success; go-webdav's own error type is internal. A
+// conflict keeps the start of its body, which names the precondition that failed.
+type statusError struct {
+	code int
+	body string
+}
 
 func (e *statusError) Error() string {
 	return fmt.Sprintf("contacts: the server answered %d %s", e.code, http.StatusText(e.code))
@@ -89,8 +94,14 @@ func (s statusClient) Do(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		resp.Body.Close()
-		return nil, &statusError{code: resp.StatusCode}
+		se := &statusError{code: resp.StatusCode}
+		var err error
+		if resp.StatusCode == http.StatusConflict {
+			var body []byte
+			body, err = io.ReadAll(io.LimitReader(resp.Body, 4096))
+			se.body = string(body)
+		}
+		return nil, errors.Join(se, err, resp.Body.Close())
 	}
 	return resp, nil
 }
@@ -160,12 +171,14 @@ func (b *CardDAVBook) Save(ctx context.Context, c Contact) (Contact, error) {
 }
 
 // Add puts c in the book unless it has it already, under the same id or another card with its UID,
-// and reports whether it did. The book's own copy is never replaced.
+// and reports whether it did. The book's own copy is never replaced. A card the server refuses for
+// any other reason is an error, so it isn't counted as moved.
 func (b *CardDAVBook) Add(ctx context.Context, c Contact) (bool, error) {
+	c = c.withID() // a card without UID is refused
 	href := path.Join(b.book, hrefName(c.ID)+".vcf")
 	_, err := b.client.PutAddressObject(ctx, href, c.Card(), &carddav.PutAddressObjectOptions{IfNoneMatch: webdav.ConditionalMatch("*")})
 	var se *statusError
-	if errors.As(err, &se) && (se.code == http.StatusPreconditionFailed || se.code == http.StatusConflict) {
+	if errors.As(err, &se) && (se.code == http.StatusPreconditionFailed || se.code == http.StatusConflict && strings.Contains(se.body, "no-uid-conflict")) {
 		return false, nil
 	}
 	if err != nil {
