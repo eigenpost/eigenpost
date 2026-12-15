@@ -5,8 +5,7 @@
  * recovery codes shown once with the first factor.
  * `start` begins the enrollment with whatever proof the place has (a grant, or none during setup).
  */
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import QRCode from 'qrcode'
+import { useId, useState, type FormEvent } from 'react'
 import { CheckIcon, CopyIcon, DownloadIcon } from 'lucide-react'
 import type { AddedFactor, EmailFactorStart, PasskeyFactorStart, TotpFactorStart } from '@eigenpost/api/types'
 import { createPasskey, passkeyCancelled } from '@eigenpost/session/passkey'
@@ -18,12 +17,13 @@ import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useCopyText } from '@eigenpost/ui/hooks/use-copy-text'
 import { useOfflineReason } from '@/context/connection-context'
+import { QrCode } from '@/components/qr-code'
 import { useOnce } from '@/hooks/use-once'
 import { ApiError, finishEmailFactor, finishPasskeyFactor, finishTotpFactor, saveBlob } from '@/lib/api'
 import { t as translate, useT } from '@/i18n'
 
 /** The longest name a factor takes. */
-export const FACTOR_NAME_MAX = 64
+const FACTOR_NAME_MAX = 64
 
 /** The recovery codes as a file: one per line, for a password manager or a printer. */
 function downloadCodes(codes: string[]) {
@@ -122,26 +122,10 @@ export function TotpEnroll({ start, onAdded, onRefused }: EnrollProps<TotpFactor
   const id = useId()
   const offlineReason = useOfflineReason()
   const { started, error: startError } = useStart(start, onRefused)
-  const [qr, setQr] = useState<string | null>(null)
   const [name, setName] = useState(() => translate('auth.setup.app'))
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const uri = started?.provisioningUri ?? null
-  useEffect(() => {
-    if (uri === null) return
-    let live = true
-    QRCode.toDataURL(uri).then(
-      (url) => {
-        if (live) setQr(url)
-      },
-      (err: unknown) => console.warn('Could not draw the QR code', err),
-    )
-    return () => {
-      live = false
-    }
-  }, [uri])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -168,11 +152,10 @@ export function TotpEnroll({ start, onAdded, onRefused }: EnrollProps<TotpFactor
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
       <p className="text-sm text-muted-foreground">{t('auth.setup.scan')}</p>
-      {qr === null ? (
-        <Skeleton className="mx-auto size-44" />
-      ) : (
-        <img src={qr} alt={t('auth.setup.qrAlt')} className="mx-auto size-44 rounded-md bg-white p-1" />
-      )}
+      {/* Dark on white whatever the theme, as authenticator apps expect. */}
+      <div className="mx-auto rounded-md bg-white p-1 text-black">
+        <QrCode text={started.provisioningUri} label={t('auth.setup.qrAlt')} />
+      </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-key`}>{t('auth.setup.setupKey')}</Label>
         <Input

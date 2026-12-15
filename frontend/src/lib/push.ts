@@ -8,6 +8,7 @@ import { t } from '@/i18n'
 import { deletePushDevice, getPushKey, putPushDevice } from '@/lib/api'
 import type { PushDevice } from '@eigenpost/api/types'
 import { brand } from '@eigenpost/session/brand'
+import { runningStandalone } from '@/lib/install-prompt'
 import { requestNotificationPermission } from '@/lib/notification-permission'
 
 export type PushDeviceState = 'on' | 'off' | 'unavailable'
@@ -47,27 +48,16 @@ function publish(next: Snapshot) {
   for (const listener of listeners) listener()
 }
 
-// iOS Safari marks a home-screen launch with this non-standard flag.
-interface NavigatorWithStandalone extends Navigator {
-  standalone?: boolean
-}
-
 /** iPhone and iPad, including an iPad asking for desktop pages, which says Macintosh but has touch. */
 function isAppleMobile(): boolean {
   const userAgent = navigator.userAgent
   return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1)
 }
 
-function runningInstalled(): boolean {
-  return (
-    window.matchMedia('(display-mode: standalone)').matches || (navigator as NavigatorWithStandalone).standalone === true
-  )
-}
-
 /** What rules push out before asking the server or the worker, if anything. */
 function localReason(): UnavailableReason | null {
   // On iPhone and iPad push exists only in the installed app; Safari's tab has no PushManager at all.
-  if (isAppleMobile() && !runningInstalled()) return 'homeScreen'
+  if (isAppleMobile() && !runningStandalone()) return 'homeScreen'
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     return 'unsupported'
   }
