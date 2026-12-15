@@ -14,7 +14,7 @@ import { useAdministratorAddress } from '@/setup/setup-address'
 import { adminErrorText } from '@/use-admin'
 import { useT, type TranslationKey } from '@/i18n'
 
-const STAGE_TEXT = {
+export const STAGE_TEXT = {
   connect: 'admin.settings.systemEmails.stage.connect',
   tls: 'admin.settings.systemEmails.stage.tls',
   auth: 'admin.settings.systemEmails.stage.auth',

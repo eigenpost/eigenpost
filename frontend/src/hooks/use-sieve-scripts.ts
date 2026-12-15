@@ -17,10 +17,10 @@
  * previous account's scripts are never returned for the next one.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { activateScript, ApiError, deleteScript, listScripts, putScript } from '@/lib/api'
+import { activateScript, ApiError, deleteScript, listScripts, putScript, toApiError } from '@/lib/api'
 import type { ScriptSummary } from '@eigenpost/api/types'
 
-export type SieveScriptsStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'unsupported' | 'error'
+type SieveScriptsStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'unsupported' | 'error'
 
 export interface UseSieveScriptsResult {
   scripts: ScriptSummary[]
@@ -38,10 +38,6 @@ interface ScriptsState {
   scripts: ScriptSummary[]
   status: SieveScriptsStatus
   error: ApiError | null
-}
-
-function toApiError(err: unknown): ApiError {
-  return err instanceof ApiError ? err : new ApiError({ status: 0, code: undefined, message: String(err) })
 }
 
 export function useSieveScripts(accountId: string): UseSieveScriptsResult {

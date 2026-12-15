@@ -3,56 +3,41 @@
  * `sessionStorage` (survives a reload, and the browser copies it into a tab opened from this one), and the
  * device remembers the last one used in `localStorage` for a first visit.
  *
- * Storage can throw (private mode, blocked site data, quota); that is logged and read as "nothing saved",
- * so the app falls back to the primary account instead of failing to open.
+ * Storage that refuses reads as nothing saved, so the app falls back to the primary account instead of
+ * failing to open.
  */
+
+import { inLocal, inSession, readStored, writeStored } from '@/lib/stored'
 
 const TAB_KEY = 'eigenpost-tab-account'
 const LAST_KEY = 'eigenpost-last-account'
 
 function read(storage: () => Storage, key: string): string | null {
-  try {
-    const value = storage().getItem(key)
-    return value === '' ? null : value
-  } catch (err) {
-    console.warn(`Could not read ${key}`, err)
-    return null
-  }
+  const value = readStored(storage, key)
+  return value === '' ? null : value
 }
-
-function write(storage: () => Storage, key: string, value: string): void {
-  try {
-    storage().setItem(key, value)
-  } catch (err) {
-    console.warn(`Could not save ${key}`, err)
-  }
-}
-
-// Getters rather than the objects themselves: even touching `window.sessionStorage` can throw.
-const session = () => window.sessionStorage
-const local = () => window.localStorage
 
 /** The account this tab shows, or `null` when none is saved. */
 export function getTabAccount(): string | null {
-  return read(session, TAB_KEY)
+  return read(inSession, TAB_KEY)
 }
 
 export function setTabAccount(id: string): void {
-  write(session, TAB_KEY, id)
+  writeStored(inSession, TAB_KEY, id)
 }
 
 /** Sets the account of `target`, a window this tab opened and still blank, so it opens on `id`. */
 export function setTabAccountOf(target: Window, id: string): void {
-  write(() => target.sessionStorage, TAB_KEY, id)
+  writeStored(() => target.sessionStorage, TAB_KEY, id)
 }
 
 /** The account used last on this device, or `null` when none is saved. */
 export function getLastAccount(): string | null {
-  return read(local, LAST_KEY)
+  return read(inLocal, LAST_KEY)
 }
 
-export function setLastAccount(id: string): void {
-  write(local, LAST_KEY, id)
+function setLastAccount(id: string): void {
+  writeStored(inLocal, LAST_KEY, id)
 }
 
 /** Records a switch: this tab shows `id`, and a new visit on this device starts there. */

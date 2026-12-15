@@ -90,15 +90,6 @@ export interface MadeBy {
   name: string
 }
 
-/** Mirrors `PATCH .../messages/{uid}/flags`'s request body (message-actions plan). */
-export interface SetFlagsRequest {
-  add: string[]
-  remove: string[]
-  /** The folder's UIDVALIDITY when the UID was listed; a mismatch is a 409
-   * `uid_validity_changed` and nothing changes. */
-  uidValidity?: number
-}
-
 /**
  * Mirrors `POST .../messages/{uid}/move`'s `200 OK` response body (message-actions
  * plan). `newUid` is the moved message's UID in `destFolder` — IMAP UIDs are unique
@@ -1624,6 +1615,19 @@ export interface AdminBrandAssignments {
   hosts: string[]
   domains: string[]
   users: string[]
+}
+
+/** `POST /api/v1/admin/brands/{id}/mail/preview` and `…/mail/send`: a kind the brand's `mail` lists; `language` left out is the brand's, else English. */
+export interface BrandMailRequest {
+  kind: string
+  language?: string
+}
+
+/** A brand's system mail as its recipient reads it: `html` is a whole document, for a sandboxed frame. */
+export interface BrandMailPreview {
+  subject: string
+  text: string
+  html: string
 }
 
 /** `GET /api/v1/admin/providers`, one entry. */

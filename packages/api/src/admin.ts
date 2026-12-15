@@ -10,6 +10,8 @@ import type {
   AdminBrandAssignments,
   AdminBrandFields,
   AdminBrandFiles,
+  BrandMailPreview,
+  BrandMailRequest,
   AdminHostCheck,
   AddedDomain,
   AdminDomain,
@@ -376,6 +378,24 @@ export async function setBrandAssignments(
 ): Promise<AdminBrand> {
   const response = await call(`/brands/${part(id)}/assignments`, json('PUT', assignments), baseUrl)
   return (await response.json()) as AdminBrand
+}
+
+/** GET /api/v1/admin/brands/{id}/mail: the kinds of system mail this install makes, sorted. */
+export async function listBrandMailKinds(id: string, baseUrl: string = DEFAULT_BASE_URL): Promise<string[]> {
+  const response = await call(`/brands/${part(id)}/mail`, { method: 'GET' }, baseUrl)
+  return ((await response.json()) as { kinds: string[] }).kinds
+}
+
+/** POST /api/v1/admin/brands/{id}/mail/preview: one kind as its recipient reads it, in the brand as saved. */
+export async function previewBrandMail(id: string, request: BrandMailRequest, baseUrl: string = DEFAULT_BASE_URL): Promise<BrandMailPreview> {
+  const response = await call(`/brands/${part(id)}/mail/preview`, json('POST', request), baseUrl)
+  return (await response.json()) as BrandMailPreview
+}
+
+/** POST /api/v1/admin/brands/{id}/mail/send: to the administrator's own address; `429 too_many_attempts` past 5 a
+ * minute, `404 unsupported` without a sender, `422 system_mail_failed` with its `stage`. */
+export async function sendBrandMail(id: string, request: BrandMailRequest, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
+  await call(`/brands/${part(id)}/mail/send`, json('POST', request), baseUrl)
 }
 
 /** GET /api/v1/admin/providers. */

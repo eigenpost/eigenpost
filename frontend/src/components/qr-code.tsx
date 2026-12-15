@@ -3,8 +3,10 @@ import QRCode from 'qrcode'
 
 const QUIET = 2
 
+type Name = { labelledBy: string; label?: undefined } | { label: string; labelledBy?: undefined }
+
 /** A QR code drawn in the text colour on the page's own background, so it scans in both themes. */
-export function QrCode({ text, labelledBy }: { text: string; labelledBy: string }) {
+export function QrCode({ text, labelledBy, label }: { text: string } & Name) {
   const code = useMemo(() => {
     const { size, data } = QRCode.create(text).modules
     let path = ''
@@ -18,7 +20,7 @@ export function QrCode({ text, labelledBy }: { text: string; labelledBy: string 
   // Two modules of quiet zone around it, which scanners need to find the code.
   const view = `-${QUIET} -${QUIET} ${code.size + 2 * QUIET} ${code.size + 2 * QUIET}`
   return (
-    <svg role="img" aria-labelledby={labelledBy} viewBox={view} shapeRendering="crispEdges" className="size-40 shrink-0">
+    <svg role="img" aria-labelledby={labelledBy} aria-label={label} viewBox={view} shapeRendering="crispEdges" className="size-40 shrink-0">
       <path d={code.path} fill="currentColor" />
     </svg>
   )

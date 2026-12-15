@@ -24,7 +24,7 @@ import type { MessageSummary } from '@eigenpost/api/types'
 import { connectLiveFolder, type LiveStatus, type StreamEvent } from '@/lib/event-stream'
 import { fetchAllPreviews } from '@/hooks/use-messages'
 
-export interface LiveFlagChange {
+interface LiveFlagChange {
   uid: number
   flags: string[]
 }

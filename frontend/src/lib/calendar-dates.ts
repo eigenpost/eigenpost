@@ -53,7 +53,7 @@ export function sameDay(a: Date, b: Date): boolean {
 }
 
 /** The first day of `date`'s week; `firstDay` is 0 for Sunday to 6 for Saturday. */
-export function startOfWeek(date: Date, firstDay: number): Date {
+function startOfWeek(date: Date, firstDay: number): Date {
   const back = (date.getDay() - firstDay + 7) % 7
   return addDays(startOfDay(date), -back)
 }

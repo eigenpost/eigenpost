@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { cn } from '@eigenpost/ui/lib/utils'
+import { BrandMail } from '@/sections/brand-mail'
 import { BrandCard, ColourField, FileRow, FileTile, FoldCard, ModePreview, MoreOptions, type PreviewPage } from '@/brand-fields'
 import { LOGO_MAX_WIDTH, NO_CHOICE, useFileUrl, useShownSize, type BrandFileKind, type FileChoice } from '@/brand-files'
 import { DEFAULT_RADIUS, DEFAULT_SURFACES, HEX, MIN_TEXT_CONTRAST, accentReads, contrast, lookColours, lookOf, paletteFor, readableShade, textOn, type BackgroundLook, type BrandMode, type SurfaceKey } from '@/brand-colors'
@@ -1017,6 +1018,8 @@ function BrandForm({
           </aside>
         </div>
       </div>
+
+      <BrandMail id={`${id}-mail`} brandId={brand?.id ?? null} unsaved={designDirty} />
 
       <ConfirmDialog
         open={leaveTo !== null}

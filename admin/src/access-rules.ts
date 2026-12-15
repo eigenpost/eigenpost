@@ -9,7 +9,7 @@ import { SIGN_IN_PROVIDERS } from '@eigenpost/session/provider-sign-in'
 import { domainOf, isPattern, patternMatches } from '@/patterns'
 
 /** The order the settings answer them in. */
-export const EXTERNAL_SERVICES: readonly ExternalService[] = ['google', 'microsoft', 'yahoo', 'icloud', 'fastmail', 'zoho', 'aol', 'gmx']
+const EXTERNAL_SERVICES: readonly ExternalService[] = ['google', 'microsoft', 'yahoo', 'icloud', 'fastmail', 'zoho', 'aol', 'gmx']
 
 /** Names of companies and products: the same in every language. */
 export const SERVICE_NAME: Record<ExternalService, string> = {
@@ -104,10 +104,7 @@ export function decide(rules: readonly AccessRule[], address: string, use: 'sign
 
 /** Whether a rule is one every value has (your domains, a service, Everything else) rather than an entry added. */
 export const isBuiltIn = (match: string) => match === 'own' || match === '*' || match.startsWith('service:')
-export const serviceMatch = (service: ExternalService) => `service:${service}`
-
-/** What an address or domain entry looks like. */
-export const PLAIN_EXAMPLE = 'example.com, *.example.org, alice@example.net'
+const serviceMatch = (service: ExternalService) => `service:${service}`
 
 /** The service a row stands for, when it stands for one. */
 export function serviceOfMatch(match: string): ExternalService | null {

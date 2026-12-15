@@ -18,7 +18,7 @@ import {
 } from '@/lib/api'
 import type { DraftAttachment } from '@eigenpost/api/types'
 
-export type DraftSaveState = 'clean' | 'dirty' | 'saving' | 'saved' | 'failed'
+type DraftSaveState = 'clean' | 'dirty' | 'saving' | 'saved' | 'failed'
 
 /** One attachment of the compose: a file in the browser, or a part already in the saved
  * draft (a reopened draft's). Compose keeps each item object stable while

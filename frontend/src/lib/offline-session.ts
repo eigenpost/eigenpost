@@ -7,6 +7,7 @@
  * Kept only while this device keeps mail. Storage that fails counts as no record.
  */
 import { keepsMail } from '@/lib/mail-cache/db'
+import { inLocal, readStoredJson, writeStored } from '@/lib/stored'
 
 const OFFLINE_SESSION_KEY = 'eigenpost-offline-session'
 /** Writing on every answer would be wasted work: a minute's precision is plenty. */
@@ -22,18 +23,7 @@ export interface OfflineSession {
 
 let lastNoted = 0
 
-function warn(err: unknown) {
-  console.warn('Offline session record unavailable', err)
-}
-
-function parse(raw: string): OfflineSession | null {
-  let value: unknown
-  try {
-    value = JSON.parse(raw)
-  } catch (err) {
-    warn(err)
-    return null
-  }
+function parse(value: unknown): OfflineSession | null {
   if (typeof value !== 'object' || value === null) return null
   const record = value as Record<string, unknown>
   if (
@@ -54,11 +44,7 @@ function parse(raw: string): OfflineSession | null {
 }
 
 function store(record: OfflineSession) {
-  try {
-    window.localStorage.setItem(OFFLINE_SESSION_KEY, JSON.stringify(record))
-  } catch (err) {
-    warn(err)
-  }
+  writeStored(inLocal, OFFLINE_SESSION_KEY, JSON.stringify(record))
 }
 
 /** Records a successful session check. */
@@ -76,23 +62,12 @@ export function writeOfflineSession(session: Omit<OfflineSession, 'lastAnswerAt'
 
 /** The record, or `null` when there is none, it is malformed, or storage fails. */
 export function readOfflineSession(): OfflineSession | null {
-  let raw: string | null
-  try {
-    raw = window.localStorage.getItem(OFFLINE_SESSION_KEY)
-  } catch (err) {
-    warn(err)
-    return null
-  }
-  return raw === null ? null : parse(raw)
+  return parse(readStoredJson(inLocal, OFFLINE_SESSION_KEY))
 }
 
 export function clearOfflineSession(): void {
   lastNoted = 0
-  try {
-    window.localStorage.removeItem(OFFLINE_SESSION_KEY)
-  } catch (err) {
-    warn(err)
-  }
+  writeStored(inLocal, OFFLINE_SESSION_KEY, null)
 }
 
 /** Eigenpost answered a request: moves the record's last-answer time on. */

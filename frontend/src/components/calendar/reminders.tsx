@@ -13,6 +13,7 @@ import { listEvents } from '@/lib/api'
 import { eventStart, occurrenceKey, type SourceEvent } from '@/lib/calendar-dates'
 import { formatTime } from '@/lib/calendar-format'
 import { notificationPermission } from '@/lib/notification-permission'
+import { inSession, readStoredJson, writeStored } from '@/lib/stored'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { useHiddenCalendar } from './calendar-hooks'
 
@@ -22,24 +23,14 @@ export const SHOWN_KEY = 'eigenpost-reminded'
 const LONGEST_WAIT_MS = 2 ** 31 - 1
 
 function readShown(): Set<string> {
-  try {
-    const raw = window.sessionStorage.getItem(SHOWN_KEY)
-    const parsed: unknown = raw === null ? [] : JSON.parse(raw)
-    return new Set(Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [])
-  } catch (err) {
-    console.warn('Reading the reminders shown failed', err)
-    return new Set()
-  }
+  const parsed = readStoredJson(inSession, SHOWN_KEY)
+  return new Set(Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [])
 }
 
 function storeShown(shown: Set<string>) {
-  try {
-    // Only the newest matter: older occurrences are long past.
-    window.sessionStorage.setItem(SHOWN_KEY, JSON.stringify([...shown].slice(-200)))
-  } catch (err) {
-    // A reload in this tab may remind once more; nothing else is lost.
-    console.warn('Saving the reminders shown failed', err)
-  }
+  // Only the newest matter: older occurrences are long past. Refused storage: a reload in this tab
+  // may remind once more; nothing else is lost.
+  writeStored(inSession, SHOWN_KEY, JSON.stringify([...shown].slice(-200)))
 }
 
 /** When `event` reminds, or `null` without a reminder. */

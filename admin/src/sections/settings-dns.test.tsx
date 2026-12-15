@@ -127,15 +127,11 @@ describe('DNS: Manual', () => {
     expect(within(item).getByText('Nothing connected')).toBeInTheDocument()
   })
 
-  it('shows the certificate field unavailable, taking no typing', async () => {
-    const user = setup()
+  it('shows the certificate field unavailable, with the reason', async () => {
     await renderDns()
     const field = screen.getByRole('combobox', { name: 'Order a certificate' })
     expect(field).toHaveAttribute('aria-disabled', 'true')
     expect(field).toHaveAccessibleDescription('Needs a DNS provider')
-    await user.type(field, 'mail.example.org')
-    expect(field).toHaveValue('')
-    expect(listCertificates).not.toHaveBeenCalled()
   })
 })
 

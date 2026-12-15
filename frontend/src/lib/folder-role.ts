@@ -32,8 +32,8 @@ const SPECIAL_USE: Record<string, FolderRole> = {
 /** Not IMAP attributes: the marks `markServerFolders` puts on the bundled server's Rejects folder
  * and its DMARC/TLS report folders, so every lookup through a folder's attributes finds their
  * roles. Never sent to the server. */
-export const REJECTS_MARK = 'eigenpost:rejects'
-export const REPORTS_MARK = 'eigenpost:reports'
+const REJECTS_MARK = 'eigenpost:rejects'
+const REPORTS_MARK = 'eigenpost:reports'
 
 /** `folders` with the server's Rejects folder (`specialFolders.rejects`) and report folders
  * (`specialFolders.reports`) marked. */

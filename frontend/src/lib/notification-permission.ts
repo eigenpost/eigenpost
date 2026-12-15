@@ -4,6 +4,7 @@
  * Whether notifications are on is the person's preference (`notifications`), on every device.
  */
 import { useSyncExternalStore } from 'react'
+import { inLocal, readStored, writeStored } from '@/lib/stored'
 
 export type PermissionState = NotificationPermission | 'unsupported'
 
@@ -12,7 +13,7 @@ const OFFER_DISMISSED_KEY = 'eigenpost.notifyOfferDismissed'
 /** The old per-browser switch, carried into the preference once. */
 const LEGACY_KEY = 'eigenpost.notifications'
 
-export function notificationsSupported(): boolean {
+function notificationsSupported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window
 }
 
@@ -66,31 +67,17 @@ export function useNotificationPermission(): PermissionState {
 }
 
 export function offerDismissed(): boolean {
-  try {
-    return window.localStorage.getItem(OFFER_DISMISSED_KEY) === '1'
-  } catch (err) {
-    console.warn('Reading the notification offer flag failed', err)
-    return false
-  }
+  return readStored(inLocal, OFFER_DISMISSED_KEY) === '1'
 }
 
 export function dismissOffer(): void {
-  try {
-    window.localStorage.setItem(OFFER_DISMISSED_KEY, '1')
-  } catch (err) {
-    // The offer comes back on the next visit; nothing else is lost.
-    console.warn('Saving the notification offer flag failed', err)
-  }
+  // Refused storage: the offer comes back on the next visit; nothing else is lost.
+  writeStored(inLocal, OFFER_DISMISSED_KEY, '1')
 }
 
 /** Whether the old per-browser switch was on; removes it, so this answers true once. */
 export function takeLegacySetting(): boolean {
-  try {
-    const on = window.localStorage.getItem(LEGACY_KEY) === 'on'
-    window.localStorage.removeItem(LEGACY_KEY)
-    return on
-  } catch (err) {
-    console.warn('Reading the old notification setting failed', err)
-    return false
-  }
+  const on = readStored(inLocal, LEGACY_KEY) === 'on'
+  writeStored(inLocal, LEGACY_KEY, null)
+  return on
 }

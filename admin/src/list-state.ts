@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 
-export const PAGE_SIZE = 50
+const PAGE_SIZE = 50
 
 /** Case-insensitive: does any of `texts` contain `query`? An empty query matches everything. */
 export function matches(query: string, ...texts: Array<string | null | undefined>): boolean {
