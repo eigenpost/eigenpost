@@ -17,7 +17,10 @@ function binaryStringToBytes(binary: string): Uint8Array {
 /** RFC 2047 `=?charset?Q|B?...?=` encoded-word decoding, e.g. for Subject/From/filename. */
 export function decodeEncodedWords(input: string): string {
   const pattern = /=\?([^?]+)\?([QqBb])\?([^?]*)\?=/g
-  return input.replace(pattern, (_match, charset: string, enc: string, text: string) => {
+  // Whitespace between two adjacent encoded-words is not part of the text (RFC 2047 §6.2):
+  // a long subject split as `…mi?=\r\n =?…?Q?nutes…` reads "minutes".
+  const joined = input.replace(/(=\?[^?]+\?[QqBb]\?[^?]*\?=)\s+(?==\?[^?]+\?[QqBb]\?[^?]*\?=)/g, '$1')
+  return joined.replace(pattern, (_match, charset: string, enc: string, text: string) => {
     try {
       if (enc.toLowerCase() === 'b') {
         return decodeBytes(binaryStringToBytes(atob(text)), charset)
