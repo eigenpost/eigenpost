@@ -58,6 +58,7 @@ export async function setMessageFlags(
     messageActionUrl(accountId, folder, uid, 'flags', baseUrl),
     {
       method: 'PATCH',
+      repeatable: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(withUidValidity({ add, remove }, uidValidity)),
     },
@@ -270,6 +271,7 @@ export async function markAllRead(
     `${folderUrl(accountId, folder, baseUrl)}/mark-all-read`,
     {
       method: 'POST',
+      repeatable: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ uidValidity: snapshot.uidValidity, uidNext: snapshot.uidNext }),
     },
@@ -297,6 +299,7 @@ export async function setFlagsUids(
     `${folderUrl(accountId, folder, baseUrl)}/flags-uids`,
     {
       method: 'POST',
+      repeatable: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(change),
     },
@@ -438,6 +441,7 @@ export async function fetchPreviews(
     `${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}/folders/${encodeURIComponent(folder)}/previews`,
     {
       method: 'POST',
+      repeatable: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ uids }),
     },

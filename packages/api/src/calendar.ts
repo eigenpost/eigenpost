@@ -82,7 +82,7 @@ export async function updateCalendar(
 ): Promise<Calendar> {
   const response = await authorizedFetch(
     `${ownerUrl(owner, baseUrl)}/calendars/${encodeURIComponent(calendarId)}`,
-    { method: 'PATCH', headers: jsonHeaders, body: JSON.stringify(input) },
+    { method: 'PATCH', repeatable: true, headers: jsonHeaders, body: JSON.stringify(input) },
     baseUrl,
   )
   if (!response.ok) await throwApiError(response)
@@ -273,7 +273,7 @@ export async function updateCalendarLinkPassword(
 ): Promise<CalendarLink> {
   const response = await authorizedFetch(
     `${linksUrl(baseUrl)}/${encodeURIComponent(linkId)}`,
-    { method: 'PATCH', headers: jsonHeaders, body: JSON.stringify({ password }) },
+    { method: 'PATCH', repeatable: true, headers: jsonHeaders, body: JSON.stringify({ password }) },
     baseUrl,
   )
   if (!response.ok) await throwApiError(response)
@@ -317,7 +317,7 @@ export async function updateCalendarSubscription(
 ): Promise<CalendarSubscription> {
   const response = await authorizedFetch(
     `${subscriptionsUrl(baseUrl)}/${encodeURIComponent(subscriptionId)}`,
-    { method: 'PATCH', headers: jsonHeaders, body: JSON.stringify(input) },
+    { method: 'PATCH', repeatable: true, headers: jsonHeaders, body: JSON.stringify(input) },
     baseUrl,
   )
   if (!response.ok) await throwApiError(response)

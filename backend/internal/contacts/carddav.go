@@ -16,6 +16,8 @@ import (
 
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/carddav"
+
+	"github.com/eigenpost/webmail/backend/internal/repeat"
 )
 
 // ErrUnavailable reports a mail server whose address book couldn't be reached.
@@ -43,7 +45,7 @@ func NewCardDAVBookWithToken(ctx context.Context, url, username string, token fu
 }
 
 func newHTTPClient() statusClient {
-	return statusClient{&http.Client{Timeout: 20 * time.Second, CheckRedirect: sameServer}}
+	return statusClient{&http.Client{Transport: repeat.Reads(nil), Timeout: 20 * time.Second, CheckRedirect: sameServer}}
 }
 
 func openCardDAVBook(ctx context.Context, url, username string, httpClient webdav.HTTPClient) (*CardDAVBook, error) {

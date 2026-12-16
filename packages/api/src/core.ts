@@ -141,7 +141,7 @@ export function setSessionRefreshHandlers(handlers: SessionRefreshHandlers | nul
   sessionRefreshHandlers = handlers
 }
 
-function withAuthHeader(init: RequestInit): RequestInit {
+function withAuthHeader(init: ApiRequestInit): ApiRequestInit {
   if (currentAccessToken === null) {
     return init
   }
@@ -159,7 +159,7 @@ function withAuthHeader(init: RequestInit): RequestInit {
  * (folders/messages/sieve, accounts CRUD, 2FA management, admin) — attaches
  * `Authorization: Bearer <currentAccessToken>` (when present) and, on a `401`, gets a
  * fresh token through `refreshAccessToken` and retries the original request once. It
- * never loops or retries more than once per original call. `login`,
+ * never refreshes more than once per original call (passing failures are `send`'s). `login`,
  * `completeTwoFactorLogin`, `logout`, and `getSession` do not go through this helper:
  * they predate having a token (or manage the cookie itself) and stay on plain `fetch`
  * with `credentials: 'include'`.
@@ -187,7 +187,7 @@ function withAuthHeader(init: RequestInit): RequestInit {
  */
 export async function authorizedFetch(
   url: string,
-  init: RequestInit = {},
+  init: ApiRequestInit = {},
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<Response> {
   // Fetching ahead gives way to this; the stream never ends, so it can't count.
@@ -200,7 +200,7 @@ export async function authorizedFetch(
 }
 
 /** `authorizedFetch` for a request nobody is waiting on, which nothing gives way to. */
-export async function backgroundFetch(url: string, init: RequestInit, baseUrl: string): Promise<Response> {
+export async function backgroundFetch(url: string, init: ApiRequestInit, baseUrl: string): Promise<Response> {
   const response = await fetchWithRefresh(url, init, baseUrl)
   requestHooks.onAnswer?.()
   reportConnection(url, response)
@@ -234,7 +234,7 @@ function reportSetupRequired(response: Response): void {
     })
 }
 
-async function fetchWithRefresh(url: string, init: RequestInit, baseUrl: string): Promise<Response> {
+async function fetchWithRefresh(url: string, init: ApiRequestInit, baseUrl: string): Promise<Response> {
   const tokenUsed = currentAccessToken
   const response = await send(url, withAuthHeader(init))
   if (response.status !== 401) {
@@ -265,23 +265,83 @@ export function reportEigenpost(down: boolean): void {
   eigenpostReporter?.(down)
 }
 
+/** A request's options: `fetch`'s, and whether a change may be sent again. */
+export interface ApiRequestInit extends RequestInit {
+  /** Whether a passing failure sends the request again: by default reads (GET, HEAD) only. `true`
+   * marks a change the server takes twice as one; `false` leaves a read to its caller (an event
+   * stream reconnects itself). */
+  repeatable?: boolean
+}
+
+/** The waits before the second and the third try, before jitter. */
+const REPEAT_DELAYS_MS = [500, 2000]
+
+/** The longest `Retry-After` waited out; a longer one is the caller's to show. */
+const MAX_RETRY_AFTER_SECONDS = 10
+
 /**
- * `fetch` for every request in this module. A network failure while the browser is
- * online reports Eigenpost down; a response reports it up, except a 5xx that isn't
- * Eigenpost's JSON error (a proxy's error page says nothing of Eigenpost).
+ * How long to wait before sending a request again after `response` (`null`: no answer came), or
+ * `null` not to: only after a 502, 503 or 504, or a 429 or 503 saying when, and never while offline.
  */
-export async function send(url: string, init: RequestInit): Promise<Response> {
-  let response: Response
-  try {
-    response = await fetch(url, init)
-  } catch (err) {
-    if (err instanceof TypeError && navigator.onLine) reportEigenpost(true)
-    throw err
+function repeatWait(attempt: number, response: Response | null): number | null {
+  if (attempt >= REPEAT_DELAYS_MS.length || !navigator.onLine) return null
+  const status = response?.status
+  if (status !== undefined && status !== 429 && status !== 502 && status !== 503 && status !== 504) return null
+  const after = response !== null && (status === 429 || status === 503) ? retryAfterSeconds(response) : undefined
+  if (after !== undefined) return after <= MAX_RETRY_AFTER_SECONDS ? after * 1000 : null
+  // Limited without saying how long: asking again at once only adds to it.
+  if (status === 429) return null
+  return REPEAT_DELAYS_MS[attempt] * (0.75 + Math.random() * 0.5)
+}
+
+/** Waits `ms`, or less when the caller gives up, and then throws as `fetch` does. */
+async function pause(ms: number, signal: AbortSignal | null | undefined): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal?.addEventListener('abort', done, { once: true })
+  })
+  signal?.throwIfAborted()
+}
+
+/**
+ * `fetch` for every request in this module. A read, or a change marked `repeatable`, is sent up to
+ * twice more after a network failure or a passing error answer (`repeatWait`). A network failure
+ * while the browser is online reports Eigenpost down; a response reports it up, except a 5xx that
+ * isn't Eigenpost's JSON error (a proxy's error page says nothing of Eigenpost). Only the last try
+ * is reported.
+ */
+export async function send(url: string, { repeatable: marked, ...init }: ApiRequestInit): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase()
+  const repeatable = marked ?? (method === 'GET' || method === 'HEAD')
+  for (let attempt = 0; ; attempt++) {
+    let response: Response
+    try {
+      response = await fetch(url, init)
+    } catch (err) {
+      const wait = repeatable && err instanceof TypeError ? repeatWait(attempt, null) : null
+      if (wait === null) {
+        if (err instanceof TypeError && navigator.onLine) reportEigenpost(true)
+        throw err
+      }
+      await pause(wait, init.signal)
+      continue
+    }
+    const wait = repeatable ? repeatWait(attempt, response) : null
+    if (wait !== null) {
+      await response.body?.cancel()
+      await pause(wait, init.signal)
+      continue
+    }
+    if (response.status < 500 || (response.headers.get('Content-Type') ?? '').includes('application/json')) {
+      reportEigenpost(false)
+    }
+    return response
   }
-  if (response.status < 500 || (response.headers.get('Content-Type') ?? '').includes('application/json')) {
-    reportEigenpost(false)
-  }
-  return response
 }
 
 /**

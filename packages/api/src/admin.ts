@@ -69,12 +69,12 @@ import type {
   SystemAddress,
   SystemAddressKind,
 } from './types'
-import { DEFAULT_BASE_URL, authorizedFetch, throwApiError } from './core'
+import { DEFAULT_BASE_URL, authorizedFetch, throwApiError, type ApiRequestInit } from './core'
 import type { Invitation } from './auth'
 
 const ADMIN = '/api/v1/admin'
 
-async function call(path: string, init: RequestInit, baseUrl: string): Promise<Response> {
+async function call(path: string, init: ApiRequestInit, baseUrl: string): Promise<Response> {
   const response = await authorizedFetch(`${baseUrl}${ADMIN}${path}`, init, baseUrl)
   if (!response.ok) {
     await throwApiError(response)
@@ -120,13 +120,13 @@ export async function getDomainChecks(domain: string, baseUrl: string = DEFAULT_
 
 /** POST /api/v1/admin/domains/{domain}/checks: checks afresh and waits. */
 export async function recheckDomain(domain: string, baseUrl: string = DEFAULT_BASE_URL): Promise<DomainChecks> {
-  const response = await call(`/domains/${part(domain)}/checks`, { method: 'POST' }, baseUrl)
+  const response = await call(`/domains/${part(domain)}/checks`, { method: 'POST', repeatable: true }, baseUrl)
   return (await response.json()) as DomainChecks
 }
 
 /** PUT /api/v1/admin/domains/{domain}/catch-all: the mailbox for unknown addresses, or none. */
 export async function setCatchAll(domain: string, mailbox: string | null, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  await call(`/domains/${part(domain)}/catch-all`, json('PUT', { mailbox }), baseUrl)
+  await call(`/domains/${part(domain)}/catch-all`, { ...json('PUT', { mailbox }), repeatable: true }, baseUrl)
 }
 
 /** GET /api/v1/admin/domains/{domain}/second-factor: whether its mailboxes need a second factor. */
@@ -140,7 +140,7 @@ export async function getDomainSecondFactor(domain: string, baseUrl: string = DE
 
 /** PUT /api/v1/admin/domains/{domain}/second-factor: required also keeps mail apps to app passwords. */
 export async function setDomainSecondFactor(domain: string, required: boolean, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  await call(`/domains/${part(domain)}/second-factor`, json('PUT', { required }), baseUrl)
+  await call(`/domains/${part(domain)}/second-factor`, { ...json('PUT', { required }), repeatable: true }, baseUrl)
 }
 
 /** POST /api/v1/admin/domains/{domain}/disabled: turning off needs the domain typed as `confirm`. */
@@ -150,7 +150,7 @@ export async function setDomainDisabled(
   confirm?: string,
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<void> {
-  await call(`/domains/${part(domain)}/disabled`, json('POST', confirm === undefined ? { disabled } : { disabled, confirm }), baseUrl)
+  await call(`/domains/${part(domain)}/disabled`, { ...json('POST', confirm === undefined ? { disabled } : { disabled, confirm }), repeatable: true }, baseUrl)
 }
 
 /** GET /api/v1/admin/domains/{domain}/client-settings: what a mail app needs to connect. */
@@ -174,7 +174,7 @@ export async function getMailbox(address: string, baseUrl: string = DEFAULT_BASE
 
 /** PATCH /api/v1/admin/mailboxes/{address}: its storage and sending limits; answers the mailbox. */
 export async function patchMailbox(address: string, limits: MailboxLimits, baseUrl: string = DEFAULT_BASE_URL): Promise<AdminMailboxDetail> {
-  const response = await call(`/mailboxes/${part(address)}`, json('PATCH', limits), baseUrl)
+  const response = await call(`/mailboxes/${part(address)}`, { ...json('PATCH', limits), repeatable: true }, baseUrl)
   return (await response.json()) as AdminMailboxDetail
 }
 
@@ -228,7 +228,7 @@ export async function sendSetPasswordLink(address: string, sendTo: string, baseU
 
 /** PUT /api/v1/admin/mailboxes/{address}/system: `409 not_supported` off the Eigenpost build of mox. */
 export async function setMailboxSystem(address: string, system: boolean, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  await call(`/mailboxes/${part(address)}/system`, json('PUT', { system }), baseUrl)
+  await call(`/mailboxes/${part(address)}/system`, { ...json('PUT', { system }), repeatable: true }, baseUrl)
 }
 
 /** GET /api/v1/admin/mailboxes/{address}/send-keys: oldest first, without the keys themselves. */
@@ -275,7 +275,7 @@ export async function resetMailboxFactors(address: string, confirm: string, base
 
 /** POST /api/v1/admin/mailboxes/{address}/disabled. */
 export async function setMailboxDisabled(address: string, disabled: boolean, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  await call(`/mailboxes/${part(address)}/disabled`, json('POST', { disabled }), baseUrl)
+  await call(`/mailboxes/${part(address)}/disabled`, { ...json('POST', { disabled }), repeatable: true }, baseUrl)
 }
 
 /** DELETE /api/v1/admin/mailboxes/{address}: `confirm` must be the address, typed. */
@@ -308,7 +308,7 @@ export async function addAlias(alias: AdminAlias, baseUrl: string = DEFAULT_BASE
 
 /** PUT /api/v1/admin/aliases/{address}: its members and who may post. */
 export async function updateAlias(alias: AdminAlias, baseUrl: string = DEFAULT_BASE_URL): Promise<AdminAlias> {
-  const response = await call(`/aliases/${part(alias.address)}`, json('PUT', alias), baseUrl)
+  const response = await call(`/aliases/${part(alias.address)}`, { ...json('PUT', alias), repeatable: true }, baseUrl)
   return (await response.json()) as AdminAlias
 }
 
@@ -361,7 +361,7 @@ export async function updateBrand(
   files: AdminBrandFiles = {},
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<AdminBrand> {
-  const response = await call(`/brands/${part(id)}`, { method: 'PUT', body: brandForm(fields, files) }, baseUrl)
+  const response = await call(`/brands/${part(id)}`, { method: 'PUT', repeatable: true, body: brandForm(fields, files) }, baseUrl)
   return (await response.json()) as AdminBrand
 }
 
@@ -376,7 +376,7 @@ export async function setBrandAssignments(
   assignments: AdminBrandAssignments,
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<AdminBrand> {
-  const response = await call(`/brands/${part(id)}/assignments`, json('PUT', assignments), baseUrl)
+  const response = await call(`/brands/${part(id)}/assignments`, { ...json('PUT', assignments), repeatable: true }, baseUrl)
   return (await response.json()) as AdminBrand
 }
 
@@ -388,7 +388,7 @@ export async function listBrandMailKinds(id: string, baseUrl: string = DEFAULT_B
 
 /** POST /api/v1/admin/brands/{id}/mail/preview: one kind as its recipient reads it, in the brand as saved. */
 export async function previewBrandMail(id: string, request: BrandMailRequest, baseUrl: string = DEFAULT_BASE_URL): Promise<BrandMailPreview> {
-  const response = await call(`/brands/${part(id)}/mail/preview`, json('POST', request), baseUrl)
+  const response = await call(`/brands/${part(id)}/mail/preview`, { ...json('POST', request), repeatable: true }, baseUrl)
   return (await response.json()) as BrandMailPreview
 }
 
@@ -410,7 +410,7 @@ export async function testProvider(
   settings: ProviderSettings,
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<ProviderTestResult> {
-  const response = await call(`/providers/${part(provider)}/test`, json('POST', settings), baseUrl)
+  const response = await call(`/providers/${part(provider)}/test`, { ...json('POST', settings), repeatable: true }, baseUrl)
   return (await response.json()) as ProviderTestResult
 }
 
@@ -420,7 +420,7 @@ export async function putProvider(
   settings: ProviderSettings,
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<void> {
-  await call(`/providers/${part(provider)}`, json('PUT', settings), baseUrl)
+  await call(`/providers/${part(provider)}`, { ...json('PUT', settings), repeatable: true }, baseUrl)
 }
 
 /** DELETE /api/v1/admin/providers/{provider}: back to the operator file's settings, or off. */
@@ -572,7 +572,7 @@ export async function getReportAddresses(domain: string, baseUrl: string = DEFAU
 
 /** PUT /api/v1/admin/domains/{domain}/report-addresses: both `""` turns that kind off. */
 export async function setReportAddresses(domain: string, addresses: ReportAddresses, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  await call(`/domains/${part(domain)}/report-addresses`, json('PUT', addresses), baseUrl)
+  await call(`/domains/${part(domain)}/report-addresses`, { ...json('PUT', addresses), repeatable: true }, baseUrl)
 }
 
 /** GET /api/v1/admin/domains/{domain}/system-addresses. */
@@ -583,7 +583,7 @@ export async function listSystemAddresses(domain: string, baseUrl: string = DEFA
 
 /** PUT /api/v1/admin/domains/{domain}/system-addresses/{kind}: who postmaster or abuse reaches. */
 export async function setSystemAddress(domain: string, kind: SystemAddressKind, deliverTo: string[], baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  await call(`/domains/${part(domain)}/system-addresses/${kind}`, json('PUT', { deliverTo }), baseUrl)
+  await call(`/domains/${part(domain)}/system-addresses/${kind}`, { ...json('PUT', { deliverTo }), repeatable: true }, baseUrl)
 }
 
 /** POST /api/v1/admin/system-addresses: makes every domain's missing ones; the domains it couldn't. */
@@ -647,7 +647,7 @@ export async function listDnsZones(baseUrl: string = DEFAULT_BASE_URL): Promise<
 
 /** POST /api/v1/admin/dns/check: checks a provider's settings, as `PUT settings/dns` takes them, saving nothing. */
 export async function checkDns(body: DnsSettingUpdate, baseUrl: string = DEFAULT_BASE_URL): Promise<DnsCheck> {
-  const response = await call('/dns/check', json('POST', body), baseUrl)
+  const response = await call('/dns/check', { ...json('POST', body), repeatable: true }, baseUrl)
   return (await response.json()) as DnsCheck
 }
 
@@ -702,7 +702,7 @@ export async function listUsers(baseUrl: string = DEFAULT_BASE_URL): Promise<Adm
 
 /** PUT /api/v1/admin/users/{id}/administrator: `409 last_administrator` when it would leave none. */
 export async function setAdministrator(id: string, administrator: boolean, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  await call(`/users/${part(id)}/administrator`, json('PUT', { administrator }), baseUrl)
+  await call(`/users/${part(id)}/administrator`, { ...json('PUT', { administrator }), repeatable: true }, baseUrl)
 }
 
 /** POST /api/v1/admin/users/{id}/sign-out: ends every session of that person, this one too on oneself. */
@@ -749,7 +749,7 @@ export async function putSetting<K extends OperatorSettingKey>(
   value: OperatorSettingUpdates[K],
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<NonNullable<OperatorSettings[K]>> {
-  const response = await call(`/settings/${part(key)}`, json('PUT', value), baseUrl)
+  const response = await call(`/settings/${part(key)}`, { ...json('PUT', value), repeatable: true }, baseUrl)
   return (await response.json()) as NonNullable<OperatorSettings[K]>
 }
 
@@ -760,7 +760,7 @@ export async function resetSetting(key: OperatorSettingKey, baseUrl: string = DE
 
 /** POST /api/v1/admin/settings/mailServers/test: whether each server answers; `which` is the first that didn't. */
 export async function testMailServer(server: MailServer, baseUrl: string = DEFAULT_BASE_URL): Promise<MailServerTestResult> {
-  const response = await call('/settings/mailServers/test', json('POST', server), baseUrl)
+  const response = await call('/settings/mailServers/test', { ...json('POST', server), repeatable: true }, baseUrl)
   return (await response.json()) as MailServerTestResult
 }
 
@@ -781,13 +781,13 @@ export async function listSystemMailboxes(baseUrl: string = DEFAULT_BASE_URL): P
 /** POST /api/v1/admin/settings/mailServers/find: a domain's servers, found as setup finds them; `404 not_found`
  * when nothing is found, `422 mail_server_unreachable` with `which` when one doesn't answer. */
 export async function findMailServer(domain: string, baseUrl: string = DEFAULT_BASE_URL): Promise<MailServer> {
-  const response = await call('/settings/mailServers/find', json('POST', { domain }), baseUrl)
+  const response = await call('/settings/mailServers/find', { ...json('POST', { domain }), repeatable: true }, baseUrl)
   return (await response.json()) as MailServer
 }
 
 /** POST /api/v1/admin/settings/adminHosts/check: what each name resolves to, and whether that is this server. */
 export async function checkAdminHosts(hosts: readonly string[], baseUrl: string = DEFAULT_BASE_URL): Promise<AdminHostCheck[]> {
-  const response = await call('/settings/adminHosts/check', json('POST', { hosts }), baseUrl)
+  const response = await call('/settings/adminHosts/check', { ...json('POST', { hosts }), repeatable: true }, baseUrl)
   return (await response.json()) as AdminHostCheck[]
 }
 
@@ -829,7 +829,7 @@ export async function stopImport(id: string, baseUrl: string = DEFAULT_BASE_URL)
 
 /** POST /api/v1/admin/import/probe: which server the source is, without signing in; `422 source_unreachable`. */
 export async function probeImport(source: ServerEndpoint, baseUrl: string = DEFAULT_BASE_URL): Promise<ImportProbe> {
-  const response = await call('/import/probe', json('POST', { source }), baseUrl)
+  const response = await call('/import/probe', { ...json('POST', { source }), repeatable: true }, baseUrl)
   return (await response.json()) as ImportProbe
 }
 

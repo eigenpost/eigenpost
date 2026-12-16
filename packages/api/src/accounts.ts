@@ -116,6 +116,7 @@ export async function updateAccountCredentials(
     `${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}/credentials`,
     {
       method: 'PUT',
+      repeatable: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cfg),
     },
@@ -180,6 +181,7 @@ export async function putJunkSettings(
     `${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}/junk`,
     {
       method: 'PUT',
+      repeatable: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(settings),
     },

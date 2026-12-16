@@ -41,7 +41,7 @@ export async function saveAutoReply(
 ): Promise<AutoReply> {
   const response = await authorizedFetch(
     autoReplyUrl(accountId, baseUrl),
-    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) },
+    { method: 'PUT', repeatable: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) },
     baseUrl,
   )
   if (!response.ok) {
@@ -75,7 +75,7 @@ export async function putFilters(
 ): Promise<FiltersResponse> {
   const response = await authorizedFetch(
     filtersUrl(accountId, baseUrl),
-    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules }) },
+    { method: 'PUT', repeatable: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules }) },
     baseUrl,
   )
   if (!response.ok) {
@@ -89,7 +89,7 @@ export async function activateFilters(
   accountId: string,
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<FiltersResponse> {
-  const response = await authorizedFetch(`${filtersUrl(accountId, baseUrl)}/activate`, { method: 'POST' }, baseUrl)
+  const response = await authorizedFetch(`${filtersUrl(accountId, baseUrl)}/activate`, { method: 'POST', repeatable: true }, baseUrl)
   if (!response.ok) {
     await throwApiError(response)
   }
@@ -154,6 +154,7 @@ export async function putScript(
     `${sieveScriptsUrl(accountId, baseUrl)}/${encodeURIComponent(name)}`,
     {
       method: 'PUT',
+      repeatable: true,
       headers: { 'Content-Type': 'application/sieve' },
       body: content,
     },
@@ -197,7 +198,7 @@ export async function activateScript(
   const resolvedName = name ? name : DEACTIVATE_ALL_SCRIPT_NAME
   const response = await authorizedFetch(
     `${sieveScriptsUrl(accountId, baseUrl)}/${encodeURIComponent(resolvedName)}/activate`,
-    { method: 'POST' },
+    { method: 'POST', repeatable: true },
     baseUrl,
   )
   if (!response.ok) {
