@@ -15,6 +15,8 @@
   "compose.draft.notSaved": "Nicht gespeichert",
   "compose.attachments": "Anhänge",
   "compose.attachFiles": "Dateien anhängen",
+  "compose.dropToAttach": "Zum Anhängen ablegen",
+  "compose.fileTooLarge": "„{{name}}“ ist zu groß zum Senden",
   "compose.removeAttachment": "{{name}} entfernen",
   "compose.status.sent": "Gesendet",
   "compose.status.sentNoCopy": "Gesendet, aber nicht in Gesendet gespeichert",

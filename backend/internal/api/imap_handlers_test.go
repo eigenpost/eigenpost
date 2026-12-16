@@ -88,7 +88,7 @@ type fakeEngine struct {
 	UnsubscribeFolderFunc   func(folder string) error
 	CopyFunc                func(folder string, uid uint32, destFolder string) (imap.DestUID, error)
 	PermanentDeleteFunc     func(uid uint32) error
-	DeleteAllFunc           func(folder string, uidValidity, uidNext uint32) (imap.DeleteAllResult, error)
+	DeleteAllFunc           func(folder string, uidValidity, uidNext uint32, progress func(done, total uint32)) (imap.DeleteAllResult, error)
 	MoveUIDsFunc            func(folder string, uidValidity uint32, uids []imap.UIDRange, destFolder string) error
 	MarkAllReadFunc         func(folder string, uidValidity, uidNext uint32) (imap.MarkAllReadResult, error)
 	SetFlagsUIDsFunc        func(folder string, uidValidity uint32, uids []imap.UIDRange, add, remove []string) error
@@ -119,6 +119,8 @@ type fakeEngine struct {
 	// Known senders, for remote images.
 	RecentEnvelopesFunc func(folder string, limit int) ([]imap.EnvelopeAddresses, error)
 	FetchStructureFunc  func(folder string, uid, uidValidity uint32) (imap.MessageStructure, error)
+	// FetchAttachedStructureFunc answers structure?part=.
+	FetchAttachedStructureFunc func(folder string, uid uint32, partPath string) (imap.MessageStructure, error)
 
 	// Marking the original of a reply or forward.
 	PermanentFlagsFunc func(folder string) ([]string, error)
@@ -221,6 +223,17 @@ func (f *fakeEngine) FetchStructure(ctx context.Context, folder string, uid, uid
 	f.gotUID = uid
 	f.gotUIDValidity = uidValidity
 	return f.FetchStructureFunc(folder, uid, uidValidity)
+}
+
+func (f *fakeEngine) FetchAttachedStructure(ctx context.Context, folder string, uid, uidValidity uint32, partPath string) (imap.MessageStructure, error) {
+	f.gotFolder = folder
+	f.gotUID = uid
+	f.gotUIDValidity = uidValidity
+	f.gotPartPath = partPath
+	if f.FetchAttachedStructureFunc != nil {
+		return f.FetchAttachedStructureFunc(folder, uid, partPath)
+	}
+	panic("fakeEngine: FetchAttachedStructureFunc not set")
 }
 
 func (f *fakeEngine) Capabilities(ctx context.Context) (map[string]bool, error) {
@@ -350,11 +363,11 @@ func (f *fakeEngine) PermanentDelete(ctx context.Context, uid, uidValidity uint3
 	panic("fakeEngine: PermanentDeleteFunc not set")
 }
 
-func (f *fakeEngine) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32) (imap.DeleteAllResult, error) {
+func (f *fakeEngine) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32, progress func(done, total uint32)) (imap.DeleteAllResult, error) {
 	f.gotFolder = folder
 	f.gotUIDValidity = uidValidity
 	if f.DeleteAllFunc != nil {
-		return f.DeleteAllFunc(folder, uidValidity, uidNext)
+		return f.DeleteAllFunc(folder, uidValidity, uidNext, progress)
 	}
 	panic("fakeEngine: DeleteAllFunc not set")
 }

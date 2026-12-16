@@ -7,10 +7,11 @@
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { getSettings } from '@eigenpost/api'
-import type { AssistantsSetting, OperatorSettingKey, OperatorSettings, Setting } from '@eigenpost/api/types'
+import type { AssistantsSetting, OperatorSettingKey, OperatorSettings, Setting, VersionCheckSetting } from '@eigenpost/api/types'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { Switch } from '@eigenpost/ui/components/switch'
 import { AdminLoadError, Page, PageHeader } from '@/sections/admin-shared'
 import { MailServersCard } from '@/sections/settings-mail-servers'
 import { SaveBar, SaveButton, SettingCard } from '@/sections/settings-card'
@@ -107,12 +108,19 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
     )
   } else if (settings !== null) {
     cards = (
-      <AdminHostsCard
-        key={`adminHosts-${JSON.stringify(settings.adminHosts)}`}
-        setting={settings.adminHosts}
-        webmailUrl={settings.webmail.value.url}
-        onSaved={(next) => update('adminHosts', next)}
-      />
+      <>
+        <AdminHostsCard
+          key={`adminHosts-${JSON.stringify(settings.adminHosts)}`}
+          setting={settings.adminHosts}
+          webmailUrl={settings.webmail.value.url}
+          onSaved={(next) => update('adminHosts', next)}
+        />
+        <VersionCheckCard
+          key={`versionCheck-${JSON.stringify(settings.versionCheck)}`}
+          setting={settings.versionCheck}
+          onSaved={(next) => update('versionCheck', next)}
+        />
+      </>
     )
   }
 
@@ -200,6 +208,40 @@ function AssistantsCard({
           ]}
           onChoose={(next) => setValue({ enabled: next === 'anyone' })}
         />
+      </SettingCard>
+    </form>
+  )
+}
+
+/** Whether the server asks daily for a new Eigenpost version, so the Overview and a mail can say so. */
+function VersionCheckCard({
+  setting,
+  onSaved,
+}: {
+  setting: Setting<VersionCheckSetting>
+  onSaved: (setting: Setting<VersionCheckSetting>) => void
+}) {
+  const t = useT()
+  const id = useId()
+  const [value, setValue] = useState<VersionCheckSetting>(setting.value)
+  const title = t('admin.settings.versionCheck.title')
+  const { save, busy, error, field } = useSettingSave('versionCheck', title, onSaved)
+  const dirty = !same(value, setting.value)
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (dirty) void save(value)
+      }}
+    >
+      <LeaveGuard dirty={dirty && !busy} />
+      <SettingCard id={id} title={title} error={error} errorField={field} footer={<SaveButton busy={busy} dirty={dirty} />}>
+        <div className="flex items-center gap-3">
+          <Switch id={`${id}-enabled`} checked={value.enabled} disabled={busy} onCheckedChange={(enabled: boolean) => setValue({ enabled })} />
+          <Label htmlFor={`${id}-enabled`}>{t('admin.settings.versionCheck.label')}</Label>
+        </div>
       </SettingCard>
     </form>
   )

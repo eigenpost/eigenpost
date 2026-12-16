@@ -30,7 +30,7 @@ import { loadFailureCode } from '@/lib/load-failure'
 import { getLanguage, t as translate, useT } from '@/i18n'
 import { formatMessages } from '@/lib/format-count'
 import { formatCount } from '@eigenpost/i18n/format-number'
-import type { MessageSummary, ScheduledItem, SearchScope, SpecialFolders } from '@eigenpost/api/types'
+import type { MessagePart, MessageSummary, ScheduledItem, SearchScope, SpecialFolders } from '@eigenpost/api/types'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -39,6 +39,7 @@ import {
   BellOffIcon,
   ChevronRightIcon,
   CloudOffIcon,
+  Columns2Icon,
   ExternalLinkIcon,
   FlagIcon,
   FlagOffIcon,
@@ -84,7 +85,7 @@ import { ListSkeleton } from './list-skeleton'
 import { rowKey, type ConversationInfo, type ListRow } from './list-state'
 import { MessageRow, type RowSwipe } from './row'
 import { prefersLessMotion, useRowMotion, type RowMotion } from './row-motion'
-import type { MessageSelection, MoveKind, RowAction, RowMenuAction } from './types'
+import { PAGE_SIZE, type MessageSelection, type MoveKind, type RowAction, type RowMenuAction } from './types'
 
 export interface MessageListBodyProps {
   folder: string | null
@@ -94,6 +95,8 @@ export interface MessageListBodyProps {
   highlightKey?: string | null
   specialFolders?: SpecialFolders | null
   onSelectMessage: (message: MessageSummary, folder: string) => void
+  /** Rows offer "Open beside"; disabled with `unavailableReason` where tiles don't fit. */
+  openBeside?: { unavailableReason?: string }
 
   /** The folder's loaded rows, each with the folder it belongs to. */
   listRows: ListRow[]
@@ -160,6 +163,8 @@ export interface MessageListBodyProps {
   onToggleFlag: (message: MessageSummary, messageFolder: string, isSearchRow: boolean) => Promise<void>
   /** Mutes or unmutes a conversation row. */
   onToggleMute: (message: MessageSummary, rowFolder: string) => void
+  /** An attachment named on a row was clicked. */
+  onOpenAttachment?: (message: MessageSummary, rowFolder: string, isSearchRow: boolean, part: MessagePart) => void
   /** Why Mute can't be used in the folder shown (it holds no keywords); `undefined` when it can. */
   muteUnavailableReason?: string
   onMove: (
@@ -187,6 +192,7 @@ export function MessageListBody({
   highlightKey = null,
   specialFolders,
   onSelectMessage,
+  openBeside,
   listRows,
   refused,
   folderLabelOf = (name) => name,
@@ -216,6 +222,7 @@ export function MessageListBody({
   onToggleRead,
   onToggleFlag,
   onToggleMute,
+  onOpenAttachment,
   muteUnavailableReason,
   spamKind,
   onRowDragStart,
@@ -429,6 +436,14 @@ export function MessageListBody({
     if (key === undefined) return
     focusRow(key)
   })
+  // Each folder's place for the tab's visit: its first visible row, that row's offset and
+  // its index, kept as the list scrolls. At the top nothing is kept, so new mail above stays
+  // in view. Search results keep none.
+  const places = useRef(new Map<string, { key: string; top: number; index: number }>())
+  const placeSource = hasActiveSearch ? null : holding ? held.source : source
+  const placeSourceRef = useRef(placeSource)
+  // The place to go back to, once its row is shown.
+  const pendingPlace = useRef<{ key: string; top: number; index: number } | null>(null)
   useEffect(() => {
     if (!viewport) return
     // Only input from the user counts, not the list's own scrolling (anchoring). The
@@ -436,6 +451,7 @@ export function MessageListBody({
     const area = viewport
     const onUserScroll = () => {
       revealedKey.current = selectedKeyRef.current
+      pendingPlace.current = null
     }
     const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
     for (const name of events) area.addEventListener(name, onUserScroll, { passive: true })
@@ -443,6 +459,42 @@ export function MessageListBody({
       for (const name of events) area.removeEventListener(name, onUserScroll)
     }
   }, [viewport])
+  useEffect(() => {
+    if (!viewport) return
+    const onScroll = () => {
+      const kept = placeSourceRef.current
+      if (kept === null) return
+      if (viewport.scrollTop < 1) {
+        places.current.delete(kept)
+        return
+      }
+      const first = firstVisibleRow(viewport)
+      if (first !== null) places.current.set(kept, { ...first, index: visibleKeysRef.current.indexOf(first.key) })
+    }
+    viewport.addEventListener('scroll', onScroll, { passive: true })
+    return () => viewport.removeEventListener('scroll', onScroll)
+  }, [viewport])
+  // Back in a folder: its place, as soon as its row is shown. A row further down than the
+  // first page loads on page by page, but no further than where it stood plus a page (it
+  // may have gone since).
+  useLayoutEffect(() => {
+    if (placeSourceRef.current !== placeSource) {
+      placeSourceRef.current = placeSource
+      pendingPlace.current = placeSource === null ? null : (places.current.get(placeSource) ?? null)
+    }
+    const place = pendingPlace.current
+    if (place === null || !viewport) return
+    const row = findRow(viewport, place.key)
+    if (row) {
+      viewport.scrollTop += rowTop(viewport, row) - place.top
+      anchor.current = firstVisibleRow(viewport)
+      pendingPlace.current = null
+    } else if (!loading && !fromCache) {
+      // Otherwise its page may still be on the way.
+      if (offlineReason === undefined && hasMore && error === null && shownRows.length <= place.index + PAGE_SIZE) loadMore()
+      else pendingPlace.current = null
+    }
+  })
 
   /** Roving navigation and the row's own keys, scoped to whichever row's open-message
    * button has focus (`MessageRow`'s `onKeyDown`). ↑/↓/Home/End move focus only
@@ -542,6 +594,18 @@ export function MessageListBody({
         icon: <ExternalLinkIcon className="rtl:-scale-x-100" />,
         run: act('openWindow'),
       },
+      ...(openBeside === undefined
+        ? []
+        : [
+            {
+              id: 'openBeside' as const,
+              group: 0,
+              label: t('list.actions.openBeside'),
+              icon: <Columns2Icon className="rtl:-scale-x-100" />,
+              run: act('openBeside'),
+              unavailableReason: openBeside.unavailableReason,
+            },
+          ]),
       { id: 'reply', group: 1, label: t('list.actions.reply'), icon: <ReplyIcon className="rtl:-scale-x-100" />, run: act('reply') },
       { id: 'replyAll', group: 1, label: t('list.actions.replyAll'), icon: <ReplyAllIcon className="rtl:-scale-x-100" />, run: act('replyAll') },
       { id: 'forward', group: 1, label: t('list.actions.forward'), icon: <ForwardIcon className="rtl:-scale-x-100" />, run: act('forward') },
@@ -684,6 +748,7 @@ export function MessageListBody({
         onDragEnd={onRowDragEnd}
         schedule={scheduleOf?.(rowFolder, message.uid)}
         showsRecipients={listsRecipients(rowFolder)}
+        onOpenAttachment={onOpenAttachment && ((part) => onOpenAttachment(message, rowFolder, isSearchRow, part))}
         onSelectMessage={(selected, selectedFolder) => {
           // Opened from the list: the row is already where the user is looking.
           revealedKey.current = key
@@ -1023,6 +1088,7 @@ function skippedFilterNames(skipped: string[], t: ReturnType<typeof useT>): stri
     attachments: t('list.filters.attachments'),
     from: t('list.filters.from'),
     to: t('list.filters.to'),
+    with: t('list.filters.with'),
     since: t('list.filters.date'),
     until: t('list.filters.date'),
     larger: t('list.filters.size'),

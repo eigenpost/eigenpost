@@ -188,6 +188,32 @@ var preferenceVectors = []struct {
 	{name: "calendar hidden 201 characters", body: `{"calendarHidden:a1":["` + strings.Repeat("x", 201) + `"]}`, field: "calendarHidden:a1"},
 	{name: "calendar hidden null in the list", body: `{"calendarHidden:a1":["x",null]}`, field: "calendarHidden:a1"},
 
+	// Saved searches: each entry is a search the app could run.
+	{name: "saved searches with", body: `{"savedSearches:a1":[{"name":"Bob","scope":"all_folders","filters":{"with":"bob"}}]}`,
+		want: `{"savedSearches:a1":[{"name":"Bob","scope":"all_folders","filters":{"with":"bob"}}]}`},
+	{name: "saved searches folder and preset", body: `{"savedSearches:a1":[{"name":"New","q":"x","scope":"folder","folder":"INBOX","date":"last7"}]}`,
+		want: `{"savedSearches:a1":[{"name":"New","q":"x","scope":"folder","folder":"INBOX","date":"last7"}]}`},
+	{name: "saved searches canonical", body: `{"savedSearches:a1":[{"name":"U","scope":"all_folders","filters":{"unread":true,"flagged":false}}]}`,
+		want: `{"savedSearches:a1":[{"name":"U","scope":"all_folders","filters":{"unread":true}}]}`},
+	{name: "saved searches empty filters dropped", body: `{"savedSearches:a1":[{"name":"W","q":"x","scope":"all_folders","filters":{}}]}`,
+		want: `{"savedSearches:a1":[{"name":"W","q":"x","scope":"all_folders"}]}`},
+	{name: "saved searches none", body: `{"savedSearches:a1":[]}`, want: `{"savedSearches:a1":[]}`},
+	{name: "saved searches null removes", stored: `{"savedSearches:a1":[]}`, body: `{"savedSearches:a1":null}`, want: `{}`},
+	{name: "saved searches not a list", body: `{"savedSearches:a1":{}}`, field: "savedSearches:a1"},
+	{name: "saved searches 21", body: `{"savedSearches:a1":[` + strings.TrimSuffix(strings.Repeat(`{"name":"X","q":"x","scope":"all_folders"},`, 21), ",") + `]}`, field: "savedSearches:a1"},
+	{name: "saved searches blank name", body: `{"savedSearches:a1":[{"name":" ","q":"x","scope":"all_folders"}]}`, field: "savedSearches:a1"},
+	{name: "saved searches 61-character name", body: `{"savedSearches:a1":[{"name":"` + strings.Repeat("x", 61) + `","q":"x","scope":"all_folders"}]}`, field: "savedSearches:a1"},
+	{name: "saved searches nothing to search", body: `{"savedSearches:a1":[{"name":"X","scope":"all_folders"}]}`, field: "savedSearches:a1"},
+	{name: "saved searches folder missing", body: `{"savedSearches:a1":[{"name":"X","q":"x","scope":"folder"}]}`, field: "savedSearches:a1"},
+	{name: "saved searches folder with all folders", body: `{"savedSearches:a1":[{"name":"X","q":"x","scope":"all_folders","folder":"INBOX"}]}`, field: "savedSearches:a1"},
+	{name: "saved searches bad scope", body: `{"savedSearches:a1":[{"name":"X","q":"x","scope":"everywhere"}]}`, field: "savedSearches:a1"},
+	{name: "saved searches preset and days", body: `{"savedSearches:a1":[{"name":"X","scope":"all_folders","date":"last7","filters":{"since":"2026-01-01"}}]}`, field: "savedSearches:a1"},
+	{name: "saved searches bad preset", body: `{"savedSearches:a1":[{"name":"X","scope":"all_folders","date":"yesterday"}]}`, field: "savedSearches:a1"},
+	{name: "saved searches larger 0", body: `{"savedSearches:a1":[{"name":"X","q":"x","scope":"all_folders","filters":{"largerMb":0}}]}`, field: "savedSearches:a1"},
+	{name: "saved searches since after until", body: `{"savedSearches:a1":[{"name":"X","scope":"all_folders","filters":{"since":"2026-02-02","until":"2026-02-01"}}]}`, field: "savedSearches:a1"},
+	{name: "saved searches toggle as text", body: `{"savedSearches:a1":[{"name":"X","q":"x","scope":"all_folders","filters":{"unread":"yes"}}]}`, field: "savedSearches:a1"},
+	{name: "saved searches unknown key", body: `{"savedSearches:a1":[{"name":"X","q":"x","scope":"all_folders","color":"red"}]}`, field: "savedSearches:a1"},
+
 	// notifyStyle was replaced by notifySystem and notifyBanner: it is an
 	// unknown field now, kept as sent like any other, and null removes it.
 	{name: "old notify style kept as sent", body: `{"notifyStyle":"badge"}`, want: `{"notifyStyle":"badge"}`},

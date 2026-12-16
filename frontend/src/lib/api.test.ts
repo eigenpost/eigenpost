@@ -79,6 +79,27 @@ function jsonResponse(status: number, body: unknown): Response {
   })
 }
 
+/** A read and its two repeats all get `answer`. */
+function answerEveryTry(answer: () => Response | Error) {
+  for (let i = 0; i < 3; i++) {
+    const next = answer()
+    if (next instanceof Error) vi.mocked(fetch).mockRejectedValueOnce(next)
+    else vi.mocked(fetch).mockResolvedValueOnce(next)
+  }
+}
+
+/** Runs `call` with the waits before each repeat passing at once. */
+async function skippingWaits<T>(call: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers()
+  try {
+    const [[settled]] = await Promise.all([Promise.allSettled([call()]), vi.runAllTimersAsync()])
+    if (settled.status === 'rejected') throw settled.reason
+    return settled.value
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
 describe('api.ts', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
@@ -698,9 +719,9 @@ describe('api.ts', () => {
     })
 
     it('throws a distinguishable ApiError for imap_unavailable', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(502, { error: 'imap_unavailable', message: 'down' }))
+      answerEveryTry(() => jsonResponse(502, { error: 'imap_unavailable', message: 'down' }))
 
-      await expect(searchMessages('acct-1', { q: 'invoice' }, BASE_URL)).rejects.toMatchObject({
+      await expect(skippingWaits(() => searchMessages('acct-1', { q: 'invoice' }, BASE_URL))).rejects.toMatchObject({
         status: 502,
         code: 'imap_unavailable',
       })
@@ -1136,9 +1157,10 @@ describe('api.ts', () => {
         ['unsupported_extension', 404],
         ['sieve_not_configured', 404],
       ] as const)('maps %s (%d) to a typed ApiError', async (code, status) => {
-        vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(status, { error: code, message: `details for ${code}` }))
+        // Saving a script twice is one change, so a 502 is tried again.
+        answerEveryTry(() => jsonResponse(status, { error: code, message: `details for ${code}` }))
 
-        await expect(putScript('acct-1', 'my-filters', 'require [];', BASE_URL)).rejects.toMatchObject({
+        await expect(skippingWaits(() => putScript('acct-1', 'my-filters', 'require [];', BASE_URL))).rejects.toMatchObject({
           status,
           code,
         })
@@ -1976,11 +1998,10 @@ describe('api.ts', () => {
         const onExpired = vi.fn()
         setSessionRefreshHandlers({ onRefreshed: vi.fn(), onExpired })
 
-        vi.mocked(fetch)
-          .mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated', message: 'expired' }))
-          .mockResolvedValueOnce(jsonResponse(503, { error: 'internal', message: 'unavailable' }))
+        vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated', message: 'expired' }))
+        answerEveryTry(() => jsonResponse(503, { error: 'internal', message: 'unavailable' }))
 
-        await expect(listFolders('acct-1', BASE_URL)).rejects.toMatchObject({ status: 503 })
+        await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toMatchObject({ status: 503 })
         expect(onExpired).not.toHaveBeenCalled()
         expect(getAccessToken()).toBe('stale-token')
       })
@@ -1990,11 +2011,10 @@ describe('api.ts', () => {
         const onExpired = vi.fn()
         setSessionRefreshHandlers({ onRefreshed: vi.fn(), onExpired })
 
-        vi.mocked(fetch)
-          .mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated', message: 'expired' }))
-          .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated', message: 'expired' }))
+        answerEveryTry(() => new TypeError('Failed to fetch'))
 
-        await expect(listFolders('acct-1', BASE_URL)).rejects.toBeInstanceOf(TypeError)
+        await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toBeInstanceOf(TypeError)
         expect(onExpired).not.toHaveBeenCalled()
       })
 
@@ -2020,14 +2040,14 @@ describe('api.ts', () => {
         setAccessToken('stale-token')
         setSessionRefreshHandlers({ onRefreshed: vi.fn(), onExpired: vi.fn() })
 
+        vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated', message: 'expired' }))
+        answerEveryTry(() => jsonResponse(503, { error: 'internal', message: 'unavailable' }))
         vi.mocked(fetch)
-          .mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated', message: 'expired' }))
-          .mockResolvedValueOnce(jsonResponse(503, { error: 'internal', message: 'unavailable' }))
           .mockResolvedValueOnce(jsonResponse(401, { error: 'unauthenticated', message: 'expired' }))
           .mockResolvedValueOnce(jsonResponse(200, freshSession))
           .mockResolvedValueOnce(jsonResponse(200, { folders: [] }))
 
-        await expect(listFolders('acct-1', BASE_URL)).rejects.toMatchObject({ status: 503 })
+        await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toMatchObject({ status: 503 })
         await expect(listFolders('acct-1', BASE_URL)).resolves.toEqual({ folders: [] })
         expect(getAccessToken()).toBe('fresh-token')
       })
@@ -2049,9 +2069,9 @@ describe('api.ts', () => {
     const unavailable = () => jsonResponse(502, { error: 'imap_unavailable', message: 'down' })
 
     it('reports a 502 imap_unavailable on a mail route as unavailable for that account', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(unavailable())
+      answerEveryTry(unavailable)
 
-      await expect(listFolders('acct-1', BASE_URL)).rejects.toMatchObject({ status: 502, code: 'imap_unavailable' })
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toMatchObject({ status: 502, code: 'imap_unavailable' })
 
       await vi.waitFor(() => expect(reporter).toHaveBeenCalledWith({ accountId: 'acct-1', kind: 'unavailable' }))
       expect(reporter).toHaveBeenCalledTimes(1)
@@ -2092,8 +2112,8 @@ describe('api.ts', () => {
     ])('ignores %s, ok or imap_unavailable', async (_name, url) => {
       vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 200 }))
       await authorizedFetch(url, {}, BASE_URL)
-      vi.mocked(fetch).mockResolvedValueOnce(unavailable())
-      const response = await authorizedFetch(url, {}, BASE_URL)
+      answerEveryTry(unavailable)
+      const response = await skippingWaits(() => authorizedFetch(url, {}, BASE_URL))
       await response.json()
       await new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -2112,7 +2132,8 @@ describe('api.ts', () => {
     it('reports a 502 imap_unavailable on the events route as unavailable', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(unavailable())
 
-      await authorizedFetch(`${BASE_URL}/api/v1/accounts/acct-1/events?folder=INBOX`, {}, BASE_URL)
+      // The stream reconnects itself, so it asks once.
+      await authorizedFetch(`${BASE_URL}/api/v1/accounts/acct-1/events?folder=INBOX`, { repeatable: false }, BASE_URL)
 
       await vi.waitFor(() => expect(reporter).toHaveBeenCalledWith({ accountId: 'acct-1', kind: 'unavailable' }))
     })
@@ -2126,14 +2147,13 @@ describe('api.ts', () => {
     })
 
     it('ignores other 409s, other 502s and other errors', async () => {
-      vi.mocked(fetch)
-        .mockResolvedValueOnce(jsonResponse(409, { error: 'uid_validity_changed', message: 'x' }))
-        .mockResolvedValueOnce(jsonResponse(502, { error: 'internal_error', message: 'x' }))
-        .mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
-        .mockResolvedValueOnce(jsonResponse(404, { error: 'not_found', message: 'x' }))
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(409, { error: 'uid_validity_changed', message: 'x' }))
+      answerEveryTry(() => jsonResponse(502, { error: 'internal_error', message: 'x' }))
+      answerEveryTry(() => new Response('Bad Gateway', { status: 502 }))
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(404, { error: 'not_found', message: 'x' }))
 
       for (let i = 0; i < 4; i++) {
-        await expect(listFolders('acct-1', BASE_URL)).rejects.toBeInstanceOf(ApiError)
+        await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toBeInstanceOf(ApiError)
       }
       await new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -2141,9 +2161,9 @@ describe('api.ts', () => {
     })
 
     it('leaves the 502 body readable for the caller', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(unavailable())
+      answerEveryTry(unavailable)
 
-      const response = await authorizedFetch(`${BASE_URL}/api/v1/accounts/acct-1/folders`, {}, BASE_URL)
+      const response = await skippingWaits(() => authorizedFetch(`${BASE_URL}/api/v1/accounts/acct-1/folders`, {}, BASE_URL))
 
       await expect(response.json()).resolves.toEqual({ error: 'imap_unavailable', message: 'down' })
       await vi.waitFor(() => expect(reporter).toHaveBeenCalledWith({ accountId: 'acct-1', kind: 'unavailable' }))
@@ -2156,6 +2176,54 @@ describe('api.ts', () => {
       await listFolders('acct-1', BASE_URL)
 
       expect(reporter).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('repeats', () => {
+    const busy = () => jsonResponse(503, { error: 'unavailable', message: 'busy' })
+
+    it('sends a read again after a 503', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(busy()).mockResolvedValueOnce(jsonResponse(200, { folders: [] }))
+
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).resolves.toEqual({ folders: [] })
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('never sends a send again', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(busy())
+
+      await expect(skippingWaits(() => sendMessage('acct-1', { from: 'me@example.com', subject: 'Hi' }, BASE_URL))).rejects.toMatchObject({
+        status: 503,
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends a change marked repeatable again, at most twice', async () => {
+      answerEveryTry(busy)
+
+      await expect(skippingWaits(() => setMessageFlags('acct-1', 'INBOX', 4, ['\\Seen'], [], undefined, BASE_URL))).rejects.toMatchObject({
+        status: 503,
+      })
+      expect(fetch).toHaveBeenCalledTimes(3)
+    })
+
+    it('waits out a short Retry-After, not a long one', async () => {
+      const limited = (seconds: number) => new Response(null, { status: 429, headers: { 'Retry-After': String(seconds) } })
+      vi.mocked(fetch).mockResolvedValueOnce(limited(3)).mockResolvedValueOnce(jsonResponse(200, { folders: [] }))
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).resolves.toEqual({ folders: [] })
+
+      vi.mocked(fetch).mockResolvedValueOnce(limited(30))
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toMatchObject({ status: 429, retryAfterSeconds: 30 })
+      expect(fetch).toHaveBeenCalledTimes(3)
+    })
+
+    it('does not repeat while offline', async () => {
+      const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+      await expect(listFolders('acct-1', BASE_URL)).rejects.toBeInstanceOf(TypeError)
+      expect(fetch).toHaveBeenCalledTimes(1)
+      onLine.mockRestore()
     })
   })
 
@@ -2175,8 +2243,8 @@ describe('api.ts', () => {
     })
 
     it('reports Eigenpost down on a network failure while online, and up on any later response', async () => {
-      vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      await expect(listFolders('acct-1', BASE_URL)).rejects.toBeInstanceOf(TypeError)
+      answerEveryTry(() => new TypeError('Failed to fetch'))
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toBeInstanceOf(TypeError)
       expect(reporter).toHaveBeenLastCalledWith(true)
 
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(404, { error: 'not_found', message: 'no' }))
@@ -2198,20 +2266,18 @@ describe('api.ts', () => {
     })
 
     it('reports a network failure on the session endpoint too', async () => {
-      vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      await expect(getSession(BASE_URL)).rejects.toBeInstanceOf(TypeError)
+      answerEveryTry(() => new TypeError('Failed to fetch'))
+      await expect(skippingWaits(() => getSession(BASE_URL))).rejects.toBeInstanceOf(TypeError)
       expect(reporter).toHaveBeenLastCalledWith(true)
     })
 
     it('counts a JSON 5xx as Eigenpost answering, but not a proxy error page', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(
-        new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }),
-      )
-      await expect(listFolders('acct-1', BASE_URL)).rejects.toMatchObject({ status: 502 })
+      answerEveryTry(() => new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }))
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toMatchObject({ status: 502 })
       expect(reporter).not.toHaveBeenCalled()
 
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(502, { error: 'imap_unavailable', message: 'down' }))
-      await expect(listFolders('acct-1', BASE_URL)).rejects.toMatchObject({ status: 502 })
+      answerEveryTry(() => jsonResponse(502, { error: 'imap_unavailable', message: 'down' }))
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toMatchObject({ status: 502 })
       expect(reporter).toHaveBeenLastCalledWith(false)
     })
   })

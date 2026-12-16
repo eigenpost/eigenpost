@@ -31,6 +31,8 @@
   "compose.draft.notSaved": "未保存",
   "compose.attachments": "附件",
   "compose.attachFiles": "添加附件",
+  "compose.dropToAttach": "拖放以添加附件",
+  "compose.fileTooLarge": "“{{name}}”太大，无法发送",
   "compose.removeAttachment": "移除 {{name}}",
   "compose.status.sent": "已发送",
   "compose.status.sentAndArchived": "已发送并归档",

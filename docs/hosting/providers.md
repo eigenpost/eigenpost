@@ -37,24 +37,13 @@ For a test on your own machine, `http://localhost:8080/...` works with both prov
 assessment by an approved assessor before anyone outside your test users can sign in. This takes weeks and
 can cost money; plan for it before offering Google sign-in to the public. Internal apps and testing need
 neither.
+Until then, Google's sign-in page names the app by your webmail's domain, not its name, and warns that it
+isn't verified; people who aren't test users are blocked.
 
 ## Microsoft
 
-**The quick way.** One command registers the app, writes the secret to `config/microsoft-client-secret`, and
-adds the `providers` entry to `config/eigenpost.yaml`. It runs Microsoft's own CLI in a container, so nothing
-is installed on the server. You need `docker/register-microsoft.sh` from the release ([Install](install.md#1-get-the-files)).
-
-```sh
-eigenpost run --rm microsoft https://mail.example.com
-```
-
-Name every webmail address people use, space-separated. Add `--tenant organizations` for Microsoft 365 only,
-or `--tenant single` for your own organisation only; the default also lets in Outlook.com and Hotmail. It
-shows a code to enter at microsoft.com/devicelogin, with an account allowed to register apps. The secret lasts
-two years; run the command again before it ends. Then restart the backend, and skip to the notes on admin
-consent below.
-
-**By hand**, the same in the admin center:
+In the admin app, **Settings → Sign-in providers → Microsoft** walks through these steps, lists the redirect
+addresses to copy, and takes the client ID and secret at the end.
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com/), go to **App registrations → New
    registration**.
@@ -74,11 +63,19 @@ consent below.
 app themselves. Their administrator grants consent once, for everyone, from **Enterprise applications** in
 their own tenant, or with **Grant admin consent** if it's your tenant.
 
+**Unverified publisher.** Until Microsoft verifies the app's publisher (through Partner Center, with a domain
+you own set as the app's publisher domain), its consent page marks the app as unverified. Personal accounts can
+still agree; organisations that only allow apps from verified publishers need their administrator's consent.
+
 **Mailboxes with IMAP or SMTP turned off.** Microsoft 365 administrators can turn off IMAP, or SMTP AUTH,
 per mailbox or for the whole organisation. Eigenpost needs both; if either is off, sign-in works but mail
 doesn't, and Eigenpost says what the organisation turned off.
 
 ## Configure Eigenpost
+
+In the admin app, **Settings → Sign-in providers**: paste the client ID and secret (and Microsoft's tenant),
+**Test**, then **Save**. It takes effect at once, with no restart. On an install without the admin app, use the
+operator file instead:
 
 Put each secret in its own file that only the backend can read, and name it in `config/eigenpost.yaml`:
 

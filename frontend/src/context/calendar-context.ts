@@ -72,6 +72,9 @@ export interface CalendarValue {
   sourceRemoved: (sourceId: string) => void
   /** Grows after every change, so event lists and reminders load again. */
   version: number
+  /** Each source's events by `sourceId|from|to`, kept across views and account switches so a view
+   * opened again shows them at once while they load again. */
+  eventCache: Map<string, SourceEvent[]>
   /** Says an event was created, changed or deleted. */
   eventsChanged: () => void
   openEditor: (request: EditorRequest) => void

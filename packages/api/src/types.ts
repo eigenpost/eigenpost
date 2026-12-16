@@ -76,6 +76,9 @@ export interface MessageSummary {
    * server-side from BODYSTRUCTURE alongside the rest of this summary, never a
    * second request. Drives the row list's attachment indicator. */
   hasAttachments: boolean
+  /** The first few (at most 10) attachment-role parts, as the structure lists them, from the
+   * same BODYSTRUCTURE; absent when none. Fetch one with `fetchMessagePart`. */
+  attachments?: MessagePart[]
   /** Set when the list was requested with `deferPreviews`: `snippet` is empty because
    * it has not been fetched yet (fill it in with `fetchPreviews`), not because the
    * message has no text. Absent otherwise. */
@@ -118,6 +121,8 @@ export interface SearchFilters {
   from?: string
   /** To or Cc text, 1–200 characters. */
   to?: string
+  /** From, To or Cc text, 1–200 characters. */
+  with?: string
   /** `YYYY-MM-DD`, inclusive. */
   since?: string
   /** `YYYY-MM-DD`, inclusive. */
@@ -220,13 +225,21 @@ export interface BulkActionResultItem {
   destFolder?: string
 }
 
-/** Mirrors `POST .../folders/{folder}/delete-all`'s `200 OK`. */
+/** Mirrors `POST .../folders/{folder}/delete-all`'s `200 OK`: the run ended. */
 export interface DeleteAllResponse {
+  running?: false
   count: number
   result: 'moved' | 'deleted'
   /** Where a move put the messages, as `[first, last]` UID ranges; absent when the server
    * reported no COPYUID. What Undo moves back. */
   moved?: MovedUids
+}
+
+/** A Delete all still running on the server: `done` of `total` messages so far. */
+export interface DeleteAllProgress {
+  running: true
+  done: number
+  total: number
 }
 
 /** Mirrors `POST .../folders/{folder}/mark-all-read`'s `200 OK`. */
@@ -287,6 +300,7 @@ export type ApiErrorCode =
   | 'unsupported_extension'
   | 'conflict'
   | 'uid_validity_changed'
+  | 'delete_all_running'
   | 'protected_folder'
   | 'reauth_required'
   | 'batch_too_large'
@@ -1461,7 +1475,7 @@ export interface DkimKey {
   removeAt: string | null
 }
 
-export type AttentionKind = 'domain_not_ready' | 'domain_unchecked' | 'queue_failing' | 'blocklisted' | 'sign_in_failures'
+export type AttentionKind = 'domain_not_ready' | 'domain_unchecked' | 'queue_failing' | 'blocklisted' | 'sign_in_failures' | 'new_version'
 
 /**
  * Something on the server needing a look. `target` and `count` are `null` when not applicable;
@@ -1471,6 +1485,8 @@ export interface AttentionItem {
   kind: AttentionKind
   target: string | null
   count: number | null
+  /** The release page, only for `new_version` (whose `target` is the version). */
+  url?: string
 }
 
 /** `GET /api/v1/admin/overview`. */
@@ -1733,6 +1749,11 @@ export interface AssistantsSetting {
   enabled: boolean
 }
 
+/** Whether the server checks for new Eigenpost versions; on until an administrator turns it off. */
+export interface VersionCheckSetting {
+  enabled: boolean
+}
+
 export type ServerSecurity = 'tls' | 'starttls' | 'none'
 
 /** One server's address, as setup and the settings take it. */
@@ -1986,6 +2007,7 @@ export interface OperatorSettings {
   externalAccounts: Setting<ExternalAccountsSetting>
   access: Setting<AccessSetting>
   humanCheck: Setting<HumanCheckSetting>
+  versionCheck: Setting<VersionCheckSetting>
   /** Answered only with a bundled server. */
   dns?: Setting<DnsSetting>
 }
@@ -2002,6 +2024,7 @@ export interface OperatorSettingUpdates {
   externalAccounts: ExternalAccountsUpdate
   access: AccessSetting
   humanCheck: HumanCheckUpdate
+  versionCheck: VersionCheckSetting
   dns: DnsSettingUpdate
 }
 

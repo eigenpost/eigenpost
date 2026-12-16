@@ -33,6 +33,11 @@ vi.mock('@eigenpost/session/use-session', async () => ({ useSession: (await impo
 vi.mock('@/hooks/use-accounts', () => ({ useAccounts: vi.fn() }))
 vi.mock('@/hooks/use-folders', () => ({ useFolders: vi.fn() }))
 vi.mock('@/hooks/use-live-folder', () => ({ useLiveFolder: vi.fn() }))
+// The new-mail stream opens whenever someone is signed in; these tests aren't about it.
+vi.mock('@/lib/notification-stream', async (original) => ({
+  ...(await original<typeof import('@/lib/notification-stream')>()),
+  connectNotificationStream: () => () => {},
+}))
 vi.mock('@/hooks/use-send-message', () => ({ useSendMessage: vi.fn() }))
 vi.mock('@/hooks/use-signatures', () => ({ useSignatures: () => ({ data: [], error: null, refetch: () => {} }) }))
 // The client itself, so the shared sign-in screen's requests are stubbed too.
@@ -102,11 +107,11 @@ describe('App connection banner', () => {
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   const unavailable = () => json(502, { error: 'imap_unavailable', message: 'down' })
-  /** Runs one request through the real `authorizedFetch` with `response` as the answer. */
+  /** Runs one request through the real `authorizedFetch` with `response` as the answer, sent once. */
   async function request(url: string, response: Response) {
     vi.mocked(fetch).mockResolvedValueOnce(response)
     await act(async () => {
-      await authorizedFetch(url, {}, 'http://localhost:8080')
+      await authorizedFetch(url, { repeatable: false }, 'http://localhost:8080')
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
   }
@@ -569,7 +574,7 @@ describe('App account switch', () => {
           new Response(JSON.stringify({ error: 'imap_unavailable', message: 'down' }), { status: 502 }),
         )
         await act(async () => {
-          await authorizedFetch(`http://localhost:8080/api/v1/accounts/${accountId}/folders`, {}, 'http://localhost:8080')
+          await authorizedFetch(`http://localhost:8080/api/v1/accounts/${accountId}/folders`, { repeatable: false }, 'http://localhost:8080')
           await new Promise((resolve) => setTimeout(resolve, 0))
         })
       }

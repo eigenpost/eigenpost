@@ -28,6 +28,7 @@ function settings(rest: Partial<OperatorSettings> = {}): OperatorSettings {
     externalAccounts: externalAccounts(),
     access: access(),
     humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
+    versionCheck: { value: { enabled: true }, source: 'default', fileSet: false },
     ...rest,
   }
 }

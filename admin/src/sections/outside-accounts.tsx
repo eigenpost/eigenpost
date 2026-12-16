@@ -10,7 +10,7 @@
  */
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRightIcon, ExternalLinkIcon } from 'lucide-react'
-import { CopyButton, Disclosure, Facts, Segmented, StatusBadge } from '@/sections/admin-shared'
+import { CopyButton, Disclosure, Facts, StatusBadge } from '@/sections/admin-shared'
 import { Wizard, WizardActions, WizardDialog, type WizardMarks } from '@/wizard'
 import {
   AlertDialog,
@@ -97,7 +97,7 @@ function Say({ text }: { text: string }) {
   )
 }
 
-/** Values to copy, one per row: scopes, permissions, a command. */
+/** Values to copy, one per row: scopes, permissions, redirect addresses. */
 function CopyList({ label, values, copyLabel }: { label: string; values: readonly string[]; copyLabel: (value: string) => string }) {
   return (
     <ul aria-label={label} className="flex flex-col gap-1">
@@ -126,21 +126,13 @@ function Choices({ items }: { items: readonly string[] }) {
   )
 }
 
-const GOOGLE_SCOPES = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://mail.google.com/']
+const GOOGLE_SCOPES = [
+  'openid',
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://mail.google.com/',
+  'https://www.googleapis.com/auth/calendar',
+]
 const MICROSOFT_PERMISSIONS = ['openid', 'email', 'offline_access', 'IMAP.AccessAsUser.All', 'SMTP.Send']
-
-/** The webmail addresses the redirect addresses are on, for the one-command registration. */
-function webmailOrigins(uris: readonly string[]): string[] {
-  const origins = new Set<string>()
-  for (const uri of uris) {
-    try {
-      origins.add(new URL(uri).origin)
-    } catch (err) {
-      console.warn('Not a redirect address', uri, err)
-    }
-  }
-  return [...origins]
-}
 
 /** The note for the IT administrator, ready to copy. */
 function AdminNote({ text }: { text: string }) {
@@ -197,9 +189,6 @@ function shownRedirects(uris: string[]): string[] {
   return outside.length > 0 ? outside : uris
 }
 
-/** How a Microsoft app gets registered: the one command, or by hand in the admin center. */
-type RegisterMode = 'command' | 'hand'
-
 interface GuideStep {
   id: string
   title: TranslationKey
@@ -216,13 +205,11 @@ interface GuideStep {
  */
 export function ProviderCard({
   settings,
-  reloading,
   onChanged,
   reasonId,
   openOnArrival = false,
 }: {
   settings: AdminProvider
-  reloading: boolean
   onChanged: () => void
   reasonId: string
   /** Reached through a "Set up now" elsewhere: a provider not set up opens its set-up at once. */
@@ -251,10 +238,7 @@ export function ProviderCard({
   const [tested, setTested] = useState(false)
   // The last Test or Save found a problem: Save then says to fix it, not just to test.
   const [failed, setFailed] = useState(false)
-  // Check was pressed on the one-command path's last step: its result shows once the list reloads.
-  const [checked, setChecked] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
-  const [mode, setMode] = useState<RegisterMode>('hand')
   const [marks, setMarks] = useState<WizardMarks>({})
   // The wizard's step; it stays while the dialog closes, so the dialog doesn't empty as it goes.
   const [stepId, setStepId] = useState<string>('start')
@@ -389,8 +373,6 @@ export function ProviderCard({
   )
   const say = (key: TranslationKey) => <Say text={t(key)} />
   const copyValue = (value: string) => t('admin.providers.copyValue', { value })
-  const origins = webmailOrigins(shownRedirects(settings.redirectUris))
-  const command = `eigenpost run --rm microsoft ${origins.length > 0 ? origins.join(' ') : 'https://mail.example.com'}`
 
   const already = (
     <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => jumpToSave()}>
@@ -399,24 +381,8 @@ export function ProviderCard({
     </Button>
   )
 
-  // What the list says after Check on the one-command path, once it has reloaded.
-  let checkResult: ReactNode = null
-  if (checked && reloading) {
-    checkResult = (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('admin.providers.checking')}
-      </p>
-    )
-  } else if (checked && settings.configured) {
-    checkResult = (
-      <Notice tone="success">{t('admin.providers.isSetUp')}</Notice>
-    )
-  } else if (checked) {
-    checkResult = <Notice tone="warning">{t('admin.providers.notSetUpYet')}</Notice>
-  }
-
-  /** The steps before pasting, for Microsoft's way of registering `how`; Google has one way. */
-  function guideFor(how: RegisterMode): GuideStep[] {
+  /** The steps before pasting. */
+  function guideFor(): GuideStep[] {
     if (!microsoft) {
       return [
         { id: 'start', title: 'admin.providers.g.project.title', body: <>{say('admin.providers.g.project.body')}{consoleLink}{already}</> },
@@ -449,53 +415,8 @@ export function ProviderCard({
         { id: 'client', title: 'admin.providers.g.client.title', body: <>{say('admin.providers.g.client.body')}{redirects}{consoleLink}</> },
       ]
     }
-    const start: GuideStep = {
-      id: 'start',
-      title: 'admin.providers.ms.how.title',
-      body: (
-        <>
-          <Segmented
-            label={t('admin.providers.ms.how.title')}
-            value={mode}
-            options={[
-              { value: 'command', label: t('admin.providers.ms.how.command') },
-              { value: 'hand', label: t('admin.providers.ms.how.hand') },
-            ]}
-            onChange={setMode}
-          />
-          <Choices items={[t('admin.providers.ms.how.commandNeeds'), t('admin.providers.ms.how.handNeeds')]} />
-          {already}
-        </>
-      ),
-    }
-    if (how === 'command') {
-      return [
-        start,
-        {
-          id: 'command',
-          title: 'admin.providers.ms.quick.title',
-          body: (
-            <>
-              {say('admin.providers.ms.quick.body')}
-              <CopyList label={t('admin.providers.ms.quick.title')} values={[command]} copyLabel={() => t('admin.providers.copyCommand')} />
-            </>
-          ),
-        },
-        {
-          id: 'restart',
-          title: 'admin.providers.ms.restart.title',
-          body: (
-            <>
-              {say('admin.providers.ms.restart.body')}
-              {checkResult}
-            </>
-          ),
-        },
-      ]
-    }
     return [
-      start,
-      { id: 'register', title: 'admin.providers.ms.register.title', body: <>{say('admin.providers.ms.register.body')}{consoleLink}</> },
+      { id: 'start', title: 'admin.providers.ms.register.title', body: <>{say('admin.providers.ms.register.body')}{consoleLink}{already}</> },
       {
         id: 'accounts',
         title: 'admin.providers.ms.accounts.title',
@@ -524,10 +445,8 @@ export function ProviderCard({
     ]
   }
 
-  // The one command writes the settings to the server file itself, so that path has no paste step.
-  const pastes = !(microsoft && mode === 'command')
-  const guide = guideFor(mode)
-  const approvalNote = pastes ? note : storedNote
+  const guide = guideFor()
+  const approvalNote = note
 
   // A failed Test or Save, in plain words: the field it names is marked too.
   let problemText: string | null = formError
@@ -694,7 +613,7 @@ export function ProviderCard({
 
   const steps: GuideStep[] = [
     ...guide,
-    ...(pastes ? [pasteStep] : []),
+    pasteStep,
     {
       id: 'approval',
       title: 'admin.providers.step.approval',
@@ -702,6 +621,7 @@ export function ProviderCard({
       body: (
         <>
           {say(microsoft ? 'admin.providers.approval.microsoft' : 'admin.providers.approval.google')}
+          {say(microsoft ? 'admin.providers.approval.msUnverified' : 'admin.providers.approval.gUnverified')}
           {approvalNote === null ? (
             <p className="text-sm text-muted-foreground">{t('admin.providers.noteNeedsId')}</p>
           ) : (
@@ -727,11 +647,9 @@ export function ProviderCard({
 
   /**
    * Straight to pasting what is already there; the steps jumped over are marked skipped, not done.
-   * Pasting is on the by-hand path, so Microsoft switches to it.
    */
   function jumpToSave() {
-    const before = guideFor('hand')
-    setMode('hand')
+    const before = guideFor()
     setMarks((previous) => {
       const next = { ...previous }
       for (const item of before) if (next[item.id] === undefined) next[item.id] = 'skipped'
@@ -754,11 +672,8 @@ export function ProviderCard({
     setFormError(null)
     setTested(false)
     setFailed(false)
-    setChecked(false)
     setMarks({})
     setMoved(false)
-    // Changing opens at the paste step, which only the by-hand path has.
-    if (at === 'save') setMode('hand')
     setStepId(at)
     setChanging(settings.configured)
     setDialogOpen(true)
@@ -805,19 +720,6 @@ export function ProviderCard({
           </Button>
         </UnavailableIf>
       </>
-    )
-  } else if (step?.id === 'restart' && !(checked && !reloading && settings.configured)) {
-    forward = (
-      <Button
-        type="button"
-        disabled={checked && reloading}
-        onClick={() => {
-          setChecked(true)
-          onChanged()
-        }}
-      >
-        {t('admin.providers.check')}
-      </Button>
     )
   } else if (step?.id === 'approval') {
     forward = (

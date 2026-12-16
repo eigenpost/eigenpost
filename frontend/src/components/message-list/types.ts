@@ -14,6 +14,9 @@ export interface MessageListProps {
   /** Reply, Reply all or Forward from a row's menu: the row has just been opened, and
    * compose starts once its message has loaded. */
   onComposeFrom?: (row: ListRow, mode: ComposeMode) => void
+  /** Opens a row as a tile beside the open message (Ctrl/Cmd or middle click, the row's
+   * menu); `unavailableReason` where tiles don't fit. Without it the row offers none. */
+  openBeside?: { run: (row: ListRow) => void; unavailableReason?: string }
   /** The row a held J/K has reached: drawn as the open row and kept in
    * view until it opens. */
   highlightKey?: string | null
@@ -206,6 +209,7 @@ export type RowAction =
   | 'toggleMute'
   | 'restore'
   | 'openWindow'
+  | 'openBeside'
   | ComposeMode
 
 /** Reply, Reply all or Forward started from a row: the message opens, then compose. */
@@ -213,7 +217,7 @@ export type ComposeMode = 'reply' | 'replyAll' | 'forward'
 
 /** One thing a row's right-click menu or hover buttons can do. */
 export interface RowMenuAction {
-  id: 'openWindow' | 'reply' | 'replyAll' | 'forward' | 'read' | 'flag' | 'mute' | 'move' | 'archive' | 'restore' | 'spam' | 'filterLike' | 'select' | 'delete'
+  id: 'openWindow' | 'openBeside' | 'reply' | 'replyAll' | 'forward' | 'read' | 'flag' | 'mute' | 'move' | 'archive' | 'restore' | 'spam' | 'filterLike' | 'select' | 'delete'
   label: string
   /** Items with the same group sit together; a separator falls between groups. */
   group: number

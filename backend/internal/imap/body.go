@@ -110,9 +110,9 @@ func (s *Session) selectForBody(ctx context.Context, folder string, uidValidity 
 }
 
 // lookupPart fetches uid's BODYSTRUCTURE and returns its part at
-// partPath, classified as the structure route lists it. A missing UID, or
-// a path that isn't one of the listed (non-container) parts, is
-// ErrNotFound.
+// partPath, classified as the structure route lists it (inside an attached
+// message, as its structure lists it). A missing UID, or a path that isn't
+// one of the listed (non-container) parts, is ErrNotFound.
 func (s *Session) lookupPart(ctx context.Context, folder string, uid uint32, partPath string) (classifiedPart, error) {
 	var set imap.UIDSet
 	set.AddNum(imap.UID(uid))
@@ -141,11 +141,8 @@ func (s *Session) lookupPart(ctx context.Context, folder string, uid uint32, par
 		if uint32(b.UID) != uid {
 			continue
 		}
-		parts, _, _ := classifyParts(b.BodyStructure)
-		for _, p := range parts {
-			if p.path == partPath {
-				return p, nil
-			}
+		if p, ok := findPart(b.BodyStructure, "", partPath); ok {
+			return p, nil
 		}
 		return classifiedPart{}, fmt.Errorf("imap: fetch body part: %w", &ErrNotFound{Folder: folder, UID: uid, Part: partPath})
 	}

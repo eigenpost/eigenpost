@@ -65,6 +65,7 @@ function renderCard(received: Invitation, account: CalendarSource = READY, prefe
     subscriptionSaved: vi.fn(),
     sourceRemoved: vi.fn(),
     version: 0,
+    eventCache: new Map(),
     eventsChanged: vi.fn(),
     openEditor: vi.fn(),
   }
@@ -73,7 +74,7 @@ function renderCard(received: Invitation, account: CalendarSource = READY, prefe
     setPreference: vi.fn(),
     resetLayout: vi.fn(),
     setFolderOrder: vi.fn(),
-    setNotifyFolders: vi.fn(),
+    setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
   }
   const notify = vi.fn(() => () => {})
   render(

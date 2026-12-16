@@ -354,6 +354,7 @@ export function resetPassword(
 export async function checkSetPasswordLink(token: string, baseUrl: string = DEFAULT_BASE_URL): Promise<string> {
   const response = await send(`${baseUrl}/api/v1/auth/set-password/check`, {
     method: 'POST',
+    repeatable: true,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token }),
   })

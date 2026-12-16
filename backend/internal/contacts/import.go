@@ -15,6 +15,8 @@ import (
 	"github.com/emersion/go-webdav/carddav"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/eigenpost/webmail/backend/internal/repeat"
 )
 
 // Imported is one card read from another server, with the id it is kept under.
@@ -27,7 +29,7 @@ type Imported struct {
 // (http.DefaultTransport when nil), at most max of them (ErrTooMany beyond). Cards without an
 // address are left out, as the address book shows none.
 func ReadAllCardDAV(ctx context.Context, url, username, password string, max int, transport http.RoundTripper) ([]Imported, error) {
-	httpClient := webdav.HTTPClientWithBasicAuth(&http.Client{Transport: transport, Timeout: time.Minute, CheckRedirect: sameServer}, username, password)
+	httpClient := webdav.HTTPClientWithBasicAuth(&http.Client{Transport: repeat.Reads(transport), Timeout: time.Minute, CheckRedirect: sameServer}, username, password)
 	client, err := carddav.NewClient(httpClient, url)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)

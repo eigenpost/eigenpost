@@ -7,7 +7,9 @@ it. The REST API the backend and frontend share is described in [api/](api/READM
 
 The list (`frontend/src/components/message-list/`) runs on one reducer (`list-state.ts`) and loads more
 through an IntersectionObserver as it scrolls. Keep state changes going through the reducer; don't write
-back a list read before an `await`.
+back a list read before an `await`. Each folder keeps its place (first visible row) and, on desktop, its open
+message for the tab's visit, in component memory: coming back scrolls there, loading on as needed
+(`list.tsx`), and reopens the message (`mailbox-view.tsx`).
 
 **Don't use `useEffectEvent` in a `forwardRef` component.** In React 19.2.8 its function is only refreshed
 for plain function components, so inside `forwardRef` it keeps the first render's props forever (this once
@@ -89,7 +91,12 @@ the sanitizer turns a width of 320 px or more on a box into its `max-width`, and
 the frame is scaled down with CSS `zoom` as a last resort.
 
 Attachments open in a tab only for safe types; HTML, SVG and anything unknown are downloaded, never shown
-under Eigenpost's origin. Text parts decode through `decodePartText` (`lib/mime.ts`), never a bare
+under Eigenpost's origin (`lib/attachment-actions.ts`, shared with the list row's attachment names, which
+come from the list's own BODYSTRUCTURE, never an extra request). "Download all" is a zip the backend
+writes part by part straight from IMAP (`internal/api/attachments_zip.go`). An attached `.eml` opens in
+place of its message (`MessageItem`), read-only, through `structure?part=`: IMAP numbers an attached
+message's parts inside the outer one (`2.1`), so `parts/{path}` serves them unchanged; its structure isn't
+cached, its parts are. Text parts decode through `decodePartText` (`lib/mime.ts`), never a bare
 `TextDecoder` label: browsers read `iso-8859-1` as windows-1252.
 
 ## Reply and forward
@@ -170,6 +177,11 @@ formatted message is HTML plus a text part from `lib/html-to-text.ts`; Settings 
 sends it as `blockquote.eigenpost-quote type=cite`; its `cid:` pictures and any `data:` picture in the body go
 out as inline parts (`contentId`, `multipart/related`).
 
+Files dropped anywhere on a compose tile or pasted attach (`addFiles`, which refuses one whose base64 can't
+fit the server's 35 MiB message); a PNG, JPEG or GIF pasted into the formatted body goes inline instead
+(`handlePaste` in the editor, which runs before the tile's paste handler). A paste with text beside its
+pictures is a text paste: Office apps add a picture of what was copied.
+
 Drafts autosave (`hooks/use-draft-autosave.ts`: 3 s debounce, 30 s cap, one save in flight, a 409 saves as
 new) and reopen from Drafts through `lib/draft-loader.ts`; kept attachments travel by part path
 (`keepAttachments`) and are never re-uploaded.
@@ -233,7 +245,9 @@ the install's mox enables it. The API is in
 
 Spam and Not spam are bulk actions (keywords where allowed, then a move); the junk-role folder shows as
 Spam. Delete all and Empty work from a snapshot (`uidValidity`, `uidNext`), so mail arriving meanwhile
-survives; Undo of a move to Trash uses `move-uids`. Mark as read is a switch plus a delay in seconds
+survives; Undo of a move to Trash uses `move-uids`. They run on the server in batches of 500, detached from
+the request (`api/delete_all_runs.go`, one per folder, kept in memory): past 3 s the POST answers 202 and the
+dialog polls the GET once a second, showing done of total. Mark as read is a switch plus a delay in seconds
 (`markRead`, `markReadSeconds`), counted from when the body has loaded.
 
 Error bodies never name a mail server (`api/public_errors.go`); any 5xx is generic
@@ -429,11 +443,13 @@ One stream per browser, `GET /api/v1/notifications/events`, across every account
 (`internal/live/notifier.go`, one per user with an open stream) rides each account's Inbox watch, shared
 with the screen and evicted last, and checks other chosen folders with a STATUS round every 30 s; it decides
 what notifies (new, unread, not from any of the person's addresses, never Spam, Trash, Sent or Drafts) and
-sends `arrived` and `counts`. Preference and account changes reach it through `api.AfterChange`. The stream
-is described in [api/live-and-notifications.md](api/live-and-notifications.md).
+sends `arrived` and `counts`. With notifications off the page's stream still gets `counts` (no `arrived`),
+for the account bubbles; push's stream ends with `off`. Preference and account changes reach it through
+`api.AfterChange`. The stream is described in [api/live-and-notifications.md](api/live-and-notifications.md).
 
-In the browser one tab holds the Web Lock `eigenpost-notifier` and the stream (`hooks/use-notifier.ts`); the
-others get the total, focus and banners over the BroadcastChannel of the same name. Two switches,
+In the browser one tab holds the Web Lock `eigenpost-notifier` and the stream (`hooks/use-notifier.ts`) while
+signed in; the others get the total, each account's Inbox unread (`lib/account-unread.ts`, the bubbles in
+the account menu), focus and banners over the BroadcastChannel of the same name. Two switches,
 `notifySystem` and `notifyBanner`, and one `notifyDetail` (full, sender, none) for every account decide
 what shows (with neither switch on, only the tab's count); only the folders are per account. Only
 `notifySystem` needs the browser's permission, so only it asks.
@@ -444,8 +460,8 @@ Traps:
   `Document.prototype.hasFocus`.
 - A banner is held while no Eigenpost tab has focus and shown in the tab the person returns to, so it doesn't
   time out unseen. Held banners go if the holder tab closes meanwhile.
-- With notifications off there's no stream: the tab shows the open account's Inbox unread, which the mail
-  screen feeds to `lib/tab-badge.ts`.
+- With notifications off the tab shows the open account's Inbox unread, which the mail screen feeds to
+  `lib/tab-badge.ts`; the stream's counts then feed only the account bubbles.
 - The first `counts` after connecting replaces the browser's map; mail that arrived while no stream was
   open shows in the counts, never as a late notification.
 
@@ -499,7 +515,9 @@ Traps:
   `::-webkit-scrollbar` only where `scrollbar-color` is missing). The message list scrolls a plain element,
   not a scroll area. Mail content keeps its own.
 - **Tiles.** Messages dropped from the list on the reading area become tiles beside compose tiles, at most
-  `MAX_TILES` (4) of any kind (`lib/tiling.ts`). The address names the focused message tile.
+  `MAX_TILES` (4) of any kind (`lib/tiling.ts`). The address names the focused message tile. Ctrl/Cmd+click,
+  a middle click or the row's "Open beside" open one too (`openBeside` in `mailbox-view.tsx`); when full, the
+  new one takes the oldest message tile's place, never a compose's. Below 1024 px the item is disabled.
 
 ## Installable app
 
@@ -651,8 +669,14 @@ The Filter button beside search narrows the list. The query parameters are in
   `$HasAttachment` where the folder lists that keyword. So mail with only an inline image usually doesn't
   count, and mail with an attachment nobody sees might.
 - **In the address.** Filters live in the address next to `q` (`unread`, `flagged`, `att`, `from`, `to`,
-  `since`, `until`, `larger`), so reload, Back and links keep them, and leaving the folder clears them. Date
+  `with`, `since`, `until`, `larger`), so reload, Back and links keep them, and leaving the folder clears them. Date
   presets are stored as days, so a link means the same days later.
+- **With.** `with` is From, To or Cc in one OR. Search this address (a person in a message's header, a contact in
+  Settings) opens it over all folders.
+- **Saved searches.** Save, beside the scope while searching, keeps the words, filters, scope and (for one folder)
+  the folder in the preference `savedSearches:<account id>`, up to 20. A date that is still a preset's days is kept
+  as the preset, so it moves with the days. The sidebar lists them under the folders (`saved-searches.tsx`); one
+  opens as its search, and its menu renames, moves and deletes. They drag into order like folders.
 
 Traps:
 
@@ -763,3 +787,14 @@ Traps:
 - Each column has its own associated data, so the same password stored for IMAP and SMTP is sealed twice;
   copying the bytes from one column to another makes them unreadable.
 - The running server keeps the keyset it loaded; after `keys add` or `keys retire`, restart it.
+
+## New version notice
+
+`internal/release.Checker` asks GitHub for the latest webmail release (`releases/latest`, `User-Agent: Eigenpost`,
+nothing else about the install) a minute after start and then daily, through the repeat transport. Only a build
+with a release version (`version.Release()`, set by `-ldflags`) checks; a dev build never does. The admin setting
+`versionCheck` (on by default, kept beside the operator configuration like `humanCheck`) is read before each
+request: off, nothing is asked, the Overview shows nothing and no mail goes out. A newer `MAJOR.MINOR.PATCH` is kept
+in memory for the Overview's `new_version` item and mailed once (`newVersion`) to every administrator through system
+mail; `version_mailed` holds the last version mailed, so a restart doesn't mail again. A failed check or a mail
+nobody got is tried again the next day. On the bundled server the mail is made by mox, which must know the kind.

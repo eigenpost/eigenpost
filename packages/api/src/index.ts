@@ -24,7 +24,7 @@ export {
   setRequestHooks,
   setSetupRequiredHandler,
 } from './core'
-export type { SessionRefreshHandlers, EigenpostReporter, ConnectionReport, ConnectionReporter, RequestHooks } from './core'
+export type { ApiRequestInit, SessionRefreshHandlers, EigenpostReporter, ConnectionReport, ConnectionReporter, RequestHooks } from './core'
 export {
   listFolders,
   createFolder,
@@ -41,6 +41,7 @@ export {
   copyMessage,
   permanentlyDeleteMessage,
   deleteAll,
+  deleteAllProgress,
   moveUids,
   ensureSpecialFolder,
   markAllRead,
@@ -73,6 +74,8 @@ export {
   fetchBodyPartUrl,
   messagePartUrl,
   fetchStructure,
+  fetchAttachedStructure,
+  messageAttachmentsUrl,
   fetchMessagePart,
   downloadAuthorizedFile,
   saveBlob,

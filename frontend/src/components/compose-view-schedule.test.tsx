@@ -33,7 +33,7 @@ const PLAIN_24H: PreferencesValue = {
   setPreference: () => {},
   resetLayout: () => {},
   setFolderOrder: () => {},
-  setNotifyFolders: () => {},
+  setNotifyFolders: () => {}, setSavedSearches: () => {},
 }
 
 const ONLINE: AppConnectionValue = {

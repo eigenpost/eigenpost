@@ -1,9 +1,9 @@
 // Signatures, trusted senders and preferences.
 import type { AccountListItem, PreferencesResponse, Signature, TrustedSender } from './types'
-import { DEFAULT_BASE_URL, authorizedFetch, throwApiError } from './core'
+import { DEFAULT_BASE_URL, authorizedFetch, throwApiError, type ApiRequestInit } from './core'
 
 /** Sends `init` as JSON to `path` and returns the reply's JSON, or throws `ApiError`. */
-async function signatureRequest<T>(path: string, init: RequestInit, baseUrl: string): Promise<T> {
+async function signatureRequest<T>(path: string, init: ApiRequestInit, baseUrl: string): Promise<T> {
   const response = await authorizedFetch(
     `${baseUrl}${path}`,
     { ...init, headers: init.body === undefined ? init.headers : { 'Content-Type': 'application/json' } },
@@ -37,7 +37,7 @@ export async function updateSignature(
 ): Promise<Signature> {
   return signatureRequest(
     `/api/v1/signatures/${encodeURIComponent(id)}`,
-    { method: 'PUT', body: JSON.stringify(signature) },
+    { method: 'PUT', repeatable: true, body: JSON.stringify(signature) },
     baseUrl,
   )
 }
@@ -55,7 +55,7 @@ export async function setSignatureDefaults(
 ): Promise<AccountListItem> {
   return signatureRequest(
     `/api/v1/accounts/${encodeURIComponent(accountId)}/signature-defaults`,
-    { method: 'PUT', body: JSON.stringify(defaults) },
+    { method: 'PUT', repeatable: true, body: JSON.stringify(defaults) },
     baseUrl,
   )
 }
@@ -128,6 +128,7 @@ export async function patchPreferences(
     preferencesUrl(baseUrl),
     {
       method: 'PATCH',
+      repeatable: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     },

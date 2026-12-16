@@ -3,8 +3,9 @@
  * Trash, or permanent when the account has none). The count is the folder's `exists`; the
  * request carries its `uidValidity` and `uidNext`, so only the messages there when the
  * person confirmed are touched. A move to Trash has Undo, which moves the same messages
- * back in one request. Used by the list header, Settings → Folders and the select-all
- * prompt.
+ * back in one request. A large folder goes on on the server in batches: the dialog stays
+ * open and polls its progress once a second until it ends. Used by the list header,
+ * Settings → Folders and the select-all prompt.
  *
  * `AlertDialogAction` is a plain button here and doesn't close the dialog: `open` is the
  * caller's, closed through `onOpenChange` on success.
@@ -22,11 +23,14 @@ import {
 } from '@eigenpost/ui/components/alert-dialog'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { useNotify } from '@eigenpost/ui/lib/notify'
-import { deleteAll, isUidValidityChanged, moveUids } from '@/lib/api'
+import { ApiError, deleteAll, deleteAllProgress, isUidValidityChanged, moveUids } from '@/lib/api'
 import type { Folder, MovedUids, SpecialFolders } from '@eigenpost/api/types'
 import { folderDisplayName, folderEmpties, folderRole } from '@/lib/folder-role'
 import { useT } from '@/i18n'
 import { describeActionError } from '@/components/message-list/helpers'
+
+/** How often a run still going on the server is asked for its progress. */
+const PROGRESS_POLL_MS = 1000
 
 export interface DeleteAllDialogProps {
   open: boolean
@@ -58,6 +62,7 @@ export function DeleteAllDialog({
   const t = useT()
   const notify = useNotify()
   const [pending, setPending] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const deleted = useRef(false)
   // The folder stays named while the dialog animates closed after its caller let go.
@@ -111,10 +116,16 @@ export function DeleteAllDialog({
     setError(null)
     try {
       const folderName = target.name
-      const { count: done, result, moved } = await deleteAll(accountId, folderName, {
+      let answer = await deleteAll(accountId, folderName, {
         uidValidity: target.uidValidity,
         uidNext: target.uidNext,
       })
+      while (answer.running) {
+        setProgress({ done: answer.done, total: answer.total })
+        await new Promise((resolve) => setTimeout(resolve, PROGRESS_POLL_MS))
+        answer = await deleteAllProgress(accountId, folderName)
+      }
+      const { count: done, result, moved } = answer
       deleted.current = true
       onOpenChange(false)
       onDeleted?.()
@@ -125,13 +136,18 @@ export function DeleteAllDialog({
             ? t('shell.deleteAllDialog.moved', { count: done })
             : t('shell.deleteAllDialog.deleted', { count: done }),
         startedAt,
+        // A whole folder moved: its Undo waits for the person, not a 5 s timer.
+        persistent: Boolean(moved) && done > 0,
         action: moved && done > 0 ? { label: t('notices.undo'), onAction: () => undo(moved, folderName) } : undefined,
       })
     } catch (err) {
-      setError(describeActionError(err))
+      setError(
+        err instanceof ApiError && err.code === 'delete_all_running' ? t('shell.deleteAllDialog.running') : describeActionError(err),
+      )
       if (isUidValidityChanged(err)) onFoldersChanged?.()
     } finally {
       setPending(false)
+      setProgress(null)
     }
   }
 
@@ -149,7 +165,9 @@ export function DeleteAllDialog({
           <AlertDialogCancel disabled={pending}>{t('common.cancel')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={pending} focusableWhenDisabled onClick={() => void handleConfirm()}>
             {pending
-              ? t('shell.deleteAllDialog.deleting')
+              ? progress
+                ? t('shell.deleteAllDialog.progress', progress)
+                : t('shell.deleteAllDialog.deleting')
               : error
                 ? t('shell.deleteAllDialog.retry')
                 : empties

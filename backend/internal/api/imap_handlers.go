@@ -36,6 +36,7 @@ func NewImapHandlers(resolve ImapResolver, opts ...ImapHandlersOption) http.Hand
 	mux.HandleFunc("POST /api/v1/accounts/{accountID}/folders/{folder}/previews", handleFetchPreviews(resolve, cfg.previewParallelism))
 	mux.HandleFunc("GET /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/parts/{partPath...}", handleFetchBodyPart(resolve))
 	mux.HandleFunc("GET /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/structure", handleFetchStructure(resolve, cfg.authservFor, cfg.draftAuthors, cfg.calendars))
+	mux.HandleFunc("GET /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/attachments", handleDownloadAttachments(resolve))
 	mux.HandleFunc("PATCH /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/flags", handleSetFlags(resolve))
 	mux.HandleFunc("POST /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/move", handleMoveMessage(resolve))
 	mux.HandleFunc("GET /api/v1/accounts/{accountID}/search", handleSearch(resolve, cfg.draftAuthors))
@@ -65,7 +66,9 @@ func NewImapHandlers(resolve ImapResolver, opts ...ImapHandlersOption) http.Hand
 	mux.HandleFunc("POST /api/v1/accounts/{accountID}/trash/messages/{uid}/permanent-delete", handlePermanentDelete(resolve))
 
 	// Delete all, which replaced POST .../trash/empty.
-	mux.HandleFunc("POST /api/v1/accounts/{accountID}/folders/{folder}/delete-all", handleDeleteAll(resolve))
+	deleteAllRuns := newDeleteAllRuns()
+	mux.HandleFunc("POST /api/v1/accounts/{accountID}/folders/{folder}/delete-all", handleDeleteAll(resolve, deleteAllRuns))
+	mux.HandleFunc("GET /api/v1/accounts/{accountID}/folders/{folder}/delete-all", handleDeleteAllProgress(deleteAllRuns))
 	mux.HandleFunc("POST /api/v1/accounts/{accountID}/folders/{folder}/move-uids", handleMoveUIDs(resolve))
 	mux.HandleFunc("POST /api/v1/accounts/{accountID}/folders/{folder}/mark-all-read", handleMarkAllRead(resolve))
 	mux.HandleFunc("POST /api/v1/accounts/{accountID}/folders/{folder}/flags-uids", handleFlagsUIDs(resolve))

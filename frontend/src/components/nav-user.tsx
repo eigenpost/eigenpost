@@ -24,8 +24,12 @@
  * On touch the same entries expand in place above the user row instead: a dropdown with a
  * submenu is fiddly with a finger and covers the sidebar it came from, while a region in the
  * footer keeps every account one tap away at full width.
+ *
+ * New mail elsewhere: the button carries a dot while another account has unread mail in its Inbox,
+ * and each other account carries its Inbox unread (a dot with unread counts off). The counts come
+ * from the new-mail stream (`lib/account-unread.ts`); the open account's are in the sidebar.
  */
-import { useContext, useState } from 'react'
+import { useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
   ArrowLeftRightIcon,
@@ -67,6 +71,8 @@ import { Unavailable, UnavailableMenuItem } from '@eigenpost/ui/components/unava
 import { RAIL_BUTTON, useIconRail } from '@/hooks/use-icon-rail'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useAccounts } from '@/hooks/use-accounts'
+import { usePreference } from '@/hooks/use-preference'
+import { readAccountUnread, subscribeAccountUnread } from '@/lib/account-unread'
 import { useSession } from '@/hooks/use-session'
 import { useT } from '@/i18n'
 import { accountName, formatInitials } from '@/lib/format-address'
@@ -103,6 +109,9 @@ export function NavUser() {
 
   const activeAccount = accounts?.find((account) => account.id === activeAccountId) ?? null
   const otherAccounts = accounts?.filter((account) => account.id !== activeAccountId) ?? []
+  const unread = useSyncExternalStore(subscribeAccountUnread, readAccountUnread)
+  const showCounts = usePreference('unreadCounts')
+  const unreadElsewhere = otherAccounts.some((account) => (unread[account.id] ?? 0) > 0)
   // Falls back to the session's userId only for the brief window before the accounts
   // list resolves — every real render past that has a matching AccountListItem.
   const activeEmail = activeAccount
@@ -111,6 +120,16 @@ export function NavUser() {
       ? session.userId
       : ''
   const activeName = accountName(activeEmail)
+  const triggerLabel = unreadElsewhere ? t('shell.navUser.unreadElsewhere', { name: activeName }) : activeName
+  const avatar = (
+    <Avatar>
+      <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
+      {/* On the avatar's top-right corner, cut out from it by a ring in the rail's colour. */}
+      {unreadElsewhere && (
+        <span aria-hidden="true" className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-sidebar" />
+      )}
+    </Avatar>
+  )
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -173,6 +192,7 @@ export function NavUser() {
                         key={account.id}
                         account={account}
                         current={false}
+                        unread={<UnreadMark count={unread[account.id] ?? 0} showCount={showCounts} />}
                         needsUpdateLabel={t('shell.navUser.needsUpdate')}
                         onSelect={leave(() => requestAccountSwitch(account.id))}
                       />
@@ -225,7 +245,7 @@ export function NavUser() {
             <CollapsibleTrigger
               render={
                 <SidebarMenuButton
-                  aria-label={activeName}
+                  aria-label={triggerLabel}
                   className={cn(
                     RAIL_BUTTON,
                     'px-0.5 data-panel-open:bg-sidebar-accent data-panel-open:text-sidebar-accent-foreground pointer-coarse:h-14',
@@ -233,9 +253,7 @@ export function NavUser() {
                 />
               }
             >
-              <Avatar>
-                <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
-              </Avatar>
+              {avatar}
               {/* Name and address, like the desktop menu's card: the row says whose mail this is. */}
               {!iconOnly && (
                 <span className="grid min-w-0 flex-1 text-start leading-tight">
@@ -260,7 +278,7 @@ export function NavUser() {
           <DropdownMenuTrigger
             render={
               <SidebarMenuButton
-                aria-label={activeName}
+                aria-label={triggerLabel}
                 tooltip={{ children: activeName, hidden: !iconOnly }}
                 className={cn(
                   RAIL_BUTTON,
@@ -269,9 +287,7 @@ export function NavUser() {
               />
             }
           >
-            <Avatar>
-              <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
-            </Avatar>
+            {avatar}
             {!iconOnly && <span>{activeName}</span>}
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -323,6 +339,7 @@ export function NavUser() {
                             <span className="truncate text-sm font-semibold">{name}</span>
                             <span className="truncate text-xs text-muted-foreground">{email}</span>
                           </div>
+                          <UnreadMark count={unread[account.id] ?? 0} showCount={showCounts} />
                           {account.credentialStatus === 'needs_update' && (
                             <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs whitespace-nowrap text-amber-700 dark:text-amber-400">
                               {t('shell.navUser.needsUpdate')}
@@ -393,11 +410,13 @@ export function NavUser() {
 function TouchAccountRow({
   account,
   current,
+  unread,
   needsUpdateLabel,
   onSelect,
 }: {
   account: AccountListItem
   current: boolean
+  unread: ReactNode
   needsUpdateLabel: string
   onSelect: () => void
 }) {
@@ -417,6 +436,7 @@ function TouchAccountRow({
           <span className="truncate text-sm font-semibold">{name}</span>
           <span className="truncate text-xs text-muted-foreground">{email}</span>
         </div>
+        {unread}
         {account.credentialStatus === 'needs_update' && (
           <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs whitespace-nowrap text-amber-700 dark:text-amber-400">
             {needsUpdateLabel}
@@ -425,5 +445,20 @@ function TouchAccountRow({
         {current && <CheckIcon className="text-foreground" />}
       </SidebarMenuButton>
     </li>
+  )
+}
+
+/** An account's Inbox unread in the menu: the count in a bubble, like the rail's folders (99+ past
+ * 99), or a dot with unread counts off. Nothing at none. */
+function UnreadMark({ count, showCount }: { count: number; showCount: boolean }) {
+  const t = useT()
+  if (count <= 0) return null
+  if (!showCount) {
+    return <span role="img" aria-label={t('reading.conversationView.unread')} className="size-2 shrink-0 rounded-full bg-primary" />
+  }
+  return (
+    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">
+      {count > 99 ? '99+' : count}
+    </span>
   )
 }

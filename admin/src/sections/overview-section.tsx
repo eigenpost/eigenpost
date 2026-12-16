@@ -20,7 +20,7 @@
  */
 import { Link } from 'react-router'
 import { useState } from 'react'
-import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleIcon, ExternalLinkIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
+import { ChevronRightIcon, CircleAlertIcon, CircleArrowUpIcon, CircleCheckIcon, CircleIcon, ExternalLinkIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
 import {
   getOverview,
   getPreferences,
@@ -67,7 +67,11 @@ async function overviewWithoutServer(): Promise<AdminOverview> {
   }
 }
 
-type Severity = 'problem' | 'warning'
+/** `notice` is neutral: something to know, nothing wrong. */
+type Severity = 'problem' | 'warning' | 'notice'
+
+/** Where the upgrade is explained, for a new version. */
+const UPGRADE_GUIDE = 'https://github.com/eigenpost/webmail/blob/main/docs/hosting/upgrading.md'
 
 /** One row of Needs attention: how bad, what, and where it's fixed (`null`: nowhere to send it). */
 interface Concern {
@@ -78,6 +82,8 @@ interface Concern {
   /** The domain a row is about, so the domain list doesn't say it again. */
   domain: string | null
   checkedAt: string | null
+  /** Pages elsewhere, opened in a new tab. */
+  links?: Array<{ href: string; label: string }>
 }
 
 const PROBLEM_KINDS = new Set(['domain_not_ready', 'blocklisted', 'queue_failing'])
@@ -104,6 +110,8 @@ function describe(item: AttentionItem, t: Translate): { to: string | null; text:
       return { to: '/deliverability', text: t('admin.attention.blocklisted', { list: target }) }
     case 'sign_in_failures':
       return { to: '/sign-ins?show=failed', text: t('admin.attention.signInFailures', { count: item.count ?? 0 }) }
+    case 'new_version':
+      return { to: null, text: t('admin.attention.newVersion', { version: target }) }
     default:
       return { to: null, text: target ? t('admin.attention.unknownTarget', { target }) : t('admin.attention.unknown') }
   }
@@ -122,10 +130,17 @@ function concerns(items: AttentionItem[], unprotected: AdminUser[], domains: Adm
     if (item.kind === 'domain_unchecked' && known?.checking === true) return
     rows.push({
       key: `${item.kind}-${item.target ?? index}`,
-      severity: PROBLEM_KINDS.has(item.kind) ? 'problem' : 'warning',
+      severity: PROBLEM_KINDS.has(item.kind) ? 'problem' : item.kind === 'new_version' ? 'notice' : 'warning',
       ...describe(item, t),
       domain,
       checkedAt: known?.checkedAt ?? null,
+      links:
+        item.kind === 'new_version' && item.url !== undefined
+          ? [
+              { href: item.url, label: t('admin.attention.releaseNotes') },
+              { href: UPGRADE_GUIDE, label: t('admin.attention.upgradeGuide') },
+            ]
+          : undefined,
     })
   })
   for (const user of unprotected) {
@@ -140,7 +155,7 @@ function concerns(items: AttentionItem[], unprotected: AdminUser[], domains: Adm
     })
   }
   // Stable, so the server's order holds within each severity.
-  return [...rows.filter((row) => row.severity === 'problem'), ...rows.filter((row) => row.severity === 'warning')]
+  return (['problem', 'warning', 'notice'] as const).flatMap((severity) => rows.filter((row) => row.severity === severity))
 }
 
 /** How many rows each side list shows; its heading links to the whole list. */
@@ -538,15 +553,30 @@ function AttentionRow({ row }: { row: Concern }) {
   const problem = row.severity === 'problem'
   const content = (
     <>
-      {problem ? (
-        <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />
-      ) : (
-        <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" />
-      )}
+      {row.severity === 'problem' && <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />}
+      {row.severity === 'warning' && <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" />}
+      {row.severity === 'notice' && <CircleArrowUpIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
       <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row sm:items-baseline">
         <span className="min-w-0 flex-1 break-words">
-          <span className="sr-only">{problem ? t('admin.overview.problem') : t('admin.overview.warning')}:</span> {row.text}
+          {row.severity !== 'notice' && <span className="sr-only">{problem ? t('admin.overview.problem') : t('admin.overview.warning')}:</span>} {row.text}
         </span>{' '}
+        {row.links !== undefined && (
+          <span className="flex shrink-0 flex-wrap gap-x-3">
+            {row.links.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-6 items-center gap-1 rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {link.label}
+                <ExternalLinkIcon aria-hidden="true" className="size-3.5 rtl:-scale-x-100" />{' '}
+                <span className="sr-only">{t('admin.overview.opensNewTab')}</span>
+              </a>
+            ))}
+          </span>
+        )}
         {row.checkedAt !== null && (
           <span className="shrink-0 text-xs text-muted-foreground">
             {t('admin.domains.checkedAge')} <Age at={row.checkedAt} />

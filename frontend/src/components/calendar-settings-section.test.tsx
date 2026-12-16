@@ -101,6 +101,7 @@ function renderSection(sources: CalendarSource[], preferences: Preferences = {})
     subscriptionSaved: vi.fn(),
     sourceRemoved: vi.fn(),
     version: 0,
+    eventCache: new Map(),
     eventsChanged: vi.fn(),
     openEditor: vi.fn(),
   }
@@ -109,7 +110,7 @@ function renderSection(sources: CalendarSource[], preferences: Preferences = {})
     setPreference: vi.fn(),
     resetLayout: vi.fn(),
     setFolderOrder: vi.fn(),
-    setNotifyFolders: vi.fn(),
+    setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
   }
   // The section reads the query Google's consent comes back with.
   render(

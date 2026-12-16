@@ -23,7 +23,8 @@ func liveWatchResolver(lookup func(ctx context.Context, userID, accountID string
 }
 
 // notifySource reads what a user's notification stream watches: whether
-// notifications are on, every account whose credentials work with its
+// notifications are on (the page's stream counts while they are off),
+// every account whose credentials work with its
 // notified folders, and the person's own addresses. resume, when set, says
 // where a user's notifier should resume (push keeps that for the people it
 // watches); nil starts every notifier fresh.
@@ -33,9 +34,6 @@ func notifySource(service auth.Service, store auth.Store, creds mailCredentials,
 		if err != nil {
 			return live.NotifyChoices{}, err
 		}
-		if !prefs.Flag("notifications") {
-			return live.NotifyChoices{}, nil
-		}
 		user, err := service.GetUser(ctx, userID)
 		if err != nil {
 			return live.NotifyChoices{}, err
@@ -44,7 +42,7 @@ func notifySource(service auth.Service, store auth.Store, creds mailCredentials,
 		if err != nil {
 			return live.NotifyChoices{}, err
 		}
-		choices := live.NotifyChoices{On: true, Own: api.OwnAddresses(user, summaries)}
+		choices := live.NotifyChoices{On: prefs.Flag("notifications"), Own: api.OwnAddresses(user, summaries)}
 		if resume != nil {
 			choices.Resume = resume(userID)
 		}

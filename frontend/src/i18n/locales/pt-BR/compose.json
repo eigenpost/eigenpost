@@ -31,6 +31,8 @@
   "compose.draft.notSaved": "Não salvo",
   "compose.attachments": "Anexos",
   "compose.attachFiles": "Anexar arquivos",
+  "compose.dropToAttach": "Solte para anexar",
+  "compose.fileTooLarge": "\"{{name}}\" é grande demais para enviar",
   "compose.removeAttachment": "Remover {{name}}",
   "compose.status.sent": "Enviada",
   "compose.status.sentAndArchived": "Enviada e arquivada",

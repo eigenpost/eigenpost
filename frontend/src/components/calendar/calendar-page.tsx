@@ -45,7 +45,7 @@ import {
 } from '@/lib/calendar-dates'
 import { formatMonthTitle, formatWeekTitle } from '@/lib/calendar-format'
 import { readLastMailUrl } from '@/lib/last-mail-url'
-import { mailPath } from '@/lib/mail-route'
+import { mailPath, NO_SEARCH } from '@/lib/mail-route'
 import { preferenceOf, type CalendarView } from '@/lib/preferences'
 import { openNewComposeWindow } from '@/lib/read-window'
 import { CalendarPanel } from './calendar-panel'
@@ -80,6 +80,7 @@ function CalendarSidebar({ accountId }: { accountId: string }) {
       selectedFolder={null}
       folderHref={(folder) => mailPath(folder)}
       onSelectFolder={(folder) => void navigate(mailPath(folder))}
+      savedSearches={{ accountId, folder: null, search: NO_SEARCH, onOpen: (folder, search) => void navigate(mailPath(folder, null, search)) }}
       // The mail's compose lives on the mail screen; from here it opens in a window of its own.
       onCompose={() => openNewComposeWindow(accountId, (path) => void navigate(path))}
     />

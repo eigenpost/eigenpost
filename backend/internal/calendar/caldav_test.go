@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -259,5 +260,23 @@ func TestWellKnownDiscovery(t *testing.T) {
 	now = now.Add(time.Hour)
 	if _, err := svc.Open(ctx, dave); err != nil {
 		t.Errorf("after the hour: %v", err)
+	}
+}
+
+// A configured server isn't held to the guessing budget: a provider's first answer for a new
+// account can take longer than DiscoveryTimeout.
+func TestConfiguredServerGetsRequestBudget(t *testing.T) {
+	t.Parallel()
+	srv := caldavtest.New(t)
+	var slowed atomic.Bool
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if slowed.CompareAndSwap(false, true) {
+			time.Sleep(calendar.DiscoveryTimeout + time.Second)
+		}
+		srv.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(slow.Close)
+	if _, err := calendar.NewService(nil).Open(context.Background(), account(slow.URL+caldavtest.Prefix+"/")); err != nil {
+		t.Fatalf("Open with a slow first answer: %v", err)
 	}
 }

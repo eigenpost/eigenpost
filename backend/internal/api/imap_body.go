@@ -83,8 +83,13 @@ func handleFetchBodyPart(resolve ImapResolver) http.HandlerFunc {
 // encoded (UTF-8, every byte outside attr-char percent-encoded), so any
 // name, including control characters, fits in the header safely.
 func inlineDisposition(filename string) string {
+	return contentDisposition("inline", filename)
+}
+
+// contentDisposition is inlineDisposition with kind ("inline" or "attachment").
+func contentDisposition(kind, filename string) string {
 	var b strings.Builder
-	b.WriteString("inline; filename*=UTF-8''")
+	b.WriteString(kind + "; filename*=UTF-8''")
 	for _, c := range []byte(strings.ToValidUTF8(filename, "\uFFFD")) {
 		if isAttrChar(c) {
 			b.WriteByte(c)
@@ -176,10 +181,19 @@ func newStructureResponse(st imap.MessageStructure) structureResponse {
 		Size:  st.Size,
 		Text:  st.Text,
 		HTML:  st.HTML,
-		Parts: make([]structurePartResponse, 0, len(st.Parts)),
+		Parts: partResponses(st.Parts),
 	}
-	for _, p := range st.Parts {
-		out.Parts = append(out.Parts, structurePartResponse{
+	if out.Parts == nil {
+		out.Parts = []structurePartResponse{}
+	}
+	return out
+}
+
+// partResponses is parts in the response shape; nil for none.
+func partResponses(parts []imap.MessagePart) []structurePartResponse {
+	var out []structurePartResponse
+	for _, p := range parts {
+		out = append(out, structurePartResponse{
 			Path: p.Path, Type: p.Type, Charset: p.Charset, Size: p.Size,
 			Disposition: p.Disposition, Filename: p.Filename, ContentID: p.ContentID,
 			Role: string(p.Role),
@@ -188,7 +202,8 @@ func newStructureResponse(st imap.MessageStructure) structureResponse {
 	return out
 }
 
-// handleFetchStructure implements GET .../messages/{uid}/structure.
+// handleFetchStructure implements GET .../messages/{uid}/structure, and
+// with ?part= the structure of the message attached at that part.
 // The optional uidValidity query
 // parameter is checked like the action routes' body field:
 // a mismatch is 409 uid_validity_changed.
@@ -201,6 +216,20 @@ func handleFetchStructure(resolve ImapResolver, authservFor func(*http.Request, 
 		}
 		uidValidity, ok := parseUIDValidityQuery(w, r)
 		if !ok {
+			return
+		}
+
+		if part := r.URL.Query().Get("part"); part != "" {
+			withEngine(w, r, resolve, writeImapError, func(engine imap.Engine) {
+				st, err := engine.FetchAttachedStructure(r.Context(), folder, uid, uidValidity, part)
+				if err != nil {
+					writeImapError(w, r, err)
+					return
+				}
+				// An attached message is shown read-only: its sender can't be
+				// verified and its invitation can't be answered from here.
+				writeJSON(w, http.StatusOK, newStructureResponse(st))
+			})
 			return
 		}
 

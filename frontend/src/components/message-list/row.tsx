@@ -25,7 +25,8 @@ import { usePreference } from '@/hooks/use-preference'
 import { formatSendTime } from '@eigenpost/i18n/format-date'
 import { formatRowDate } from '@/lib/row-date'
 import { formatAddressName, formatInitials } from '@/lib/format-address'
-import type { EnvelopeAddress, MessageSummary, ScheduledItem } from '@eigenpost/api/types'
+import type { EnvelopeAddress, MessagePart, MessageSummary, ScheduledItem } from '@eigenpost/api/types'
+import { attachmentName } from '@/lib/message-parts'
 import { decodeEncodedWords } from '@/lib/mime'
 import type { SwipeAction } from '@/lib/preferences'
 import { cn } from '@eigenpost/ui/lib/utils'
@@ -107,7 +108,12 @@ export interface MessageRowProps {
   motion?: RowMotion
   /** A sideways swipe of this row started (`true`) or ended. */
   onSwipeActive?: (active: boolean) => void
+  /** One of the attachments named on the row was clicked: open or save it as the message would. */
+  onOpenAttachment?: (part: MessagePart) => void
 }
+
+/** Attachments named on a row; the rest are counted. */
+const ROW_ATTACHMENTS = 3
 
 const HOVER_ACTIONS: RowMenuAction['id'][] = ['read', 'archive', 'delete']
 
@@ -143,6 +149,7 @@ export function MessageRow({
   showsRecipients = false,
   motion = null,
   onSwipeActive,
+  onOpenAttachment,
 }: MessageRowProps) {
   const t = useT()
   const [hovered, setHovered] = useState(false)
@@ -358,15 +365,21 @@ export function MessageRow({
         subject: subjectLabel,
       })
 
+  /** The row's Open beside, while tiles fit. */
+  const openBeside = () => actions.find((action) => action.id === 'openBeside' && action.unavailableReason === undefined)
+
   function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
     if (suppressClick.current) {
       suppressClick.current = false
       return
     }
-    // Shift opens the row in a window of its own; Shift on the tick box is what extends a selection.
+    // Shift opens the row in a window of its own, Ctrl (Cmd on a Mac) beside the open message;
+    // the tick box and Shift on it are what select. Where tiles don't fit it opens as a click.
     const inWindow = event.shiftKey ? actions.find((action) => action.id === 'openWindow') : undefined
-    if (inWindow) {
-      inWindow.run()
+    const beside = event.ctrlKey || event.metaKey ? openBeside() : undefined
+    const other = inWindow ?? beside
+    if (other) {
+      other.run()
       return
     }
     const byTouch = event.detail > 0 && lastPointerType.current !== 'mouse'
@@ -480,7 +493,7 @@ export function MessageRow({
         className={cn(
           // Compact: two lines, no snippet, tighter padding; about 48 px. `relative`: the
           // open button's hit area below stretches over all of it.
-          'relative flex items-start gap-2 px-2 py-2 transition-colors compact:py-1',
+          'relative flex flex-wrap items-start gap-x-2 gap-y-1 px-2 py-2 transition-colors compact:py-1',
           // Keyboard focus: a quiet 1 px outline inside the row, only for
           // :focus-visible and never on the open row, whose own style already marks it
           // (a key pressed after a click would otherwise outline the clicked row).
@@ -590,6 +603,15 @@ export function MessageRow({
             if (lastPointerType.current !== 'mouse') event.preventDefault()
           }}
           onClick={handleClick}
+          // A middle click opens beside, as Ctrl/Cmd+click; its press would start autoscroll.
+          onMouseDown={(event) => {
+            if (event.button === 1) event.preventDefault()
+          }}
+          onAuxClick={(event) => {
+            if (event.button !== 1) return
+            event.preventDefault()
+            openBeside()?.run()
+          }}
           aria-current={isSelected ? 'true' : undefined}
           className={cn(
             // The whole row opens the message, padding included: an invisible layer over
@@ -682,6 +704,38 @@ export function MessageRow({
             )}
           </span>
         </button>
+        {onOpenAttachment && message.attachments && message.attachments.length > 0 && (
+          // Its own line under the text, above the row's open button so each name takes its click;
+          // the gaps between them still open the message.
+          <div
+            className={cn(
+              'pointer-events-none relative z-10 flex basis-full items-center gap-1.5 compact:hidden',
+              senderPictures ? 'ps-10' : 'ps-8',
+            )}
+          >
+            {message.attachments.slice(0, ROW_ATTACHMENTS).map((part) => {
+              const name = attachmentName(part)
+              return (
+                <button
+                  key={part.path}
+                  type="button"
+                  tabIndex={-1}
+                  title={name}
+                  onClick={() => onOpenAttachment(part)}
+                  className="pointer-events-auto flex min-w-0 max-w-40 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <PaperclipIcon className="size-3 shrink-0" aria-hidden="true" />
+                  <span dir="auto" className="truncate">{name}</span>
+                </button>
+              )
+            })}
+            {message.attachments.length > ROW_ATTACHMENTS && (
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                +{message.attachments.length - ROW_ATTACHMENTS}
+              </span>
+            )}
+          </div>
+        )}
       </div>
       </div>
       </div>

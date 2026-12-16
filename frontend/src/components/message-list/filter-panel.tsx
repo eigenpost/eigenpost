@@ -39,12 +39,12 @@ export function FilterPanel({ filters, onChange, unavailableReason, handleRef }:
   const phone = useLayoutMode() === 'phone'
   const [open, setOpen] = useState(false)
   // The address fields apply on Enter or on closing, not per keystroke: each change is a search.
-  const [drafts, setDrafts] = useState({ from: '', to: '' })
+  const [drafts, setDrafts] = useState<TextDrafts>({ from: '', to: '', with: '' })
   const count = filterCount(filters)
   const label = count > 0 ? t('list.filters.buttonCount', { count }) : t('list.filters.button')
 
   function openPanel() {
-    setDrafts({ from: filters?.from ?? '', to: filters?.to ?? '' })
+    setDrafts({ from: filters?.from ?? '', to: filters?.to ?? '', with: filters?.with ?? '' })
     setOpen(true)
   }
   useImperativeHandle(handleRef, () => ({
@@ -53,9 +53,10 @@ export function FilterPanel({ filters, onChange, unavailableReason, handleRef }:
     },
   }))
   function commitDrafts() {
-    const from = filterText(drafts.from)
-    const to = filterText(drafts.to)
-    if (from !== filters?.from || to !== filters?.to) onChange(patchFilters(filters, { from: from ?? '', to: to ?? '' }))
+    const next = { from: filterText(drafts.from), to: filterText(drafts.to), with: filterText(drafts.with) }
+    if (TEXT_FIELDS.some((field) => next[field] !== filters?.[field])) {
+      onChange(patchFilters(filters, { from: next.from ?? '', to: next.to ?? '', with: next.with ?? '' }))
+    }
   }
   function changeOpen(next: boolean) {
     if (next) {
@@ -129,19 +130,20 @@ export function FilterPanel({ filters, onChange, unavailableReason, handleRef }:
   )
 }
 
+/** The address fields, typed text kept until it applies. */
+const TEXT_FIELDS = ['from', 'to', 'with'] as const
+type TextDrafts = Record<(typeof TEXT_FIELDS)[number], string>
+
 interface FilterFormProps {
   filters: SearchFilters | undefined
   onChange: (next: SearchFilters | undefined) => void
-  drafts: { from: string; to: string }
-  setDrafts: (next: { from: string; to: string }) => void
+  drafts: TextDrafts
+  setDrafts: (next: TextDrafts) => void
   onCommitText: () => void
 }
 
 function FilterForm({ filters, onChange, drafts, setDrafts, onCommitText }: FilterFormProps) {
-  const pending = {
-    from: (filterText(drafts.from) ?? '') !== (filters?.from ?? ''),
-    to: (filterText(drafts.to) ?? '') !== (filters?.to ?? ''),
-  }
+  const pending = (field: (typeof TEXT_FIELDS)[number]) => (filterText(drafts[field]) ?? '') !== (filters?.[field] ?? '')
   const t = useT()
   const id = useId()
   const choice = dateChoiceOf(filters)
@@ -206,9 +208,9 @@ function FilterForm({ filters, onChange, drafts, setDrafts, onCommitText }: Filt
       </div>
 
       <div className="flex flex-col gap-3">
-        {(['from', 'to'] as const).map((field) => (
+        {TEXT_FIELDS.map((field) => (
           <div key={field} className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-${field}`}>{t(field === 'from' ? 'list.filters.from' : 'list.filters.to')}</Label>
+            <Label htmlFor={`${id}-${field}`}>{t(`list.filters.${field}`)}</Label>
             <div className="relative">
               <Input
                 id={`${id}-${field}`}
@@ -218,10 +220,10 @@ function FilterForm({ filters, onChange, drafts, setDrafts, onCommitText }: Filt
                 value={drafts[field]}
                 onChange={(event) => setDrafts({ ...drafts, [field]: event.target.value })}
                 onKeyDown={onTextKey}
-                className={pending[field] ? 'pe-8 pointer-coarse:pe-12' : undefined}
+                className={pending(field) ? 'pe-8 pointer-coarse:pe-12' : undefined}
               />
               {/* Typed text applies on Enter or on closing; until then this says so, and applies it. */}
-              {pending[field] && (
+              {pending(field) && (
                 <Button
                   type="button"
                   variant="ghost"

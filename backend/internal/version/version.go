@@ -28,6 +28,12 @@ func String() string {
 	return "dev"
 }
 
+// Release is the version set at build time, without a leading "v": "" for a
+// build without one, such as in development, which never checks for new versions.
+func Release() string {
+	return strings.TrimPrefix(strings.TrimSpace(version), "v")
+}
+
 // UserAgent is the User-Agent of the webmail's own HTTP requests to mail servers.
 func UserAgent() string {
 	return Name + "/" + String()

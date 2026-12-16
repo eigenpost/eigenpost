@@ -125,7 +125,7 @@ export async function subscribeFolder(
 ): Promise<void> {
   const response = await authorizedFetch(
     `${folderUrl(accountId, folder, baseUrl)}/subscribe`,
-    { method: 'POST' },
+    { method: 'POST', repeatable: true },
     baseUrl,
   )
   if (!response.ok) {
@@ -146,7 +146,7 @@ export async function unsubscribeFolder(
 ): Promise<void> {
   const response = await authorizedFetch(
     `${folderUrl(accountId, folder, baseUrl)}/unsubscribe`,
-    { method: 'POST' },
+    { method: 'POST', repeatable: true },
     baseUrl,
   )
   if (!response.ok) {

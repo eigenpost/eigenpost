@@ -16,6 +16,8 @@ type attention struct {
 	Kind   string `json:"kind"`
 	Target any    `json:"target"`
 	Count  any    `json:"count"`
+	// URL is the release page, only for new_version.
+	URL string `json:"url,omitempty"`
 }
 
 // overview answers the counts and what needs attention. Nothing here waits
@@ -96,6 +98,12 @@ func (h *mailAdminHandlers) overview(w http.ResponseWriter, r *http.Request, adm
 	}
 	if failed := failedSince(signIns(found), h.now().Add(-time.Hour)); failed >= signInBurst {
 		items = append(items, attention{Kind: "sign_in_failures", Count: failed})
+	}
+
+	if h.NewVersion != nil {
+		if v, url, ok := h.NewVersion(); ok {
+			items = append(items, attention{Kind: "new_version", Target: v, URL: url})
+		}
 	}
 
 	users, err := h.Auth.ListUsers(ctx, adminID)

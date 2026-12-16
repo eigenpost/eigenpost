@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
 )
@@ -155,12 +156,13 @@ func handlePermanentDelete(resolve ImapResolver) http.HandlerFunc {
 // handleDeleteAll implements
 // POST /api/v1/accounts/{accountID}/folders/{folder}/delete-all.
 // Body {uidValidity, uidNext}, both required:
-// the folder as the person saw it when confirming. Answers
-// {"count": n, "result": "moved" | "deleted"}.
-func handleDeleteAll(resolve ImapResolver) http.HandlerFunc {
+// the folder as the person saw it when confirming. The run goes on in the
+// background; answers its result ({"running": false, "count", "result",
+// "moved"?}) when it ends within runs.wait, else 202 with its progress
+// ({"running": true, "done", "total"}), read later with
+// handleDeleteAllProgress. 409 delete_all_running while the folder has one.
+func handleDeleteAll(resolve ImapResolver, runs *deleteAllRuns) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		folder := r.PathValue("folder")
-
 		var body struct {
 			UIDValidity uint32 `json:"uidValidity"`
 			UIDNext     uint32 `json:"uidNext"`
@@ -176,29 +178,49 @@ func handleDeleteAll(resolve ImapResolver) http.HandlerFunc {
 			return
 		}
 
-		withEngine(w, r, resolve, writeImapError, func(engine imap.Engine) {
-			res, err := engine.DeleteAll(r.Context(), folder, body.UIDValidity, body.UIDNext)
-			if err != nil {
-				writeImapError(w, r, err)
-				return
-			}
-			out := map[string]any{
-				"count":  res.Count,
-				"result": res.Result,
-			}
-			if res.Moved != nil {
-				ranges := make([][2]uint32, len(res.Moved.UIDs))
-				for i, r := range res.Moved.UIDs {
-					ranges[i] = [2]uint32{r.First, r.Last}
-				}
-				out["moved"] = map[string]any{
-					"folder":      res.Moved.Folder,
-					"uidValidity": res.Moved.UIDValidity,
-					"uids":        ranges,
-				}
-			}
-			writeJSON(w, http.StatusOK, out)
-		})
+		engine, err := resolve(r.Context(), r.PathValue("accountID"))
+		if err != nil {
+			writeImapError(w, r, err)
+			return
+		}
+		run, ok := runs.start(deleteAllKeyFor(r))
+		if !ok {
+			closeEngine(r.Context(), engine)
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error":   "delete_all_running",
+				"message": "this folder is already being emptied",
+			})
+			return
+		}
+		runs.run(r, engine, run, body.UIDValidity, body.UIDNext)
+
+		timer := time.NewTimer(runs.wait)
+		defer timer.Stop()
+		select {
+		case <-run.finished:
+			runs.write(w, r, run, http.StatusOK)
+		case <-timer.C:
+			runs.write(w, r, run, http.StatusAccepted)
+		case <-r.Context().Done():
+		}
+	}
+}
+
+// handleDeleteAllProgress implements
+// GET /api/v1/accounts/{accountID}/folders/{folder}/delete-all: the
+// folder's run, as handleDeleteAll answers it, or 404 not_found when none
+// is known.
+func handleDeleteAllProgress(runs *deleteAllRuns) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		run := runs.get(deleteAllKeyFor(r))
+		if run == nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{
+				"error":   "not_found",
+				"message": "no delete all known for this folder",
+			})
+			return
+		}
+		runs.write(w, r, run, http.StatusOK)
 	}
 }
 

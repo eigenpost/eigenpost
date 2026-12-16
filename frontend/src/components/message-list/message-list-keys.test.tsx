@@ -100,7 +100,7 @@ describe('mail design pass', () => {
 
     /** Like `renderList`, with `preferences` provided as the app's provider would. */
     function renderWith(preferences: Preferences, props: Partial<ComponentProps<typeof MessageList>> = {}) {
-      const value = { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn() }
+      const value = { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn(), setSavedSearches: vi.fn() }
       const ui = (
         <MessageList
           accountId="test"

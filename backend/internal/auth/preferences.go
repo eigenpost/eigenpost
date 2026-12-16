@@ -136,6 +136,9 @@ func ruleFor(field string) (preferenceRule, bool) {
 	if strings.HasPrefix(field, calendarHiddenPrefix) && len(field) > len(calendarHiddenPrefix) {
 		return stringsUpTo(100, 200), true
 	}
+	if strings.HasPrefix(field, savedSearchesPrefix) && len(field) > len(savedSearchesPrefix) {
+		return savedSearches, true
+	}
 	return nil, false
 }
 

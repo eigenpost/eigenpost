@@ -2,6 +2,8 @@
 
 Each release publishes `ghcr.io/eigenpost/webmail:<version>` and moves `latest`. Pin the version in
 `EIGENPOST_VERSION`, so the machine changes only when you say. Read the release notes first.
+The admin app's Overview says when a new version is out, and each administrator gets one mail about it
+(Settings › Admin app › Updates turns the check off).
 
 ## Upgrade
 
@@ -115,6 +117,29 @@ sent by mox, in each brand's look.
 `EIGENPOST_IMAP_POOL_MAX`, `EIGENPOST_IMAP_POOL_IDLE`, `EIGENPOST_LIVE_POLL_INTERVAL`,
 `EIGENPOST_LIVE_RECOVERY_WINDOW`, and the operator file's `signin`, `addAccount` and `externalAccounts` lists.
 Since 0.14 the admin app's Access page keeps those rules; remove the old entries when convenient.
+
+## To 0.17: DANE and update notices
+
+0.17 goes with [Eigenpost's mox](https://github.com/eigenpost/mox) `v0.0.15.9`, which writes the new-version mail.
+Upgrade them together; if the [install script](server.md) set your server up, run the 0.17 script again instead.
+Upgrade from 0.16. The backend then checks GitHub for a new Eigenpost release once a day; turn that off under
+**Admin app › Updates** in the admin app.
+
+If the [install script](server.md) set your server up, its 0.17 run gives mox two fixed host keys, RSA 2048 and
+ECDSA P-256 (`HostPrivateKeyFiles` under the public listener in `mox.conf`, the files in `mox/config/hostkeys/`),
+taken from the certificates mox already has. mox requests its certificates with them from then on, so the TLSA
+records stay right across renewals. Going back restores `mox.conf` without them.
+
+Nothing changes for a domain that isn't DNSSEC-signed: mox lists no TLSA record for it, and its DNS tab in the admin
+app says DANE needs DNSSEC first. Once you sign the domain at its DNS host, its records include the TLSA records for
+the mail host (`_25._tcp.<mail host>`), one per key; with a DNS provider connected, **Fix** publishes them.
+
+Without the install script: run `mox config ensureacmehostprivatekeys`, put the `HostPrivateKeyFiles` it prints
+under the public listener's `ACME:` line, and restart mox.
+
+Nothing rotates the keys. To replace one: make the new key, publish its TLSA record beside the old one, wait for the
+old record's TTL to pass, then name the new key in `HostPrivateKeyFiles` and restart mox. Remove the old record once
+mox has renewed its certificate with the new key.
 
 ## Going back
 

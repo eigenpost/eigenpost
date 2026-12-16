@@ -342,6 +342,11 @@ func (f SearchFilters) terms(attachmentKeyword bool) []filterTerm {
 			{header("To", f.To), header("Cc", f.To)},
 		}})
 	}
+	if f.With != "" {
+		add(SearchFilterWith, imap.SearchCriteria{Or: [][2]imap.SearchCriteria{
+			{header("From", f.With), {Or: [][2]imap.SearchCriteria{{header("To", f.With), header("Cc", f.With)}}}},
+		}})
+	}
 	if !f.Since.IsZero() {
 		add(SearchFilterSince, imap.SearchCriteria{Since: searchDay(f.Since)})
 	}
@@ -377,6 +382,8 @@ func (f SearchFilters) without(names []SearchFilter) SearchFilters {
 			f.From = ""
 		case SearchFilterTo:
 			f.To = ""
+		case SearchFilterWith:
+			f.With = ""
 		case SearchFilterSince:
 			f.Since = time.Time{}
 		case SearchFilterUntil:

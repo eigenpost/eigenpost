@@ -5,7 +5,15 @@
  * `components/message-content.tsx` renders it.
  */
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { downloadAuthorizedFile, fetchMessagePart, isUidValidityChanged, messagePartUrl } from '@/lib/api'
+import {
+  downloadAuthorizedFile,
+  fetchAttachedStructure,
+  fetchMessagePart,
+  isUidValidityChanged,
+  messageAttachmentsUrl,
+  messagePartUrl,
+} from '@/lib/api'
+import { openAttachment as openPart, saveAttachment as savePart } from '@/lib/attachment-actions'
 import { loadFailureCode } from '@/lib/load-failure'
 import { cacheAvailable } from '@/lib/mail-cache/db'
 import { cachedPart, cachedStructure, type MessageIdentity, type ReadOptions } from '@/lib/mail-cache/read-through'
@@ -22,7 +30,6 @@ import {
   imageDataUrl,
   listedAttachments,
   pickInlineImages,
-  viewableType,
 } from '@/lib/message-parts'
 import { formatAddressListWithEmail } from '@/lib/format-address'
 import { formatFullDate } from '@eigenpost/i18n/format-date'
@@ -91,9 +98,6 @@ function openingView(uidValidity: number | undefined): ViewState {
   return { status: 'loading', checking: uidValidity !== undefined && cacheAvailable() }
 }
 
-/** How long a `blob:` URL opened in a tab stays valid. */
-const OPEN_URL_LIFETIME_MS = 60_000
-
 /** Reads the part `structure` names to show (HTML, else text), decoded with its charset,
  * and for HTML the embedded images it references, through the local cache.
  * A missing or failing image stays blank. */
@@ -126,12 +130,6 @@ function htmlToText(html: string): string {
   return formattedText(sanitizeMail(html).html)
 }
 
-/** A `text/plain` blob type with the part's charset, when it is a plain label. */
-function viewBlobType(type: string, charset: string | undefined): string {
-  if (type === 'text/plain' && charset && /^[a-z0-9._-]+$/i.test(charset)) return `text/plain;charset=${charset}`
-  return type
-}
-
 export interface MessageContentOptions {
   accountId: string
   /** The folder the message lives in; `null` (with `uid`) when none is shown. */
@@ -139,6 +137,8 @@ export interface MessageContentOptions {
   uid: number | null
   /** `folder`'s UIDVALIDITY when `uid` was listed. */
   uidValidity?: number
+  /** The path of an attached message of `uid` to show instead of `uid` itself (read-only). */
+  attached?: string
   /** The envelope the list already has; preferred over the structure's headers. */
   envelope?: Envelope
   /** Every connected mailbox's address, lower-cased. */
@@ -162,6 +162,7 @@ export function useMessageContent({
   folder,
   uid,
   uidValidity,
+  attached,
   envelope,
   ownAddresses,
   onReply,
@@ -173,7 +174,7 @@ export function useMessageContent({
   // The body and the message (`rowKey(folder, uid)`) it was fetched for: a body is
   // shown only while its message is the open one, never for a later message.
   const [body, setBody] = useState<{ key: string | null; view: ViewState }>({ key: null, view: { status: 'loading' } })
-  const openKey = folder === null || uid === null ? null : rowKey(folder, uid)
+  const openKey = folder === null || uid === null ? null : rowKey(folder, uid) + (attached === undefined ? '' : `>${attached}`)
   const state: ViewState = body.key !== null && body.key === openKey ? body.view : openingView(uidValidity)
   const reportLoaded = useEffectEvent((loadedFolder: string, loadedUid: number) => onLoaded?.(loadedFolder, loadedUid))
   const reportNotFound = useEffectEvent((loadedFolder: string, loadedUid: number) =>
@@ -215,7 +216,7 @@ export function useMessageContent({
     if (uid === null || folder === null) return
     const requestFolder = folder
     const requestUid = uid
-    const key = rowKey(requestFolder, requestUid)
+    const key = rowKey(requestFolder, requestUid) + (attached === undefined ? '' : `>${attached}`)
 
     const controller = new AbortController()
     const signal = controller.signal
@@ -238,7 +239,14 @@ export function useMessageContent({
       // A part's headers are in long before its bytes: fetching ahead waits for those too.
       const finished = beginAsking()
       try {
-        const structure = await cachedStructure(message, options)
+        // An attached message's structure isn't kept: the cache keys structures by message.
+        let structure: MessageStructure
+        if (attached === undefined) {
+          structure = await cachedStructure(message, options)
+        } else {
+          options.onRequest?.()
+          structure = await fetchAttachedStructure(accountId, requestFolder, requestUid, attached, uidValidity, { signal })
+        }
         if (signal.aborted) return
         const mailBody = await loadBody(message, structure, options)
         if (signal.aborted) return
@@ -268,7 +276,7 @@ export function useMessageContent({
     return () => {
       controller.abort()
     }
-  }, [accountId, folder, uid, uidValidity])
+  }, [accountId, folder, uid, uidValidity, attached])
 
   // The sanitized document for the frame (and Print); "Load images" re-sanitizes the
   // same HTML with remote content allowed, without refetching.
@@ -499,39 +507,31 @@ export function useMessageContent({
     }
   }
 
+  // The message the parts belong to; null while none is shown.
+  const source = folder === null || uid === null ? null : { accountId, folder, uid, uidValidity }
+
   /** Saves one attachment: fetches only its part. */
   async function saveAttachment(part: MessagePart) {
-    if (folder === null || uid === null) return
-    const name = attachmentName(part)
-    const startedAt = Date.now()
-    try {
-      await downloadAuthorizedFile(messagePartUrl(accountId, folder, uid, part.path, uidValidity), name)
-    } catch (err) {
-      console.warn(`download attachment ${part.path} failed`, err)
-      report({ tone: 'danger', text: t('reading.messageContent.downloadFailedNamed', { name }), startedAt })
-    }
+    if (source !== null) await savePart(source, part, report)
   }
 
-  /** Opens one attachment in a new tab when its type can't run as Eigenpost, else saves
-   * it. The tab opens on the click (no pop-up block) and is pointed at
-   * a `blob:` carrying the safe type, never the part's own. */
+  /** Opens one attachment in a tab when its type is safe, else saves it. */
   async function openAttachment(part: MessagePart) {
-    const type = viewableType(part.type)
-    if (type === null || folder === null || uid === null) return saveAttachment(part)
-    const tab = window.open('', '_blank')
-    if (tab === null) return saveAttachment(part)
-    tab.opener = null
-    const name = attachmentName(part)
+    if (source !== null) await openPart(source, part, report)
+  }
+
+  /** "Download all": every attachment in one zip the server streams, named after the subject. */
+  async function saveAllAttachments() {
+    if (folder === null || uid === null) return
     const startedAt = Date.now()
     try {
-      const { bytes } = await fetchMessagePart(accountId, folder, uid, part.path, uidValidity)
-      const url = URL.createObjectURL(new Blob([bytes], { type: viewBlobType(type, part.charset) }))
-      tab.location.href = url
-      setTimeout(() => URL.revokeObjectURL(url), OPEN_URL_LIFETIME_MS)
+      await downloadAuthorizedFile(
+        messageAttachmentsUrl(accountId, folder, uid, uidValidity, attached),
+        `${decodeEncodedWords(subject) || t('reading.messageContent.fileName')}.zip`,
+      )
     } catch (err) {
-      tab.close()
-      console.warn(`open attachment ${part.path} failed`, err)
-      report({ tone: 'danger', text: t('reading.messageContent.openFailedNamed', { name }), startedAt })
+      console.warn('download all attachments failed', err)
+      report({ tone: 'danger', text: t('reading.messageContent.downloadAllFailed'), startedAt })
     }
   }
 
@@ -693,6 +693,9 @@ export function useMessageContent({
     print,
     saveAttachment,
     openAttachment,
+    saveAllAttachments,
+    source,
+    report,
     trustSender,
     viewRaw,
   }

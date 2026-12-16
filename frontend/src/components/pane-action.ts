@@ -68,9 +68,9 @@ export function regroup(actions: PaneAction[], groups: string[][]): PaneAction[]
   return groups.map((ids) => ids.flatMap((id) => actions.filter((action) => action.id === id)))
 }
 
-/** Message actions that need no server: another window reads the kept copy, printing
- * prints what is shown, and Select only ticks the row. */
-export const LOCAL_MESSAGE_ACTIONS = ['openWindow', 'print', 'select']
+/** Message actions that need no server: another window or a tile beside reads the kept
+ * copy, printing prints what is shown, and Select only ticks the row. */
+export const LOCAL_MESSAGE_ACTIONS = ['openWindow', 'openBeside', 'print', 'select']
 
 /** The message grouping used by every message's right-click menu. */
 export const MESSAGE_MENU_GROUPS = [

@@ -29,8 +29,8 @@ import (
 // It starts from fresh STATUS counts, so mail that came while no stream was
 // open does not notify late, unless its choices carry a resume point for a
 // folder: then the mail since that point notifies, as one burst. It ends
-// with its last stream, or with "off" when the person turns notifications
-// off.
+// with its last stream. While notifications are off it only counts: no
+// "arrived", and push streams end with "off"; the page's streams go on.
 
 // Notification stream event types. Like EventServer they carry no id and
 // are never replayed: a reconnecting stream starts from fresh counts.
@@ -141,8 +141,19 @@ var errNoNotifications = errors.New("live: notification streams are not configur
 
 // Notifications opens a notification stream for userID, joining the
 // user's notifier or starting one. With notifications turned off the
-// stream holds only "off" and ends.
+// stream holds only "off" and ends: push has nothing to send then.
 func (h *Hub) Notifications(ctx context.Context, userID string) (*Subscription, error) {
+	return h.notifications(ctx, userID, true)
+}
+
+// PageNotifications opens the page's notification stream for userID. It
+// counts whether notifications are on or off, for the account bubbles;
+// "arrived" comes only while they are on.
+func (h *Hub) PageNotifications(ctx context.Context, userID string) (*Subscription, error) {
+	return h.notifications(ctx, userID, false)
+}
+
+func (h *Hub) notifications(ctx context.Context, userID string, endsOff bool) (*Subscription, error) {
 	if h.notifySource == nil {
 		return nil, errNoNotifications
 	}
@@ -151,8 +162,10 @@ func (h *Hub) Notifications(ctx context.Context, userID string) (*Subscription, 
 		h.mu.Unlock()
 		return nil, errors.New("live: hub closed")
 	}
-	if n := h.notifiers[userID]; n != nil {
-		sub := h.joinLocked(n)
+	// A push stream doesn't trust a notifier that is off: notifications may
+	// have just been turned on, with its reload still to come.
+	if n := h.notifiers[userID]; n != nil && (!endsOff || n.isOn()) {
+		sub := h.joinLocked(n, endsOff)
 		h.mu.Unlock()
 		return sub, nil
 	}
@@ -162,7 +175,7 @@ func (h *Hub) Notifications(ctx context.Context, userID string) (*Subscription, 
 	if err != nil {
 		return nil, err
 	}
-	if !choices.On {
+	if !choices.On && endsOff {
 		ch := make(chan Event, 1)
 		ch <- Event{Type: EventOff, Data: OffData{}}
 		close(ch)
@@ -180,7 +193,7 @@ func (h *Hub) Notifications(ctx context.Context, userID string) (*Subscription, 
 		n = h.newNotifier(userID, choices)
 		h.notifiers[userID] = n
 	}
-	return h.joinLocked(n), nil
+	return h.joinLocked(n, endsOff), nil
 }
 
 // ChoicesChanged makes userID's notifier, if any, read the user's choices
@@ -214,13 +227,14 @@ func (h *Hub) endNotifier(userID string) {
 		return
 	}
 	delete(h.notifiers, userID)
-	n.endStreams(nil)
+	n.endStreams()
 	n.cancel()
 }
 
-// joinLocked adds a stream to n. The caller holds h.mu, under which a
+// joinLocked adds a stream to n; endsOff marks one that ends with "off"
+// while notifications are off. The caller holds h.mu, under which a
 // notifier in h.notifiers is still serving.
-func (h *Hub) joinLocked(n *notifier) *Subscription {
+func (h *Hub) joinLocked(n *notifier, endsOff bool) *Subscription {
 	ch := make(chan Event, subscriberBuffer)
 	n.mu.Lock()
 	if n.closed {
@@ -229,7 +243,7 @@ func (h *Hub) joinLocked(n *notifier) *Subscription {
 		close(ch)
 		return NewSubscription(ch, func() {})
 	}
-	n.streams[ch] = true
+	n.streams[ch] = endsOff
 	if n.countsSent {
 		ch <- Event{Type: EventCounts, Data: n.countsLocked()}
 	}
@@ -242,7 +256,7 @@ func (h *Hub) leave(n *notifier, ch chan Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n.mu.Lock()
-	if n.streams[ch] {
+	if _, ok := n.streams[ch]; ok {
 		delete(n.streams, ch)
 		close(ch)
 	}
@@ -274,9 +288,13 @@ type notifier struct {
 	// workers is used by the run goroutine alone.
 	workers map[string]*accountNotifier
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// streams are the open streams; true marks one that ends with "off"
+	// while notifications are off (push).
 	streams map[chan Event]bool
 	closed  bool
+	// on is false while the person has notifications off: only counts.
+	on bool
 	// accounts are the running workers by account id, for telling a
 	// replaced worker's late reports from current ones.
 	accounts map[string]*accountNotifier
@@ -311,6 +329,7 @@ func (h *Hub) newNotifier(userID string, choices NotifyChoices) *notifier {
 		accounts:      make(map[string]*accountNotifier),
 		counts:        make(map[folderKey]uint32),
 		reachable:     make(map[string]bool),
+		on:            choices.On,
 	}
 	h.wg.Add(1)
 	go n.run(ctx, choices)
@@ -318,6 +337,12 @@ func (h *Hub) newNotifier(userID string, choices NotifyChoices) *notifier {
 }
 
 func (n *notifier) requestReload() { signal(n.reload) }
+
+func (n *notifier) isOn() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.on
+}
 
 // watches reports whether accountID is one of n's accounts.
 func (n *notifier) watches(accountID string) bool {
@@ -337,7 +362,7 @@ func signal(ch chan struct{}) {
 func (n *notifier) run(ctx context.Context, choices NotifyChoices) {
 	h := n.h
 	defer h.wg.Done()
-	defer n.endStreams(nil)
+	defer n.endStreams()
 	defer n.cancel()
 
 	n.apply(choices, choices.Resume)
@@ -367,8 +392,7 @@ func (n *notifier) run(ctx context.Context, choices NotifyChoices) {
 				h.logger.Warn("live: notifier: reading the choices failed; keeping the last ones", "error", err)
 				continue
 			}
-			if !choices.On {
-				n.off()
+			if n.setOn(choices.On) {
 				return
 			}
 			// The workers already running know where they stand; any
@@ -525,30 +549,47 @@ func (n *notifier) broadcastLocked(e Event) {
 	}
 }
 
-// off ends every stream with "off" and takes n out of the hub, so a new
-// stream reads the choices afresh.
-func (n *notifier) off() {
+// setOn records whether notifications are on. Turning them off drops the
+// arrivals not sent yet and ends the push streams with "off"; when no
+// stream is left it takes n out of the hub, so a new stream reads the
+// choices afresh, and reports true: n is done.
+func (n *notifier) setOn(on bool) bool {
 	n.h.mu.Lock()
 	defer n.h.mu.Unlock()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.on = on
+	if on {
+		return false
+	}
+	n.pending, n.pendingCount = nil, 0
+	for ch, endsOff := range n.streams {
+		if !endsOff {
+			continue
+		}
+		select {
+		case ch <- Event{Type: EventOff, Data: OffData{}}:
+		default:
+		}
+		delete(n.streams, ch)
+		close(ch)
+	}
+	if len(n.streams) > 0 {
+		return false
+	}
 	if n.h.notifiers[n.userID] == n {
 		delete(n.h.notifiers, n.userID)
 	}
-	e := Event{Type: EventOff, Data: OffData{}}
-	n.endStreams(&e)
+	n.closed = true
+	return true
 }
 
-// endStreams closes every stream, after last when it is set and fits.
-func (n *notifier) endStreams(last *Event) {
+// endStreams closes every stream.
+func (n *notifier) endStreams() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.closed = true
 	for ch := range n.streams {
-		if last != nil {
-			select {
-			case ch <- *last:
-			default:
-			}
-		}
 		delete(n.streams, ch)
 		close(ch)
 	}
@@ -623,10 +664,11 @@ func (n *notifier) setCounts(w *accountNotifier, counts map[string]uint32) {
 	}
 }
 
-// addArrivals gathers what w found in folder for the next "arrived".
+// addArrivals gathers what w found in folder for the next "arrived",
+// unless notifications are off: then the mail is only counted.
 func (n *notifier) addArrivals(w *accountNotifier, folder string, uidValidity uint32, found imap.Arrivals) {
 	n.mu.Lock()
-	if n.accounts[w.accountID] != w {
+	if n.accounts[w.accountID] != w || !n.on {
 		n.mu.Unlock()
 		return
 	}

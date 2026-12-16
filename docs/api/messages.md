@@ -63,6 +63,9 @@ an old date, so a UID-only cursor would skip or repeat messages.
   in [conversations.md](conversations.md#test-vectors-conversations).
 - **`hasAttachments`** says whether any part has the `attachment` role, by the same rules as
   [the structure](#structure).
+- **`attachments`**: the first 10 of those parts, in the structure's part shape (`path`, `type`, `size`,
+  `filename`, `role`…), from the same fetch; omitted when there are none. Conversation rows carry their latest
+  member's; search results carry their own.
 - **Drafts.** A message is a draft when its `flags` hold `\Draft`.
 - A message without a Date header sorts last.
 
@@ -134,6 +137,17 @@ The message's headers and its parts, without the bodies. Never sets `\Seen`. `ui
 **Errors**: `404 not_found`, `409 uid_validity_changed`, `400 bad_request` for a non-numeric `uid` or
 `uidValidity`.
 
+### Attached message
+
+`GET .../messages/{uid}/structure?part={path}&uidValidity=`
+
+The structure of the message attached at `path` (a `message/rfc822` or `message/global` part), in the same shape.
+`headers` are the attached message's, `size` is the part's. Part paths keep the outer message's numbering, so
+[Parts](#parts) serves them as they are: a multipart message attached at `2` has `2.1`, `2.2`, …; a single-part
+one has `2.1`. A message attached inside it is `part=2.3` and so on. `senderVerified` and `madeBy` are omitted
+and `invitation` is `null`: an attached message is shown read-only. `404 not_found` when `path` isn't an
+attached message.
+
 ## Invitations
 
 The `invitation` on a message's structure:
@@ -192,7 +206,21 @@ an event the account organises;
 One part, `path` as in the structure. The content is streamed with its transfer encoding removed.
 `Content-Type` is the part's type, with `charset` for text parts; `Content-Length` is set only when known after
 decoding (otherwise chunked). Always `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`.
-Never sets `\Seen`. An unknown path is `404 not_found`.
+Never sets `\Seen`. An unknown path is `404 not_found`. Paths inside an attached message, as
+[its structure](#attached-message) lists them, are served too.
+
+### All attachments
+
+`GET .../messages/{uid}/attachments?uidValidity=&part=`
+
+Every `attachment`-role part in one zip (`Content-Type: application/zip`,
+`Content-Disposition: attachment; filename*=UTF-8''<subject>.zip`, `attachments.zip` without a subject). With
+`part`, the attachments of the message attached there. Each part is fetched from the mail server and written
+into the zip as it arrives; nothing is held whole or stored. Entry names are the parts' file names, made safe
+(`/ \ : * ? " < > |` and control characters become `_`, spaces and dots trimmed at both ends) or
+`attachment.<ext>` from the type; a name already used gets ` (2)`, ` (3)`, … before its extension (compared
+case-insensitively). `404 not_found` when there is no attachment. A failure after the status line aborts the
+connection, so a client never gets a zip cut short that looks complete.
 
 ### Whole message
 
@@ -319,11 +347,17 @@ Body `{"uidValidity": 7, "uidNext": 5088}`, both from the folder list, both requ
 (`400 bad_request` otherwise). Only messages with a UID below `uidNext` are touched, so mail arriving meanwhile
 stays.
 
-**200 OK**
+The server works through the folder in batches of 500 messages, and the run goes on when the request ends. One
+folder has at most one run.
+
+**200 OK**, when the run ended within a few seconds:
 
 ```json
-{"count": 4987, "result": "moved", "moved": {"folder": "Trash", "uidValidity": 7, "uids": [[101, 5087]]}}
+{"running": false, "count": 4987, "result": "moved", "moved": {"folder": "Trash", "uidValidity": 7, "uids": [[101, 5087]]}}
 ```
+
+**202 Accepted**, still running: `{"running": true, "done": 500, "total": 10000}`. Its progress and end are read
+with the GET below.
 
 - `result` is `moved` (to Trash), or `deleted` (for good) in Trash, in the junk folder, or when the account has no
   Trash.
@@ -331,7 +365,13 @@ stays.
 - `moved` says where the messages went, from the server's COPYUID (RFC 4315), as `[first, last]` UID ranges.
   Absent when nothing moved or the server reported no COPYUID, in which case there is nothing to undo with.
 
-**Errors**: `409 uid_validity_changed`.
+- A batch failing ends the run there: earlier batches stay done.
+
+**Errors**: `409 uid_validity_changed`; `409 delete_all_running` while the folder has a run.
+
+`GET /api/v1/accounts/{accountID}/folders/{folder}/delete-all` reads the folder's run: `200 {"running": true,
+"done", "total"}` while it goes; once it ended, for a minute, what the POST would have answered (the 200 body
+above, or its error). `404 not_found` when no run is known. Poll it only while a run of your own goes.
 
 ## Move UIDs back
 

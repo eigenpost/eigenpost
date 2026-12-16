@@ -243,6 +243,12 @@ func (l *Lease) FetchStructure(ctx context.Context, folder string, uid, uidValid
 	})
 }
 
+func (l *Lease) FetchAttachedStructure(ctx context.Context, folder string, uid, uidValidity uint32, partPath string) (imap.MessageStructure, error) {
+	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.MessageStructure, error) {
+		return s.FetchAttachedStructure(ctx, folder, uid, uidValidity, partPath)
+	})
+}
+
 func (l *Lease) Capabilities(ctx context.Context) (map[string]bool, error) {
 	c, err := l.begin(ctx)
 	if err != nil {
@@ -380,9 +386,9 @@ func (l *Lease) PermanentDelete(ctx context.Context, uid, uidValidity uint32) er
 	return l.run(ctx, func(s *imap.Session, ctx context.Context) error { return s.PermanentDelete(ctx, uid, uidValidity) })
 }
 
-func (l *Lease) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32) (imap.DeleteAllResult, error) {
+func (l *Lease) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32, progress func(done, total uint32)) (imap.DeleteAllResult, error) {
 	return do(l, ctx, func(s *imap.Session, ctx context.Context) (imap.DeleteAllResult, error) {
-		return s.DeleteAll(ctx, folder, uidValidity, uidNext)
+		return s.DeleteAll(ctx, folder, uidValidity, uidNext, progress)
 	})
 }
 

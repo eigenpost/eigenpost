@@ -99,3 +99,17 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes"
           fi
+
+  # The public docs are built from main, so the site is rebuilt once a release is out. SITE_PAGES_TOKEN may
+  # start the site repository's workflows (Actions: read and write on eigenpost/eigenpost.github.io).
+  site:
+    needs: page
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Rebuild the site
+        env:
+          GH_TOKEN: ${{ secrets.SITE_PAGES_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "No SITE_PAGES_TOKEN secret: run gh workflow run pages --repo ${{ github.repository_owner }}/eigenpost.github.io by hand, and add the secret."; exit 1; }
+          gh workflow run pages --repo "${{ github.repository_owner }}/eigenpost.github.io"
