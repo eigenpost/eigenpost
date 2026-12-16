@@ -264,6 +264,7 @@ services:
       - ./migrations/0037_brand_mark.up.sql:/docker-entrypoint-initdb.d/0037.sql:ro
       - ./migrations/0038_acme_accounts.up.sql:/docker-entrypoint-initdb.d/0038.sql:ro
       - ./migrations/0039_settings_dns_human_check.up.sql:/docker-entrypoint-initdb.d/0039.sql:ro
+      - ./migrations/0040_version_check.up.sql:/docker-entrypoint-initdb.d/0040.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "eigenpost", "-d", "eigenpost"]
       interval: 2s
