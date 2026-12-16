@@ -6,9 +6,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
 )
 
 // adapters makes one adapter per mail server. A new kind of server is a new

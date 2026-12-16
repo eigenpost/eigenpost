@@ -93,11 +93,11 @@ services:
     environment:
       EIGENPOST_SEED_IMAP_HOST: greenmail
     volumes:
-      - ../backend:/src
+      - ..:/src
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
     networks: [eigenpost]
-    command: ["go", "run", "./cmd/seed"]
+    command: ["go", "run", "./backend/cmd/seed"]
 
 networks:
   eigenpost:

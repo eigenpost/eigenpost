@@ -1,13 +1,13 @@
 GO_CACHES = docker volume create eigenpost-go-mod >/dev/null && docker volume create eigenpost-go-build >/dev/null
 
 .PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail \
-        mox-image test test-backend test-frontend test-integration test-image test-providers check-refs scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
+        mox-image test test-backend test-frontend test-integration test-image test-providers check-refs check-boundaries scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
         walk-setup walk-setup-down invite invites invite-resend invite-cancel setup-stalwart
 
 DB       = docker compose -f database/compose.yaml
 MAIL     = docker compose -f mail/compose.yaml
 BACKEND  = docker compose -f backend/compose.yaml
-FRONTEND = docker compose -f frontend/compose.yaml
+FRONTEND = docker compose -f webmail/compose.yaml
 TESTS    = docker compose -f backend/compose.test.yaml
 
 # Runs both test suites before a push that brings new code (.githooks/pre-push). Once per clone.
@@ -66,7 +66,7 @@ db-down:
 local-up local-dns local-down local-reset local-caldav-check:
 	local/local.sh $(subst local-,,$@)
 
-# make logs STACK=frontend (default: backend)
+# make logs STACK=webmail (the page servers; default: backend)
 logs:
 	docker compose -f $(or $(STACK),backend)/compose.yaml logs --follow --tail 100
 
@@ -78,7 +78,7 @@ SEED_ALICE = -e EIGENPOST_SEED_IMAP_HOST=stalwart -e EIGENPOST_SEED_IMAP_PORT=14
 	-e EIGENPOST_SEED_IMAP_PASS=Alice-dev-pass-1 -e EIGENPOST_SEED_ADDRESS=alice@example.org
 seed:
 	$(GO_CACHES)
-	$(MAIL) run --rm $(if $(filter alice,$(ACCOUNT)),$(SEED_ALICE)) seed go run ./cmd/seed $(if $(FORCE),-force) $(if $(ONLY),-only=$(ONLY)) $(if $(NEW),-new)
+	$(MAIL) run --rm $(if $(filter alice,$(ACCOUNT)),$(SEED_ALICE)) seed go run ./backend/cmd/seed $(if $(FORCE),-force) $(if $(ONLY),-only=$(ONLY)) $(if $(NEW),-new)
 
 # Delivers one new message to INBOX, to try new-mail notifications and live counts.
 # ACCOUNT=alice delivers to the dev Stalwart instead.
@@ -93,8 +93,8 @@ INVITE_CMD = $(PROD_COMPOSE) run --rm invite
 KEYS_CMD   = $(PROD_COMPOSE) run --rm keys
 KEYSET     = /etc/eigenpost-keys/keyset.json
 else
-INVITE_CMD = $(BACKEND) exec -T backend go run ./cmd/server
-KEYS_CMD   = $(BACKEND) exec -T backend go run ./cmd/server keys
+INVITE_CMD = $(BACKEND) exec -T backend go run ./backend/cmd/server
+KEYS_CMD   = $(BACKEND) exec -T backend go run ./backend/cmd/server keys
 KEYSET     = /run/eigenpost-keys/keyset.json
 endif
 
@@ -146,6 +146,10 @@ keys-retire:
 check-refs:
 	scripts/check-spec-refs.sh
 
+# The admin app and the webmail never import each other; both may import core/ (scripts/check-boundaries.sh).
+check-boundaries:
+	scripts/check-boundaries.sh
+
 # Every commit on every branch: addresses outside the example domains and the private patterns in
 # .dev/history-scan-patterns (gitignored).
 scan-history:
@@ -154,13 +158,13 @@ scan-history:
 test: test-backend test-frontend
 
 test-backend:
-	cd backend && go run ./cmd/i18ncheck
-	cd backend && go test -race ./...
+	go run ./backend/cmd/i18ncheck
+	go test -race ./...
 
 # timeout: a test stuck in a synchronous render loop blocks vitest's own timeout.
 test-frontend:
-	cd frontend && node scripts/i18n-check.ts --complete
-	cd frontend && timeout 600 pnpm exec vitest run
+	cd webmail && node scripts/i18n-check.ts --complete
+	cd webmail && timeout 600 pnpm exec vitest run
 	cd admin && timeout 600 pnpm exec vitest run
 
 # Runs in backend/compose.test.yaml's own network and always tears it down. CI passes TEST_BUILD= after
@@ -184,12 +188,13 @@ test-image:
 # Real providers (backend/.env.providers, from providers.env.example). Sends and deletes real mail.
 test-providers:
 	@[ -f backend/.env.providers ] || { echo "missing backend/.env.providers (copy backend/providers.env.example)"; exit 1; }
-	cd backend && set -a && . ./.env.providers && set +a && go test -tags provider -count=1 -v ./internal/providertest/ $(if $(RUN),-run 'TestProviders/$(RUN)')
+	set -a && . backend/.env.providers && set +a && go test -tags provider -count=1 -v ./webmail/server/providertest/ $(if $(RUN),-run 'TestProviders/$(RUN)')
 
 lint: lint-backend lint-frontend
 
 lint-backend:
-	cd backend && go vet ./...
+	go vet ./...
+	scripts/check-boundaries.sh
 
 lint-frontend:
-	pnpm --filter frontend lint && pnpm --filter admin lint
+	pnpm --filter webmail lint && pnpm --filter admin lint

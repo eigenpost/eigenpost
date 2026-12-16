@@ -4,7 +4,7 @@
 // Eigenpost's own backend has no IMAP-folder/message-creation capability by
 // design (it only ever shows whatever a real account's server actually
 // has), so this talks raw IMAP directly, from outside the app, using the
-// same go-imap/v2 client backend/internal/imap already depends on (no
+// same go-imap/v2 client core/server/imap already depends on (no
 // second language/toolchain for project tooling).
 //
 // Most of the volume is generated filler (`generateBulkReceived`/
@@ -24,11 +24,11 @@
 // Usage:
 //
 //	make seed            # in the mail stack's network
-//	go run ./cmd/seed     # from the host, against localhost:3143
-//	go run ./cmd/seed -only=023        # 023: Bulk (5,000) and 3 in Junk
-//	go run ./cmd/seed -only=023 -new   # 023: one new INBOX message
-//	go run ./cmd/seed -only=031        # 031: long senders, subjects, words and links
-//	go run ./cmd/seed -only=035        # 035: Arabic and mixed-direction mail
+//	go run ./backend/cmd/seed     # from the repository root on the host, against localhost:3143
+//	go run ./backend/cmd/seed -only=023        # 023: Bulk (5,000) and 3 in Junk
+//	go run ./backend/cmd/seed -only=023 -new   # 023: one new INBOX message
+//	go run ./backend/cmd/seed -only=031        # 031: long senders, subjects, words and links
+//	go run ./backend/cmd/seed -only=035        # 035: Arabic and mixed-direction mail
 //
 // Env vars (all optional, defaults match mail/compose.yaml's greenmail
 // service):

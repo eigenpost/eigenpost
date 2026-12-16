@@ -9,11 +9,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/smtp"
 )
 
 // domainSendKey names the send key Eigenpost makes on each domain's noreply.
@@ -57,7 +57,7 @@ func (d *domainSender) useChecks(checks *mailadmin.PostgresChecks) {
 	defer d.mu.Unlock()
 	d.trusted = func(ctx context.Context, domain string) (bool, error) {
 		found, checked, err := checks.DomainCheck(ctx, domain)
-		return checked && api.SendsTrusted(found), err
+		return checked && adminapi.SendsTrusted(found), err
 	}
 }
 

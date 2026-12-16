@@ -5,7 +5,7 @@ version: 2
 
 updates:
   - package-ecosystem: gomod
-    directory: /backend
+    directory: /
     target-branch: release/0.16
     schedule:
       interval: weekly
@@ -13,7 +13,7 @@ updates:
       go:
         update-types: [minor, patch]
 
-  # The pnpm workspace: frontend, admin and packages/*, one lockfile at the root.
+  # The pnpm workspace: webmail, admin and core/packages/*, one lockfile at the root.
   - package-ecosystem: npm
     directory: /
     target-branch: release/0.16

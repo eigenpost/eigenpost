@@ -7,7 +7,7 @@ description: The admin app of Eigenpost, the self-hosted mail solution.
 
 ## Overview
 
-The admin app uses the webmail's design ([`frontend/DESIGN.md`](../frontend/DESIGN.md)): the shadcn/ui tokens from
+The admin app uses the webmail's design ([`webmail/DESIGN.md`](../webmail/DESIGN.md)): the shadcn/ui tokens from
 `@eigenpost/ui`, Geist, light and dark, colours, contrast and brand. This file adds what is particular to the admin
 app. Every page is built from the shared pieces named here; a page that needs a new kind of piece adds it here
 and to the shared code first.

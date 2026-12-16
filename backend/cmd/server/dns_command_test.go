@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/dnspub"
-	"github.com/eigenpost/webmail/backend/internal/dnspub/cftest"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin/moxtest"
-	"github.com/eigenpost/webmail/backend/internal/publicaddr"
+	"github.com/eigenpost/webmail/admin/server/dnspub"
+	"github.com/eigenpost/webmail/admin/server/dnspub/cftest"
+	"github.com/eigenpost/webmail/admin/server/publicaddr"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
 )
 
 func testDNSPublisher(t *testing.T, cf *cftest.Server, connected bool) *dnspub.Publisher {

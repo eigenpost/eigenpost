@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/imap/pool"
-	"github.com/eigenpost/webmail/backend/internal/schedule"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/imap/pool"
+	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/webmail/webmail/server/schedule"
 )
 
 // scheduleAccounts reaches an account's servers for the scheduler, which

@@ -31,13 +31,14 @@ import (
 	"github.com/emersion/go-sasl"
 	gosmtp "github.com/emersion/go-smtp"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/calendar"
-	"github.com/eigenpost/webmail/backend/internal/discovery"
-	"github.com/eigenpost/webmail/backend/internal/identity"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin/moxtest"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/discovery"
+	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // The test mox's implicit-TLS listeners: its usual ports plus 1000, as for
@@ -104,9 +105,9 @@ func newAppPasswordRig(t *testing.T) *appPasswordRig {
 
 	sources := calendarSources{operator: r.cfg, servesBundled: r.resolver.ServesBundled, user: r.store.GetUserByID}
 	h := api.RequireAccessToken(r.signer, api.AccessCheck{})(api.RequireAccountOwnership(r.store.GetMailAccount)(
-		api.NewAppPasswordHandlers(api.AppPasswords{Service: r.tokens, Grants: svc, CalDAV: sources.deviceCalDAV})))
+		webmailapi.NewAppPasswordHandlers(webmailapi.AppPasswords{Service: r.tokens, Grants: svc, CalDAV: sources.deviceCalDAV})))
 	mux := http.NewServeMux()
-	for _, route := range api.AppPasswordRoutes {
+	for _, route := range webmailapi.AppPasswordRoutes {
 		mux.Handle(route, h)
 	}
 	return &appPasswordRig{identityRig: r, svc: svc, login: login, account: account, routes: mux, logs: logs}

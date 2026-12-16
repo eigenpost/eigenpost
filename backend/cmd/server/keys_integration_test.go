@@ -22,15 +22,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/dnscert"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/importer"
-	"github.com/eigenpost/webmail/backend/internal/provider"
-	"github.com/eigenpost/webmail/backend/internal/push"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
-	"github.com/eigenpost/webmail/backend/internal/secrets/secretstest"
-	"github.com/eigenpost/webmail/backend/internal/settings"
+	"github.com/eigenpost/webmail/admin/server/dnscert"
+	"github.com/eigenpost/webmail/admin/server/importer"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/webmail/webmail/server/push"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -80,7 +80,7 @@ func keysDatabase(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 
-	files, err := filepath.Glob("../../migrations/*.up.sql")
+	files, err := filepath.Glob("../../../core/server/migrations/*.up.sql")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("migrations: %v (%d files)", err, len(files))
 	}

@@ -8,9 +8,9 @@ import (
 	"net/netip"
 	"os"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/identity"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/webmail/core/server/secrets"
 )
 
 // identityClientSecretEnv names Eigenpost's client secret at the bundled

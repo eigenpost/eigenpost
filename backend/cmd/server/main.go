@@ -11,33 +11,35 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/brand"
-	"github.com/eigenpost/webmail/backend/internal/calendar"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/datamove"
-	"github.com/eigenpost/webmail/backend/internal/devicesetup"
-	"github.com/eigenpost/webmail/backend/internal/discovery"
-	"github.com/eigenpost/webmail/backend/internal/dnscert"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/imap/pool"
-	"github.com/eigenpost/webmail/backend/internal/live"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/mcp"
-	"github.com/eigenpost/webmail/backend/internal/provider"
-	"github.com/eigenpost/webmail/backend/internal/publicaddr"
-	"github.com/eigenpost/webmail/backend/internal/push"
-	"github.com/eigenpost/webmail/backend/internal/release"
-	"github.com/eigenpost/webmail/backend/internal/schedule"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
-	"github.com/eigenpost/webmail/backend/internal/settings"
-	"github.com/eigenpost/webmail/backend/internal/setup"
-	"github.com/eigenpost/webmail/backend/internal/sieve"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
-	"github.com/eigenpost/webmail/backend/internal/turnstile"
-	buildversion "github.com/eigenpost/webmail/backend/internal/version"
-	"github.com/eigenpost/webmail/backend/internal/web"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/admin/server/dnscert"
+	"github.com/eigenpost/webmail/admin/server/publicaddr"
+	"github.com/eigenpost/webmail/admin/server/release"
+	"github.com/eigenpost/webmail/admin/server/setup"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/brand"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/discovery"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/imap/pool"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/webmail/core/server/turnstile"
+	buildversion "github.com/eigenpost/webmail/core/server/version"
+	"github.com/eigenpost/webmail/core/server/web"
+	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/webmail/webmail/server/datamove"
+	"github.com/eigenpost/webmail/webmail/server/devicesetup"
+	"github.com/eigenpost/webmail/webmail/server/live"
+	"github.com/eigenpost/webmail/webmail/server/mcp"
+	"github.com/eigenpost/webmail/webmail/server/push"
+	"github.com/eigenpost/webmail/webmail/server/schedule"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -321,7 +323,7 @@ func main() {
 		// before the server starts.
 		// Push's stream for the user, ended by turning notifications off,
 		// opens again so it sees whether they are back on.
-		choicesChanged := api.AfterChange(func(userID string) {
+		choicesChanged := webmailapi.AfterChange(func(userID string) {
 			bundled.serverMail().languageChanged(userID)
 			if hub != nil {
 				hub.ChoicesChanged(userID)
@@ -422,8 +424,8 @@ func main() {
 		// UpdateCredentials is itself scoped to (userID, accountID),
 		// exactly like AddAccount/
 		// RemoveAccount above.
-		correspondentsCache := api.NewCorrespondentsCache()
-		conversationIndexes := api.NewConversationIndexes()
+		correspondentsCache := webmailapi.NewCorrespondentsCache()
+		conversationIndexes := webmailapi.NewConversationIndexes()
 		accountChanged := func(accountID string) {
 			correspondentsCache.Forget(accountID)
 			conversationIndexes.Forget(accountID)
@@ -460,7 +462,7 @@ func main() {
 		var certs *dnscert.Manager
 		var certRenewal certRenewer
 		if server := bundled.server(); server != nil {
-			dkimRetirement = api.DKIMRetirement{Server: server, Store: dkimKeys, DNS: dns}
+			dkimRetirement = adminapi.DKIMRetirement{Server: server, Store: dkimKeys, DNS: dns}
 			b, _ := operatorConfig.Bundled()
 			certs = &dnscert.Manager{
 				Directory: b.ACMEDirectory, Accounts: &dnscert.PostgresAccounts{Pool: dbPool}, Keys: keyring,
@@ -469,7 +471,7 @@ func main() {
 			certRenewal = certs
 		}
 		go pruneDaily(jobs, activity, store, dkimRetirement, certRenewal, logger)
-		adminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewAdminHandlers(authService, activity))
+		adminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewAdminHandlers(authService, activity))
 		mux.Handle("POST /api/v1/admin/users/{userID}/2fa/disable", adminHandler)
 		mux.Handle("GET /api/v1/admin/recovery-actions", adminHandler)
 		// The dashboard's domains, mailboxes and aliases on the bundled mail
@@ -487,7 +489,7 @@ func main() {
 			Mailed: &release.PostgresMailed{Pool: dbPool},
 		}
 		go versionCheck.Run(jobs)
-		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewMailAdminHandlers(api.MailAdmin{
+		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewMailAdminHandlers(adminapi.MailAdmin{
 			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activity, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
 			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
@@ -497,44 +499,44 @@ func main() {
 				return rel.Version, rel.URL, ok
 			},
 		}))
-		for _, pattern := range api.MailAdminRoutes() {
+		for _, pattern := range adminapi.MailAdminRoutes() {
 			mux.Handle(pattern, mailAdminHandler)
 		}
 		// Moving another server's mailboxes into the bundled one, in the
 		// background until the server stops.
-		importHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewImportAdminHandlers(api.ImportAdmin{
+		importHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewImportAdminHandlers(adminapi.ImportAdmin{
 			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger, importSourceDial(dialFor)))), Activity: activity,
 		}))
-		for _, pattern := range api.ImportAdminRoutes {
+		for _, pattern := range adminapi.ImportAdminRoutes {
 			mux.Handle(pattern, importHandler)
 		}
 		// Administrators, the activity log and the admin app's own settings,
 		// which need no mail server.
-		peopleAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewPeopleAdminHandlers(api.PeopleAdmin{
+		peopleAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewPeopleAdminHandlers(adminapi.PeopleAdmin{
 			Auth: authService, Activity: activity, Webmail: operatorConfig.Webmail, Server: bundled.server(),
 			PublicAddresses: publicAddresses.Get,
 		}))
-		for _, pattern := range api.PeopleAdminRoutes {
+		for _, pattern := range adminapi.PeopleAdminRoutes {
 			mux.Handle(pattern, peopleAdminHandler)
 		}
 		// Brands and sign-in providers in the dashboard, for administrators.
-		brandAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewBrandAdminHandlers(api.BrandAdmin{
+		brandAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewBrandAdminHandlers(adminapi.BrandAdmin{
 			Auth: authService, Brands: brands, Activity: activity,
 		}))
-		for _, pattern := range api.BrandAdminRoutes {
+		for _, pattern := range adminapi.BrandAdminRoutes {
 			mux.Handle(pattern, brandAdminHandler)
 		}
 		// The brand editor's mail preview, made as the install makes mail.
-		brandMailHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewBrandMailHandlers(api.BrandMail{
+		brandMailHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewBrandMailHandlers(adminapi.BrandMail{
 			Auth: authService, Brands: brands, Mailer: brandMail{server: bundled.serverMail(), mailer: systemMail, cfg: operatorConfig},
 		}))
-		for _, pattern := range api.BrandMailRoutes {
+		for _, pattern := range adminapi.BrandMailRoutes {
 			mux.Handle(pattern, brandMailHandler)
 		}
-		providerAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewProviderAdminHandlers(api.ProviderAdmin{
+		providerAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewProviderAdminHandlers(adminapi.ProviderAdmin{
 			Auth: authService, Providers: providerSettings, Webmails: operatorConfig.WebmailAddresses, Activity: activity,
 		}))
-		for _, pattern := range api.ProviderAdminRoutes {
+		for _, pattern := range adminapi.ProviderAdminRoutes {
 			mux.Handle(pattern, providerAdminHandler)
 		}
 		// Setup, the settings the operator file holds, and the keys.
@@ -550,7 +552,7 @@ func main() {
 			dialFor: dialFor, brandFor: brands.BrandForPerson, dns: dns,
 			requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(tokens, accessCheck)(h) },
 		})
-		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver), activity))
+		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver), activity))
 		mux.Handle("GET /api/v1/admin/invitations", invitationsHandler)
 		mux.Handle("POST /api/v1/admin/invitations", invitationsHandler)
 		mux.Handle("POST /api/v1/admin/invitations/{id}/resend", invitationsHandler)
@@ -578,8 +580,8 @@ func main() {
 		// A list still in the database is copied to mox before it is first
 		// read there, so it never shows empty for not having moved yet.
 		dataMoves := datamove.NewStore(dbPool)
-		trustedSenders := api.NewMailServerTrustedSenders(store, trustedSendersOnServer(store, creds, openUserMail), dataMoves)
-		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewTrustedSendersHandlers(trustedSenders))
+		trustedSenders := webmailapi.NewMailServerTrustedSenders(store, trustedSendersOnServer(store, creds, openUserMail), dataMoves)
+		trustedSendersHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewTrustedSendersHandlers(trustedSenders))
 		mux.Handle("GET /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("POST /api/v1/trusted-senders", trustedSendersHandler)
 		mux.Handle("DELETE /api/v1/trusted-senders/{address}", trustedSendersHandler)
@@ -589,7 +591,7 @@ func main() {
 		// Per signed-in User, like trusted senders: the address book is the person's own.
 		// On the bundled mox it is kept there, over CardDAV.
 		contactsOnMox := newMoxContacts(operatorConfig, store, creds, dbPool, dataMoves)
-		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool, contactsOnMox)))
+		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool, contactsOnMox)))
 		for _, route := range []string{
 			"GET /api/v1/contacts/source", "GET /api/v1/contacts", "POST /api/v1/contacts",
 			"PUT /api/v1/contacts/{id}", "DELETE /api/v1/contacts/{id}",
@@ -602,7 +604,7 @@ func main() {
 		//
 		// Per signed-in User like trusted senders: RequireAccessToken alone,
 		// the Store methods are scoped to the token's User.
-		signaturesHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewSignaturesHandlers(store))
+		signaturesHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewSignaturesHandlers(store))
 		mux.Handle("GET /api/v1/signatures", signaturesHandler)
 		mux.Handle("POST /api/v1/signatures", signaturesHandler)
 		mux.Handle("PUT /api/v1/signatures/{id}", signaturesHandler)
@@ -698,24 +700,24 @@ func main() {
 		}
 		openCalendars := calendarOpener(calendars, creds, calSources)
 		// Deferred previews fetch over several pooled sessions at once.
-		imapOpts := []api.ImapHandlersOption{api.WithInvitations(openCalendars), api.WithPreviewParallelism(api.PoolPreviewParallelism(imapPool))}
+		imapOpts := []webmailapi.ImapHandlersOption{webmailapi.WithInvitations(openCalendars), webmailapi.WithPreviewParallelism(webmailapi.PoolPreviewParallelism(imapPool))}
 		if store != nil {
-			imapOpts = append(imapOpts, api.WithAuthservID(authservFor(operatorConfig, store)))
+			imapOpts = append(imapOpts, webmailapi.WithAuthservID(authservFor(operatorConfig, store)))
 		}
 		// Drafts an assistant wrote carry its name in lists and when opened.
-		var listOpts []api.ImapHandlersOption
+		var listOpts []webmailapi.ImapHandlersOption
 		if assistantStore, ok := store.(auth.AssistantStore); ok {
-			listOpts = append(listOpts, api.WithDraftAuthors(auth.NewAssistants(assistantStore)))
+			listOpts = append(listOpts, webmailapi.WithDraftAuthors(auth.NewAssistants(assistantStore)))
 		}
 		// One Muter for the lists and the live hub: replies to muted
 		// conversations are muted as they arrive, or at the next list.
 		muter := live.NewMuter()
-		listOpts = append(listOpts, api.WithMuter(muter))
+		listOpts = append(listOpts, webmailapi.WithMuter(muter))
 		imapOpts = append(imapOpts, listOpts...)
 		// Bundled accounts' Rejects and report folders, named in the folder list and kept
 		// quiet by the live hub; their junk settings.
 		bundledMailboxes := bundled.mailboxes()
-		imapOpts = append(imapOpts, api.WithBundledMailboxes(bundledMailboxes))
+		imapOpts = append(imapOpts, webmailapi.WithBundledMailboxes(bundledMailboxes))
 		// The mail endpoints' moves are told to the live hub (set up below),
 		// so mail the person puts back in a folder isn't
 		// announced as new.
@@ -726,7 +728,7 @@ func main() {
 			}
 			return live.RecordMoves(engine, hub, accountID), nil
 		}
-		mux.Handle("/api/v1/accounts/", requireAuth(api.NewImapHandlers(resolveMailEngine, imapOpts...)))
+		mux.Handle("/api/v1/accounts/", requireAuth(webmailapi.NewImapHandlers(resolveMailEngine, imapOpts...)))
 
 		// --- Live updates ---
 		//
@@ -738,7 +740,7 @@ func main() {
 		// Pushes need the hub's notifiers. The device routes are mounted either way: with push off they
 		// say so, and a browser can still remove its device.
 		pushStore := push.NewStore(dbPool)
-		pushConfig := api.PushConfig{
+		pushConfig := webmailapi.PushConfig{
 			Devices:     pushStore,
 			CurrentUser: authService.CurrentUser,
 			Origin:      pushOrigin(operatorConfig),
@@ -758,7 +760,7 @@ func main() {
 			pushConfig.Enabled, pushConfig.PublicKey, pushConfig.Watcher = true, keys.PublicKeyString(), pushManager
 			statuses.push = pushManager
 		}
-		pushHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewPushHandlers(pushConfig))
+		pushHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewPushHandlers(pushConfig))
 		mux.Handle("GET /api/v1/push/key", pushHandler)
 		mux.Handle("PUT /api/v1/push/devices", pushHandler)
 		mux.Handle("DELETE /api/v1/push/devices", pushHandler)
@@ -784,38 +786,38 @@ func main() {
 			user, cfg, err := resolveIMAPConfig(ctx, accountID, true)
 			return user.ID, cfg, err
 		}
-		mux.Handle("GET /api/v1/accounts/{accountID}/events", requireAuth(api.NewEventsHandler(hub, resolveLiveConfig)))
+		mux.Handle("GET /api/v1/accounts/{accountID}/events", requireAuth(webmailapi.NewEventsHandler(hub, resolveLiveConfig)))
 
 		// Junk settings, on the bundled server only.
-		junkHandler := requireAuth(api.NewJunkHandlers(bundledMailboxes))
+		junkHandler := requireAuth(webmailapi.NewJunkHandlers(bundledMailboxes))
 		mux.Handle("GET /api/v1/accounts/{accountID}/junk", junkHandler)
 		mux.Handle("PUT /api/v1/accounts/{accountID}/junk", junkHandler)
 
 		// New mail across every account of the user: per user, so the
 		// access token alone, like the preferences.
-		mux.Handle("GET /api/v1/notifications/events", api.RequireAccessToken(tokens, accessCheck)(api.NewNotificationsHandler(hub)))
+		mux.Handle("GET /api/v1/notifications/events", api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewNotificationsHandler(hub)))
 
 		// One AccountLocks shared by the draft
 		// endpoints and the send endpoint's draft removal, so a send and a
 		// concurrent autosave of the same draft are ordered.
-		draftLocks := api.NewAccountLocks()
-		draftsHandler := requireAuth(api.NewDraftHandlers(resolveIMAPEngine, draftLocks))
+		draftLocks := webmailapi.NewAccountLocks()
+		draftsHandler := requireAuth(webmailapi.NewDraftHandlers(resolveIMAPEngine, draftLocks))
 		mux.Handle("POST /api/v1/accounts/{accountID}/drafts", draftsHandler)
 		mux.Handle("PUT /api/v1/accounts/{accountID}/drafts/{uid}", draftsHandler)
 		mux.Handle("DELETE /api/v1/accounts/{accountID}/drafts/{uid}", draftsHandler)
 
 		// Address suggestions from recent Sent and INBOX mail.
-		mux.Handle("GET /api/v1/accounts/{accountID}/correspondents", requireAuth(api.NewCorrespondentsHandlers(authService, resolveIMAPEngine, correspondentsCache)))
+		mux.Handle("GET /api/v1/accounts/{accountID}/correspondents", requireAuth(webmailapi.NewCorrespondentsHandlers(authService, resolveIMAPEngine, correspondentsCache)))
 
 		// Conversation rows and one message's conversation, from a
 		// per-folder index dropped with the account (accountChanged above).
-		conversationsHandler := requireAuth(api.NewConversationHandlers(authService, resolveIMAPEngine, conversationIndexes, listOpts...))
+		conversationsHandler := requireAuth(webmailapi.NewConversationHandlers(authService, resolveIMAPEngine, conversationIndexes, listOpts...))
 		mux.Handle("GET /api/v1/accounts/{accountID}/folders/{folder}/conversations", conversationsHandler)
 		mux.Handle("GET /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/conversation", conversationsHandler)
 
 		resolveSMTPConfig := smtpConfigResolver(creds, dialFor)
 		sender := &smtp.Client{Logger: logger}
-		mux.Handle("POST /api/v1/accounts/{accountID}/messages", requireAuth(api.NewSmtpHandlers(sender, resolveSMTPConfig, resolveIMAPEngine, draftLocks)))
+		mux.Handle("POST /api/v1/accounts/{accountID}/messages", requireAuth(webmailapi.NewSmtpHandlers(sender, resolveSMTPConfig, resolveIMAPEngine, draftLocks)))
 
 		// --- Scheduled send ---
 		//
@@ -841,7 +843,7 @@ func main() {
 		}
 		scheduler = schedule.New(scheduleStore, accounts, sender, notifier, logger, scheduleOpts...)
 		scheduler.Start(context.Background())
-		scheduledHandler := requireAuth(api.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
+		scheduledHandler := requireAuth(webmailapi.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
 		mux.Handle("POST /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
 		mux.Handle("GET /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
 		mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/send", scheduledHandler)
@@ -867,29 +869,29 @@ func main() {
 		sievePool = &sieve.Pool{Logger: logger}
 		closer.sieve = sievePool
 		manager := sievePool
-		mux.Handle("/api/v1/accounts/{accountID}/sieve/", requireAuth(api.NewSieveHandlers(manager, resolveSieveConfig)))
+		mux.Handle("/api/v1/accounts/{accountID}/sieve/", requireAuth(webmailapi.NewSieveHandlers(manager, resolveSieveConfig)))
 
 		// The auto-reply, a block Eigenpost owns in the active Sieve
 		// script, behind the same checks as the script routes.
-		autoReplyHandler := requireAuth(api.NewAutoReplyHandlers(manager, resolveSieveConfig, authService))
+		autoReplyHandler := requireAuth(webmailapi.NewAutoReplyHandlers(manager, resolveSieveConfig, authService))
 		mux.Handle("GET /api/v1/accounts/{accountID}/auto-reply", autoReplyHandler)
 		mux.Handle("PUT /api/v1/accounts/{accountID}/auto-reply", autoReplyHandler)
 
 		// Filter rules, a block Eigenpost owns in its own script, behind the
 		// same checks as the script routes; Trash comes from the IMAP roles.
-		filtersHandler := requireAuth(api.NewFiltersHandlers(manager, resolveSieveConfig, resolveIMAPEngine))
+		filtersHandler := requireAuth(webmailapi.NewFiltersHandlers(manager, resolveSieveConfig, resolveIMAPEngine))
 		mux.Handle("GET /api/v1/accounts/{accountID}/filters", filtersHandler)
 		mux.Handle("PUT /api/v1/accounts/{accountID}/filters", filtersHandler)
 		mux.Handle("POST /api/v1/accounts/{accountID}/filters/activate", filtersHandler)
 
 		// Calendars and invitations behind the same checks. Calendar mail
 		// goes through the account's normal send, so Sent keeps a copy.
-		calendarHandler := requireAuth(api.NewCalendarHandlers(openCalendars, api.CalendarMail{
+		calendarHandler := requireAuth(webmailapi.NewCalendarHandlers(openCalendars, webmailapi.CalendarMail{
 			Sender: sender,
 			SMTP:   resolveSMTPConfig,
 			IMAP:   resolveIMAPEngine,
 		}))
-		for _, route := range api.CalendarRoutes {
+		for _, route := range webmailapi.CalendarRoutes {
 			mux.Handle(route, calendarHandler)
 		}
 		// A Google account's person allows calendar access through Google again.
@@ -897,29 +899,29 @@ func main() {
 		// A phone's calendar is set up from a link the phone opens without signing in, so the
 		// link carries its own sealed proof. It is a page of the webmail, outside /api; as a
 		// route of its own it wins over the pages' catch-all below.
-		phoneSetup := api.CalendarPhoneSetup{
+		phoneSetup := webmailapi.CalendarPhoneSetup{
 			Sealer: keyring,
 			Open:   openCalendars,
 			Lookup: checkOwnership,
 			Origin: phoneLinkOrigin(operatorConfig, secureCookies()),
 		}
-		mux.Handle(api.PhoneLinkRoute, requireAuth(api.NewPhoneLinkHandler(phoneSetup)))
-		mux.Handle(api.CalendarSetupRoute, api.NewCalendarSetupHandler(phoneSetup))
+		mux.Handle(webmailapi.PhoneLinkRoute, requireAuth(webmailapi.NewPhoneLinkHandler(phoneSetup)))
+		mux.Handle(webmailapi.CalendarSetupRoute, webmailapi.NewCalendarSetupHandler(phoneSetup))
 		// App passwords for the person's phones and mail apps, made at the
 		// bundled server's identity service with the mailbox's own token.
-		appPasswords := api.AppPasswords{Grants: authService, CalDAV: calSources.deviceCalDAV}
+		appPasswords := webmailapi.AppPasswords{Grants: authService, CalDAV: calSources.deviceCalDAV}
 		if idTokens != nil {
 			appPasswords.Service = idTokens
 		}
-		appPasswordHandler := requireAuth(api.NewAppPasswordHandlers(appPasswords))
-		for _, route := range api.AppPasswordRoutes {
+		appPasswordHandler := requireAuth(webmailapi.NewAppPasswordHandlers(appPasswords))
+		for _, route := range webmailapi.AppPasswordRoutes {
 			mux.Handle(route, appPasswordHandler)
 		}
 		// An iPhone, iPad or Mac gets its app password inside a profile, from a link it
 		// opens without signing in, as the calendar's phone setup does. Links close within
 		// minutes, and their app password goes with them when it was never used.
 		deviceLinks := devicesetup.NewStore(dbPool)
-		deviceSetup := api.DeviceSetup{
+		deviceSetup := webmailapi.DeviceSetup{
 			Grants: authService,
 			Links:  deviceLinks,
 			Sealer: keyring,
@@ -930,27 +932,27 @@ func main() {
 			deviceSetup.Service = idTokens
 			deviceCloser.AppPasswords = idTokens
 		}
-		mux.Handle(api.AppleLinkRoute, requireAuth(api.NewAppleLinkHandler(deviceSetup)))
-		mux.Handle(api.DeviceSetupRoute, api.NewDeviceSetupHandler(deviceSetup))
+		mux.Handle(webmailapi.AppleLinkRoute, requireAuth(webmailapi.NewAppleLinkHandler(deviceSetup)))
+		mux.Handle(webmailapi.DeviceSetupRoute, webmailapi.NewDeviceSetupHandler(deviceSetup))
 		go deviceCloser.Run(jobs)
 		// Calendar accounts linked without mail, each looked up for the signed-in user only.
 		calendarStore := calendar.NewStore(dbPool, keyring, auth.CalendarLinkPasswordColumn)
-		calendarLinkHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewCalendarLinkHandlers(api.CalendarLinks{
+		calendarLinkHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewCalendarLinkHandlers(webmailapi.CalendarLinks{
 			Store:   calendarStore,
 			Service: calendars,
 			// Plain HTTP only to a calendar server the configuration names, such as a test server.
 			AllowHTTP: func(host string) bool { return operatorConfig.TrustedHost(host) || operatorConfig.CalendarHost(host) },
 		}))
-		for _, route := range api.CalendarLinkRoutes {
+		for _, route := range webmailapi.CalendarLinkRoutes {
 			mux.Handle(route, calendarLinkHandler)
 		}
 		// Calendar links subscribed to, fetched only through the guarded dialer: a link is
 		// typed in by anyone, so it may never reach the private network, even after a redirect.
-		calendarSubscriptionHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewCalendarSubscriptionHandlers(api.CalendarSubscriptions{
+		calendarSubscriptionHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewCalendarSubscriptionHandlers(webmailapi.CalendarSubscriptions{
 			Store: calendarStore,
 			Feeds: calendar.NewFeeds(discovery.NewSafeDialer(nil).DialContext, calendar.WithFeedLogger(logger)),
 		}))
-		for _, route := range api.CalendarSubscriptionRoutes {
+		for _, route := range webmailapi.CalendarSubscriptionRoutes {
 			mux.Handle(route, calendarSubscriptionHandler)
 		}
 

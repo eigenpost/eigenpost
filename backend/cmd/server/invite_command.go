@@ -9,12 +9,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/brand"
-	"github.com/eigenpost/webmail/backend/internal/discovery"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
-	"github.com/eigenpost/webmail/backend/internal/settings"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/brand"
+	"github.com/eigenpost/webmail/core/server/discovery"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/core/server/settings"
 )
 
 const inviteUsage = `usage:

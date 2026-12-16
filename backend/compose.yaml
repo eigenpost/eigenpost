@@ -12,11 +12,12 @@ services:
     environment:
       EIGENPOST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost?sslmode=disable
     volumes:
-      - .:/src
+      # The repository: the Go module is at its root.
+      - ..:/src
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
     networks: [eigenpost]
-    command: ["go", "run", "./cmd/server", "migrate"]
+    command: ["go", "run", "./backend/cmd/server", "migrate"]
 
   backend:
     image: eigenpost-go
@@ -34,8 +35,8 @@ services:
       EIGENPOST_KEYSET_FILE: /run/eigenpost-keys/keyset.json
       EIGENPOST_COOKIE_SECURE: "false"
       # Access lists and mail servers; read at start. `make local-up` picks eigenpost.local.yaml.
-      EIGENPOST_CONFIG: /src/${EIGENPOST_DEV_CONFIG:-eigenpost.dev.yaml}
-      # The page and its modules come from Vite, through this server (internal/web/devproxy.go).
+      EIGENPOST_CONFIG: /src/backend/${EIGENPOST_DEV_CONFIG:-eigenpost.dev.yaml}
+      # The page and its modules come from Vite, through this server (core/server/web/devproxy.go).
       EIGENPOST_DEV_FRONTEND: http://frontend:5173
       # The admin app's pages, for admin.hosts, from its own Vite dev server.
       EIGENPOST_DEV_ADMIN_FRONTEND: http://admin:5174
@@ -51,13 +52,13 @@ services:
       # checks a real one. A folder that doesn't exist yet is skipped.
       SSL_CERT_DIR: /etc/ssl/certs:/run/dev/local/ca:/run/dev/mox-ca
     volumes:
-      - .:/src
+      - ..:/src
       - ../.dev:/run/dev:ro
       - ../.dev/stalwart:/run/stalwart:ro
       - ../.dev/keys:/run/eigenpost-keys
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
-      - air-tmp:/src/tmp
+      - air-tmp:/src/backend/tmp
     ports:
       - "8080:8080"
     networks: [eigenpost]
@@ -65,8 +66,8 @@ services:
       - sh
       - -c
       - |
-        [ -f "$$EIGENPOST_KEYSET_FILE" ] || go run ./cmd/server keys init --out "$$EIGENPOST_KEYSET_FILE"
-        exec air -c .air.toml
+        [ -f "$$EIGENPOST_KEYSET_FILE" ] || go run ./backend/cmd/server keys init --out "$$EIGENPOST_KEYSET_FILE"
+        exec air -c backend/.air.toml
 
 networks:
   eigenpost:

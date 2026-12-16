@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/calendar"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/provider"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/webmail/webmail/server/calendar"
 )
 
 // A provider account's calendars: Microsoft's aren't supported, Google's need calendar access.

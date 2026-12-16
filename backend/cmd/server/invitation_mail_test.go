@@ -13,12 +13,12 @@ import (
 	"github.com/emersion/go-sasl"
 	gosmtp "github.com/emersion/go-smtp"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/secrets/secretstest"
-	"github.com/eigenpost/webmail/backend/internal/settings"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/webmail/core/server/smtp"
 )
 
 // senderSink is a fake SMTP server that signs in the logins it is given and

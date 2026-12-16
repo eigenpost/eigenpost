@@ -16,14 +16,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/contacts"
-	"github.com/eigenpost/webmail/backend/internal/datamove"
-	"github.com/eigenpost/webmail/backend/internal/imap/pool"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin/moxtest"
-	"github.com/eigenpost/webmail/backend/internal/schedule"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/contacts"
+	"github.com/eigenpost/webmail/core/server/imap/pool"
+	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/webmail/webmail/server/datamove"
+	"github.com/eigenpost/webmail/webmail/server/schedule"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 func TestDataMove_Integration(t *testing.T) {
@@ -51,7 +51,7 @@ func TestDataMove_Integration(t *testing.T) {
 		return imapPool.Lease(ctx, userID, cfg)
 	}
 	moves := datamove.NewStore(r.pool)
-	trusted := api.NewMailServerTrustedSenders(r.store, trustedSendersOnServer(r.store, r.creds, openUserMail), moves)
+	trusted := webmailapi.NewMailServerTrustedSenders(r.store, trustedSendersOnServer(r.store, r.creds, openUserMail), moves)
 	rows := schedule.NewStore(r.pool)
 	scheduler := schedule.New(rows,
 		scheduleAccounts{getAccount: r.store.GetMailAccount, creds: r.creds, dialFor: r.dialFor, pool: imapPool},
@@ -76,7 +76,7 @@ func TestDataMove_Integration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := session.SetMetadata(ctx, api.TrustedSendersEntry, []byte("bob@example.com\nerin@example.org")); err != nil {
+	if err := session.SetMetadata(ctx, webmailapi.TrustedSendersEntry, []byte("bob@example.com\nerin@example.org")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -147,7 +147,7 @@ func TestDataMove_Integration(t *testing.T) {
 	look := func() outcome {
 		t.Helper()
 		var o outcome
-		value, _, err := session.GetMetadata(ctx, api.TrustedSendersEntry)
+		value, _, err := session.GetMetadata(ctx, webmailapi.TrustedSendersEntry)
 		if err != nil {
 			t.Fatal(err)
 		}

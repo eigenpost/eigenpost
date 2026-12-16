@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/discovery"
-	"github.com/eigenpost/webmail/backend/internal/identity"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/publicaddr"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/admin/server/publicaddr"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/discovery"
+	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
 )
 
 // bundledServer is the mail server installed beside Eigenpost, when the operator
@@ -189,7 +189,7 @@ func (b *bundledServer) listening() func(ctx context.Context) (publicaddr.Listen
 
 // setupServer is the bundled server for setup's administrator step, nil
 // without one.
-func (b *bundledServer) setupServer() api.SetupBundled {
+func (b *bundledServer) setupServer() adminapi.SetupBundled {
 	if b == nil {
 		return nil
 	}

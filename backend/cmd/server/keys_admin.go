@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -104,8 +104,8 @@ func keysetIDs(h *keyset.Handle) []uint32 {
 	return out
 }
 
-// List implements api.KeysAdmin: every key, oldest first.
-func (k *keyManager) List(ctx context.Context) ([]api.KeyInfo, error) {
+// List implements adminapi.KeysAdmin: every key, oldest first.
+func (k *keyManager) List(ctx context.Context) ([]adminapi.KeyInfo, error) {
 	if err := k.record(ctx); err != nil {
 		return nil, err
 	}
@@ -123,14 +123,14 @@ func (k *keyManager) List(ctx context.Context) ([]api.KeyInfo, error) {
 		return nil, fmt.Errorf("keys: list: %w", err)
 	}
 	primary := k.keyring.PrimaryID()
-	out := []api.KeyInfo{}
+	out := []adminapi.KeyInfo{}
 	for _, id := range keysetIDs(k.keyring.Handle()) {
-		out = append(out, api.KeyInfo{ID: secrets.FormatKeyID(id), CreatedAt: created[id], Active: id == primary})
+		out = append(out, adminapi.KeyInfo{ID: secrets.FormatKeyID(id), CreatedAt: created[id], Active: id == primary})
 	}
 	return out, nil
 }
 
-// Resealing implements api.KeysAdmin.
+// Resealing implements adminapi.KeysAdmin.
 func (k *keyManager) Resealing() bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -145,7 +145,7 @@ func (k *keyManager) ResealFailed() bool {
 	return k.failed
 }
 
-// Rotate implements api.KeysAdmin: a new primary key in the keyset file and
+// Rotate implements adminapi.KeysAdmin: a new primary key in the keyset file and
 // in use at once, then every stored secret sealed with it in the background.
 // The file is read afresh, so a key added with `keys add` meanwhile stays.
 func (k *keyManager) Rotate(ctx context.Context) (string, error) {

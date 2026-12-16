@@ -100,9 +100,9 @@ alone. The plain text doesn't change.
 
 ## Test vectors
 
-`backend/internal/auth/testdata/system-mail-vectors.json`, kept with the same content in the server at
+`core/server/auth/testdata/system-mail-vectors.json`, kept with the same content in the server at
 `identity/testdata/system-mail-vectors.json`: a list of `{"name", "kind", "language", "values", "look", "want":
 {"subject", "text", "html"}}`, one per kind the webmail makes and one per shipped language, with right-to-left,
 escaping and a brand's colours. Both renderers must give `want` exactly. Change a message by changing its strings in
-both, then regenerating the file with `go test ./internal/auth -run TestSystemMailVectors -update-vectors` and
+both, then regenerating the file with `go test ./core/server/auth -run TestSystemMailVectors -update-vectors` and
 copying it to the server.

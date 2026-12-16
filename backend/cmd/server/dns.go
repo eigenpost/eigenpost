@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/dnspub"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/publicaddr"
-	"github.com/eigenpost/webmail/backend/internal/repeat"
-	"github.com/eigenpost/webmail/backend/internal/settings"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/admin/server/dnspub"
+	"github.com/eigenpost/webmail/admin/server/publicaddr"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/repeat"
+	"github.com/eigenpost/webmail/core/server/settings"
 )
 
 // dnsClient reaches the DNS provider's API. Extra certificate authorities,
@@ -44,7 +44,7 @@ func dnsPublisher(cfg *config.Config, store *settings.Store, server *mailadmin.M
 
 // dnsTokenCheck checks a token against the bundled server's domains; nil
 // without one.
-func dnsTokenCheck(server *mailadmin.Mox) api.DNSTokenCheck {
+func dnsTokenCheck(server *mailadmin.Mox) adminapi.DNSTokenCheck {
 	if server == nil {
 		return nil
 	}
@@ -63,7 +63,7 @@ func dnsTokenCheck(server *mailadmin.Mox) api.DNSTokenCheck {
 
 // dnsWriteCheck checks a DNS provider may change a zone; nil without a
 // bundled server.
-func dnsWriteCheck(server *mailadmin.Mox) api.DNSWriteCheck {
+func dnsWriteCheck(server *mailadmin.Mox) adminapi.DNSWriteCheck {
 	if server == nil {
 		return nil
 	}

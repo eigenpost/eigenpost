@@ -11,19 +11,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/access"
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/discovery"
-	"github.com/eigenpost/webmail/backend/internal/dnspub"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/publicaddr"
-	"github.com/eigenpost/webmail/backend/internal/settings"
-	"github.com/eigenpost/webmail/backend/internal/setup"
-	"github.com/eigenpost/webmail/backend/internal/sieve"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
-	"github.com/eigenpost/webmail/backend/internal/turnstile"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/admin/server/dnspub"
+	"github.com/eigenpost/webmail/admin/server/publicaddr"
+	"github.com/eigenpost/webmail/admin/server/setup"
+	"github.com/eigenpost/webmail/core/server/access"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/discovery"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/webmail/core/server/turnstile"
 )
 
 // systemMailer sends Eigenpost's own mail through the sender in force at each
@@ -137,7 +137,7 @@ func (m *systemMailer) send(ctx context.Context, sender config.SystemMail, secre
 // it is; any other was named by the administrator, so, as for the mail
 // server test, it may be on a private network. A sender on the bundled
 // server is tried there, as it will send.
-func trialSender(cfg *config.Config, dialFor auth.DialPolicy, brandFor func(address string) *config.Brand, logger *slog.Logger, bundled *bundledServer) api.SystemMailSenderFor {
+func trialSender(cfg *config.Config, dialFor auth.DialPolicy, brandFor func(address string) *config.Brand, logger *slog.Logger, bundled *bundledServer) adminapi.SystemMailSenderFor {
 	client := &smtp.Client{Logger: logger}
 	return func(trial settings.SystemMailTrial) auth.SystemMailer {
 		host := trial.Mailbox.Server.Host
@@ -188,7 +188,7 @@ const serverTestTimeout = 10 * time.Second
 // greeting when there is one. It names the first that failed, "" when none
 // did. The administrator named the hosts, so private addresses are allowed,
 // as for hosts the operator file names.
-func testServer(logger *slog.Logger) api.ServerTester {
+func testServer(logger *slog.Logger) adminapi.ServerTester {
 	dial := (&net.Dialer{Timeout: serverTestTimeout}).DialContext
 	return func(ctx context.Context, s config.Server) string {
 		ctx, cancel := context.WithTimeout(ctx, serverTestTimeout)
@@ -285,36 +285,36 @@ func adminHere(cfg *config.Config, state *setup.Service) func(host string) bool 
 
 // mountSetup serves setup and the admin app's settings and keys.
 func mountSetup(mux *http.ServeMux, d setupDeps) {
-	setupHandler := api.NewSetupHandlers(api.Setup{
+	setupHandler := adminapi.NewSetupHandlers(adminapi.Setup{
 		State: d.state, Auth: d.service, Settings: d.settings,
 		Bundled: d.bundled.setupServer(), BundledServer: d.bundled.mailServer(), RefreshBundled: d.resolver.Refresh,
 		Discover: discoverServer(d.resolver), FindSieve: findSieve, Test: testServer(d.logger),
 		Limiter: auth.NewLimiter(d.cfg.Limits().SignIn), SecureCookies: secureCookies(),
 		PublicAddresses: d.publicAddresses.Get,
 	})
-	for _, pattern := range api.SetupRoutes {
+	for _, pattern := range adminapi.SetupRoutes {
 		mux.Handle(pattern, setupHandler)
 	}
-	mux.Handle(api.SetupFinishRoute, d.requireUser(api.NewSetupFinishHandler(api.SetupFinish{
+	mux.Handle(adminapi.SetupFinishRoute, d.requireUser(adminapi.NewSetupFinishHandler(adminapi.SetupFinish{
 		Auth: d.service, State: d.state, Activity: d.activity,
 	})))
 	// Setup ends at the admin app's own address, where its session cookie
 	// isn't sent; any administrator may move there signed in.
-	handoff := api.Handoff{
+	handoff := adminapi.Handoff{
 		Auth: d.service, AdminHosts: d.cfg.AdminHosts, IsAdminHost: d.cfg.IsAdminHost,
 		SecureCookies: secureCookies(), TrustProxy: d.cfg.TrustedProxies(), Activity: d.activity,
 	}
-	mux.Handle(api.HandoffBeginRoute, d.requireUser(api.NewHandoffBeginHandler(handoff)))
-	mux.Handle(api.HandoffRedeemRoute, api.NewHandoffRedeemHandler(handoff))
+	mux.Handle(adminapi.HandoffBeginRoute, d.requireUser(adminapi.NewHandoffBeginHandler(handoff)))
+	mux.Handle(adminapi.HandoffRedeemRoute, adminapi.NewHandoffRedeemHandler(handoff))
 	var adminHosts func(ctx context.Context, hosts []string) error
-	var systemMailboxes *api.BundledSystemMail
+	var systemMailboxes *adminapi.BundledSystemMail
 	if mox := d.bundled.server(); mox != nil {
 		adminHosts = mox.SetAdminHosts
 		if b, ok := d.cfg.Bundled(); ok {
-			systemMailboxes = &api.BundledSystemMail{Server: mox, SMTP: b.SMTP}
+			systemMailboxes = &adminapi.BundledSystemMail{Server: mox, SMTP: b.SMTP}
 		}
 	}
-	settingsHandler := d.requireUser(api.NewSettingsAdminHandlers(api.SettingsAdmin{
+	settingsHandler := d.requireUser(adminapi.NewSettingsAdminHandlers(adminapi.SettingsAdmin{
 		Auth: d.service, Settings: d.settings, Activity: d.activity, Test: testServer(d.logger),
 		AdminHosts: adminHosts, Changed: systemMailChanged(d.bundled.serverMail(), setupSteps(d.state, d.logger)), Keys: d.keys,
 		Discover: discoverServer(d.resolver), LookupHost: lookupHost, PublicAddresses: d.publicAddresses.Get,
@@ -326,7 +326,7 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 			return turnstile.New("", secret).CheckSecret(ctx)
 		},
 	}))
-	for _, pattern := range api.SettingsAdminRoutes {
+	for _, pattern := range adminapi.SettingsAdminRoutes {
 		mux.Handle(pattern, settingsHandler)
 	}
 }
@@ -342,8 +342,8 @@ type setupDeps struct {
 	// access is the rules deciding who may sign in, to refuse rules that
 	// would refuse the administrator saving them.
 	access      access.Evaluator
-	activity    api.ActivityLog
-	keys        api.KeysAdmin
+	activity    adminapi.ActivityLog
+	keys        adminapi.KeysAdmin
 	requireUser func(http.Handler) http.Handler
 	logger      *slog.Logger
 	// dialFor and brandFor are as every system mail is sent, for the test

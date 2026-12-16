@@ -1,6 +1,6 @@
 .git
 **/node_modules
-frontend/dist
+webmail/dist
 admin/dist
 backend/tmp
 bin

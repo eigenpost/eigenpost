@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/calendar"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/proxyproto"
-	buildversion "github.com/eigenpost/webmail/backend/internal/version"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/proxyproto"
+	buildversion "github.com/eigenpost/webmail/core/server/version"
+	"github.com/eigenpost/webmail/webmail/server/calendar"
 )
 
 // forwardedLog is a calendar server that keeps each request's X-Forwarded-For and User-Agent.

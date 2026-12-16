@@ -17,10 +17,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/backend/internal/dnspub"
-	"github.com/eigenpost/webmail/backend/internal/publicaddr"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
-	"github.com/eigenpost/webmail/backend/internal/settings"
+	"github.com/eigenpost/webmail/admin/server/dnspub"
+	"github.com/eigenpost/webmail/admin/server/publicaddr"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/core/server/settings"
 )
 
 const dnsUsage = `usage:

@@ -18,22 +18,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/devicesetup"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/webmail/server/devicesetup"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 func TestDeviceSetupAgainstMox(t *testing.T) {
 	r := newAppPasswordRig(t)
 	links := devicesetup.NewStore(r.pool)
-	setup := api.DeviceSetup{
+	setup := webmailapi.DeviceSetup{
 		Service: r.tokens, Grants: r.svc, Links: links, Sealer: r.keyring,
 		Origin: func(*http.Request) string { return "https://mail.example.com" },
 	}
 	mux := http.NewServeMux()
-	mux.Handle(api.AppleLinkRoute, api.RequireAccessToken(r.signer, api.AccessCheck{})(api.RequireAccountOwnership(r.store.GetMailAccount)(
-		api.NewAppleLinkHandler(setup))))
-	mux.Handle(api.DeviceSetupRoute, api.NewDeviceSetupHandler(setup))
+	mux.Handle(webmailapi.AppleLinkRoute, api.RequireAccessToken(r.signer, api.AccessCheck{})(api.RequireAccountOwnership(r.store.GetMailAccount)(
+		webmailapi.NewAppleLinkHandler(setup))))
+	mux.Handle(webmailapi.DeviceSetupRoute, webmailapi.NewDeviceSetupHandler(setup))
 
 	body, err := json.Marshal(map[string]string{"grant": r.grant(t, auth.ActionAppPassword), "name": "iPhone", "scope": "both"})
 	if err != nil {
