@@ -97,6 +97,8 @@
   "shell.deleteAllDialog.toTrash_many": "{{count}} сообщений будут перемещены в корзину.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} сообщения будут перемещены в корзину.",
   "shell.deleteAllDialog.deleting": "Удаление…",
+  "shell.deleteAllDialog.progress": "Удаление… {{done}} из {{total}}",
+  "shell.deleteAllDialog.running": "Уже выполняется",
   "shell.deleteAllDialog.empty": "Очистить",
   "shell.deleteAllDialog.deleteAll": "Удалить всё",
   "shell.shortcuts.title": "Сочетания клавиш",

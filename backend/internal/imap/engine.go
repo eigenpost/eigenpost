@@ -175,9 +175,10 @@ type Engine interface {
 	// DeleteAll removes every message of folder whose UID is below uidNext,
 	// the folder's UIDNEXT when the person confirmed (so later mail is
 	// kept): permanently in Trash or Junk or when
-	// the account has no Trash, else by one UID MOVE to Trash. uidValidity
-	// is checked like SetFlags'. The folder is never listed or fetched.
-	DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32) (DeleteAllResult, error)
+	// the account has no Trash, else by UID MOVE to Trash, in batches;
+	// progress (may be nil) hears done of total after each. uidValidity is
+	// checked like SetFlags'. The folder is never listed or fetched.
+	DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32, progress func(done, total uint32)) (DeleteAllResult, error)
 
 	// MoveUIDs moves the messages uids of folder to destFolder with one UID
 	// MOVE: Undo of DeleteAll.

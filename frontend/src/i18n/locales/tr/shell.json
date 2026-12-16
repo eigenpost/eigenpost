@@ -78,6 +78,8 @@
   "shell.deleteAllDialog.toTrash_one": "{{count}} ileti çöp kutusuna taşınacak.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} ileti çöp kutusuna taşınacak.",
   "shell.deleteAllDialog.deleting": "Siliniyor…",
+  "shell.deleteAllDialog.progress": "Siliniyor… {{done}}/{{total}}",
+  "shell.deleteAllDialog.running": "Zaten sürüyor",
   "shell.deleteAllDialog.empty": "Boşalt",
   "shell.deleteAllDialog.deleteAll": "Tümünü sil",
   "shell.shortcuts.title": "Klavye kısayolları",

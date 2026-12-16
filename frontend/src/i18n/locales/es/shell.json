@@ -90,6 +90,8 @@
   "shell.deleteAllDialog.toTrash_many": "{{count}} de mensajes se moverán a la papelera.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} mensajes se moverán a la papelera.",
   "shell.deleteAllDialog.deleting": "Eliminando…",
+  "shell.deleteAllDialog.progress": "Eliminando… {{done}} de {{total}}",
+  "shell.deleteAllDialog.running": "Ya está en curso",
   "shell.deleteAllDialog.empty": "Vaciar",
   "shell.deleteAllDialog.deleteAll": "Eliminar todo",
   "shell.shortcuts.title": "Atajos de teclado",

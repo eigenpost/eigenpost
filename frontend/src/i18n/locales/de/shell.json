@@ -83,6 +83,8 @@
   "shell.deleteAllDialog.toTrash_one": "{{count}} Nachricht wird in den Papierkorb verschoben.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} Nachrichten werden in den Papierkorb verschoben.",
   "shell.deleteAllDialog.deleting": "Wird gelöscht…",
+  "shell.deleteAllDialog.progress": "Wird gelöscht… {{done}} von {{total}}",
+  "shell.deleteAllDialog.running": "Läuft bereits",
   "shell.deleteAllDialog.empty": "Leeren",
   "shell.deleteAllDialog.deleteAll": "Alle löschen",
   "shell.shortcuts.title": "Tastenkürzel",

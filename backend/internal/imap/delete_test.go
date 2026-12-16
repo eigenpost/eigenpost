@@ -121,7 +121,6 @@ func TestDeleteAll(t *testing.T) {
 	msg := func(uid uint32, flags ...string) fakeMessage {
 		return fakeMessage{UID: uid, Subject: "s", Body: "body", Flags: flags}
 	}
-	withESearch := append(append([]string{}, defaultFakeCapabilities...), "ESEARCH")
 	account := func(folder string, attrs []string, msgs ...fakeMessage) []fakeFolder {
 		return []fakeFolder{
 			{Name: folder, Delimiter: "/", Attributes: attrs, UIDValidity: 5, Messages: msgs},
@@ -197,16 +196,6 @@ func TestDeleteAll(t *testing.T) {
 			wantExpunges: 1,
 		},
 		{
-			name:        "the count comes from ESEARCH where the server has it",
-			folders:     append(account("INBOX", []string{`\HasNoChildren`}, msg(1), msg(2), msg(3)), trash),
-			caps:        withESearch,
-			folder:      "INBOX",
-			uidNext:     3,
-			want:        DeleteAllResult{Count: 2, Result: DeleteAllMoved, Moved: &MovedUIDs{Folder: "Trash", UIDValidity: 7, UIDs: []UIDRange{{First: 11, Last: 12}}}},
-			wantLeft:    []uint32{3},
-			wantInTrash: []uint32{10, 11, 12},
-		},
-		{
 			name:        "uidNext 1: nothing can be below it",
 			folders:     append(account("INBOX", []string{`\HasNoChildren`}, msg(1)), trash),
 			folder:      "INBOX",
@@ -243,7 +232,7 @@ func TestDeleteAll(t *testing.T) {
 			}
 			srv, s := connectFakeSession(t, ctx, opts...)
 
-			got, err := s.DeleteAll(ctx, tt.folder, 5, tt.uidNext)
+			got, err := s.DeleteAll(ctx, tt.folder, 5, tt.uidNext, nil)
 			if err != nil {
 				t.Fatalf("DeleteAll() error = %v", err)
 			}
@@ -267,6 +256,107 @@ func TestDeleteAll(t *testing.T) {
 	}
 }
 
+// TestDeleteAll_Batches: a folder over one batch is worked through in
+// batches of deleteAllBatch, progress heard before the first and after
+// each, and the batches' COPYUID joined into one Undo range.
+func TestDeleteAll_Batches(t *testing.T) {
+	t.Parallel()
+	const n = 2*deleteAllBatch + 201
+	// Each server gets its own messages: the fake server changes them in place.
+	many := func() []fakeMessage {
+		msgs := make([]fakeMessage, n)
+		for i := range msgs {
+			msgs[i] = fakeMessage{UID: uint32(i + 1), Subject: "s", Body: "body"}
+		}
+		return msgs
+	}
+	wantProgress := [][2]uint32{{0, n}, {deleteAllBatch, n}, {2 * deleteAllBatch, n}, {n, n}}
+
+	tests := []struct {
+		name    string
+		folder  string
+		folders []fakeFolder
+		verb    string
+		want    DeleteAllResult
+	}{
+		{
+			name:    "Empty Trash",
+			folder:  "Trash",
+			folders: []fakeFolder{{Name: "Trash", Delimiter: "/", Attributes: []string{`\HasNoChildren`, `\Trash`}, UIDValidity: 5, Messages: many()}},
+			verb:    "UID EXPUNGE",
+			want:    DeleteAllResult{Count: n, Result: DeleteAllDeleted},
+		},
+		{
+			name:   "Delete all to Trash",
+			folder: "INBOX",
+			folders: []fakeFolder{
+				{Name: "INBOX", Delimiter: "/", Attributes: []string{`\HasNoChildren`}, UIDValidity: 5, Messages: many()},
+				{Name: "Trash", Delimiter: "/", Attributes: []string{`\HasNoChildren`, `\Trash`}, UIDValidity: 7},
+			},
+			verb: "UID MOVE",
+			want: DeleteAllResult{Count: n, Result: DeleteAllMoved, Moved: &MovedUIDs{Folder: "Trash", UIDValidity: 7, UIDs: []UIDRange{{First: 1, Last: n}}}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			srv, s := connectFakeSession(t, ctx, withFolders(tt.folders), imaptest.WithCopyUIDSets())
+
+			var progress [][2]uint32
+			got, err := s.DeleteAll(ctx, tt.folder, 5, n+1, func(done, total uint32) { progress = append(progress, [2]uint32{done, total}) })
+			if err != nil {
+				t.Fatalf("DeleteAll() error = %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("DeleteAll() = %+v (moved %+v), want %+v (moved %+v)", got, got.Moved, tt.want, tt.want.Moved)
+			}
+			if !reflect.DeepEqual(progress, wantProgress) {
+				t.Errorf("progress = %v, want %v", progress, wantProgress)
+			}
+			if c := srv.CountCommand(tt.verb); c != 3 {
+				t.Errorf("%s sent %d times, want 3 batches", tt.verb, c)
+			}
+			assertFolderMessageUIDs(t, srv, tt.folder, nil)
+		})
+	}
+}
+
+// TestAddMoved: batches' destination ranges join when they touch, and one
+// batch without COPYUID or under another UIDVALIDITY loses the whole set.
+func TestAddMoved(t *testing.T) {
+	t.Parallel()
+	m := func(validity uint32, ranges ...UIDRange) *MovedUIDs {
+		return &MovedUIDs{Folder: "Trash", UIDValidity: validity, UIDs: ranges}
+	}
+	tests := []struct {
+		name      string
+		batches   []*MovedUIDs
+		want      *MovedUIDs
+		wantKnown bool
+	}{
+		{"touching ranges join", []*MovedUIDs{m(7, UIDRange{1, 500}), m(7, UIDRange{501, 1000})}, m(7, UIDRange{1, 1000}), true},
+		{"a gap stays", []*MovedUIDs{m(7, UIDRange{1, 5}), m(7, UIDRange{9, 9})}, m(7, UIDRange{1, 5}, UIDRange{9, 9}), true},
+		{"out of order", []*MovedUIDs{m(7, UIDRange{10, 12}), m(7, UIDRange{1, 9})}, m(7, UIDRange{1, 12}), true},
+		{"no COPYUID in one batch", []*MovedUIDs{m(7, UIDRange{1, 5}), nil, m(7, UIDRange{6, 9})}, nil, false},
+		{"another UIDVALIDITY", []*MovedUIDs{m(7, UIDRange{1, 5}), m(8, UIDRange{6, 9})}, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got *MovedUIDs
+			known := true
+			for _, b := range tt.batches {
+				got, known = addMoved(got, known, b)
+			}
+			if known != tt.wantKnown || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("addMoved = %+v, %v; want %+v, %v", got, known, tt.want, tt.wantKnown)
+			}
+		})
+	}
+}
+
 func TestDeleteAll_Errors(t *testing.T) {
 	t.Parallel()
 	msg := func(uid uint32) fakeMessage { return fakeMessage{UID: uid, Subject: "s", Body: "body"} }
@@ -277,7 +367,7 @@ func TestDeleteAll_Errors(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{inbox, trash}))
-		_, err := s.DeleteAll(ctx, "INBOX", 4, 3)
+		_, err := s.DeleteAll(ctx, "INBOX", 4, 3, nil)
 		var stale *ErrUIDValidityChanged
 		if !errors.As(err, &stale) {
 			t.Fatalf("error = %v, want *ErrUIDValidityChanged", err)
@@ -296,7 +386,7 @@ func TestDeleteAll_Errors(t *testing.T) {
 		srv, s := connectFakeSession(t, ctx,
 			withFolders([]fakeFolder{{Name: "Trash", Delimiter: "/", Attributes: []string{`\HasNoChildren`, `\Trash`}, UIDValidity: 5, Messages: []fakeMessage{msg(1)}}}),
 			withCapabilities([]string{"IMAP4rev1", "AUTH=PLAIN", "IDLE", "MOVE"}))
-		_, err := s.DeleteAll(ctx, "Trash", 5, 2)
+		_, err := s.DeleteAll(ctx, "Trash", 5, 2, nil)
 		var unsupported *ErrUnsupported
 		if !errors.As(err, &unsupported) || unsupported.Capability != "UIDPLUS" {
 			t.Fatalf("error = %v, want *ErrUnsupported{UIDPLUS}", err)
@@ -313,7 +403,7 @@ func TestDeleteAll_Errors(t *testing.T) {
 		srv, s := connectFakeSession(t, ctx, withFolders([]fakeFolder{inbox, trash}))
 		done, stop := context.WithCancel(ctx)
 		stop()
-		if _, err := s.DeleteAll(done, "INBOX", 5, 3); !errors.Is(err, context.Canceled) {
+		if _, err := s.DeleteAll(done, "INBOX", 5, 3, nil); !errors.Is(err, context.Canceled) {
 			t.Fatalf("error = %v, want context.Canceled", err)
 		}
 		assertFolderMessageUIDs(t, srv, "INBOX", []uint32{1, 2})

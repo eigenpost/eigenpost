@@ -90,6 +90,8 @@
   "shell.deleteAllDialog.toTrash_many": "{{count}} de mensagens serão movidas para a Lixeira.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} mensagens serão movidas para a Lixeira.",
   "shell.deleteAllDialog.deleting": "Excluindo…",
+  "shell.deleteAllDialog.progress": "Excluindo… {{done}} de {{total}}",
+  "shell.deleteAllDialog.running": "Já em andamento",
   "shell.deleteAllDialog.empty": "Esvaziar",
   "shell.deleteAllDialog.deleteAll": "Excluir tudo",
   "shell.shortcuts.title": "Atalhos de teclado",
