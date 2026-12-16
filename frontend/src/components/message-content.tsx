@@ -15,6 +15,8 @@ import { formatSize } from '@eigenpost/i18n/format-number'
 import { buildMailDocument, type MailTheme } from '@/lib/sanitize-mail'
 import { useMailColours } from '@/hooks/use-mail-colours'
 import { approxDecodedSize, attachmentName, viewableType } from '@/lib/message-parts'
+import { isAttachedMessage } from '@/lib/attachment-actions'
+import type { MessagePart } from '@eigenpost/api/types'
 import { usePreference } from '@/hooks/use-preference'
 import type { MessageContent } from '@/hooks/use-message-content'
 import { linkify } from '@/lib/linkify'
@@ -243,11 +245,13 @@ export interface MessageBodyProps {
   /** The message's trailing quote repeats another message of its conversation: it
    * hides behind `•••`. */
   foldQuote?: boolean
+  /** Opens an attached message (`.eml`) in place; without it, one downloads. */
+  onOpenMessage?: (part: MessagePart) => void
 }
 
 /** The loading and error states, the remote-content bar, the body, the attachments and
  * the raw source of `content`. */
-export function MessageBody({ content, foldQuote = false }: MessageBodyProps) {
+export function MessageBody({ content, foldQuote = false, onOpenMessage }: MessageBodyProps) {
   const { state, sanitized, attachments, showRemoteBar, sender, trustingFor, openKey, showRaw, raw } = content
   const [quoteShown, setQuoteShown] = useState(false)
   const t = useT()
@@ -360,22 +364,41 @@ export function MessageBody({ content, foldQuote = false }: MessageBodyProps) {
 
           {attachments.length > 0 && (
             <div className="flex flex-col gap-1.5 border-t p-3">
-              <h3 className="text-xs font-medium text-muted-foreground">
-                {t('reading.content.attachments', { count: attachments.length })}
-              </h3>
+              <div className="flex min-h-6 items-center justify-between gap-2">
+                <h3 className="text-xs font-medium text-muted-foreground">
+                  {t('reading.content.attachments', { count: attachments.length })}
+                </h3>
+                {attachments.filter((part) => part.role === 'attachment').length >= 2 && (
+                  <UnavailableIf reason={offlineReason}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => void content.saveAllAttachments()}
+                      className="text-muted-foreground"
+                    >
+                      <DownloadIcon />
+                      {t('reading.content.downloadAll')}
+                    </Button>
+                  </UnavailableIf>
+                )}
+              </div>
               <ul className="flex flex-wrap gap-2">
                 {attachments.map((part) => {
                   const Icon = attachmentIcon(part.type, part.filename ?? null)
                   const name = attachmentName(part)
-                  // Safe types open in a tab (with a separate Download); the rest download.
-                  const opens = viewableType(part.type) !== null
+                  // An attached message opens in place, safe types in a tab (each with a separate
+                  // Download); the rest download.
+                  const inPlace = onOpenMessage !== undefined && isAttachedMessage(part)
+                  const opens = inPlace || viewableType(part.type) !== null
+                  const open = () => (inPlace ? onOpenMessage(part) : void content.openAttachment(part))
                   return (
                     <ActionMenu
                       key={part.path}
                       groups={[
                         opens
                           ? [
-                              { id: 'open', label: t('reading.content.open'), icon: <ExternalLinkIcon className="rtl:-scale-x-100" />, run: () => void content.openAttachment(part), unavailableReason: offlineReason },
+                              { id: 'open', label: t('reading.content.open'), icon: <ExternalLinkIcon className="rtl:-scale-x-100" />, run: open, unavailableReason: offlineReason },
                               { id: 'download', label: t('reading.content.download'), icon: <DownloadIcon />, run: () => void content.saveAttachment(part), unavailableReason: offlineReason },
                             ]
                           : [],
@@ -388,7 +411,7 @@ export function MessageBody({ content, foldQuote = false }: MessageBodyProps) {
                       <UnavailableIf reason={offlineReason}>
                         <button
                           type="button"
-                          onClick={() => void (opens ? content.openAttachment(part) : content.saveAttachment(part))}
+                          onClick={() => (opens ? open() : void content.saveAttachment(part))}
                           aria-label={opens ? t('reading.content.openNamed', { name }) : t('reading.content.downloadNamed', { name })}
                           className="flex min-w-0 flex-1 items-center gap-2.5 p-2 text-start"
                         >

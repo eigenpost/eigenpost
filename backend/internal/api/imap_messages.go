@@ -60,6 +60,9 @@ type messageResponse struct {
 	// from BODYSTRUCTURE fetched alongside Envelope/Flags/Snippet, never a
 	// second round trip.
 	HasAttachments bool `json:"hasAttachments"`
+	// Attachments are the first few attachment-role parts, in the structure's
+	// part shape, so a row can name them; omitted when none.
+	Attachments []structurePartResponse `json:"attachments,omitempty"`
 	// PreviewPending is true when the list was requested with
 	// previews=deferred: Snippet is empty until POST .../previews fills it
 	// so the list can show before the slow preview fetch. Omitted otherwise, so the default response
@@ -187,6 +190,7 @@ func newMessageResponse(m imap.MessageSummary) messageResponse {
 		Size:           m.Size,
 		Snippet:        m.Snippet,
 		HasAttachments: m.HasAttachments,
+		Attachments:    partResponses(m.Attachments),
 		PreviewPending: m.PreviewPending,
 	}
 }
@@ -348,6 +352,7 @@ func handleSearch(resolve ImapResolver, authors DraftAuthors) http.HandlerFunc {
 						Size:           res.Message.Size,
 						Snippet:        res.Message.Snippet,
 						HasAttachments: res.Message.HasAttachments,
+						Attachments:    partResponses(res.Message.Attachments),
 						MadeBy:         marks.madeBy(res.Folder, res.UIDValidity, res.Message.UID),
 					},
 				})

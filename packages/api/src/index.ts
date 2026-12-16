@@ -73,6 +73,8 @@ export {
   fetchBodyPartUrl,
   messagePartUrl,
   fetchStructure,
+  fetchAttachedStructure,
+  messageAttachmentsUrl,
   fetchMessagePart,
   downloadAuthorizedFile,
   saveBlob,

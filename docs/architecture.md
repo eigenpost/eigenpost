@@ -89,7 +89,12 @@ the sanitizer turns a width of 320 px or more on a box into its `max-width`, and
 the frame is scaled down with CSS `zoom` as a last resort.
 
 Attachments open in a tab only for safe types; HTML, SVG and anything unknown are downloaded, never shown
-under Eigenpost's origin. Text parts decode through `decodePartText` (`lib/mime.ts`), never a bare
+under Eigenpost's origin (`lib/attachment-actions.ts`, shared with the list row's attachment names, which
+come from the list's own BODYSTRUCTURE, never an extra request). "Download all" is a zip the backend
+writes part by part straight from IMAP (`internal/api/attachments_zip.go`). An attached `.eml` opens in
+place of its message (`MessageItem`), read-only, through `structure?part=`: IMAP numbers an attached
+message's parts inside the outer one (`2.1`), so `parts/{path}` serves them unchanged; its structure isn't
+cached, its parts are. Text parts decode through `decodePartText` (`lib/mime.ts`), never a bare
 `TextDecoder` label: browsers read `iso-8859-1` as windows-1252.
 
 ## Reply and forward
@@ -169,6 +174,11 @@ formatted message is HTML plus a text part from `lib/html-to-text.ts`; Settings 
 `plain` sends text only. An HTML reply or forward shows the original in a framed, read-only quote node and
 sends it as `blockquote.eigenpost-quote type=cite`; its `cid:` pictures and any `data:` picture in the body go
 out as inline parts (`contentId`, `multipart/related`).
+
+Files dropped anywhere on a compose tile or pasted attach (`addFiles`, which refuses one whose base64 can't
+fit the server's 35 MiB message); a PNG, JPEG or GIF pasted into the formatted body goes inline instead
+(`handlePaste` in the editor, which runs before the tile's paste handler). A paste with text beside its
+pictures is a text paste: Office apps add a picture of what was copied.
 
 Drafts autosave (`hooks/use-draft-autosave.ts`: 3 s debounce, 30 s cap, one save in flight, a 409 saves as
 new) and reopen from Drafts through `lib/draft-loader.ts`; kept attachments travel by part path

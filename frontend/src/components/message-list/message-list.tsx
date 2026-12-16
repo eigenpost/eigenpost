@@ -53,6 +53,7 @@ import { usePreference } from '@/hooks/use-preference'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useMarkAllRead } from '@/hooks/use-mark-all-read'
 import { useEnsureFolder } from '@/hooks/use-ensure-folder'
+import { openAttachment } from '@/lib/attachment-actions'
 import { startMessagesDrag } from '@/lib/drag'
 import { whileDragging } from '@/lib/drag-cancel'
 import { useT } from '@/i18n'
@@ -1624,6 +1625,9 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         onToggleRead={handleToggleRead}
         onToggleFlag={handleToggleFlag}
         onToggleMute={handleToggleMute}
+        onOpenAttachment={(message, rowFolder, isSearchRow, part) =>
+          void openAttachment({ accountId, folder: rowFolder, uid: message.uid, uidValidity: uidValidityOf(rowFolder, message.uid, isSearchRow) }, part, report)
+        }
         muteUnavailableReason={muteUnavailableReason}
         onMove={requestMove}
       />

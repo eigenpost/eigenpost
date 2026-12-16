@@ -101,6 +101,22 @@ export function fileIcon(file: File) {
   return FileIcon
 }
 
+/** The most a composed message may be as sent: the server's limit. */
+const MESSAGE_MAX_BYTES = 35 * 1024 * 1024
+
+/** Whether a file of `size` bytes fits in a message at all, base64-encoded as it is sent. */
+export function fitsInMessage(size: number): boolean {
+  return 4 * Math.ceil(size / 3) <= MESSAGE_MAX_BYTES
+}
+
+/** The files a paste carries, or none when it is a text paste: Office apps put a picture of
+ * what was copied beside its text, and that paste is the text. */
+export function pastedFiles(data: DataTransfer): File[] {
+  const files = Array.from(data.files)
+  if (files.every((file) => file.type.startsWith('image/')) && data.types.includes('text/plain')) return []
+  return files
+}
+
 /** "Not delivered to {a}, {b}, {c} +{n}": the first three refused addresses, no reasons. */
 export function notDeliveredText(t: Translate, rejected: Record<string, string>): string {
   const addresses = Object.keys(rejected)
