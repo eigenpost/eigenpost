@@ -79,6 +79,9 @@ type Session struct {
 	// could not decode the server's answer (ErrMalformedResponse). The
 	// connection is broken then, but the server answered.
 	malformed bool
+	// stale is set when the last command was an IDLE wait that ended
+	// without an answer (StaleFor, idle.go).
+	stale time.Duration
 	// lastUsed is when the last command finished (LastUsed).
 	lastUsed time.Time
 	// notify, when set (EnableUnilateralNotifications), receives a signal
@@ -622,6 +625,7 @@ func (s *Session) noteResultLocked(conn *imapclient.Client, err error) {
 	s.lastUsed = time.Now()
 	s.connFailed = false
 	s.malformed = false
+	s.stale = 0
 	if err == nil {
 		return
 	}

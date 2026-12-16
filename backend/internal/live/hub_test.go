@@ -1200,3 +1200,51 @@ func TestHub_PausedServerStaysUnreachableUntilItAnswers(t *testing.T) {
 		t.Fatalf("health changes = %v, want [false true]", c)
 	}
 }
+
+// TestHub_StaleIdleIsNoOutage: a provider that stops answering a quiet IDLE
+// costs the watch a reconnect and a reload, never an unreachable account;
+// when the reconnect is refused the account still goes unreachable.
+func TestHub_StaleIdleIsNoOutage(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		stop func(*imaptest.Server)
+	}{
+		{"connection dropped while idling", (*imaptest.Server).DropConnections},
+		{"DONE unanswered", func(s *imaptest.Server) { s.HangCommand("DONE") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			e.cfg.CommandTimeout = 300 * time.Millisecond // bounds the wait for DONE
+			e.hub.idleRefresh = 50 * time.Millisecond
+			e.hub.minBackoff = 20 * time.Millisecond
+			var downs atomic.Int32
+			defer e.pool.SubscribeHealth(e.cfg.AccountID, func(reachable bool) {
+				if !reachable {
+					downs.Add(1)
+				}
+			})()
+			sub := e.subscribe(t, "INBOX", "")
+			e.waitIdle(t)
+			logins := e.srv.Logins()
+
+			tc.stop(e.srv)
+			if ev := next(t, sub, EventFlagsMayHaveChanged, EventInbox); ev.Type != EventReload {
+				t.Fatalf("event after the stale session = %+v, want reload", ev)
+			}
+			if e.srv.Logins() <= logins {
+				t.Fatal("the watch did not reconnect")
+			}
+			if n := downs.Load(); n != 0 {
+				t.Fatalf("the account went unreachable %d times over a stale session", n)
+			}
+
+			e.srv.SetRefuseConnections(true)
+			e.srv.DropConnections()
+			if !waitUntil(func() bool { return downs.Load() > 0 }) {
+				t.Fatal("a refused reconnect did not mark the account unreachable")
+			}
+		})
+	}
+}

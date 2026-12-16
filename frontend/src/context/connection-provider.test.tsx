@@ -27,8 +27,9 @@ describe('bannerText', () => {
     [{ offline: false, eigenpostDown: false, mailDown: false }, null],
     [{ offline: true, eigenpostDown: false, mailDown: false }, "You're offline"],
     [{ offline: true, eigenpostDown: true, mailDown: true }, "You're offline"],
-    [{ offline: false, eigenpostDown: true, mailDown: false }, 'Server not responding'],
-    [{ offline: false, eigenpostDown: false, mailDown: true }, 'Server not responding'],
+    [{ offline: false, eigenpostDown: true, mailDown: false }, 'Eigenpost down'],
+    [{ offline: false, eigenpostDown: true, mailDown: true }, 'Eigenpost down'],
+    [{ offline: false, eigenpostDown: false, mailDown: true }, 'Mail server down'],
   ])('%o -> %s', (inputs, expected) => {
     expect(bannerText(inputs)).toBe(expected)
   })
@@ -71,7 +72,7 @@ describe('ConnectionProvider', () => {
     const { result } = renderHook(() => useConnection(), { wrapper: appOnly })
     act(() => result.current.setEigenpostDown(true))
     expect(result.current.eigenpostDown).toBe(true)
-    expect(result.current.banner).toBe('Server not responding')
+    expect(result.current.banner).toBe('Eigenpost down')
     act(() => result.current.setEigenpostDown(false))
     expect(result.current.banner).toBeNull()
   })
@@ -95,9 +96,16 @@ describe('MailConnectionProvider', () => {
     act(() => result.current.mail.setMailDown(true))
     expect(result.current.mail.mailDown).toBe(true)
     expect(result.current.connection.mailDown).toBe(true)
-    expect(result.current.connection.banner).toBe('Server not responding')
+    expect(result.current.connection.banner).toBe('Mail server down')
+    expect(result.current.connection.mailHost).toBeUndefined()
+    act(() => result.current.mail.setMailDown(true, 'imap.gmail.com'))
+    expect(result.current.connection.mailHost).toBe('imap.gmail.com')
+    // The stream's `server` event names no host: the one named stays.
+    act(() => result.current.mail.setMailDown(true))
+    expect(result.current.connection.mailHost).toBe('imap.gmail.com')
     act(() => result.current.mail.setMailDown(false))
     expect(result.current.connection.banner).toBeNull()
+    expect(result.current.connection.mailHost).toBeUndefined()
   })
 
   it('unmounting the mailbox clears mailDown, and its old setter does nothing after', () => {
@@ -125,7 +133,7 @@ describe('MailConnectionProvider', () => {
     }
     const { rerender } = render(<Tree mailbox />)
     act(() => setMailDown?.(true))
-    expect(connection?.banner).toBe('Server not responding')
+    expect(connection?.banner).toBe('Mail server down')
 
     rerender(<Tree mailbox={false} />)
     expect(connection?.mailDown).toBe(false)
@@ -172,13 +180,13 @@ describe('Eigenpost down and catch-up', () => {
     vi.unstubAllGlobals()
   })
 
-  it('40 s of stream silence shows "Server not responding" and a heartbeat clears it', () => {
+  it('40 s of stream silence shows Eigenpost down and a heartbeat clears it', () => {
     const { result } = renderHook(() => useConnection(), { wrapper: appOnly })
     live()
     act(() => opened[0]!.onOpen?.())
     act(() => vi.advanceTimersByTime(STREAM_SILENCE_MS))
     expect(result.current.eigenpostDown).toBe(true)
-    expect(result.current.banner).toBe('Server not responding')
+    expect(result.current.banner).toBe('Eigenpost down')
 
     act(() => {
       opened[1]!.onOpen?.()
@@ -203,7 +211,7 @@ describe('Eigenpost down and catch-up', () => {
     })
     vi.useRealTimers()
     expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(result.current.banner).toBe('Server not responding')
+    expect(result.current.banner).toBe('Eigenpost down')
 
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }))
     await act(() => expect(listFolders('acct', 'http://x')).rejects.toMatchObject({ status: 404 }))
@@ -234,7 +242,7 @@ describe('Eigenpost down and catch-up', () => {
     // The reconnect fails on the network: Eigenpost down, next try in 2 s.
     act(() => vi.advanceTimersByTime(1000))
     act(() => opened[1]!.onEnd(new TypeError('Failed to fetch')))
-    expect(result.current.banner).toBe('Server not responding')
+    expect(result.current.banner).toBe('Eigenpost down')
     expect(opened).toHaveLength(2)
 
     act(() => result.current.setEigenpostDown(false)) // e.g. an API request answered

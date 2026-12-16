@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
 	"github.com/eigenpost/webmail/backend/internal/sieve"
@@ -51,7 +52,19 @@ func logMailError(r *http.Request, code string, err error) {
 // writeMailError writes status and code with the fixed message, logging err.
 func writeMailError(w http.ResponseWriter, r *http.Request, status int, code, message string, err error) {
 	logMailError(r, code, err)
-	writeJSON(w, status, map[string]any{"error": code, "message": message})
+	writeJSON(w, status, mailErrorBody(r, code, message))
+}
+
+// mailErrorBody is the error body for code and message. An imap_unavailable
+// about the request's account (AccountFromContext) also carries "host", the
+// account's IMAP host in lower case, so the client can name the server that
+// isn't answering.
+func mailErrorBody(r *http.Request, code, message string) map[string]any {
+	body := map[string]any{"error": code, "message": message}
+	if a, ok := AccountFromContext(r.Context()); ok && code == "imap_unavailable" && a.IMAPHost != "" {
+		body["host"] = strings.ToLower(a.IMAPHost)
+	}
+	return body
 }
 
 // publicRejected keeps a refused send's recipients and drops the server's

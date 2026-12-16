@@ -87,7 +87,8 @@ func WithRejectLogin() Option {
 // WithHangCommand configures the server to never respond to the named IMAP
 // command (case-insensitive, e.g. "FETCH"). The connection simply stops
 // producing output for that command until the server is Close()'d or the
-// client gives up, simulating a stuck server for cancellation tests.
+// client gives up, simulating a stuck server for cancellation tests. "DONE"
+// leaves IDLE unanswered once the client ends it.
 func WithHangCommand(cmd string) Option {
 	cmd = strings.ToUpper(strings.TrimSpace(cmd))
 	return func(s *Server) {

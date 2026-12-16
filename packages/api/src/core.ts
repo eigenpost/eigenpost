@@ -28,6 +28,8 @@ export class ApiError extends Error {
   readonly service: string | undefined
   /** On `event_changed`, the server's newer copy. */
   readonly event: CalendarEvent | undefined
+  /** On `imap_unavailable` for one account, the IMAP host it uses. */
+  readonly host: string | undefined
 
   constructor({
     status,
@@ -42,6 +44,7 @@ export class ApiError extends Error {
     stage,
     service,
     event,
+    host,
   }: {
     status: number
     code: ApiErrorCode | undefined
@@ -55,6 +58,7 @@ export class ApiError extends Error {
     stage?: SystemMailTestStage
     service?: string
     event?: CalendarEvent
+    host?: string
   }) {
     super(message)
     this.name = 'ApiError'
@@ -69,6 +73,7 @@ export class ApiError extends Error {
     this.stage = stage
     this.service = service
     this.event = event
+    this.host = host
   }
 }
 
@@ -226,7 +231,7 @@ function reportSetupRequired(response: Response): void {
     .clone()
     .text()
     .then((text) => {
-      if (errorCodeOf(text) === 'second_factor_setup_required') setupRequiredHandler?.()
+      if (errorBodyOf(text)?.error === 'second_factor_setup_required') setupRequiredHandler?.()
     })
     .catch((err: unknown) => {
       if (err instanceof DOMException && err.name === 'AbortError') return
@@ -352,6 +357,8 @@ export async function send(url: string, { repeatable: marked, ...init }: ApiRequ
 export interface ConnectionReport {
   accountId: string
   kind: 'unavailable' | 'ok' | 'refused'
+  /** On `unavailable`, the IMAP host the body named. */
+  host?: string
 }
 
 export type ConnectionReporter = (report: ConnectionReport) => void
@@ -385,10 +392,10 @@ function isEventsRoute(url: string): boolean {
   return MAIL_ROUTE.exec(new URL(url, 'http://localhost').pathname)?.[2] === 'events'
 }
 
-function errorCodeOf(text: string): string | null {
+function errorBodyOf(text: string): ApiErrorBody | null {
   try {
     const parsed: unknown = JSON.parse(text)
-    return isApiErrorBody(parsed) ? parsed.error : null
+    return isApiErrorBody(parsed) ? parsed : null
   } catch (err) {
     if (err instanceof SyntaxError) return null
     throw err
@@ -411,8 +418,10 @@ function reportConnection(url: string, response: Response): void {
     .clone()
     .text()
     .then((text) => {
-      const code = errorCodeOf(text)
-      if (response.status === 502 && code === 'imap_unavailable') connectionReporter?.({ accountId, kind: 'unavailable' })
+      const body = errorBodyOf(text)
+      const code = body?.error
+      const host = typeof body?.host === 'string' ? body.host : undefined
+      if (response.status === 502 && code === 'imap_unavailable') connectionReporter?.({ accountId, kind: 'unavailable', host })
       if (response.status === 409 && code === 'reauth_required') connectionReporter?.({ accountId, kind: 'refused' })
     })
     .catch((err: unknown) => {
@@ -554,6 +563,7 @@ export async function throwApiError(response: Response): Promise<never> {
       stage: parsed.stage === 'connect' || parsed.stage === 'tls' || parsed.stage === 'auth' || parsed.stage === 'send' ? parsed.stage : undefined,
       service: typeof parsed.service === 'string' ? parsed.service : undefined,
       event: parsed.error === 'event_changed' && typeof parsed.event === 'object' && parsed.event !== null ? parsed.event : undefined,
+      host: typeof parsed.host === 'string' ? parsed.host : undefined,
     })
   }
 

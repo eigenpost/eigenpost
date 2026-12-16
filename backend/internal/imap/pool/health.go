@@ -14,7 +14,9 @@ import (
 //     because the server did not answer (refused or dropped connection, a
 //     handshake or command timeout) marks the account unreachable. A
 //     rejected login, a NO or BAD answer, the caller's own cancellation and
-//     Eigenpost-side limits (no free slot, MaxTotal, shutdown) change nothing.
+//     Eigenpost-side limits (no free slot, MaxTotal, shutdown) change nothing,
+//     and so does a watching session that stopped answering while it idled
+//     (imap.ErrStaleSession): its watcher's reconnect is what tells.
 //   - A connect or command the server answered (OK, or for a probe also NO
 //     or BAD) marks it reachable, and clears the connect backoff of its
 //     slots: the server answers again. Only an attempt started while the

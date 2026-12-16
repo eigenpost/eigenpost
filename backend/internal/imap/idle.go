@@ -122,6 +122,12 @@ func (s *Session) IdleNotificationsDelayed() bool {
 // idles again, as Gmail ends idles after about 10 minutes), or ctx ends.
 // The session must have been set up with EnableUnilateralNotifications and
 // have a folder selected (FolderDelta does both of the latter).
+//
+// Once the server has accepted IDLE, a failure without an answer (the
+// connection closed while idling, DONE unanswered) reports ErrStaleSession:
+// providers stop answering a session that sat quiet for minutes, which says
+// nothing about the server, so ConnectionFailed stays false and StaleFor
+// tells how long it idled.
 func (s *Session) WaitForChange(ctx context.Context, refresh time.Duration) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -150,6 +156,7 @@ func (s *Session) WaitForChange(ctx context.Context, refresh time.Duration) (boo
 		return false, fmt.Errorf("imap: idle: %w", err)
 	}
 
+	idleSince := time.Now()
 	timer := time.NewTimer(refresh)
 	defer timer.Stop()
 	changed := false
@@ -166,10 +173,11 @@ func (s *Session) WaitForChange(ctx context.Context, refresh time.Duration) (boo
 
 	if waitErr == nil || !connClosed(conn) {
 		if err := idle.Close(); err == nil {
-			// Bounded: a server that never answers DONE must not hang the
-			// watcher (awaitLocked closes the connection on timeout).
-			doneCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			doneCtx, cancel := context.WithTimeout(context.Background(), min(doneTimeout, s.cfg.commandTimeout()))
 			err = s.awaitLocked(doneCtx, conn, func(*imapclient.Client) error { return idle.Wait() })
+			if err != nil && doneCtx.Err() != nil {
+				err = errDoneUnanswered // the bound, not the caller, gave up
+			}
 			cancel()
 			if waitErr == nil {
 				waitErr = err
@@ -183,9 +191,33 @@ func (s *Session) WaitForChange(ctx context.Context, refresh time.Duration) (boo
 		if IsCtxErr(waitErr) {
 			return false, waitErr
 		}
+		if s.connFailed {
+			s.connFailed, s.stale = false, time.Since(idleSince)
+			return false, fmt.Errorf("imap: idle: %w", &ErrUnavailable{Err: fmt.Errorf("%w: %w", ErrStaleSession, waitErr)})
+		}
 		return false, fmt.Errorf("imap: idle: %w", &ErrUnavailable{Err: waitErr})
 	}
 	return changed, nil
+}
+
+// doneTimeout bounds the wait for the answer to DONE, so a server that never
+// answers it can't hang the watcher (awaitLocked closes the connection then).
+const doneTimeout = 10 * time.Second
+
+// errDoneUnanswered is the failure when DONE got no answer within doneTimeout.
+var errDoneUnanswered = errors.New("no answer to DONE")
+
+// ErrStaleSession is wrapped in the error WaitForChange returns when the
+// session stopped answering after the server had accepted IDLE.
+var ErrStaleSession = errors.New("imap: idling session stopped answering")
+
+// StaleFor reports how long the session idled before it stopped answering,
+// when its last command was an IDLE wait that ended with ErrStaleSession,
+// and 0 otherwise.
+func (s *Session) StaleFor() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stale
 }
 
 // FolderDelta selects folder afresh and compares it with prev: new and

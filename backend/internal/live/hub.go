@@ -196,7 +196,9 @@ type Hub struct {
 	quietFolders QuietFolders
 
 	// Tunables, replaced by tests.
-	idleRefresh time.Duration // re-issue IDLE this often (Gmail ends idles at ~10 min)
+	// idleRefresh re-issues IDLE this often: Gmail and Outlook stop answering
+	// a session idle for 7 to 9 minutes.
+	idleRefresh time.Duration
 	// delayedIdleRefresh replaces idleRefresh on servers whose IDLE
 	// notifications come late (Gmail, imap.Session.IdleNotificationsDelayed):
 	// the watcher re-checks this often, with a cheap SELECT when nothing
@@ -251,7 +253,7 @@ func NewHub(cfg Config, p Pool, logger *slog.Logger, opts ...HubOption) *Hub {
 		cfg:                cfg,
 		pool:               p,
 		logger:             logger,
-		idleRefresh:        9 * time.Minute,
+		idleRefresh:        4 * time.Minute,
 		delayedIdleRefresh: 5 * time.Second,
 		debounce:           300 * time.Millisecond,
 		stopGrace:          60 * time.Second,

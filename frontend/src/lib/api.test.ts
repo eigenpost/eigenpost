@@ -2077,6 +2077,14 @@ describe('api.ts', () => {
       expect(reporter).toHaveBeenCalledTimes(1)
     })
 
+    it('passes the host a 502 imap_unavailable names to the reporter and the error', async () => {
+      answerEveryTry(() => jsonResponse(502, { error: 'imap_unavailable', message: 'down', host: 'imap.gmail.com' }))
+
+      await expect(skippingWaits(() => listFolders('acct-1', BASE_URL))).rejects.toMatchObject({ status: 502, host: 'imap.gmail.com' })
+
+      await vi.waitFor(() => expect(reporter).toHaveBeenCalledWith({ accountId: 'acct-1', kind: 'unavailable', host: 'imap.gmail.com' }))
+    })
+
     it('reports a 2xx on a mail route as ok', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { messages: [], total: 0, uidValidity: 1 }))
 

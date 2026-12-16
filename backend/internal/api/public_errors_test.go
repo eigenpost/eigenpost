@@ -423,3 +423,35 @@ func assertGenericServerError(t *testing.T, rec *httptest.ResponseRecorder, stat
 		t.Errorf("body = %v, want error %q and message %q", body, code, message)
 	}
 }
+
+// TestImapUnavailable_NamesTheAccountsHost: a 502 imap_unavailable about the
+// request's account carries its IMAP host in lower case; without an account
+// it has none.
+func TestImapUnavailable_NamesTheAccountsHost(t *testing.T) {
+	t.Parallel()
+	err := &imap.ErrUnavailable{Err: errDialHost}
+	for _, tc := range []struct {
+		name    string
+		account *auth.MailAccount
+		want    any
+	}{
+		{"account", &auth.MailAccount{ID: "acct1", IMAPHost: "IMAP.Example.com"}, "imap.example.com"},
+		{"no account", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts/acct1/folders", nil)
+			if tc.account != nil {
+				req = req.WithContext(withAccountContext(req.Context(), *tc.account))
+			}
+			rec := httptest.NewRecorder()
+			writeImapError(rec, req, err)
+			body := decodeBody(t, rec)
+			if rec.Code != http.StatusBadGateway || body["error"] != "imap_unavailable" {
+				t.Fatalf("got %d %v, want 502 imap_unavailable", rec.Code, body)
+			}
+			if body["host"] != tc.want {
+				t.Fatalf("host = %v, want %v", body["host"], tc.want)
+			}
+		})
+	}
+}

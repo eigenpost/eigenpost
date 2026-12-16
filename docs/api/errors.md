@@ -2,7 +2,7 @@
 
 Every error body is `{"error": "<code>", "message": "<text>"}`. Some add fields: `field` (the request field a
 validation error is about), `rejected` (`send_rejected`), `signInAt` (`wrong_address`), `id`
-(`contact_exists`), `event` (`event_changed`). `Retry-After` accompanies every `429`.
+(`contact_exists`), `event` (`event_changed`), `host` (`imap_unavailable`). `Retry-After` accompanies every `429`.
 
 `message` is for logs and display. Clients branch on `error`; the frontend shows its own translation of the
 code where it has one, else `message`.
@@ -44,7 +44,7 @@ code where it has one, else `message`.
 | `send_rejected` | 422 | The SMTP server refused the message or every recipient; carries `rejected` |
 | `script_rejected` | 422 | The Sieve server refused the script |
 | `no_junk_folder` | 422 | A spam action on an account with no junk folder |
-| `imap_unavailable` | 502 | The mail server is unreachable or timed out; returned at once while the account's server is known not to answer; also a draft saved whose new UID the server didn't report |
+| `imap_unavailable` | 502 | The mail server is unreachable or timed out; returned at once while the account's server is known not to answer; also a draft saved whose new UID the server didn't report. On a route about one account it carries `host`, the account's IMAP host as stored, lower case, no port (`{"error":"imap_unavailable","message":"…","host":"imap.example.com"}`); clients show it as given and never build a URL from it |
 | `internal_error` | 500 | Anything not listed: database, decryption, a closed pool, an unexpected server reply |
 
 ### Bulk per-target errors
@@ -144,7 +144,8 @@ The sign-in routes outside `/api/v1` answer in OAuth's own `{error, error_descri
 
 ## Messages that never name a mail server
 
-No response body names a mail server: not `message`, not `sentCopyError`, not any other field. Errors the mail
+No response body names a mail server: not `message`, not `sentCopyError`, not any other field, except `host` on
+`imap_unavailable`, which is the account's own configured IMAP host, never text from the server. Errors the mail
 server caused carry a fixed message, and the underlying error goes only to the server log. Every 5xx carries a
 generic text instead: `internal error` for a 500, `Mail server not responding.` for other 5xx (so a
 `502 imap_unavailable` reads `Mail server not responding.`). The texts in the tables below reach clients through
