@@ -10,7 +10,7 @@ BACKEND  = docker compose -f backend/compose.yaml
 FRONTEND = docker compose -f frontend/compose.yaml
 TESTS    = docker compose -f backend/compose.test.yaml
 
-# Runs both test suites before every push (.githooks/pre-push). Once per clone.
+# Runs both test suites before a push that brings new code (.githooks/pre-push). Once per clone.
 hooks:
 	git config core.hooksPath .githooks
 
