@@ -41,6 +41,7 @@ export {
   copyMessage,
   permanentlyDeleteMessage,
   deleteAll,
+  deleteAllProgress,
   moveUids,
   ensureSpecialFolder,
   markAllRead,

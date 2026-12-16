@@ -220,13 +220,21 @@ export interface BulkActionResultItem {
   destFolder?: string
 }
 
-/** Mirrors `POST .../folders/{folder}/delete-all`'s `200 OK`. */
+/** Mirrors `POST .../folders/{folder}/delete-all`'s `200 OK`: the run ended. */
 export interface DeleteAllResponse {
+  running?: false
   count: number
   result: 'moved' | 'deleted'
   /** Where a move put the messages, as `[first, last]` UID ranges; absent when the server
    * reported no COPYUID. What Undo moves back. */
   moved?: MovedUids
+}
+
+/** A Delete all still running on the server: `done` of `total` messages so far. */
+export interface DeleteAllProgress {
+  running: true
+  done: number
+  total: number
 }
 
 /** Mirrors `POST .../folders/{folder}/mark-all-read`'s `200 OK`. */
@@ -287,6 +295,7 @@ export type ApiErrorCode =
   | 'unsupported_extension'
   | 'conflict'
   | 'uid_validity_changed'
+  | 'delete_all_running'
   | 'protected_folder'
   | 'reauth_required'
   | 'batch_too_large'

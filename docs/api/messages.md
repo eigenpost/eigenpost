@@ -319,11 +319,17 @@ Body `{"uidValidity": 7, "uidNext": 5088}`, both from the folder list, both requ
 (`400 bad_request` otherwise). Only messages with a UID below `uidNext` are touched, so mail arriving meanwhile
 stays.
 
-**200 OK**
+The server works through the folder in batches of 500 messages, and the run goes on when the request ends. One
+folder has at most one run.
+
+**200 OK**, when the run ended within a few seconds:
 
 ```json
-{"count": 4987, "result": "moved", "moved": {"folder": "Trash", "uidValidity": 7, "uids": [[101, 5087]]}}
+{"running": false, "count": 4987, "result": "moved", "moved": {"folder": "Trash", "uidValidity": 7, "uids": [[101, 5087]]}}
 ```
+
+**202 Accepted**, still running: `{"running": true, "done": 500, "total": 10000}`. Its progress and end are read
+with the GET below.
 
 - `result` is `moved` (to Trash), or `deleted` (for good) in Trash, in the junk folder, or when the account has no
   Trash.
@@ -331,7 +337,13 @@ stays.
 - `moved` says where the messages went, from the server's COPYUID (RFC 4315), as `[first, last]` UID ranges.
   Absent when nothing moved or the server reported no COPYUID, in which case there is nothing to undo with.
 
-**Errors**: `409 uid_validity_changed`.
+- A batch failing ends the run there: earlier batches stay done.
+
+**Errors**: `409 uid_validity_changed`; `409 delete_all_running` while the folder has a run.
+
+`GET /api/v1/accounts/{accountID}/folders/{folder}/delete-all` reads the folder's run: `200 {"running": true,
+"done", "total"}` while it goes; once it ended, for a minute, what the POST would have answered (the 200 body
+above, or its error). `404 not_found` when no run is known. Poll it only while a run of your own goes.
 
 ## Move UIDs back
 

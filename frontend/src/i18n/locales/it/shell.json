@@ -85,6 +85,8 @@
   "shell.deleteAllDialog.toTrash_many": "{{count}} di messaggi verranno spostati nel Cestino.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} messaggi verranno spostati nel Cestino.",
   "shell.deleteAllDialog.deleting": "Eliminazione in corso…",
+  "shell.deleteAllDialog.progress": "Eliminazione in corso… {{done}} di {{total}}",
+  "shell.deleteAllDialog.running": "Già in corso",
   "shell.deleteAllDialog.empty": "Svuota",
   "shell.deleteAllDialog.deleteAll": "Elimina tutto",
   "shell.shortcuts.title": "Scorciatoie da tastiera",

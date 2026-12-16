@@ -83,6 +83,8 @@
   "shell.deleteAllDialog.toTrash_one": "{{count}} message sera déplacé vers la corbeille.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} messages seront déplacés vers la corbeille.",
   "shell.deleteAllDialog.deleting": "Suppression…",
+  "shell.deleteAllDialog.progress": "Suppression… {{done}} sur {{total}}",
+  "shell.deleteAllDialog.running": "Déjà en cours",
   "shell.deleteAllDialog.empty": "Vider",
   "shell.deleteAllDialog.deleteAll": "Tout supprimer",
   "shell.shortcuts.title": "Raccourcis clavier",

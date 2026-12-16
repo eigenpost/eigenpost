@@ -111,6 +111,8 @@
   "shell.deleteAllDialog.toTrash_many": "سيتم نقل {{count}} رسالة إلى سلة المهملات.",
   "shell.deleteAllDialog.toTrash_other": "سيتم نقل {{count}} رسالة إلى سلة المهملات.",
   "shell.deleteAllDialog.deleting": "جارٍ الحذف…",
+  "shell.deleteAllDialog.progress": "جارٍ الحذف… {{done}} من {{total}}",
+  "shell.deleteAllDialog.running": "قيد التنفيذ بالفعل",
   "shell.deleteAllDialog.empty": "إفراغ",
   "shell.deleteAllDialog.deleteAll": "حذف الكل",
   "shell.shortcuts.title": "اختصارات لوحة المفاتيح",

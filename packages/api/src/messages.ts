@@ -6,6 +6,7 @@ import type {
   ConversationListResponse,
   ConversationResponse,
   CopyMessageResponse,
+  DeleteAllProgress,
   DeleteAllResponse,
   MarkAllReadResponse,
   MessageListResponse,
@@ -179,15 +180,17 @@ export async function permanentlyDeleteMessage(
  *
  * Deletes every message below `uidNext` in `folder`: permanently in Trash and Spam (or
  * when there is no Trash), else by moving them to Trash. `uidValidity` and `uidNext` are
- * the folder's from the folder list, so mail arriving meanwhile is left alone. Throws
- * `ApiError` otherwise; 409 `uid_validity_changed` when the folder's numbering changed.
+ * the folder's from the folder list, so mail arriving meanwhile is left alone. A large
+ * folder answers its progress (`running: true`) and goes on on the server; read it with
+ * `deleteAllProgress`. Throws `ApiError` otherwise; 409 `uid_validity_changed` when the
+ * folder's numbering changed, 409 `delete_all_running` while the folder has a run.
  */
 export async function deleteAll(
   accountId: string,
   folder: string,
   snapshot: { uidValidity: number; uidNext: number },
   baseUrl: string = DEFAULT_BASE_URL,
-): Promise<DeleteAllResponse> {
+): Promise<DeleteAllResponse | DeleteAllProgress> {
   const response = await authorizedFetch(
     `${folderUrl(accountId, folder, baseUrl)}/delete-all`,
     {
@@ -200,7 +203,26 @@ export async function deleteAll(
   if (!response.ok) {
     await throwApiError(response)
   }
-  return (await response.json()) as DeleteAllResponse
+  return (await response.json()) as DeleteAllResponse | DeleteAllProgress
+}
+
+/**
+ * GET /api/v1/accounts/{accountID}/folders/{folder}/delete-all
+ *
+ * The folder's Delete all: its progress while running, then for a minute what `deleteAll`
+ * would have answered (its result, or its error thrown as `ApiError`). 404 `not_found`
+ * when none is known.
+ */
+export async function deleteAllProgress(
+  accountId: string,
+  folder: string,
+  baseUrl: string = DEFAULT_BASE_URL,
+): Promise<DeleteAllResponse | DeleteAllProgress> {
+  const response = await authorizedFetch(`${folderUrl(accountId, folder, baseUrl)}/delete-all`, {}, baseUrl)
+  if (!response.ok) {
+    await throwApiError(response)
+  }
+  return (await response.json()) as DeleteAllResponse | DeleteAllProgress
 }
 
 /**

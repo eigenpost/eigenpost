@@ -76,6 +76,8 @@
   "shell.deleteAllDialog.permanent_other": "{{count}}件のメッセージが完全に削除されます。",
   "shell.deleteAllDialog.toTrash_other": "{{count}}件のメッセージがゴミ箱に移動されます。",
   "shell.deleteAllDialog.deleting": "削除中…",
+  "shell.deleteAllDialog.progress": "削除中… {{done}} / {{total}}",
+  "shell.deleteAllDialog.running": "すでに実行中です",
   "shell.deleteAllDialog.empty": "空にする",
   "shell.deleteAllDialog.deleteAll": "すべて削除",
   "shell.shortcuts.title": "キーボードショートカット",

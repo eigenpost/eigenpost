@@ -88,7 +88,7 @@ type fakeEngine struct {
 	UnsubscribeFolderFunc   func(folder string) error
 	CopyFunc                func(folder string, uid uint32, destFolder string) (imap.DestUID, error)
 	PermanentDeleteFunc     func(uid uint32) error
-	DeleteAllFunc           func(folder string, uidValidity, uidNext uint32) (imap.DeleteAllResult, error)
+	DeleteAllFunc           func(folder string, uidValidity, uidNext uint32, progress func(done, total uint32)) (imap.DeleteAllResult, error)
 	MoveUIDsFunc            func(folder string, uidValidity uint32, uids []imap.UIDRange, destFolder string) error
 	MarkAllReadFunc         func(folder string, uidValidity, uidNext uint32) (imap.MarkAllReadResult, error)
 	SetFlagsUIDsFunc        func(folder string, uidValidity uint32, uids []imap.UIDRange, add, remove []string) error
@@ -350,11 +350,11 @@ func (f *fakeEngine) PermanentDelete(ctx context.Context, uid, uidValidity uint3
 	panic("fakeEngine: PermanentDeleteFunc not set")
 }
 
-func (f *fakeEngine) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32) (imap.DeleteAllResult, error) {
+func (f *fakeEngine) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32, progress func(done, total uint32)) (imap.DeleteAllResult, error) {
 	f.gotFolder = folder
 	f.gotUIDValidity = uidValidity
 	if f.DeleteAllFunc != nil {
-		return f.DeleteAllFunc(folder, uidValidity, uidNext)
+		return f.DeleteAllFunc(folder, uidValidity, uidNext, progress)
 	}
 	panic("fakeEngine: DeleteAllFunc not set")
 }

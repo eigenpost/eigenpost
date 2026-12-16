@@ -76,6 +76,8 @@
   "shell.deleteAllDialog.permanent_other": "{{count}} 封邮件将被永久删除。",
   "shell.deleteAllDialog.toTrash_other": "{{count}} 封邮件将移至已删除邮件。",
   "shell.deleteAllDialog.deleting": "正在删除…",
+  "shell.deleteAllDialog.progress": "正在删除… {{done}}/{{total}}",
+  "shell.deleteAllDialog.running": "已在进行中",
   "shell.deleteAllDialog.empty": "清空",
   "shell.deleteAllDialog.deleteAll": "全部删除",
   "shell.shortcuts.title": "键盘快捷键",

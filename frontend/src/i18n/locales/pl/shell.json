@@ -97,6 +97,8 @@
   "shell.deleteAllDialog.toTrash_many": "{{count}} wiadomości zostanie przeniesionych do kosza.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} wiadomości zostanie przeniesionych do kosza.",
   "shell.deleteAllDialog.deleting": "Usuwanie…",
+  "shell.deleteAllDialog.progress": "Usuwanie… {{done}} z {{total}}",
+  "shell.deleteAllDialog.running": "Już trwa",
   "shell.deleteAllDialog.empty": "Opróżnij",
   "shell.deleteAllDialog.deleteAll": "Usuń wszystko",
   "shell.shortcuts.title": "Skróty klawiszowe",

@@ -233,7 +233,9 @@ the install's mox enables it. The API is in
 
 Spam and Not spam are bulk actions (keywords where allowed, then a move); the junk-role folder shows as
 Spam. Delete all and Empty work from a snapshot (`uidValidity`, `uidNext`), so mail arriving meanwhile
-survives; Undo of a move to Trash uses `move-uids`. Mark as read is a switch plus a delay in seconds
+survives; Undo of a move to Trash uses `move-uids`. They run on the server in batches of 500, detached from
+the request (`api/delete_all_runs.go`, one per folder, kept in memory): past 3 s the POST answers 202 and the
+dialog polls the GET once a second, showing done of total. Mark as read is a switch plus a delay in seconds
 (`markRead`, `markReadSeconds`), counted from when the body has loaded.
 
 Error bodies never name a mail server (`api/public_errors.go`); any 5xx is generic

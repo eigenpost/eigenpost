@@ -83,6 +83,8 @@
   "shell.deleteAllDialog.toTrash_one": "{{count}} message will move to Trash.",
   "shell.deleteAllDialog.toTrash_other": "{{count}} messages will move to Trash.",
   "shell.deleteAllDialog.deleting": "Deleting…",
+  "shell.deleteAllDialog.progress": "Deleting… {{done}} of {{total}}",
+  "shell.deleteAllDialog.running": "Already in progress",
   "shell.deleteAllDialog.empty": "Empty",
   "shell.deleteAllDialog.deleteAll": "Delete all",
   "shell.shortcuts.title": "Keyboard shortcuts",
