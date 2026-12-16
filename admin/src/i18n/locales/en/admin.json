@@ -1424,6 +1424,7 @@
   "admin.brand.look.custom": "Custom",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Every record this domain needs at its DNS host.",
+  "admin.dns.daneNeedsDnssec": "DANE needs DNSSEC first: turn on DNSSEC for this domain at its DNS host.",
   "admin.humanCheck.title": "Human check",
   "admin.humanCheck.description": "Cloudflare Turnstile on sign-in and password reset.",
   "admin.humanCheck.siteKey": "Site key",

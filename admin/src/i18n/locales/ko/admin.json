@@ -1392,6 +1392,7 @@
   "admin.brand.tooFaint": "너무 흐림",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "이 도메인이 DNS 호스트에 필요로 하는 모든 레코드입니다.",
+  "admin.dns.daneNeedsDnssec": "DANE에는 먼저 DNSSEC가 필요합니다. DNS 호스트에서 이 도메인의 DNSSEC를 켜세요.",
   "admin.humanCheck.title": "사람 확인",
   "admin.humanCheck.description": "로그인과 비밀번호 재설정 시의 Cloudflare Turnstile입니다.",
   "admin.humanCheck.siteKey": "사이트 키",

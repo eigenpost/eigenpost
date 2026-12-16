@@ -1424,6 +1424,7 @@
   "admin.brand.tooFaint": "Fazla soluk",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Bu alan adının DNS sağlayıcısında gerektirdiği tüm kayıtlar.",
+  "admin.dns.daneNeedsDnssec": "DANE için önce DNSSEC gerekir: bu alan adı için DNSSEC'i DNS sağlayıcısında açın.",
   "admin.humanCheck.title": "İnsan doğrulaması",
   "admin.humanCheck.description": "Oturum açmada ve parola sıfırlamada Cloudflare Turnstile.",
   "admin.humanCheck.siteKey": "Site anahtarı",

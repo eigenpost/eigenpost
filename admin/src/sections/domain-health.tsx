@@ -134,6 +134,14 @@ function DnsHeader({ children }: { children: ReactNode }) {
   )
 }
 
+/** Until the domain's DNSSEC check is clean, the mail server lists no TLSA record for it: DANE waits for DNSSEC. */
+function DaneNotice({ checks }: { checks: DomainCheck[] }) {
+  const t = useT()
+  const dnssec = checks.find((check) => check.area === 'dnssec')
+  if (dnssec === undefined || (!failing(dnssec) && dnssec.warnings.length === 0)) return null
+  return <Notice tone="neutral">{t('admin.dns.daneNeedsDnssec')}</Notice>
+}
+
 /** The DNS tab: every record the domain needs, from the DNS provider's zone with Fix when one is connected, else to copy by hand. */
 export function DomainRecords({ domain, checks }: { domain: string; checks: DomainCheck[] }) {
   const t = useT()
@@ -146,7 +154,7 @@ export function DomainRecords({ domain, checks }: { domain: string; checks: Doma
   const parsed = (records.data?.records ?? []).map((line) => parseRecordLine(line, domain)).filter((line) => line !== null)
   const lines = orderRecordLines(parsed, domain)
 
-  if (dns.data !== null) return <ProviderRecords key={`${domain}-${dns.loadedAt?.getTime()}`} domain={domain} loaded={dns.data} />
+  if (dns.data !== null) return <ProviderRecords key={`${domain}-${dns.loadedAt?.getTime()}`} domain={domain} loaded={dns.data} checks={checks} />
   return (
     <>
       <DnsHeader>
@@ -154,6 +162,7 @@ export function DomainRecords({ domain, checks }: { domain: string; checks: Doma
         <ZoneFileButton zone={domain} disabled={!dnsSettled} />
       </DnsHeader>
       <section className="flex flex-col gap-3" aria-label={t('admin.records.title')}>
+        <DaneNotice checks={checks} />
         {dns.error !== null && !noDnsProvider(dns.error) && (
           <Notice
             tone="danger"
@@ -376,7 +385,7 @@ function replacedText(records: readonly DnsRecord[]): string {
  * The records from the provider's zone. Fix adds a missing record at once; a wrong one, and Fix all, are
  * confirmed first, naming each value they delete.
  */
-function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns }) {
+function ProviderRecords({ domain, loaded, checks }: { domain: string; loaded: DomainDns; checks: DomainCheck[] }) {
   const t = useT()
   const notify = useNotify()
   const offlineReason = useOfflineReason()
@@ -472,6 +481,7 @@ function ProviderRecords({ domain, loaded }: { domain: string; loaded: DomainDns
         )}
       </DnsHeader>
       <section className="flex flex-col gap-3" aria-label={t('admin.records.title')}>
+        <DaneNotice checks={checks} />
         <div className="flex flex-col gap-1">
           <div aria-hidden="true" className={cn('hidden gap-x-3 px-2.5 text-xs font-medium text-muted-foreground @3xl:grid', PROVIDER_COLUMNS)}>
             <span>{t('admin.records.type')}</span>

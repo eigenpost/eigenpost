@@ -1392,6 +1392,7 @@
   "admin.brand.tooFaint": "太淡",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "此域名在其 DNS 托管商处所需的全部记录。",
+  "admin.dns.daneNeedsDnssec": "DANE 需要先启用 DNSSEC：请在 DNS 托管商处为此域名开启 DNSSEC。",
   "admin.humanCheck.title": "人机验证",
   "admin.humanCheck.description": "登录和重置密码时的 Cloudflare Turnstile。",
   "admin.humanCheck.siteKey": "站点密钥",

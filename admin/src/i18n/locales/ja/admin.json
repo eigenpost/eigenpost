@@ -1392,6 +1392,7 @@
   "admin.brand.tooFaint": "薄すぎます",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "このドメインがDNSホストで必要とするすべてのレコードです。",
+  "admin.dns.daneNeedsDnssec": "DANEには先にDNSSECが必要です。DNSホストでこのドメインのDNSSECを有効にしてください。",
   "admin.humanCheck.title": "人間確認",
   "admin.humanCheck.description": "サインインとパスワードリセットでのCloudflare Turnstileです。",
   "admin.humanCheck.siteKey": "サイトキー",
