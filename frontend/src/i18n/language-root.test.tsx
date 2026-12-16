@@ -60,7 +60,7 @@ function root(preferences: Preferences) {
     setPreference: vi.fn(),
     resetLayout: vi.fn(),
     setFolderOrder: vi.fn(),
-    setNotifyFolders: vi.fn(),
+    setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
   }
   return (
     <PreferencesContext value={value}>

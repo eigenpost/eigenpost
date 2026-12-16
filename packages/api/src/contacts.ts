@@ -36,7 +36,7 @@ export async function addContact(input: ContactInput, baseUrl: string = DEFAULT_
 export async function updateContact(id: string, input: ContactInput, baseUrl: string = DEFAULT_BASE_URL): Promise<Contact> {
   const response = await authorizedFetch(
     `${baseUrl}/api/v1/contacts/${encodeURIComponent(id)}`,
-    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) },
+    { method: 'PUT', repeatable: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) },
     baseUrl,
   )
   if (!response.ok) await throwApiError(response)

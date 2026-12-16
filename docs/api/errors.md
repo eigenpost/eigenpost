@@ -25,6 +25,7 @@ code where it has one, else `message`.
 | `spare_not_published` | 409 | Rotating a domain's signing key before the spare's DNS record is seen; carries `record` |
 | `signing_key` | 409 | Removing the key that signs a domain's mail |
 | `needs_bundled_server` | 409 | Junk settings for an account on a server other than the bundled one |
+| `delete_all_running` | 409 | Delete all or Empty while that folder already has a run ([messages.md](messages.md#delete-all)) |
 | `import_running` | 409 | Starting an import while another runs ([moving-in.md](moving-in.md)) |
 | `provider_test_failed` | 422 | Saving sign-in provider settings that the provider refuses; `problem` is `client_id`, `secret` or `unreachable` |
 | `unsupported_extension` | 404 | The server lacks a capability the action needs (for example no UIDPLUS for a safe single-message delete, no ManageSieve, live updates turned off). `422` on `PUT .../auto-reply` |

@@ -17,7 +17,7 @@ function renderOffer(preferences: Preferences = {}) {
     setPreference: vi.fn(),
     resetLayout: vi.fn(),
     setFolderOrder: vi.fn(),
-    setNotifyFolders: vi.fn(),
+    setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
   }
   const onDismissed = vi.fn()
   const { container } = render(

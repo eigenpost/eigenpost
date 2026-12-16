@@ -84,6 +84,7 @@ import {
   NO_SIGNATURE,
   SAVE_STATUS,
   fileIcon,
+  fitsInMessage,
   hashText,
   initialForm,
   initialFormState,
@@ -91,6 +92,7 @@ import {
   initialPlainBody,
   notDeliveredText,
   parseAddressList,
+  pastedFiles,
   sendErrorText,
   swapPlainSignature,
   withQuote,
@@ -771,11 +773,24 @@ export function ComposeView({
     fileInputRef.current?.click()
   }
 
+  /** Attaches `files`, picked, dropped or pasted; one that could never be sent says so instead. */
+  function addFiles(files: File[]) {
+    const fitting = files.filter((file) => fitsInMessage(file.size))
+    for (const file of files) {
+      if (!fitting.includes(file)) notify({ tone: 'danger', text: t('compose.fileTooLarge', { name: file.name }) })
+    }
+    if (fitting.length > 0) setAttachments((prev) => [...prev, ...fitting])
+  }
+
   function handleFilesSelected(event: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? [])
-    setAttachments((prev) => [...prev, ...files])
+    addFiles(Array.from(event.target.files ?? []))
     event.target.value = ''
   }
+
+  // Files dragged over the tile show where they'll go; any drop in it attaches them.
+  const [dropping, setDropping] = useState(false)
+  const takesFiles = !sending && !fullySent
+  const draggingFiles = (event: React.DragEvent) => takesFiles && event.dataTransfer.types.includes('Files')
 
   function handleRemoveAttachment(index: number) {
     setAttachments((prev) => prev.filter((_, i) => i !== index))
@@ -792,7 +807,37 @@ export function ComposeView({
     offlineReason ?? (failure?.code === 'smtp_not_configured' ? t('compose.error.noOutgoingServer') : undefined)
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div
+      className="relative flex h-full min-h-0 flex-1 flex-col"
+      onDragOver={(event) => {
+        if (!draggingFiles(event)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false)
+      }}
+      onDrop={(event) => {
+        setDropping(false)
+        if (!draggingFiles(event)) return
+        event.preventDefault()
+        addFiles(Array.from(event.dataTransfer.files))
+      }}
+      // The formatted body takes a pasted picture inline first; any other pasted file attaches.
+      onPaste={(event) => {
+        if (event.defaultPrevented || !takesFiles) return
+        const files = pastedFiles(event.clipboardData)
+        if (files.length === 0) return
+        event.preventDefault()
+        addFiles(files)
+      }}
+    >
+      {dropping && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border-2 border-dashed border-ring bg-background/85 text-sm font-medium">
+          {t('compose.dropToAttach')}
+        </div>
+      )}
       {/* Header toolbar: the pane's primary actions, mirroring where a mail client
           puts send/discard when a message occupies the whole reading pane. */}
       <ActionMenu
@@ -1056,6 +1101,7 @@ export function ComposeView({
                           editorRef.current = editor
                           setEditorReady(true)
                         }}
+                        onPasteFiles={addFiles}
                       />
                     </QuoteContext.Provider>
                   </Suspense>

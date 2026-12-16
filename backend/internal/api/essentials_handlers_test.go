@@ -171,29 +171,29 @@ func TestDeleteAllRoute(t *testing.T) {
 		{
 			name:   "moved, from COPYUID",
 			result: imap.DeleteAllResult{Count: 4987, Result: imap.DeleteAllMoved, Moved: &imap.MovedUIDs{Folder: "Trash", UIDValidity: 7, UIDs: []imap.UIDRange{{First: 101, Last: 5087}}}},
-			want:   `{"count":4987,"result":"moved","moved":{"folder":"Trash","uidValidity":7,"uids":[[101,5087]]}}`,
+			want:   `{"running":false,"count":4987,"result":"moved","moved":{"folder":"Trash","uidValidity":7,"uids":[[101,5087]]}}`,
 		},
 		{
 			name:   "moved, no COPYUID: no moved",
 			result: imap.DeleteAllResult{Count: 2, Result: imap.DeleteAllMoved},
-			want:   `{"count":2,"result":"moved"}`,
+			want:   `{"running":false,"count":2,"result":"moved"}`,
 		},
 		{
 			name:   "deleted",
 			result: imap.DeleteAllResult{Count: 3, Result: imap.DeleteAllDeleted},
-			want:   `{"count":3,"result":"deleted"}`,
+			want:   `{"running":false,"count":3,"result":"deleted"}`,
 		},
 		{
 			name:   "nothing to do",
 			result: imap.DeleteAllResult{Result: imap.DeleteAllMoved},
-			want:   `{"count":0,"result":"moved"}`,
+			want:   `{"running":false,"count":0,"result":"moved"}`,
 		},
 	}
 	for _, tt := range ok {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotFolder string
 			var gotValidity, gotNext uint32
-			engine := &fakeEngine{DeleteAllFunc: func(folder string, uidValidity, uidNext uint32) (imap.DeleteAllResult, error) {
+			engine := &fakeEngine{DeleteAllFunc: func(folder string, uidValidity, uidNext uint32, _ func(uint32, uint32)) (imap.DeleteAllResult, error) {
 				gotFolder, gotValidity, gotNext = folder, uidValidity, uidNext
 				return tt.result, nil
 			}}
@@ -208,7 +208,7 @@ func TestDeleteAllRoute(t *testing.T) {
 	}
 
 	t.Run("409 uid_validity_changed", func(t *testing.T) {
-		engine := &fakeEngine{DeleteAllFunc: func(string, uint32, uint32) (imap.DeleteAllResult, error) {
+		engine := &fakeEngine{DeleteAllFunc: func(string, uint32, uint32, func(uint32, uint32)) (imap.DeleteAllResult, error) {
 			return imap.DeleteAllResult{}, fmt.Errorf("x: %w", &imap.ErrUIDValidityChanged{})
 		}}
 		status, got := doImap(t, engine, http.MethodPost, path, `{"uidValidity":6,"uidNext":42}`)

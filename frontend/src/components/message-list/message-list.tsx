@@ -53,6 +53,7 @@ import { usePreference } from '@/hooks/use-preference'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useMarkAllRead } from '@/hooks/use-mark-all-read'
 import { useEnsureFolder } from '@/hooks/use-ensure-folder'
+import { openAttachment } from '@/lib/attachment-actions'
 import { startMessagesDrag } from '@/lib/drag'
 import { whileDragging } from '@/lib/drag-cancel'
 import { useT } from '@/i18n'
@@ -123,6 +124,7 @@ import { rowActions, type PendingDelete, type PendingPermanentDelete } from './r
 import { useListSearch } from './use-list-search'
 import { usePageFeed } from './use-page-feed'
 import { MessageListHeader, SelectionBar, SelectionBottomBar, type SelectionActionsProps } from './toolbar'
+import { SaveSearchButton } from '@/components/saved-searches'
 import {
   LARGE_BULK_ACTION_THRESHOLD,
   PAGE_SIZE,
@@ -1581,6 +1583,15 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           searchFilters={searchFilters}
           setSearchFilters={changeSearchFilters}
           notices={notices}
+          saveSearch={
+            <SaveSearchButton
+              accountId={accountId}
+              folder={folder}
+              query={trimmedSearchQuery}
+              scope={searchScope}
+              filters={searchFilters}
+            />
+          }
         />
       )}
       <MessageListBody
@@ -1633,6 +1644,9 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         onToggleRead={handleToggleRead}
         onToggleFlag={handleToggleFlag}
         onToggleMute={handleToggleMute}
+        onOpenAttachment={(message, rowFolder, isSearchRow, part) =>
+          void openAttachment({ accountId, folder: rowFolder, uid: message.uid, uidValidity: uidValidityOf(rowFolder, message.uid, isSearchRow) }, part, report)
+        }
         muteUnavailableReason={muteUnavailableReason}
         onMove={requestMove}
       />

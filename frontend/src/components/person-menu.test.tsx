@@ -73,10 +73,10 @@ describe('PersonMenu', () => {
     )
   })
 
-  it('searches every folder for the address and closes the card', async () => {
+  it('searches every folder for mail with the address and closes the card', async () => {
     const card = await openCard({ name: 'Alice', email: 'alice@example.org' })
     fireEvent.click(card.getByRole('button', { name: 'Search this address' }))
-    expect(screen.getByRole('status')).toHaveTextContent('?q=alice%40example.org&scope=all')
+    expect(screen.getByRole('status')).toHaveTextContent('?scope=all&with=alice%40example.org')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
@@ -104,14 +104,14 @@ describe('PersonMenu', () => {
       media = installMatchMedia(375)
       const card = await openCard({ name: 'Alice', email: 'alice@example.org' }, false, '/mail/INBOX/7')
       fireEvent.click(card.getByRole('button', { name: 'Search this address' }))
-      expect(screen.getByRole('status')).toHaveTextContent(/^\/mail\/INBOX\?q=alice%40example\.org&scope=all$/)
+      expect(screen.getByRole('status')).toHaveTextContent(/^\/mail\/INBOX\?scope=all&with=alice%40example\.org$/)
     })
 
     it('side by side, keeps the open message', async () => {
       media = installMatchMedia(1280)
       const card = await openCard({ name: 'Alice', email: 'alice@example.org' }, false, '/mail/INBOX/7')
       fireEvent.click(card.getByRole('button', { name: 'Search this address' }))
-      expect(screen.getByRole('status')).toHaveTextContent(/^\/mail\/INBOX\/7\?q=alice%40example\.org&scope=all$/)
+      expect(screen.getByRole('status')).toHaveTextContent(/^\/mail\/INBOX\/7\?scope=all&with=alice%40example\.org$/)
     })
   })
 })

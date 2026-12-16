@@ -8,10 +8,10 @@ import type {
   ConsentRequest,
   CreatedAssistant,
 } from './types'
-import { DEFAULT_BASE_URL, authorizedFetch, throwApiError } from './core'
+import { DEFAULT_BASE_URL, authorizedFetch, throwApiError, type ApiRequestInit } from './core'
 
 /** Sends `init` (JSON when it has a body) to `path` and returns the reply's JSON, or throws `ApiError`. */
-async function assistantRequest<T>(path: string, init: RequestInit, baseUrl: string): Promise<T> {
+async function assistantRequest<T>(path: string, init: ApiRequestInit, baseUrl: string): Promise<T> {
   const response = await authorizedFetch(
     `${baseUrl}${path}`,
     { ...init, headers: init.body === undefined ? init.headers : { 'Content-Type': 'application/json' } },
@@ -48,7 +48,7 @@ export async function updateAssistant(
   patch: { name?: string; permission?: AssistantPermission; accountIds?: string[] },
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<AssistantConnection> {
-  return assistantRequest(connectionPath(id), { method: 'PATCH', body: JSON.stringify(patch) }, baseUrl)
+  return assistantRequest(connectionPath(id), { method: 'PATCH', repeatable: true, body: JSON.stringify(patch) }, baseUrl)
 }
 
 /** POST /api/v1/assistants/{id}/revoke: refused from the next call on; there's no undoing it. */

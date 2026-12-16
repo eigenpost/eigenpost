@@ -37,7 +37,7 @@ export function renderSettings(ui: ReactElement, { at = '/settings' }: SettingsR
 
 /** Preferences whose setters are spies, so a test reads what a choice stored. */
 function fakePreferences(preferences: Preferences = {}): PreferencesValue {
-  return { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn() }
+  return { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn(), setSavedSearches: vi.fn() }
 }
 
 /** A trusted-senders list already loaded, so a page holding it asks nothing of the server. */

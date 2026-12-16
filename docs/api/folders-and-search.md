@@ -109,7 +109,7 @@ ignored.
 
 ## Search
 
-`GET /api/v1/accounts/{accountID}/search?q=&scope=&folder=&limit=&before=&unread=&flagged=&attachments=&from=&to=&since=&until=&larger=`
+`GET /api/v1/accounts/{accountID}/search?q=&scope=&folder=&limit=&before=&unread=&flagged=&attachments=&from=&to=&with=&since=&until=&larger=`
 
 **Query**
 
@@ -130,6 +130,7 @@ ignored.
 | `attachments` | `1` | `OR HEADER Content-Type "multipart/mixed" KEYWORD $HasAttachment` (the keyword only where the server lists it) |
 | `from` | text, 1–200 characters | `FROM "<text>"` |
 | `to` | text, 1–200 characters | `OR TO "<text>" CC "<text>"` |
+| `with` | text, 1–200 characters | `OR FROM "<text>" OR TO "<text>" CC "<text>"` |
 | `since` | `YYYY-MM-DD` | `SINCE <date>` |
 | `until` | `YYYY-MM-DD` (inclusive) | `BEFORE <until + 1 day>` |
 | `larger` | whole MB, 1–1000 | `LARGER <n × 1048576>` |
@@ -171,7 +172,7 @@ holding control characters.
 ### Test vectors: mail address filters
 
 The app's mail address carries the search and filters:
-`/mail/<folder>[/<uid>]?q=…&scope=all&unread=1&flagged=1&att=1&from=…&to=…&since=…&until=…&larger=…`. Presets
+`/mail/<folder>[/<uid>]?q=…&scope=all&unread=1&flagged=1&att=1&from=…&to=…&with=…&since=…&until=…&larger=…`. Presets
 ("last 7 days") are stored as dates. Leaving the folder clears every one of these, as it clears `q`.
 
 | Address query | Filters |
@@ -182,3 +183,4 @@ The app's mail address carries the search and filters:
 | `?larger=5&scope=all&q=invoice` | larger than 5 MB, all folders, words "invoice" |
 | `?unread=0` | (none: only `1` turns a toggle on) |
 | `?since=2026-13-01` | (dropped: invalid date) |
+| `?with=bob@example.com&scope=all` | with "bob@example.com" (From, To or Cc), all folders |

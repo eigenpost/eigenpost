@@ -148,14 +148,83 @@ func buildStructure(b *imapclient.FetchMessageBuffer) MessageStructure {
 		Headers:       parseMessageHeaders(header),
 		ServerVerdict: serverVerdict(header),
 		Size:          b.RFC822Size,
-		Parts:         []MessagePart{},
 	}
-	parts, text, html := classifyParts(b.BodyStructure)
-	out.Text, out.HTML = text, html
-	for _, p := range parts {
-		out.Parts = append(out.Parts, p.describe())
-	}
+	out.Parts, out.Text, out.HTML = describeParts(b.BodyStructure, "")
 	return out
+}
+
+// describeParts is classifyPartsAt's parts as MessageStructure lists them.
+func describeParts(bs imap.BodyStructure, prefix string) (described []MessagePart, text, html string) {
+	parts, text, html := classifyPartsAt(bs, prefix)
+	described = []MessagePart{}
+	for _, p := range parts {
+		described = append(described, p.describe())
+	}
+	return described, text, html
+}
+
+// FetchAttachedStructure returns the structure of the message attached at
+// partPath of uid: its headers from BODY.PEEK[<partPath>.HEADER], its parts
+// numbered as in the outer message. Two round trips (the part is checked to
+// be a message before its header is asked for: servers refuse HEADER on any
+// other part). Never sets \Seen.
+func (s *Session) FetchAttachedStructure(ctx context.Context, folder string, uid, uidValidity uint32, partPath string) (MessageStructure, error) {
+	if err := ctx.Err(); err != nil {
+		return MessageStructure{}, err
+	}
+	if err := s.selectForBody(ctx, folder, uidValidity); err != nil {
+		return MessageStructure{}, err
+	}
+	part, err := s.lookupPart(ctx, folder, uid, partPath)
+	if err != nil {
+		return MessageStructure{}, err
+	}
+	inner := attachedBody(part)
+	if inner == nil {
+		return MessageStructure{}, fmt.Errorf("imap: fetch attached structure: %w", &ErrNotFound{Folder: folder, UID: uid, Part: partPath})
+	}
+	section, err := sectionNumbers(part.path)
+	if err != nil {
+		return MessageStructure{}, fmt.Errorf("imap: fetch attached structure: %w", err)
+	}
+
+	var set imap.UIDSet
+	set.AddNum(imap.UID(uid))
+	options := &imap.FetchOptions{
+		UID:         true,
+		BodySection: []*imap.FetchItemBodySection{{Specifier: imap.PartSpecifierHeader, Part: section, Peek: true}},
+	}
+	var buffers []*imapclient.FetchMessageBuffer
+	err = s.runReadCommand(ctx, func(c *imapclient.Client) error {
+		bufs, err := c.Fetch(set, options).Collect()
+		if err != nil {
+			return err
+		}
+		buffers = bufs
+		return nil
+	})
+	if err != nil {
+		if IsCtxErr(err) {
+			return MessageStructure{}, fmt.Errorf("imap: fetch attached structure %q: %w", folder, err)
+		}
+		s.logger().Error("imap: fetch attached structure: FETCH failed", "accountID", s.AccountID, "folder", folder, "uid", uid, "part", partPath, "error", err)
+		return MessageStructure{}, fmt.Errorf("imap: fetch attached structure %q: %w", folder, &ErrUnavailable{Err: err})
+	}
+
+	var header []byte
+	for _, b := range buffers {
+		if uint32(b.UID) != uid {
+			continue
+		}
+		for _, sec := range b.BodySection {
+			if sec.Section != nil && sec.Section.Specifier == imap.PartSpecifierHeader {
+				header = sec.Bytes
+			}
+		}
+	}
+	out := MessageStructure{Headers: parseMessageHeaders(header), Size: int64(part.part.Size)}
+	out.Parts, out.Text, out.HTML = describeParts(inner, part.path)
+	return out, nil
 }
 
 // classifiedPart is one non-container part with its role.
@@ -192,18 +261,27 @@ func (p classifiedPart) describe() MessagePart {
 // paths; an embedded message is one part, not descended into) with each
 // one's role, and the paths of the text and HTML bodies to show.
 func classifyParts(bs imap.BodyStructure) (parts []classifiedPart, text, html string) {
+	return classifyPartsAt(bs, "")
+}
+
+// classifyPartsAt is classifyParts for the body of the message attached at
+// prefix ("" for the message itself), its paths in the outer message's
+// numbering: IMAP numbers a single-part body prefix.1 and a multipart
+// body's children prefix.1, prefix.2, ... (RFC 3501 6.4.5).
+func classifyPartsAt(bs imap.BodyStructure, prefix string) (parts []classifiedPart, text, html string) {
 	if bs == nil {
 		return nil, "", ""
 	}
 	bs = typed(bs)
-	text, html = chooseBodies(bs, "")
+	root := prefix
+	if _, single := bs.(*imap.BodyStructureSinglePart); single {
+		root = childPath(prefix, 0)
+	}
+	text, html = chooseBodies(bs, root)
 	var walk func(bs imap.BodyStructure, path string, inRelated, inAlternative bool)
 	walk = func(bs imap.BodyStructure, path string, inRelated, inAlternative bool) {
 		switch b := bs.(type) {
 		case *imap.BodyStructureSinglePart:
-			if path == "" {
-				path = "1"
-			}
 			parts = append(parts, classifiedPart{path: path, part: b, role: partRole(b, path, inRelated, inAlternative, text, html)})
 		case *imap.BodyStructureMultiPart:
 			related := inRelated || strings.EqualFold(b.Subtype, "related")
@@ -213,8 +291,32 @@ func classifyParts(bs imap.BodyStructure) (parts []classifiedPart, text, html st
 			}
 		}
 	}
-	walk(bs, "", false, false)
+	walk(bs, root, false, false)
 	return parts, text, html
+}
+
+// findPart is the part at path in bs, looking inside attached messages too,
+// so a part of an attached message is served like any other.
+func findPart(bs imap.BodyStructure, prefix, path string) (classifiedPart, bool) {
+	parts, _, _ := classifyPartsAt(bs, prefix)
+	for _, p := range parts {
+		if p.path == path {
+			return p, true
+		}
+		if inner := attachedBody(p); inner != nil && strings.HasPrefix(path, p.path+".") {
+			return findPart(inner, p.path, path)
+		}
+	}
+	return classifiedPart{}, false
+}
+
+// attachedBody is the body structure of the message p carries, nil when p
+// isn't an attached message or the server didn't describe it.
+func attachedBody(p classifiedPart) imap.BodyStructure {
+	if !isMessagePart(p.part) || p.part.MessageRFC822 == nil {
+		return nil
+	}
+	return p.part.MessageRFC822.BodyStructure
 }
 
 // typed returns bs with every part that has no Content-Type read as
@@ -284,7 +386,7 @@ func partRole(sp *imap.BodyStructureSinglePart, path string, inRelated, inAltern
 }
 
 // chooseBodies returns the paths of the text/plain and text/html parts to
-// show for bs at path ("" for the message itself):
+// show for bs at path ("" for a multipart message itself):
 //
 //   - multipart/alternative: the first non-empty plain text and the last
 //     HTML among its alternatives (RFC 2046 puts the preferred one last);
@@ -296,9 +398,6 @@ func partRole(sp *imap.BodyStructureSinglePart, path string, inRelated, inAltern
 func chooseBodies(bs imap.BodyStructure, path string) (text, html string) {
 	switch b := bs.(type) {
 	case *imap.BodyStructureSinglePart:
-		if path == "" {
-			path = "1"
-		}
 		if disp := b.Disposition(); disp != nil && strings.EqualFold(strings.TrimSpace(disp.Value), "attachment") {
 			return "", ""
 		}

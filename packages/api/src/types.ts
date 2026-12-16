@@ -76,6 +76,9 @@ export interface MessageSummary {
    * server-side from BODYSTRUCTURE alongside the rest of this summary, never a
    * second request. Drives the row list's attachment indicator. */
   hasAttachments: boolean
+  /** The first few (at most 10) attachment-role parts, as the structure lists them, from the
+   * same BODYSTRUCTURE; absent when none. Fetch one with `fetchMessagePart`. */
+  attachments?: MessagePart[]
   /** Set when the list was requested with `deferPreviews`: `snippet` is empty because
    * it has not been fetched yet (fill it in with `fetchPreviews`), not because the
    * message has no text. Absent otherwise. */
@@ -118,6 +121,8 @@ export interface SearchFilters {
   from?: string
   /** To or Cc text, 1–200 characters. */
   to?: string
+  /** From, To or Cc text, 1–200 characters. */
+  with?: string
   /** `YYYY-MM-DD`, inclusive. */
   since?: string
   /** `YYYY-MM-DD`, inclusive. */
@@ -220,13 +225,21 @@ export interface BulkActionResultItem {
   destFolder?: string
 }
 
-/** Mirrors `POST .../folders/{folder}/delete-all`'s `200 OK`. */
+/** Mirrors `POST .../folders/{folder}/delete-all`'s `200 OK`: the run ended. */
 export interface DeleteAllResponse {
+  running?: false
   count: number
   result: 'moved' | 'deleted'
   /** Where a move put the messages, as `[first, last]` UID ranges; absent when the server
    * reported no COPYUID. What Undo moves back. */
   moved?: MovedUids
+}
+
+/** A Delete all still running on the server: `done` of `total` messages so far. */
+export interface DeleteAllProgress {
+  running: true
+  done: number
+  total: number
 }
 
 /** Mirrors `POST .../folders/{folder}/mark-all-read`'s `200 OK`. */
@@ -287,6 +300,7 @@ export type ApiErrorCode =
   | 'unsupported_extension'
   | 'conflict'
   | 'uid_validity_changed'
+  | 'delete_all_running'
   | 'protected_folder'
   | 'reauth_required'
   | 'batch_too_large'

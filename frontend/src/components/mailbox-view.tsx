@@ -56,7 +56,7 @@ import { accountAddress } from '@/lib/account-address'
 import { storeLastFolder } from '@/lib/last-folder'
 import { storeLastMailUrl } from '@/lib/last-mail-url'
 import { registerMailOpener, type MailOpener, type MailTarget } from '@/lib/mail-opener'
-import { mailPath, searchOf, withSearch, type MailRoute, type MailSearch } from '@/lib/mail-route'
+import { mailPath, NO_SEARCH, searchOf, withSearch, type MailRoute, type MailSearch } from '@/lib/mail-route'
 import { rememberAccount } from '@/lib/tab-account'
 import { takeReopenDrafts, useSaveBeforeUpdate } from '@/lib/update-drafts'
 import { rememberUidValidity } from '@/lib/opened-uidvalidity'
@@ -750,14 +750,15 @@ function MailboxView({
     guardDraft(() => selectFolder(folderName))
   }
 
-  function selectFolder(folderName: string) {
+  function selectFolder(folderName: string, search: MailSearch = NO_SEARCH) {
     setFolderNotice(null)
     setProtectedUnreadKeys(new Set())
     leavePaneCompose()
     pendingStep.current = null
-    // Below 1024 px a message would cover the list the person went to.
-    const kept = singlePane || folderName === selectedFolder ? undefined : openInFolder.current.get(folderName)
-    go(mailPath(folderName, kept?.message.uid ?? null), false)
+    // Below 1024 px a message would cover the list the person went to; a search opens its results.
+    const kept =
+      singlePane || folderName === selectedFolder || search !== NO_SEARCH ? undefined : openInFolder.current.get(folderName)
+    go(mailPath(folderName, kept?.message.uid ?? null, search), false)
   }
 
   /** Opens `row`, whose message lives in `row.folder` (a search result's own folder,
@@ -1671,6 +1672,12 @@ function MailboxView({
           folderHref={(folderName) => mailPath(folderName)}
           onSelectFolder={handleSelectFolder}
           onCompose={handleCompose}
+          savedSearches={{
+            accountId,
+            folder: selectedFolder,
+            search,
+            onOpen: (folder, saved) => guardDraft(() => selectFolder(folder, saved)),
+          }}
           folderMenu={{
             accountId,
             specialFolders,

@@ -44,6 +44,7 @@ func TestSearch_FilterParams(t *testing.T) {
 		{name: "from and a range", query: "from=alice&since=2026-11-20&until=2026-11-27", want: imap.SearchFilters{From: "alice", Since: utcDay(2026, 11, 20), Until: utcDay(2026, 11, 27)}},
 		{name: "one day", query: "since=2026-11-27&until=2026-11-27", want: imap.SearchFilters{Since: utcDay(2026, 11, 27), Until: utcDay(2026, 11, 27)}},
 		{name: "to", query: "to=bob%40example.com", want: imap.SearchFilters{To: "bob@example.com"}},
+		{name: "with", query: "with=bob%40example.com", want: imap.SearchFilters{With: "bob@example.com"}},
 		{name: "longest text", query: "from=" + long, want: imap.SearchFilters{From: long}},
 		{name: "larger with words", query: "larger=5&q=invoice", wantKeyword: "invoice", want: imap.SearchFilters{LargerBytes: 5 << 20}},
 		{name: "larger bounds", query: "larger=1000&unread=1", want: imap.SearchFilters{LargerBytes: 1000 << 20, Unread: true}},
@@ -84,6 +85,7 @@ func TestSearch_FilterParamErrors(t *testing.T) {
 		{name: "larger signed", query: "larger=-5", wantField: "larger"},
 		{name: "from too long", query: "from=" + strings.Repeat("a", 201), wantField: "from"},
 		{name: "to with a control character", query: "to=bob%0D%0AX", wantField: "to"},
+		{name: "with with a control character", query: "with=bob%07", wantField: "with"},
 		{name: "from with a tab", query: "from=a%09b", wantField: "from"},
 		{name: "from not UTF-8", query: "from=%FF", wantField: "from"},
 	}

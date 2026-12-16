@@ -42,6 +42,9 @@ export function FilterChips({
   if (filters.to) {
     chips.push({ key: 'to', phrase: t('list.filters.chipTo', { text: VALUE_SLOT }), value: filters.to, remove: { to: '' } })
   }
+  if (filters.with) {
+    chips.push({ key: 'with', phrase: t('list.filters.chipWith', { text: VALUE_SLOT }), value: filters.with, remove: { with: '' } })
+  }
   if (filters.since || filters.until) {
     chips.push({ key: 'date', phrase: dateLabel(filters, t), remove: { since: '', until: '' } })
   }

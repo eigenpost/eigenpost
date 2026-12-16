@@ -104,7 +104,8 @@ export function openEventStreamAt(path: string, options: OpenEventStreamOptions)
   if (options.lastEventId) headers['Last-Event-ID'] = options.lastEventId
 
   const run = async () => {
-    const response = await authorizedFetch(url, { headers, signal: controller.signal }, baseUrl)
+    // The stream reconnects with its own backoff.
+    const response = await authorizedFetch(url, { headers, signal: controller.signal, repeatable: false }, baseUrl)
     if (!response.ok) await throwApiError(response)
     if (!response.body) throw new Error('streaming is not supported')
     options.onOpen?.()

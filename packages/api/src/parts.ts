@@ -70,6 +70,47 @@ export async function fetchStructure(
   return (await response.json()) as MessageStructure
 }
 
+/**
+ * GET .../messages/{uid}/structure?part={path} — the structure of the message attached at
+ * `path`, its part paths in the outer message's numbering (fetch them with `fetchMessagePart`).
+ * 404 `not_found` when `path` isn't an attached message.
+ */
+export async function fetchAttachedStructure(
+  accountId: string,
+  folder: string,
+  uid: number,
+  part: string,
+  uidValidity?: number,
+  options: ReadRequestOptions = {},
+  baseUrl: string = DEFAULT_BASE_URL,
+): Promise<MessageStructure> {
+  const validity = uidValidity === undefined ? '' : `&uidValidity=${uidValidity}`
+  const url = `${messageUrl(accountId, folder, uid, baseUrl)}/structure?part=${encodeURIComponent(part)}${validity}`
+  const response = await readRequest(url, options, baseUrl)
+  if (!response.ok) {
+    await throwApiError(response)
+  }
+  return (await response.json()) as MessageStructure
+}
+
+/** GET .../messages/{uid}/attachments?uidValidity=&part= — every attachment in one zip, streamed by
+ * the server; with `part`, those of the message attached there. Download it with
+ * `downloadAuthorizedFile`. */
+export function messageAttachmentsUrl(
+  accountId: string,
+  folder: string,
+  uid: number,
+  uidValidity?: number,
+  part?: string,
+  baseUrl: string = DEFAULT_BASE_URL,
+): string {
+  const query = new URLSearchParams()
+  if (uidValidity !== undefined) query.set('uidValidity', String(uidValidity))
+  if (part !== undefined) query.set('part', part)
+  const search = query.toString()
+  return `${messageUrl(accountId, folder, uid, baseUrl)}/attachments${search === '' ? '' : `?${search}`}`
+}
+
 /** A fetched part: its decoded bytes and the `Content-Type` it was served with. */
 export interface FetchedPart {
   bytes: Uint8Array<ArrayBuffer>

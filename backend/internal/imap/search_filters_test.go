@@ -85,6 +85,7 @@ func TestSearch_Filters(t *testing.T) {
 		},
 		{name: "from", filters: SearchFilters{From: "alice"}, wantWire: []string{`FROM "alice"`}, wantUIDs: []uint32{3, 1}},
 		{name: "to or cc", filters: SearchFilters{To: "bob"}, wantWire: []string{`OR (TO "bob") (CC "bob")`}, wantUIDs: []uint32{3, 1}},
+		{name: "with: from, to or cc", filters: SearchFilters{With: "bob"}, wantWire: []string{`OR (FROM "bob") (OR (TO "bob") (CC "bob"))`}, wantUIDs: []uint32{4, 3, 1}},
 		{name: "since", filters: SearchFilters{Since: novDay(25)}, wantWire: []string{`SINCE "25-Nov-2026"`}, wantUIDs: []uint32{4, 3, 2}},
 		{
 			// The until day itself is included: BEFORE the day after.

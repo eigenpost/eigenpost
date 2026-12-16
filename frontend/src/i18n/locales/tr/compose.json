@@ -15,6 +15,8 @@
   "compose.draft.notSaved": "Kaydedilmedi",
   "compose.attachments": "Ekler",
   "compose.attachFiles": "Dosya ekle",
+  "compose.dropToAttach": "Eklemek için bırakın",
+  "compose.fileTooLarge": "\"{{name}}\" göndermek için çok büyük",
   "compose.removeAttachment": "Eki kaldır: {{name}}",
   "compose.status.sent": "Gönderildi",
   "compose.status.sentNoCopy": "Gönderildi, ancak Gönderilenler'e kaydedilemedi",

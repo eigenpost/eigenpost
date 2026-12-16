@@ -1,8 +1,10 @@
 package imap
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
@@ -40,23 +42,33 @@ func (s *Session) PermanentDelete(ctx context.Context, uid, uidValidity uint32) 
 	return nil
 }
 
+// deleteAllBatch is how many messages one command of DeleteAll names: a
+// large folder in one command outlasts the command timeout on Gmail and
+// Outlook, and 500 scattered UIDs keep the command line under the 8 KB
+// servers are asked to accept.
+const deleteAllBatch = 500
+
 // DeleteAll removes every message of folder whose UID is below uidNext.
 // Implements Engine.DeleteAll:
 //
 //  1. one LIST resolves Trash and Junk;
 //  2. a fresh SELECT checks uidValidity (ErrUIDValidityChanged, nothing
 //     sent);
-//  3. one UID SEARCH over 1:uidNext-1 counts the messages (RETURN (COUNT)
-//     where ESEARCH or IMAP4rev2 allows), so mail that arrived after the
+//  3. one UID SEARCH over 1:uidNext-1 finds the messages, so mail that arrived after the
 //     person confirmed is never touched and the folder is never fetched;
-//  4. in Trash or Junk, or when the account has no Trash, the range is
-//     removed permanently (hardDeleteUIDPlusOnly); elsewhere one UID MOVE
-//     (moveUIDs) takes it to Trash.
+//  4. in batches of deleteAllBatch: in Trash or Junk, or when the account
+//     has no Trash, removed permanently (hardDeleteUIDPlusOnly); elsewhere
+//     one UID MOVE (moveUIDs) to Trash. progress, when set, is told
+//     (0, total) before the first batch and (done, total) after each.
 //
-// The result names which of the two happened, even when Count is 0.
-func (s *Session) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32) (DeleteAllResult, error) {
+// A failed batch ends the run; earlier batches stay done. The result names
+// which of the two happened, even when Count is 0.
+func (s *Session) DeleteAll(ctx context.Context, folder string, uidValidity, uidNext uint32, progress func(done, total uint32)) (DeleteAllResult, error) {
 	if err := ctx.Err(); err != nil {
 		return DeleteAllResult{}, err
+	}
+	if progress == nil {
+		progress = func(uint32, uint32) {}
 	}
 
 	folders, err := s.listFolderNames(ctx)
@@ -83,39 +95,78 @@ func (s *Session) DeleteAll(ctx context.Context, folder string, uidValidity, uid
 	}
 
 	if uidNext <= 1 {
+		progress(0, 0)
 		return out, nil
 	}
-	var uidSet imap.UIDSet
-	uidSet.AddRange(1, imap.UID(uidNext-1))
+	var below imap.UIDSet
+	below.AddRange(1, imap.UID(uidNext-1))
 
-	count, err := s.countUIDs(ctx, folder, uidSet)
+	uids, err := s.uidsIn(ctx, folder, below)
 	if err != nil {
 		return DeleteAllResult{}, fmt.Errorf("imap: delete all: %w", err)
 	}
-	if count == 0 {
-		return out, nil
-	}
+	total := uint32(len(uids))
+	progress(0, total)
 
-	if permanent {
-		if err := s.hardDeleteUIDPlusOnly(ctx, folder, uidSet); err != nil {
-			return DeleteAllResult{}, fmt.Errorf("imap: delete all: %q: %w", folder, err)
+	var moved *MovedUIDs
+	movedKnown := true
+	for start := 0; start < len(uids); start += deleteAllBatch {
+		batch := uids[start:min(start+deleteAllBatch, len(uids))]
+		var uidSet imap.UIDSet
+		for _, r := range uidRanges(batch) {
+			uidSet.AddRange(imap.UID(r.First), imap.UID(r.Last))
 		}
-	} else {
-		data, err := s.moveUIDs(ctx, folder, uidSet, trash)
-		if err != nil {
-			if IsCtxErr(err) {
-				s.logger().Info("imap: delete all: move canceled", "accountID", s.AccountID, "error", err)
-			} else {
-				s.logger().Error("imap: delete all: move failed", "accountID", s.AccountID, "folder", folder, "destFolder", trash, "error", err)
+		if permanent {
+			if err := s.hardDeleteUIDPlusOnly(ctx, folder, uidSet); err != nil {
+				return DeleteAllResult{}, fmt.Errorf("imap: delete all: %q: %w", folder, err)
 			}
-			return DeleteAllResult{}, fmt.Errorf("imap: delete all: %q to %q: %w", folder, trash, missingMailboxFailure(trash, err))
+		} else {
+			data, err := s.moveUIDs(ctx, folder, uidSet, trash)
+			if err != nil {
+				if IsCtxErr(err) {
+					s.logger().Info("imap: delete all: move canceled", "accountID", s.AccountID, "error", err)
+				} else {
+					s.logger().Error("imap: delete all: move failed", "accountID", s.AccountID, "folder", folder, "destFolder", trash, "error", err)
+				}
+				return DeleteAllResult{}, fmt.Errorf("imap: delete all: %q to %q: %w", folder, trash, missingMailboxFailure(trash, err))
+			}
+			moved, movedKnown = addMoved(moved, movedKnown, movedUIDsFromMoveData(trash, data))
 		}
-		out.Moved = movedUIDsFromMoveData(trash, data)
+		progress(uint32(start+len(batch)), total)
 	}
 
-	out.Count = count
-	s.logger().Debug("imap: deleted all", "accountID", s.AccountID, "folder", folder, "count", count, "result", out.Result)
+	out.Count = total
+	if movedKnown && moved != nil && len(moved.UIDs) <= MaxUIDRanges {
+		out.Moved = moved
+	}
+	s.logger().Debug("imap: deleted all", "accountID", s.AccountID, "folder", folder, "count", total, "result", out.Result)
 	return out, nil
+}
+
+// addMoved adds one batch's destination UIDs to those of the batches
+// before it, joining touching ranges. A batch without COPYUID, or under
+// another UIDVALIDITY, makes the whole set unknown: a partial Undo would
+// leave mail behind without saying so.
+func addMoved(moved *MovedUIDs, known bool, batch *MovedUIDs) (*MovedUIDs, bool) {
+	if !known || batch == nil || (moved != nil && moved.UIDValidity != batch.UIDValidity) {
+		return nil, false
+	}
+	if moved == nil {
+		return batch, true
+	}
+	ranges := append(moved.UIDs, batch.UIDs...)
+	slices.SortFunc(ranges, func(a, b UIDRange) int { return cmp.Compare(a.First, b.First) })
+	joined := ranges[:1]
+	for _, r := range ranges[1:] {
+		last := &joined[len(joined)-1]
+		if r.First <= last.Last+1 {
+			last.Last = max(last.Last, r.Last)
+			continue
+		}
+		joined = append(joined, r)
+	}
+	moved.UIDs = joined
+	return moved, true
 }
 
 // movedUIDsFromMoveData is where a move to folder put the messages, from
@@ -177,37 +228,26 @@ func (s *Session) MoveUIDs(ctx context.Context, folder string, uidValidity uint3
 	return nil
 }
 
-// countUIDs counts the messages of uidSet in the selected folder (folder
-// is for log context) with one UID SEARCH: RETURN (COUNT) when the server
-// has ESEARCH or IMAP4rev2, else the plain result's UIDs.
-func (s *Session) countUIDs(ctx context.Context, folder string, uidSet imap.UIDSet) (uint32, error) {
-	caps, err := s.Capabilities(ctx)
-	if err != nil {
-		return 0, err
-	}
-	var opts *imap.SearchOptions
-	if hasCapability(caps, "ESEARCH") || hasCapability(caps, imap4rev2Capability) {
-		opts = &imap.SearchOptions{ReturnCount: true}
-	}
-
+// uidsIn is the messages of uidSet in the selected folder (folder is for
+// log context), sorted, from one UID SEARCH.
+func (s *Session) uidsIn(ctx context.Context, folder string, uidSet imap.UIDSet) ([]imap.UID, error) {
 	var data *imap.SearchData
-	err = s.runCommand(ctx, func(c *imapclient.Client) error {
+	err := s.runCommand(ctx, func(c *imapclient.Client) error {
 		var err error
-		data, err = c.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{uidSet}}, opts).Wait()
+		data, err = c.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{uidSet}}, nil).Wait()
 		return err
 	})
 	if err != nil {
 		if IsCtxErr(err) {
-			s.logger().Info("imap: count: search canceled", "accountID", s.AccountID, "folder", folder, "error", err)
-			return 0, err
+			s.logger().Info("imap: uids in: canceled", "accountID", s.AccountID, "folder", folder, "error", err)
+			return nil, err
 		}
-		s.logger().Error("imap: count: SEARCH failed", "accountID", s.AccountID, "folder", folder, "error", err)
-		return 0, fmt.Errorf("search %q: %w", folder, &ErrUnavailable{Err: err})
+		s.logger().Error("imap: uids in: SEARCH failed", "accountID", s.AccountID, "folder", folder, "error", err)
+		return nil, fmt.Errorf("search %q: %w", folder, &ErrUnavailable{Err: err})
 	}
-	if opts != nil {
-		return data.Count, nil
-	}
-	return uint32(len(data.AllUIDs())), nil
+	uids := data.AllUIDs()
+	slices.Sort(uids)
+	return slices.Compact(uids), nil
 }
 
 // selectTrash resolves the account's Trash folder (ResolveSpecialFolder) and

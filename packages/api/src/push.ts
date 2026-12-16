@@ -14,7 +14,7 @@ export async function getPushKey(baseUrl: string = DEFAULT_BASE_URL): Promise<Pu
 export async function putPushDevice(device: PushDevice, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
   const response = await authorizedFetch(
     `${baseUrl}/api/v1/push/devices`,
-    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(device) },
+    { method: 'PUT', repeatable: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(device) },
     baseUrl,
   )
   if (!response.ok) await throwApiError(response)

@@ -28,7 +28,7 @@ const PLAIN_COMPOSE: PreferencesValue = {
   setPreference: () => {},
   resetLayout: () => {},
   setFolderOrder: () => {},
-  setNotifyFolders: () => {},
+  setNotifyFolders: () => {}, setSavedSearches: () => {},
 }
 
 const accounts = [{ id: 'acct-1', imapUsername: 'bob@example.org', isPrimary: true, credentialStatus: 'ok' as const }]
