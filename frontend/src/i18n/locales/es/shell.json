@@ -25,6 +25,7 @@
   "shell.sidebar.collapse": "Contraer",
   "shell.navUser.switchAccount": "Cambiar de cuenta",
   "shell.navUser.needsUpdate": "requiere actualización",
+  "shell.navUser.unreadElsewhere": "{{name}}, correo no leído en otras cuentas",
   "shell.navUser.addAccount": "Añadir otra cuenta…",
   "shell.navUser.settings": "Ajustes",
   "shell.navUser.shortcuts": "Atajos de teclado",

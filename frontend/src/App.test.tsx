@@ -33,6 +33,11 @@ vi.mock('@eigenpost/session/use-session', async () => ({ useSession: (await impo
 vi.mock('@/hooks/use-accounts', () => ({ useAccounts: vi.fn() }))
 vi.mock('@/hooks/use-folders', () => ({ useFolders: vi.fn() }))
 vi.mock('@/hooks/use-live-folder', () => ({ useLiveFolder: vi.fn() }))
+// The new-mail stream opens whenever someone is signed in; these tests aren't about it.
+vi.mock('@/lib/notification-stream', async (original) => ({
+  ...(await original<typeof import('@/lib/notification-stream')>()),
+  connectNotificationStream: () => () => {},
+}))
 vi.mock('@/hooks/use-send-message', () => ({ useSendMessage: vi.fn() }))
 vi.mock('@/hooks/use-signatures', () => ({ useSignatures: () => ({ data: [], error: null, refetch: () => {} }) }))
 // The client itself, so the shared sign-in screen's requests are stubbed too.

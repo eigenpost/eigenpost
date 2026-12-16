@@ -24,6 +24,7 @@
   "shell.sidebar.collapse": "Einklappen",
   "shell.navUser.switchAccount": "Konto wechseln",
   "shell.navUser.needsUpdate": "Aktualisierung nötig",
+  "shell.navUser.unreadElsewhere": "{{name}}, ungelesene E-Mails in anderen Konten",
   "shell.navUser.addAccount": "Weiteres Konto hinzufügen…",
   "shell.navUser.settings": "Einstellungen",
   "shell.navUser.shortcuts": "Tastenkürzel",

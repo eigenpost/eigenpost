@@ -23,6 +23,7 @@
   "shell.sidebar.collapse": "접기",
   "shell.navUser.switchAccount": "계정 전환",
   "shell.navUser.needsUpdate": "업데이트 필요",
+  "shell.navUser.unreadElsewhere": "{{name}}, 다른 계정에 읽지 않은 메일",
   "shell.navUser.addAccount": "다른 계정 추가…",
   "shell.navUser.settings": "설정",
   "shell.navUser.shortcuts": "키보드 단축키",

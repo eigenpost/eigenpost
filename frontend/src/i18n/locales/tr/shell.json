@@ -24,6 +24,7 @@
   "shell.sidebar.collapse": "Daralt",
   "shell.navUser.switchAccount": "Hesap değiştir",
   "shell.navUser.needsUpdate": "güncelleme gerekli",
+  "shell.navUser.unreadElsewhere": "{{name}}, diğer hesaplarda okunmamış posta",
   "shell.navUser.addAccount": "Başka hesap ekle…",
   "shell.navUser.settings": "Ayarlar",
   "shell.navUser.shortcuts": "Klavye kısayolları",

@@ -23,6 +23,7 @@
   "shell.sidebar.collapse": "折りたたむ",
   "shell.navUser.switchAccount": "アカウントを切り替え",
   "shell.navUser.needsUpdate": "更新が必要",
+  "shell.navUser.unreadElsewhere": "{{name}}、他のアカウントに未読メールがあります",
   "shell.navUser.addAccount": "別のアカウントを追加…",
   "shell.navUser.settings": "設定",
   "shell.navUser.shortcuts": "キーボードショートカット",

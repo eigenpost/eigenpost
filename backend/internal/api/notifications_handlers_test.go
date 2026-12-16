@@ -26,7 +26,7 @@ func newFakeNotifications() *fakeNotifications {
 	return &fakeNotifications{events: make(chan live.Event, 8), closed: make(chan struct{})}
 }
 
-func (f *fakeNotifications) Notifications(ctx context.Context, userID string) (*live.Subscription, error) {
+func (f *fakeNotifications) PageNotifications(ctx context.Context, userID string) (*live.Subscription, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.userID = userID
@@ -148,28 +148,6 @@ func TestNotifications_StreamsEvents(t *testing.T) {
 	want = "event: server\ndata: {\"accountId\":\"a1\",\"reachable\":false}\n"
 	if got := readBlock(t, r); got != want {
 		t.Fatalf("server block = %q, want %q", got, want)
-	}
-}
-
-// TestNotifications_EndsWithOff: notifications turned off end the stream
-// after "off", and the subscription is let go.
-func TestNotifications_EndsWithOff(t *testing.T) {
-	t.Parallel()
-	fake := newFakeNotifications()
-	h, token := notificationsBehindToken(t, fake, time.Hour, 0)
-	_, r := openNotifications(t, h, token)
-
-	fake.events <- live.Event{Type: live.EventOff, Data: live.OffData{}}
-	if got := readBlock(t, r); got != "event: off\ndata: {}\n" {
-		t.Fatalf("block = %q, want off", got)
-	}
-	if got := readBlock(t, r); !strings.HasSuffix(got, "<EOF>") {
-		t.Fatalf("stream continued after off: %q", got)
-	}
-	select {
-	case <-fake.closed:
-	case <-time.After(3 * time.Second):
-		t.Fatal("the subscription was not closed after off")
 	}
 }
 

@@ -357,6 +357,109 @@ func TestNotifier_TurnedOffEndsStream(t *testing.T) {
 	}
 }
 
+// TestNotifier_PageCountsWhileOff: with notifications off the page's
+// stream still counts but never hears "arrived", while push gets "off";
+// turning them on notifies only what arrives from then on, and turning
+// them off again ends push's stream and keeps the page's.
+func TestNotifier_PageCountsWhileOff(t *testing.T) {
+	t.Parallel()
+	src := &choicesSource{}
+	e := newNotifyEnv(t, src)
+	accounts := []NotifyAccount{{Config: e.cfg, Folders: []string{"INBOX"}}}
+	src.set(NotifyChoices{On: false, Accounts: accounts})
+	page, err := e.hub.PageNotifications(e.ctx, "user-1")
+	if err != nil {
+		t.Fatalf("PageNotifications() error = %v", err)
+	}
+	t.Cleanup(page.Close)
+	inbox := folderKey{"acct-1", "INBOX"}
+	counts := make(map[folderKey]uint32)
+	// readUntil reads the page's stream until the Inbox counts want,
+	// failing on an "arrived" unless one is wanted, and returns it.
+	readUntil := func(want uint32, wantArrived bool) []ArrivedData {
+		t.Helper()
+		var arrived []ArrivedData
+		deadline := time.After(5 * time.Second)
+		for counts[inbox] != want || (wantArrived && len(arrived) == 0) {
+			select {
+			case ev, ok := <-page.Events:
+				if !ok {
+					t.Fatal("the page's stream ended")
+				}
+				switch ev.Type {
+				case EventCounts:
+					mergeCounts(counts, ev.Data.(CountsData))
+				case EventArrived:
+					if !wantArrived {
+						t.Fatalf("arrived %+v while notifications are off", ev.Data)
+					}
+					arrived = append(arrived, ev.Data.(ArrivedData))
+				case EventOff:
+					t.Fatal("the page's stream got off")
+				}
+			case <-deadline:
+				t.Fatalf("gave up: Inbox %d (want %d), arrived %+v", counts[inbox], want, arrived)
+			}
+		}
+		return arrived
+	}
+	pushEnds := func() {
+		t.Helper()
+		push := e.notifications(t)
+		if ev := next(t, push, EventCounts, EventServer); ev.Type != EventOff {
+			t.Fatalf("push event = %+v, want off", ev)
+		}
+	}
+
+	readUntil(2, false)
+	pushEnds()
+	e.srv.AppendFromOutside("INBOX", bob("while off"))
+	readUntil(3, false)
+	// One more burst window: a late "arrived" would show.
+	select {
+	case ev := <-page.Events:
+		if ev.Type == EventArrived {
+			t.Fatalf("arrived %+v while notifications are off", ev.Data)
+		}
+	case <-time.After(testBurst + 200*time.Millisecond):
+	}
+
+	src.set(NotifyChoices{On: true, Accounts: accounts})
+	e.hub.ChoicesChanged("user-1")
+	// Push joins at once, as it does when woken by the change; the
+	// notifier notifies once its reload ran.
+	push := e.notifications(t)
+	for deadline := time.Now().Add(5 * time.Second); !e.notifierOn(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the notifier stayed off")
+		}
+	}
+	if ev := next(t, push, EventServer); ev.Type != EventCounts {
+		t.Fatalf("push event = %+v, want counts", ev)
+	}
+	e.srv.AppendFromOutside("INBOX", bob("while on"))
+	arrived := readUntil(4, true)
+	if got := arrived[0]; got.Count != 1 || got.Messages[0].Subject != "while on" {
+		t.Fatalf("arrived = %+v, want only the mail from while on", got)
+	}
+
+	src.set(NotifyChoices{On: false, Accounts: accounts})
+	e.hub.ChoicesChanged("user-1")
+	if ev := next(t, push, EventCounts, EventServer, EventArrived); ev.Type != EventOff {
+		t.Fatalf("push event = %+v, want off", ev)
+	}
+	e.srv.AppendFromOutside("INBOX", bob("off again"))
+	readUntil(5, false)
+}
+
+// notifierOn reports whether user-1's notifier has notifications on.
+func (e *env) notifierOn() bool {
+	e.hub.mu.Lock()
+	defer e.hub.mu.Unlock()
+	n := e.hub.notifiers["user-1"]
+	return n != nil && n.isOn()
+}
+
 func TestWatchedFolders(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
