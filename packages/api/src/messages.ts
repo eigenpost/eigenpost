@@ -480,6 +480,7 @@ export async function searchMessages(
     if (filters.attachments) query.set('attachments', '1')
     if (filters.from) query.set('from', filters.from)
     if (filters.to) query.set('to', filters.to)
+    if (filters.with) query.set('with', filters.with)
     if (filters.since) query.set('since', filters.since)
     if (filters.until) query.set('until', filters.until)
     if (filters.largerMb) query.set('larger', String(filters.largerMb))

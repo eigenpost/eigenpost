@@ -86,7 +86,7 @@ const FOLDERS: Folder[] = [folder('INBOX'), folder('Archive'), folder('Sent'), f
 const SPECIAL = { trash: 'Trash', archive: 'Archive' }
 
 function wrapper(preferences: Preferences) {
-  const value = { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn() }
+  const value = { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn(), setSavedSearches: vi.fn() }
   return function Providers({ children }: { children: ReactNode }) {
     return (
       <PreferencesContext value={value}>

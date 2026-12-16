@@ -10,7 +10,7 @@ const TWENTY_FOUR_HOUR: PreferencesValue = {
   setPreference: () => {},
   resetLayout: () => {},
   setFolderOrder: () => {},
-  setNotifyFolders: () => {},
+  setNotifyFolders: () => {}, setSavedSearches: () => {},
 }
 
 /** Wednesday 25 November 2026, 14:30 local. */

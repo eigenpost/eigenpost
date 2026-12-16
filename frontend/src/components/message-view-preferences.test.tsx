@@ -68,7 +68,7 @@ describe('MessageView preferences', () => {
   })
 
   function renderWith(preferences: Preferences, props: Partial<ComponentProps<typeof MessageView>> = {}) {
-    const value = { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn() }
+    const value = { preferences, setPreference: vi.fn(), resetLayout: vi.fn(), setFolderOrder: vi.fn(), setNotifyFolders: vi.fn(), setSavedSearches: vi.fn() }
     return render(
       <MessageView
         accountId="test"

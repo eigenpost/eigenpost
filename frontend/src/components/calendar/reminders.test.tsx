@@ -99,7 +99,7 @@ const PREFS: PreferencesValue = {
   setPreference: vi.fn(),
   resetLayout: vi.fn(),
   setFolderOrder: vi.fn(),
-  setNotifyFolders: vi.fn(),
+  setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
 }
 
 function Tree({ children }: { children?: ReactNode }) {

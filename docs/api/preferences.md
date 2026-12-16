@@ -53,6 +53,7 @@ A field that is absent takes the default the app uses.
 | `notifications`, `notifySound`, `notifySystem`, `notifyBanner`, `notifyDetail` | see [Notifications](#notifications) |
 | `notifyFolders:<accountId>` | see [Notifications](#notifications) |
 | `folderOrder:<accountId>` | see [Folder order](#folder-order) |
+| `savedSearches:<accountId>` | see [Saved searches](#saved-searches) |
 | `calendarView` | `week` (default), `month`: the calendar page's view |
 | `calendarWeekStart` | `monday` (default), `sunday`, `saturday` |
 | `calendarDefault:<accountId>` | the calendar id new events go to, a string of up to 200 characters |
@@ -117,6 +118,33 @@ it, as with every field. How it sorts the folder list is in
 | an array of 501 names | 400, field `folderOrder:a1` |
 | a body making the document > 16384 bytes | 400 |
 | a request body over 32768 bytes | 400 |
+
+## Saved searches
+
+One field per account, `savedSearches:<accountId>`: up to 20 searches, in the order shown. Each entry:
+
+| Key | Value |
+|---|---|
+| `name` | required, 1–60 characters, not blank, no control characters |
+| `q` | the words, up to 200 characters; absent for none |
+| `scope` | required: `folder` or `all_folders` |
+| `folder` | the folder's server name, 1–1000 characters: required with `folder`, refused with `all_folders` |
+| `filters` | the search's filters by the app's names: `unread`, `flagged`, `attachments` (booleans), `from`, `to`, `with` (text as the search takes it), `since`, `until` (`YYYY-MM-DD`), `largerMb` (1–1000); no other key |
+| `date` | `today`, `last7` or `last30`: a preset that moves with the days; with it, no `since` or `until` |
+
+An entry must search for something (words, a filter or a date) and holds no other key. Stored canonically: `false`
+toggles and an empty `filters` are dropped.
+
+### Test vectors: saved searches
+
+| PATCH body | Result |
+|---|---|
+| `{"savedSearches:a1":[{"name":"Bob","scope":"all_folders","filters":{"with":"bob"}}]}` | 200, stored |
+| `{"savedSearches:a1":[{"name":"New","q":"x","scope":"folder","folder":"INBOX","date":"last7"}]}` | 200, stored |
+| `{"savedSearches:a1":[{"name":"U","scope":"all_folders","filters":{"unread":true,"flagged":false}}]}` | 200, stored without `flagged` |
+| `{"savedSearches:a1":{}}` | 400, field `savedSearches:a1` |
+| 21 entries | 400 |
+| an entry with a blank name, no search, `folder` scope without a folder, a folder with `all_folders`, `date` with `since`, an unknown key, or a filter the search refuses | 400 |
 
 ## Notifications
 

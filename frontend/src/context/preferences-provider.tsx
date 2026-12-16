@@ -13,6 +13,7 @@ import {
   followSystemTheme,
   isValidFolderOrder,
   isValidNotifyFolders,
+  isValidSavedSearches,
   isKnownField,
   isValidCalendarAccountField,
   isValidPreference,
@@ -21,7 +22,9 @@ import {
   notifyFoldersKey,
   parsePreferences,
   preferenceOf,
+  preferencesFit,
   readLocalCopy,
+  savedSearchesKey,
   writeLocalCopy,
   type CalendarAccountField,
   type LocalCopy,
@@ -76,7 +79,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const change = useCallback(
-    (patch: PreferencesPatch) => commit(withChange(copyRef.current, patch, userId)),
+    (patch: PreferencesPatch) => {
+      const next = withChange(copyRef.current, patch, userId)
+      // The server refuses a document over its cap, and the change would then be dropped
+      // unseen; refused here, it never shows as saved. Callers that can grow the document a
+      // lot check `preferencesFit` first and say so.
+      if (!preferencesFit(mergedPreferences(copyRef.current), mergedPreferences(next))) {
+        console.warn('Ignoring a preferences change that would not fit', patch)
+        return
+      }
+      commit(next)
+    },
     [commit, userId],
   )
 
@@ -115,6 +128,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [change],
   )
 
+  const setSavedSearches = useCallback<PreferencesValue['setSavedSearches']>(
+    (accountId, searches) => {
+      if (!isValidSavedSearches(searches)) {
+        console.warn('Ignoring invalid saved searches', searches)
+        return
+      }
+      change({ [savedSearchesKey(accountId)]: searches })
+    },
+    [change],
+  )
+
   const preferences = useMemo(() => mergedPreferences(copy), [copy])
 
   const theme = preferenceOf(preferences, 'theme')
@@ -130,8 +154,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => applyMotion(reduceMotion), [reduceMotion])
 
   const value = useMemo<PreferencesValue>(
-    () => ({ preferences, setPreference, resetLayout, setFolderOrder, setNotifyFolders }),
-    [preferences, setPreference, resetLayout, setFolderOrder, setNotifyFolders],
+    () => ({ preferences, setPreference, resetLayout, setFolderOrder, setNotifyFolders, setSavedSearches }),
+    [preferences, setPreference, resetLayout, setFolderOrder, setNotifyFolders, setSavedSearches],
   )
 
   return (

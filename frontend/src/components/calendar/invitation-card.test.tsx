@@ -73,7 +73,7 @@ function renderCard(received: Invitation, account: CalendarSource = READY, prefe
     setPreference: vi.fn(),
     resetLayout: vi.fn(),
     setFolderOrder: vi.fn(),
-    setNotifyFolders: vi.fn(),
+    setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
   }
   const notify = vi.fn(() => () => {})
   render(

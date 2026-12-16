@@ -531,6 +531,8 @@ export interface MessageListHeaderProps {
   setSearchFilters: (next: SearchFilters | undefined) => void
   /** Banners about this folder or account, between the bar and the search. */
   notices?: ReactNode
+  /** Save search, beside the scope while searching. */
+  saveSearch?: ReactNode
 }
 
 export function MessageListHeader({
@@ -556,6 +558,7 @@ export function MessageListHeader({
   searchFilters,
   setSearchFilters,
   notices,
+  saveSearch,
 }: MessageListHeaderProps) {
   const t = useT()
   // Search, Mark all as read and Empty all ask the server.
@@ -699,6 +702,7 @@ export function MessageListHeader({
             <Label htmlFor="search-scope-toggle" className="text-xs font-normal text-muted-foreground">
               {t('list.toolbar.searchAllFolders')}
             </Label>
+            {saveSearch}
           </div>
         )}
       </div>

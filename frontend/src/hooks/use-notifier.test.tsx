@@ -116,7 +116,7 @@ function renderNotifier(preferences: Preferences) {
     setPreference: vi.fn(),
     resetLayout: vi.fn(),
     setFolderOrder: vi.fn(),
-    setNotifyFolders: vi.fn(),
+    setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
   }
   const session: SessionContextValue = {
     session: { status: 'authenticated', userId: USER, isAdministrator: false, twoFactorEnabled: false },

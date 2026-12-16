@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// MaxText caps the from and to filters, in characters.
+	// MaxText caps the from, to and with filters, in characters.
 	MaxText = 200
 	// MaxLargerMB caps the size filter, in whole megabytes.
 	MaxLargerMB = 1000
@@ -28,9 +28,11 @@ type Input struct {
 	Unread      bool
 	Flagged     bool
 	Attachments bool
-	// From matches the From header; To matches To or Cc.
+	// From matches the From header; To matches To or Cc; With matches
+	// From, To or Cc.
 	From string
 	To   string
+	With string
 	// Since and Until are days as YYYY-MM-DD, both inclusive.
 	Since string
 	Until string
@@ -46,6 +48,7 @@ type Field string
 const (
 	FieldFrom   Field = "from"
 	FieldTo     Field = "to"
+	FieldWith   Field = "with"
 	FieldSince  Field = "since"
 	FieldUntil  Field = "until"
 	FieldLarger Field = "larger"
@@ -66,6 +69,9 @@ func Parse(in Input) (imap.SearchFilters, *Error) {
 		return imap.SearchFilters{}, bad
 	}
 	if f.To, bad = text(FieldTo, in.To); bad != nil {
+		return imap.SearchFilters{}, bad
+	}
+	if f.With, bad = text(FieldWith, in.With); bad != nil {
 		return imap.SearchFilters{}, bad
 	}
 	if f.Since, bad = day(FieldSince, in.Since); bad != nil {

@@ -13,6 +13,7 @@ import * as React from 'react'
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, PenSquareIcon } from 'lucide-react'
 import { SidebarBrand } from '@eigenpost/session/brand-logo'
 import { FolderList, type FolderListProps } from '@/components/folder-list'
+import { SavedSearchList } from '@/components/saved-searches'
 import { NavUser } from '@/components/nav-user'
 import { Unavailable } from '@eigenpost/ui/components/unavailable'
 import {
@@ -28,6 +29,8 @@ import {
   useSidebar,
 } from '@eigenpost/ui/components/sidebar'
 import { useOfflineReason } from '@/context/connection-context'
+import { PreferencesContext } from '@/context/preferences-context'
+import { savedSearchesOf } from '@/lib/preferences'
 import { RAIL_BUTTON, useIconRail } from '@/hooks/use-icon-rail'
 import { useT } from '@/i18n'
 import { cn } from '@eigenpost/ui/lib/utils'
@@ -46,6 +49,8 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   onSelectFolder: (folderName: string) => void
   /** Compose; Shift+click asks for it in a window of its own. */
   onCompose: (inNewWindow: boolean) => void
+  /** The account's saved searches, under the folders. */
+  savedSearches?: React.ComponentProps<typeof SavedSearchList>
 }
 
 export function AppSidebar({
@@ -58,6 +63,7 @@ export function AppSidebar({
   folderHref,
   onSelectFolder,
   onCompose,
+  savedSearches,
   ...props
 }: AppSidebarProps) {
   const t = useT()
@@ -65,6 +71,9 @@ export function AppSidebar({
   const iconOnly = useIconRail()
   // Compose saves to the server as it goes, so it waits for the connection.
   const offlineReason = useOfflineReason()
+  const preferences = React.useContext(PreferencesContext)?.preferences
+  const savedShown =
+    savedSearches !== undefined && preferences !== undefined && savedSearchesOf(preferences, savedSearches.accountId).length > 0
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -116,8 +125,8 @@ export function AppSidebar({
         </SidebarGroup>
 
         {/* Fills the sidebar so a right-click below the last folder still reaches the folder
-            list's own menu (New folder). */}
-        <SidebarGroup className="flex-1">
+            list's own menu (New folder); saved searches, when there are any, sit right under it. */}
+        <SidebarGroup className={savedShown ? undefined : 'flex-1'}>
           <SidebarGroupContent className="flex flex-1 flex-col">
             {/* The folders are the page's navigation, a landmark of their own. */}
             <nav aria-label={t('shell.folderList.label')} className="flex flex-1 flex-col">
@@ -137,7 +146,15 @@ export function AppSidebar({
             </nav>
           </SidebarGroupContent>
         </SidebarGroup>
-
+        {savedShown && (
+          <SavedSearchList
+            {...savedSearches}
+            onOpen={(folder, search) => {
+              setOpenMobile(false)
+              savedSearches.onOpen(folder, search)
+            }}
+          />
+        )}
       </SidebarContent>
 
       <SidebarFooter>

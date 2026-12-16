@@ -108,7 +108,8 @@ function usePerson(person: { name: string; email: string }) {
     add: add ? () => void add({ name: person.name, email: address }) : undefined,
     copy: () => void copy(person.email),
     search: () => {
-      const query = { query: address, scope: 'all_folders' } as const
+      // Every message with the person, sent or received, in every folder.
+      const query = { query: '', scope: 'all_folders', filters: { with: address } } as const
       // A phone or tablet shows one pane, and the open message covers the results: drop it so they show.
       const route = singlePane ? parseMailRoute(location.pathname, location.search) : null
       if (route) navigate(mailPath(route.folder, null, query))

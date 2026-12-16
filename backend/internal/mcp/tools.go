@@ -60,6 +60,7 @@ type filtersInput struct {
 	Attachments bool   `json:"attachments,omitempty" jsonschema:"only messages with attachments"`
 	From        string `json:"from,omitempty" jsonschema:"text the From header contains"`
 	To          string `json:"to,omitempty" jsonschema:"text the To or Cc header contains"`
+	With        string `json:"with,omitempty" jsonschema:"text the From, To or Cc header contains: all mail with a person, sent or received"`
 	After       string `json:"after,omitempty" jsonschema:"only messages received on or after this day, YYYY-MM-DD"`
 	Before      string `json:"before,omitempty" jsonschema:"only messages received on or before this day, YYYY-MM-DD"`
 	LargerThan  *int   `json:"largerThan,omitempty" jsonschema:"only messages larger than this many megabytes, 1 to 1000"`
@@ -234,6 +235,7 @@ func (t *tools) searchMessages(ctx context.Context, _ *sdk.CallToolRequest, in s
 var filterFields = map[searchfilter.Field]string{
 	searchfilter.FieldFrom:   "filters.from",
 	searchfilter.FieldTo:     "filters.to",
+	searchfilter.FieldWith:   "filters.with",
 	searchfilter.FieldSince:  "filters.after",
 	searchfilter.FieldUntil:  "filters.before",
 	searchfilter.FieldLarger: "filters.largerThan",
@@ -249,7 +251,7 @@ func buildSearch(in searchInput) (imap.SearchQuery, string) {
 	if f := in.Filters; f != nil {
 		raw = searchfilter.Input{
 			Unread: f.Unread, Flagged: f.Flagged, Attachments: f.Attachments,
-			From: f.From, To: f.To, Since: f.After, Until: f.Before,
+			From: f.From, To: f.To, With: f.With, Since: f.After, Until: f.Before,
 		}
 		if f.LargerThan != nil {
 			raw.Larger = strconv.Itoa(*f.LargerThan)

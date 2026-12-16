@@ -25,6 +25,7 @@ func parseSearchFilters(q url.Values) (imap.SearchFilters, *searchFilterError) {
 		Attachments: q.Get("attachments") == "1",
 		From:        q.Get("from"),
 		To:          q.Get("to"),
+		With:        q.Get("with"),
 		Since:       q.Get("since"),
 		Until:       q.Get("until"),
 		Larger:      q.Get("larger"),

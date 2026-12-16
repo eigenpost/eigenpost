@@ -4,6 +4,7 @@
  * server sync lives in `context/preferences-provider.tsx`.
  */
 
+import type { SearchFilters, SearchScope } from '@eigenpost/api/types'
 import { isShipped } from '@/i18n'
 import { inLocal, readStored, readStoredJson, writeStored } from '@/lib/stored'
 
@@ -316,6 +317,89 @@ export function calendarHiddenOf(prefs: Preferences, accountId: string): readonl
   return isValidCalendarHidden(value) ? value : []
 }
 
+/** One field per account: the searches saved there, in the order shown. */
+const SAVED_SEARCHES_PREFIX = 'savedSearches:'
+
+/** A date preset kept as itself, so it moves with the days. */
+export type DatePreset = 'today' | 'last7' | 'last30'
+
+export interface SavedSearch {
+  name: string
+  q?: string
+  scope: SearchScope
+  /** With `folder` scope only. */
+  folder?: string
+  /** No `since` or `until` with `date`. */
+  filters?: SearchFilters
+  date?: DatePreset
+}
+
+export const MAX_SAVED_SEARCHES = 20
+export const MAX_SAVED_SEARCH_NAME = 60
+export const MAX_SAVED_SEARCH_WORDS = 200
+
+export function savedSearchesKey(accountId: string): string {
+  return `${SAVED_SEARCHES_PREFIX}${accountId}`
+}
+
+const DATE_PRESETS: readonly unknown[] = ['today', 'last7', 'last30']
+const FILTER_KEYS = new Set(['unread', 'flagged', 'attachments', 'from', 'to', 'with', 'since', 'until', 'largerMb'])
+const SAVED_SEARCH_KEYS = new Set(['name', 'q', 'scope', 'folder', 'filters', 'date'])
+
+function hasControl(text: string): boolean {
+  return [...text].some((char) => {
+    const code = char.codePointAt(0) ?? 0
+    return code < 0x20 || (code >= 0x7f && code < 0xa0)
+  })
+}
+
+function isText(value: unknown, longest: number): value is string {
+  return typeof value === 'string' && [...value].length <= longest && !hasControl(value)
+}
+
+function isDay(value: unknown): boolean {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+}
+
+/** The contract's rule for a saved search's filters; `true` when one of them is on. */
+function savedFiltersOn(filters: unknown): boolean | null {
+  if (!isRecord(filters) || !Object.keys(filters).every((key) => FILTER_KEYS.has(key))) return null
+  const { unread, flagged, attachments, from, to, since, until, largerMb } = filters
+  const text = [from, to, filters.with]
+  if (![unread, flagged, attachments].every((toggle) => toggle === undefined || typeof toggle === 'boolean')) return null
+  if (!text.every((value) => value === undefined || isText(value, 200))) return null
+  if (![since, until].every((day) => day === undefined || isDay(day))) return null
+  if (typeof since === 'string' && typeof until === 'string' && since > until) return null
+  if (largerMb !== undefined && !(typeof largerMb === 'number' && Number.isInteger(largerMb) && largerMb >= 1 && largerMb <= 1000)) return null
+  return unread === true || flagged === true || attachments === true || text.some((value) => value) || !!since || !!until || largerMb !== undefined
+}
+
+/** The contract's rule for one saved search. */
+function isValidSavedSearch(value: unknown): value is SavedSearch {
+  if (!isRecord(value) || !Object.keys(value).every((key) => SAVED_SEARCH_KEYS.has(key))) return false
+  const { name, q = '', scope, folder, filters, date } = value
+  if (!isText(name, MAX_SAVED_SEARCH_NAME) || name.trim() === '' || !isText(q, MAX_SAVED_SEARCH_WORDS)) return false
+  if (scope === 'folder' ? !(typeof folder === 'string' && folder !== '' && [...folder].length <= 1000) : scope !== 'all_folders' || folder !== undefined) {
+    return false
+  }
+  if (date !== undefined && !DATE_PRESETS.includes(date)) return false
+  const on = filters === undefined ? false : savedFiltersOn(filters)
+  if (on === null) return false
+  if (date !== undefined && isRecord(filters) && (filters.since !== undefined || filters.until !== undefined)) return false
+  return q !== '' || date !== undefined || on
+}
+
+/** The contract's rule: up to 20 saved searches. */
+export function isValidSavedSearches(value: unknown): value is SavedSearch[] {
+  return Array.isArray(value) && value.length <= MAX_SAVED_SEARCHES && value.every(isValidSavedSearch)
+}
+
+/** The searches saved in `accountId`, none when nothing is stored. */
+export function savedSearchesOf(prefs: Preferences, accountId: string): SavedSearch[] {
+  const value = prefs[savedSearchesKey(accountId)]
+  return isValidSavedSearches(value) ? value : []
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -339,10 +423,26 @@ export function parsePreferences(doc: unknown): Preferences {
     if (key.startsWith(NOTIFY_FOLDERS_PREFIX) && !isValidNotifyFolders(value)) continue
     if (key.startsWith(CALENDAR_DEFAULT_PREFIX) && !isValidCalendarDefault(value)) continue
     if (key.startsWith(CALENDAR_HIDDEN_PREFIX) && !isValidCalendarHidden(value)) continue
+    if (key.startsWith(SAVED_SEARCHES_PREFIX) && !isValidSavedSearches(value)) continue
     if (value === null || value === undefined) continue
     result[key] = value
   }
   return result
+}
+
+/** The contract's cap on the whole document, measured as compact JSON. */
+const MAX_PREFERENCES_BYTES = 16384
+
+/** `prefs`' size as the server measures it. */
+function preferencesBytes(prefs: Preferences): number {
+  return new TextEncoder().encode(JSON.stringify(prefs)).length
+}
+
+/** Whether `next` may replace `prefs`: within the server's cap, or no larger than before (a
+ * removal always goes through). */
+export function preferencesFit(prefs: Preferences, next: Preferences): boolean {
+  const size = preferencesBytes(next)
+  return size <= MAX_PREFERENCES_BYTES || size <= preferencesBytes(prefs)
 }
 
 /** `patch` applied to `prefs` (`null` removes), then parsed. */

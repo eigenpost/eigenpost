@@ -1023,6 +1023,7 @@ function skippedFilterNames(skipped: string[], t: ReturnType<typeof useT>): stri
     attachments: t('list.filters.attachments'),
     from: t('list.filters.from'),
     to: t('list.filters.to'),
+    with: t('list.filters.with'),
     since: t('list.filters.date'),
     until: t('list.filters.date'),
     larger: t('list.filters.size'),

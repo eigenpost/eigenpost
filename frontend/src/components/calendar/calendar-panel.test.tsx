@@ -130,7 +130,7 @@ function renderPanel(preferences: Preferences = { 'calendarHidden:acct-1': ['cal
     setPreference: vi.fn(),
     resetLayout: vi.fn(),
     setFolderOrder: vi.fn(),
-    setNotifyFolders: vi.fn(),
+    setNotifyFolders: vi.fn(), setSavedSearches: vi.fn(),
   }
   const view = render(
     <MemoryRouter>

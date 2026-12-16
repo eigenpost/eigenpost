@@ -1,6 +1,6 @@
 /**
  * Dragging inside the mail screen: messages onto a sidebar folder, and the person's own
- * folders into a new order. The browser's own drag and drop, started only from a mouse or
+ * folders and saved searches into a new order. The browser's own drag and drop, started only from a mouse or
  * pen, so touch keeps long press for selecting. Each drag has a private type, so compose,
  * other drop zones and other apps ignore it.
  */
@@ -9,6 +9,7 @@ import { formatMessages } from '@/lib/format-count'
 
 export const MESSAGES_DRAG_TYPE = 'application/x-eigenpost-messages'
 export const FOLDER_DRAG_TYPE = 'application/x-eigenpost-folder'
+export const SAVED_SEARCH_DRAG_TYPE = 'application/x-eigenpost-saved-search'
 
 /** Whether a press of this pointer may start a drag. */
 export function dragsWith(pointerType: string): boolean {
