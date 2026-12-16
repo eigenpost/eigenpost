@@ -26,8 +26,12 @@ import (
 // bundled server the DNS provider follows them.
 var Keys = []string{
 	config.KeyAssistants, config.KeyMailServers, config.KeyAccess, config.KeyWebmail, config.KeySystemMail, config.KeyAdminHosts,
-	config.KeyHumanCheck,
+	config.KeyHumanCheck, KeyVersionCheck,
 }
+
+// KeyVersionCheck is whether the server checks for new Eigenpost versions.
+// The operator file never sets it: it is on until an administrator turns it off.
+const KeyVersionCheck = "versionCheck"
 
 // SealedColumn is where the system mailbox's password, the DNS provider's
 // token and the human check's secret are kept, sealed with the keyset and bound to their setting's row.
@@ -281,6 +285,10 @@ func (s *Store) entry(key string) Entry {
 			secretSet = secretSet || s.stored[key].Sealed != nil
 		}
 		value = HumanCheck{SiteKey: siteKey, SecretSet: siteKey != "" && secretSet}
+	case KeyVersionCheck:
+		if !dashboard {
+			value = VersionCheck{Enabled: true}
+		}
 	case config.KeyAccess:
 		// Every rule in force, built-in ones filled in.
 		value = accessOf(s.file.AccessRules(), s.file.AccessDomains(), s.file.AccessBlocklist())
@@ -554,6 +562,13 @@ func (s *Store) HumanCheck() (siteKey, secret string, err error) {
 		return "", "", err
 	}
 	return siteKey, secret, nil
+}
+
+// VersionCheck reports whether the server may ask for new Eigenpost versions.
+func (s *Store) VersionCheck() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.entry(KeyVersionCheck).Value.(VersionCheck).Enabled
 }
 
 // HumanCheckSecret is the human check's secret: the admin app's, else the

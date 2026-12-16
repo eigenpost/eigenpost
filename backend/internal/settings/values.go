@@ -19,6 +19,11 @@ type Assistants struct {
 	Enabled bool `json:"enabled"`
 }
 
+// VersionCheck is whether the server checks for new Eigenpost versions.
+type VersionCheck struct {
+	Enabled bool `json:"enabled"`
+}
+
 // Endpoint is one server address.
 type Endpoint struct {
 	Host string `json:"host"`
@@ -388,6 +393,18 @@ func (s *Store) parse(key string, body []byte, stored bool) (parsed, error) {
 		// Kept beside the operator configuration, not in it: the check reads
 		// it through HumanCheck.
 		return parsed{value: HumanCheck{SiteKey: siteKey}, apply: func(*config.Overrides) {}}, nil
+	case KeyVersionCheck:
+		var v struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if err := decodeStrict(key, body, &v); err != nil {
+			return parsed{}, err
+		}
+		if v.Enabled == nil {
+			return parsed{}, &config.SettingError{Key: key, Field: "enabled", Reason: "required"}
+		}
+		// Kept beside the operator configuration, not in it: the checker reads it through VersionCheck.
+		return parsed{value: VersionCheck{Enabled: *v.Enabled}, apply: func(*config.Overrides) {}}, nil
 	}
 	return parsed{}, ErrUnknownKey
 }

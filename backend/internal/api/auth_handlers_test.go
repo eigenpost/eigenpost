@@ -305,6 +305,10 @@ func (f *fakeAuthService) TestSystemMail(ctx context.Context, adminID string, ma
 	panic("fakeAuthService: TestSystemMail not set")
 }
 
+func (f *fakeAuthService) MailNewVersion(ctx context.Context, version, link string) error {
+	panic("fakeAuthService: MailNewVersion not set")
+}
+
 func (f *fakeAuthService) LastAdministratorMailbox(ctx context.Context, adminUserID, address string) (bool, error) {
 	panic("fakeAuthService: LastAdministratorMailbox not set")
 }

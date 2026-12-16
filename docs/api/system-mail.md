@@ -30,6 +30,7 @@ Both renderers are pinned by the same [vectors](#test-vectors), never by shared 
 | `passwordChanged` | — | both |
 | `recoveryAddressChanged` | `address` (masked) | both |
 | `twoFactorOn`, `twoFactorOff`, `recoveryCodesCreated` | — | both |
+| `newVersion` | `version`, `link` (the release page) | both; to every administrator once per new version |
 | `newSignIn` | `device`, `ip` | the bundled server |
 | `factorAdded`, `factorRemoved` | `name`, `device`, `ip` | the bundled server |
 | `factorsReset` | — | the bundled server |
@@ -45,7 +46,8 @@ For administrators (`403 administrator_required` otherwise). The message is made
 bundled server when it makes it, else by the webmail. Values are samples, never a real link or code: `link`
 `https://mail.example.com/#token=sample`, `mailbox` and `address` `alex@example.com` (`a***@example.net` for
 `recoveryAddressChanged`), `code` `123456`, `name` `Phone`, and for `newSignIn`, `factorAdded`, `factorRemoved` and
-`appPasswordCreated` also `device` `Firefox on Linux` and `ip` `192.0.2.10`.
+`appPasswordCreated` also `device` `Firefox on Linux` and `ip` `192.0.2.10`; for `newVersion`, `version` `0.18.0` and
+`link` `https://github.com/eigenpost/webmail/releases`.
 
 | Method and path | Request | Response |
 |---|---|---|

@@ -787,3 +787,14 @@ Traps:
 - Each column has its own associated data, so the same password stored for IMAP and SMTP is sealed twice;
   copying the bytes from one column to another makes them unreadable.
 - The running server keeps the keyset it loaded; after `keys add` or `keys retire`, restart it.
+
+## New version notice
+
+`internal/release.Checker` asks GitHub for the latest webmail release (`releases/latest`, `User-Agent: Eigenpost`,
+nothing else about the install) a minute after start and then daily, through the repeat transport. Only a build
+with a release version (`version.Release()`, set by `-ldflags`) checks; a dev build never does. The admin setting
+`versionCheck` (on by default, kept beside the operator configuration like `humanCheck`) is read before each
+request: off, nothing is asked, the Overview shows nothing and no mail goes out. A newer `MAJOR.MINOR.PATCH` is kept
+in memory for the Overview's `new_version` item and mailed once (`newVersion`) to every administrator through system
+mail; `version_mailed` holds the last version mailed, so a restart doesn't mail again. A failed check or a mail
+nobody got is tried again the next day. On the bundled server the mail is made by mox, which must know the kind.

@@ -405,6 +405,7 @@ var mailKinds = map[string]mailKind{
 	"twoFactorOn":            {key: "securityNotice.twoFactorOn"},
 	"twoFactorOff":           {key: "securityNotice.twoFactorOff"},
 	"recoveryCodesCreated":   {key: "securityNotice.recoveryCodesCreated"},
+	"newVersion":             {key: "newVersion", button: true},
 }
 
 // MailKinds are the kinds of system message the webmail renders, sorted.
@@ -506,6 +507,38 @@ func (s *service) TestSystemMail(ctx context.Context, adminID string, mailer Sys
 	msg := testMessage(s.personLanguage(ctx, adminID, to))
 	msg.Account = to
 	return mailer.SendSystemMail(ctx, to, msg)
+}
+
+// MailNewVersion implements Service.MailNewVersion.
+func (s *service) MailNewVersion(ctx context.Context, version, link string) error {
+	if !s.mailOn() {
+		slog.Default().InfoContext(ctx, "auth: no system mail, so the administrators aren't mailed about the new version", "version", version)
+		return nil
+	}
+	users, err := s.store.ListUsers(ctx)
+	if err != nil {
+		return fmt.Errorf("auth: new version mail: %w", err)
+	}
+	sent := 0
+	var failed error
+	for _, u := range users {
+		if !u.IsAdministrator || u.Address == "" {
+			continue
+		}
+		// The administrator reads it about their own address, in their language and its brand's look.
+		msg := newSystemMessage("newVersion", s.personLanguage(ctx, u.ID, u.Address), map[string]string{"version": version, "link": link})
+		msg.Account = u.Address
+		if err := s.mailer.SendSystemMail(ctx, u.Address, msg); err != nil {
+			slog.Default().ErrorContext(ctx, "auth: an administrator wasn't mailed about the new version", "userID", u.ID, "error", err)
+			failed = err
+			continue
+		}
+		sent++
+	}
+	if sent == 0 && failed != nil {
+		return fmt.Errorf("auth: new version mail: %w", failed)
+	}
+	return nil
 }
 
 // securityNotice is a short "this just happened" mail about kind, in lang.

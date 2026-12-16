@@ -28,6 +28,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/provider"
 	"github.com/eigenpost/webmail/backend/internal/publicaddr"
 	"github.com/eigenpost/webmail/backend/internal/push"
+	"github.com/eigenpost/webmail/backend/internal/release"
 	"github.com/eigenpost/webmail/backend/internal/schedule"
 	"github.com/eigenpost/webmail/backend/internal/secrets"
 	"github.com/eigenpost/webmail/backend/internal/settings"
@@ -35,6 +36,7 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/sieve"
 	"github.com/eigenpost/webmail/backend/internal/smtp"
 	"github.com/eigenpost/webmail/backend/internal/turnstile"
+	buildversion "github.com/eigenpost/webmail/backend/internal/version"
 	"github.com/eigenpost/webmail/backend/internal/web"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -475,11 +477,25 @@ func main() {
 		// access token exists only once two-factor is done.
 		// DNS checks run in the background and stop with the server; the
 		// last of each domain is kept, so a restart shows it at once.
+		// A newer Eigenpost release, asked of GitHub daily while the administrators keep the check on: shown
+		// on the overview and mailed to them once.
+		versionCheck := &release.Checker{
+			Running: buildversion.Release(), On: operatorSettings.VersionCheck, Logger: logger,
+			Mail: func(ctx context.Context, rel release.Release) error {
+				return authService.MailNewVersion(ctx, rel.Version, rel.URL)
+			},
+			Mailed: &release.PostgresMailed{Pool: dbPool},
+		}
+		go versionCheck.Run(jobs)
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(api.NewMailAdminHandlers(api.MailAdmin{
 			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activity, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
 			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
 			DNSProvider: func() string { return operatorConfig.DNS().Provider },
+			NewVersion: func() (string, string, bool) {
+				rel, ok := versionCheck.Available()
+				return rel.Version, rel.URL, ok
+			},
 		}))
 		for _, pattern := range api.MailAdminRoutes() {
 			mux.Handle(pattern, mailAdminHandler)

@@ -65,6 +65,9 @@ type MailAdmin struct {
 	Certificates *dnscert.Manager
 	// DNSProvider is the DNS provider in force, "" for none; nil says none.
 	DNSProvider func() string
+	// NewVersion is a newer Eigenpost release and its page, ok false for
+	// none or with the check off; nil says none.
+	NewVersion func() (version, url string, ok bool)
 }
 
 // DomainCheckStore keeps each domain's last DNS check past a restart;
