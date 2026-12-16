@@ -136,6 +136,8 @@ export function DeleteAllDialog({
             ? t('shell.deleteAllDialog.moved', { count: done })
             : t('shell.deleteAllDialog.deleted', { count: done }),
         startedAt,
+        // A whole folder moved: its Undo waits for the person, not a 5 s timer.
+        persistent: Boolean(moved) && done > 0,
         action: moved && done > 0 ? { label: t('notices.undo'), onAction: () => undo(moved, folderName) } : undefined,
       })
     } catch (err) {
