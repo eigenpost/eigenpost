@@ -2,7 +2,9 @@
  * The occurrences between two times across every source with calendars (mail accounts, linked
  * calendar accounts, subscriptions), merged and sorted, less those in calendars the person hid. Each
  * source is asked on its own and shows as it answers; one that fails is listed in `failed` while the
- * others still show. Loads again when the range or `version` changes.
+ * others still show. Loads again when the range or `version` changes. What a source answered is kept
+ * in the calendar context by range, so a view opened again (another account's panel) shows it at once
+ * and loads it again quietly.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHiddenCalendar } from '@/components/calendar/calendar-hooks'
@@ -12,6 +14,15 @@ import { addDays, compareEvents, type SourceEvent, type SourceKind } from '@/lib
 
 /** The server answers at most 62 days at a time. */
 const MAX_DAYS = 62
+
+/** Ranges kept across views; the oldest go first. */
+const MAX_CACHED = 64
+
+function remember(cache: Map<string, SourceEvent[]>, key: string, events: SourceEvent[]) {
+  cache.delete(key)
+  cache.set(key, events)
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value ?? key)
+}
 
 interface SourceResult {
   /** What the range was when these were asked for. */
@@ -58,11 +69,12 @@ function spans(from: Date, to: Date): { from: Date; to: Date }[] {
 }
 
 export function useCalendarEvents(from: Date, to: Date, enabled = true): CalendarEvents {
-  const { sources, version } = useCalendar()
+  const { sources, version, eventCache } = useCalendar()
   const hidden = useHiddenCalendar()
   const [results, setResults] = useState<Record<string, SourceResult>>({})
   const [retries, setRetries] = useState<Record<string, number>>({})
-  const range = `${from.toISOString()}|${to.toISOString()}|${version}`
+  const span = `${from.toISOString()}|${to.toISOString()}`
+  const range = `${span}|${version}`
   const ready = sources.filter((source) => source.status === 'ready')
   // Kind and id, so the effect asks each by its own route and runs again only when the set changes.
   const readyKeys = ready.map((source) => `${source.kind}:${source.id}`).join(',')
@@ -87,6 +99,7 @@ export function useCalendarEvents(from: Date, to: Date, enabled = true): Calenda
             seen.add(seenKey)
             events.push({ ...event, sourceId: source.id, sourceKind: source.kind })
           }
+          remember(eventCache, `${source.id}|${fromText}|${toText}`, events)
           setResults((prev) => ({ ...prev, [source.id]: { range, events, failed: false } }))
         } catch (err) {
           if (controller.signal.aborted) return
@@ -98,7 +111,7 @@ export function useCalendarEvents(from: Date, to: Date, enabled = true): Calenda
     }
     return () => controller.abort()
     // `retries` asks again when a failed source is retried.
-  }, [enabled, range, readyKeys, retries])
+  }, [enabled, range, readyKeys, retries, eventCache])
 
   const retry = useCallback((sourceId: string) => {
     setResults((prev) => {
@@ -109,23 +122,29 @@ export function useCalendarEvents(from: Date, to: Date, enabled = true): Calenda
     setRetries((prev) => ({ ...prev, [sourceId]: (prev[sourceId] ?? 0) + 1 }))
   }, [])
 
+  // What this range answered last, here or in another view; else what this view showed before.
+  const shownOf = useCallback(
+    (sourceId: string) => eventCache.get(`${sourceId}|${span}`) ?? results[sourceId]?.events,
+    [eventCache, span, results],
+  )
+
   const events = useMemo(() => {
     const merged: SourceEvent[] = []
     for (const source of sources) {
       if (source.status !== 'ready') continue
-      const result = results[source.id]
       // An older range's events stay until the new ones arrive, so paging doesn't flash empty.
-      if (result === undefined) continue
+      const shown = shownOf(source.id)
+      if (shown === undefined) continue
       // Left out here rather than asked for by id, so showing a calendar again needs no new request.
-      merged.push(...result.events.filter((event) => !hidden(event.sourceId, event.calendarId)))
+      merged.push(...shown.filter((event) => !hidden(event.sourceId, event.calendarId)))
     }
     return merged.sort(compareEvents)
-  }, [results, sources, hidden])
+  }, [shownOf, sources, hidden])
 
   const failed = ready
     .filter((source) => results[source.id]?.failed === true)
     .map((source) => ({ sourceId: source.id, name: source.name }))
-  const loading = ready.length > 0 && ready.every((source) => results[source.id] === undefined)
+  const loading = ready.length > 0 && ready.every((source) => shownOf(source.id) === undefined)
 
   return { events, loading, failed, retry }
 }

@@ -24,7 +24,7 @@ export {
   setRequestHooks,
   setSetupRequiredHandler,
 } from './core'
-export type { SessionRefreshHandlers, EigenpostReporter, ConnectionReport, ConnectionReporter, RequestHooks } from './core'
+export type { ApiRequestInit, SessionRefreshHandlers, EigenpostReporter, ConnectionReport, ConnectionReporter, RequestHooks } from './core'
 export {
   listFolders,
   createFolder,

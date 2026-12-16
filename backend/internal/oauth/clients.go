@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/eigenpost/webmail/backend/internal/repeat"
 	"github.com/eigenpost/webmail/backend/internal/ttlcache"
 )
 
@@ -194,7 +195,7 @@ func newDocuments(dial DialFunc, now func() time.Time) *documents {
 	}
 	return &documents{
 		http: &http.Client{
-			Transport: transport,
+			Transport: repeat.Reads(transport),
 			Timeout:   documentTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse

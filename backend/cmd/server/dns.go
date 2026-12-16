@@ -10,12 +10,13 @@ import (
 	"github.com/eigenpost/webmail/backend/internal/dnspub"
 	"github.com/eigenpost/webmail/backend/internal/mailadmin"
 	"github.com/eigenpost/webmail/backend/internal/publicaddr"
+	"github.com/eigenpost/webmail/backend/internal/repeat"
 	"github.com/eigenpost/webmail/backend/internal/settings"
 )
 
 // dnsClient reaches the DNS provider's API. Extra certificate authorities,
 // as in a test, come through SSL_CERT_FILE.
-var dnsClient = &http.Client{Timeout: 30 * time.Second}
+var dnsClient = &http.Client{Transport: repeat.Reads(nil), Timeout: 30 * time.Second}
 
 // dnsPublisher publishes the bundled server's records through the DNS
 // provider in force, its token read at each use; nil without a bundled

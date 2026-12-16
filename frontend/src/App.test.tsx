@@ -102,11 +102,11 @@ describe('App connection banner', () => {
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   const unavailable = () => json(502, { error: 'imap_unavailable', message: 'down' })
-  /** Runs one request through the real `authorizedFetch` with `response` as the answer. */
+  /** Runs one request through the real `authorizedFetch` with `response` as the answer, sent once. */
   async function request(url: string, response: Response) {
     vi.mocked(fetch).mockResolvedValueOnce(response)
     await act(async () => {
-      await authorizedFetch(url, {}, 'http://localhost:8080')
+      await authorizedFetch(url, { repeatable: false }, 'http://localhost:8080')
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
   }
@@ -569,7 +569,7 @@ describe('App account switch', () => {
           new Response(JSON.stringify({ error: 'imap_unavailable', message: 'down' }), { status: 502 }),
         )
         await act(async () => {
-          await authorizedFetch(`http://localhost:8080/api/v1/accounts/${accountId}/folders`, {}, 'http://localhost:8080')
+          await authorizedFetch(`http://localhost:8080/api/v1/accounts/${accountId}/folders`, { repeatable: false }, 'http://localhost:8080')
           await new Promise((resolve) => setTimeout(resolve, 0))
         })
       }

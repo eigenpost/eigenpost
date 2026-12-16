@@ -17,9 +17,13 @@ import (
 	"github.com/emersion/go-ical"
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/caldav"
+
+	"github.com/eigenpost/webmail/backend/internal/repeat"
 )
 
-// DiscoveryTimeout bounds finding an account's calendar server.
+// DiscoveryTimeout bounds guessing an account's calendar server through its IMAP host's
+// well-known address. A configured address is known to be one and gets the request budget: a
+// provider's first answer for a new account can take longer.
 const DiscoveryTimeout = 3 * time.Second
 
 // discoveryTTL is how long a found server, or finding none, is remembered.
@@ -143,7 +147,7 @@ func NewService(dialFor func(host string) DialFunc, opts ...Option) *Service {
 	for _, o := range opts {
 		o(s)
 	}
-	s.http = &http.Client{Transport: namedTransport{base: transport, forwards: s.forwards}, Timeout: requestTimeout, CheckRedirect: sameServer}
+	s.http = &http.Client{Transport: namedTransport{base: repeat.Reads(transport), forwards: s.forwards}, Timeout: requestTimeout, CheckRedirect: sameServer}
 	return s
 }
 
@@ -222,15 +226,16 @@ func (s *Service) dav(endpoint string, a Account) (*caldav.Client, webdav.HTTPCl
 	return dav, hc, nil
 }
 
-// discover finds the account's server and calendar home within DiscoveryTimeout: the
-// configured address, else what the IMAP host's well-known address leads to on the same
-// host. Finding none is a result; a server that can't be reached is an error, not kept.
+// discover finds the account's server and calendar home: the configured address, else, within
+// DiscoveryTimeout, what the IMAP host's well-known address leads to on the same host. Finding
+// none is a result; a server that can't be reached is an error, not kept.
 func (s *Service) discover(ctx context.Context, a Account, key string) (place, error) {
-	ctx, cancel := context.WithTimeout(ctx, DiscoveryTimeout)
-	defer cancel()
 	none := place{key: key, at: s.now()}
 	endpoint, configured := a.URL, a.URL != ""
 	if !configured {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, DiscoveryTimeout)
+		defer cancel()
 		if strings.TrimSpace(a.IMAPHost) == "" {
 			return none, nil
 		}

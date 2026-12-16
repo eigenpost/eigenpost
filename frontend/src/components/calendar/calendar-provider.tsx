@@ -1,9 +1,9 @@
 /**
  * The signed-in app's calendars and right sheet. Each source's calendars load once at start (the
  * sheet's tab needs to know whether any has calendars): every mail account's, the linked calendar
- * accounts' and the subscriptions. Events load where they are shown (`use-calendar-events.ts`). The
- * event editor and the reminders live here, so the sheet, the expanded page and a reminder's Open
- * all reach the same editor.
+ * accounts' and the subscriptions. Events load where they are shown (`use-calendar-events.ts`) and
+ * are kept here, so switching accounts shows them at once. The event editor and the reminders live
+ * here, so the sheet, the expanded page and a reminder's Open all reach the same editor.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CalendarOwner } from '@eigenpost/api'
@@ -27,6 +27,7 @@ import { useAccounts } from '@/hooks/use-accounts'
 import { useSession } from '@/hooks/use-session'
 import { accountAddress } from '@/lib/account-address'
 import { ApiError, listCalendarLinks, listCalendars, listCalendarSubscriptions } from '@/lib/api'
+import type { SourceEvent } from '@/lib/calendar-dates'
 import { inSession, readStored, writeStored } from '@/lib/stored'
 import { EventEditor } from './event-editor'
 import { Reminders } from './reminders'
@@ -99,6 +100,7 @@ export function CalendarProvider({ remind, children }: { remind: boolean; childr
   const [loaded, setLoaded] = useState<Record<string, Loaded>>({})
   const asked = useRef(new Set<string>())
   const [version, setVersion] = useState(0)
+  const [eventCache, setEventCache] = useState(() => new Map<string, SourceEvent[]>())
   const [editor, setEditor] = useState<EditorRequest | null>(null)
 
   const load = useCallback((owner: CalendarOwner) => {
@@ -197,6 +199,7 @@ export function CalendarProvider({ remind, children }: { remind: boolean; childr
     setLinks(null)
     setSubscriptions(null)
     setLoaded({})
+    setEventCache(new Map())
     setEditor(null)
   }
 
@@ -283,10 +286,11 @@ export function CalendarProvider({ remind, children }: { remind: boolean; childr
       subscriptionSaved,
       sourceRemoved,
       version,
+      eventCache,
       eventsChanged: () => setVersion((v) => v + 1),
       openEditor: setEditor,
     }),
-    [sources, links, subscriptions, retrySource, updateCalendars, linkSaved, subscriptionSaved, sourceRemoved, version],
+    [sources, links, subscriptions, retrySource, updateCalendars, linkSaved, subscriptionSaved, sourceRemoved, version, eventCache],
   )
 
   return (

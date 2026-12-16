@@ -193,8 +193,16 @@ describe('Eigenpost down and catch-up', () => {
     vi.stubGlobal('fetch', fetchMock)
     const { result } = renderHook(() => useConnection(), { wrapper: appOnly })
 
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    await act(() => expect(listFolders('acct', 'http://x')).rejects.toBeInstanceOf(TypeError))
+    // The read and its two repeats all fail; the waits between them pass at once.
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.useFakeTimers()
+    await act(async () => {
+      const failed = expect(listFolders('acct', 'http://x')).rejects.toBeInstanceOf(TypeError)
+      await vi.runAllTimersAsync()
+      await failed
+    })
+    vi.useRealTimers()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(result.current.banner).toBe('Server not responding')
 
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }))

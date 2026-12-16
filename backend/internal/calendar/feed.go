@@ -17,6 +17,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/emersion/go-ical"
+
+	"github.com/eigenpost/webmail/backend/internal/repeat"
 )
 
 // Limits on fetching a calendar link.
@@ -123,7 +125,7 @@ func NewFeeds(dial DialFunc, opts ...FeedOption) *Feeds {
 		ResponseHeaderTimeout: feedTimeout,
 	}
 	f := &Feeds{
-		client:  &http.Client{Transport: transport, Timeout: feedTimeout, CheckRedirect: checkFeedRedirect},
+		client:  &http.Client{Transport: repeat.Reads(transport), Timeout: feedTimeout, CheckRedirect: checkFeedRedirect},
 		now:     time.Now,
 		log:     slog.Default(),
 		entries: map[string]*feedEntry{},

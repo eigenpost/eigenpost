@@ -122,6 +122,7 @@ function renderPanel(preferences: Preferences = { 'calendarHidden:acct-1': ['cal
     subscriptionSaved: vi.fn(),
     sourceRemoved: vi.fn(),
     version: 0,
+    eventCache: new Map(),
     eventsChanged: vi.fn(),
     openEditor: vi.fn(),
   }
