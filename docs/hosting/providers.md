@@ -40,21 +40,8 @@ neither.
 
 ## Microsoft
 
-**The quick way.** One command registers the app, writes the secret to `config/microsoft-client-secret`, and
-adds the `providers` entry to `config/eigenpost.yaml`. It runs Microsoft's own CLI in a container, so nothing
-is installed on the server. You need `docker/register-microsoft.sh` from the release ([Install](install.md#1-get-the-files)).
-
-```sh
-eigenpost run --rm microsoft https://mail.example.com
-```
-
-Name every webmail address people use, space-separated. Add `--tenant organizations` for Microsoft 365 only,
-or `--tenant single` for your own organisation only; the default also lets in Outlook.com and Hotmail. It
-shows a code to enter at microsoft.com/devicelogin, with an account allowed to register apps. The secret lasts
-two years; run the command again before it ends. Then restart the backend, and skip to the notes on admin
-consent below.
-
-**By hand**, the same in the admin center:
+In the admin app, **Settings → Sign-in providers → Microsoft** walks through these steps, lists the redirect
+addresses to copy, and takes the client ID and secret at the end.
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com/), go to **App registrations → New
    registration**.
@@ -79,6 +66,10 @@ per mailbox or for the whole organisation. Eigenpost needs both; if either is of
 doesn't, and Eigenpost says what the organisation turned off.
 
 ## Configure Eigenpost
+
+In the admin app, **Settings → Sign-in providers**: paste the client ID and secret (and Microsoft's tenant),
+**Test**, then **Save**. It takes effect at once, with no restart. On an install without the admin app, use the
+operator file instead:
 
 Put each secret in its own file that only the backend can read, and name it in `config/eigenpost.yaml`:
 
