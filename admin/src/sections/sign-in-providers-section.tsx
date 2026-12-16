@@ -37,7 +37,7 @@ export function SignInProvidersSection() {
       {providers.data !== null && (
         <ul className={`${FRAME} flex flex-col divide-y`}>
           {SIGN_IN_PROVIDERS.map((provider) => (
-            <ProviderRow key={provider} provider={provider} settings={providers.data?.find((item) => item.provider === provider)} reloading={providers.loading} onChanged={providers.reload} openOnArrival={arrivedFor === provider} />
+            <ProviderRow key={provider} provider={provider} settings={providers.data?.find((item) => item.provider === provider)} onChanged={providers.reload} openOnArrival={arrivedFor === provider} />
           ))}
         </ul>
       )}
@@ -49,13 +49,11 @@ export function SignInProvidersSection() {
 function ProviderRow({
   provider,
   settings,
-  reloading,
   onChanged,
   openOnArrival,
 }: {
   provider: SignInProvider
   settings: AdminProvider | undefined
-  reloading: boolean
   onChanged: () => void
   openOnArrival: boolean
 }) {
@@ -74,7 +72,7 @@ function ProviderRow({
       {settings === undefined ? (
         <ProviderUnavailable provider={provider} reasonId={`${id}-why`} />
       ) : (
-        <ProviderCard settings={settings} reloading={reloading} onChanged={onChanged} reasonId={`${id}-why`} openOnArrival={openOnArrival} />
+        <ProviderCard settings={settings} onChanged={onChanged} reasonId={`${id}-why`} openOnArrival={openOnArrival} />
       )}
       </div>
     </li>
