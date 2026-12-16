@@ -74,6 +74,16 @@ DMARC and TLS reports to the domain's `postmaster@` account, MTA-STS in enforce 
 the first mailbox is written into `domains.conf` without mox's `NoCustomPassword`, so its person can
 change their password in the webmail; its password is set with `mox setaccountpassword` once mox runs.
 
+## Fixed host keys for DANE
+
+The public listener names two host keys, RSA 2048 and ECDSA P-256 (`HostPrivateKeyFiles`, files in
+`mox/config/hostkeys/`), from `mox config ensureacmehostprivatekeys`. mox requests its certificates with
+them, so the TLSA records `mox config dnsrecords` lists stay right across renewals. An install from before
+them gets them on its next run; where mox has a certificate already, the command takes that certificate's
+key, so records published from then on match the certificate in use. mox lists the TLSA records only for a
+DNSSEC-signed domain. The install never replaces the keys: a new key needs its new TLSA record published,
+and the old one's TTL passed, before mox uses it.
+
 ## The admin password
 
 One random password in two forms: the webmail reads it in plain from `config/mox-admin-password` (only
