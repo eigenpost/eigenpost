@@ -58,7 +58,7 @@ interface for Eigenpost to manage them.
 Incoming mail can be protected with DANE: the install gives mox fixed host keys, and once a domain is
 DNSSEC-signed at its DNS host its records include TLSA records for the mail host, so sending servers can
 check they reach this server. Until then the domain's DNS tab says DANE needs DNSSEC first. The keys are
-never replaced by the install; see [Upgrading](upgrading.md#to-017-dane) for replacing one.
+never replaced by the install; see [Upgrading](upgrading.md#to-017-dane-and-update-notices) for replacing one.
 
 ## Web sites already on the server
 
