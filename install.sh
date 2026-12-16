@@ -1360,6 +1360,7 @@ else
 		say "${T}Localpart: tlsreports"
 		loopback_unlimited
 	} >"$MOXCONF/mox.conf"
+	MOXCONF_WRITTEN=1
 	say "mox.conf written"
 fi
 
@@ -1455,6 +1456,39 @@ for host in $ADMIN_HOSTS; do
 	rm "$MOXCONF/handler.tmp"
 	say "admin host $host added to mox"
 done
+
+# Fixed host keys for DANE, an RSA 2048 and an ECDSA P-256, from mox's own command: mox asks its
+# certificates for these keys, so the TLSA records made from them stay right across renewals. Where mox
+# has a certificate already, the command keeps its key, so records match the certificate in use. Made
+# once and never replaced here: a new key needs its new record published first. An install whose public
+# listener has no ACME certificates, or that names host keys already, is left as it is.
+public_acme() { awk '/^\t[^\t]/ { p = ($0 == "\tpublic:") } p && /^\t\t\tACME: / { f = 1 } END { exit !f }' "$1"; }
+if ! grep -q 'HostPrivateKeyFiles:' "$MOXCONF/mox.conf" && public_acme "$MOXCONF/mox.conf"; then
+	made=$(moxrun mox mox config ensureacmehostprivatekeys </dev/null) || die "mox made no host keys"
+	# The files mox wrote for the public listener; it names each listener after its keys.
+	host_keys=$(printf '%s\n' "$made" | awk '
+		/^Wrote host private key: / { n = split($NF, part, "/"); keys = keys " hostkeys/" part[n]; next }
+		/^Ensure Listener "public" / { print substr(keys, 2); exit }
+		/^Ensure Listener / { keys = "" }')
+	[ -n "$host_keys" ] || die "mox made no host keys for the public listener"
+	awk -v keys="$host_keys" '
+		/^\t[^\t]/ { p = ($0 == "\tpublic:") }
+		{ print }
+		p && /^\t\t\tACME: / {
+			print "\t\t\tHostPrivateKeyFiles:"
+			n = split(keys, key, " ")
+			for (i = 1; i <= n; i++) print "\t\t\t\t- " key[i]
+			p = 0
+		}' "$MOXCONF/mox.conf" >"$MOXCONF/mox.conf.new"
+	# Written into the file, not moved over it, so it keeps its owner; the keys get the folder's owner,
+	# since mox reads them as its own user.
+	cat "$MOXCONF/mox.conf.new" >"$MOXCONF/mox.conf"
+	rm "$MOXCONF/mox.conf.new"
+	chown -R "$(stat -c %u:%g "$MOXCONF")" "$MOXCONF/hostkeys"
+	[ -n "${MOXCONF_WRITTEN:-}" ] || MOXCONF_CHANGED=1
+	say "mox.conf: fixed host keys for DANE"
+	unset made host_keys
+fi
 
 # Replaces file $2 with file $1 in one step, keeping $2's owner and mode: mox reads domains.conf as its
 # own user and reloads it when it changes.

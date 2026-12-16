@@ -391,6 +391,20 @@ grep -q '^EIGENPOST_IDENTITY_CLIENT_SECRET=epcs_' .env
 docker compose logs backend 2>&1 | grep -q 'mailboxes on the bundled server sign in with tokens'
 EOF
 }
+# Requires the install on server $1 to give mox's public listener an RSA and an ECDSA host key for DANE,
+# readable by mox, that mox lists TLSA records for.
+check_host_keys() {
+	sim exec -T "$1" sh -s <<'EOF' || die "$1's mox has no fixed host keys for DANE"
+set -e
+cd /opt/eigenpost/mox/config
+[ "$(grep -cx '			HostPrivateKeyFiles:' mox.conf)" = 1 ]
+[ "$(grep -cE '^				- hostkeys/[^/]+[.]rsa2048[.]privatekey[.]pkcs8[.]pem$' mox.conf)" = 1 ]
+[ "$(grep -cE '^				- hostkeys/[^/]+[.]ecdsap256[.]privatekey[.]pkcs8[.]pem$' mox.conf)" = 1 ]
+for key in $(sed -n 's|^				- \(hostkeys/.*\)$|\1|p' mox.conf); do [ "$(stat -c %u "$key")" = 50025 ]; done
+cd /opt/eigenpost
+[ "$(docker compose exec -T mox mox config dnsrecords "$(sed -n 's/^EIGENPOST_DOMAIN=//p' .env)" | grep -c 'TLSA 3 1 1 ')" = 2 ]
+EOF
+}
 # Imports the zone files the server's install wrote and its log $1 names, as its operator would: each
 # file's records appended to the zone the DNS serves that the file is named for.
 import_zone_files() {
@@ -422,6 +436,7 @@ log "Installing example.org on the outside server, unattended, its records publi
 INSTALL_DNS_TOKEN=$SIM_DNS_TOKEN install outside 1 "$SIM_NET.10" --domain example.org --admin bob@example.org \
 	--redirect www.example.org=https://example.net/ --dns cloudflare
 check_identity outside /opt/eigenpost mail.example.org
+check_host_keys outside
 grep -q 'Outbound port 25: BLOCKED' "$WORK/outside-1.log" || die "a closed port 25 was not reported"
 BOB_PASSWORD=$(password "$WORK/outside-1.log")
 [ -n "$BOB_PASSWORD" ] || die "no one-time password printed for --admin"
@@ -457,6 +472,7 @@ grep -q '^Site: *https://webmail.example.net (forward to http://127.0.0.1:8888/)
 sim exec -T server grep -qx 'redirect www.example.com https://example.org/' /opt/eigenpost/sites.conf ||
 	die "the redirect is not in sites.conf"
 check_identity server /opt/eigenpost mail.example.com
+check_host_keys server
 pass "server installed from its domain and two sites; port 25 and reverse DNS reported; setup link printed; mox's identity service on"
 
 # --- 2. The printed records, and certificates -----------------------------------------------------
@@ -617,7 +633,7 @@ phase "upgrades"
 
 # Every file the install generated, the database excepted: mox's domains.conf changed when alice and
 # the admin hosts were added, and must not change again now.
-GENERATED='.env sites.conf config/eigenpost.yaml config/mox-admin-password keys/keyset.json mox/config/mox.conf mox/config/domains.conf mox/config/adminpasswd mox/config/dkim/*'
+GENERATED='.env sites.conf config/eigenpost.yaml config/mox-admin-password keys/keyset.json mox/config/mox.conf mox/config/domains.conf mox/config/adminpasswd mox/config/dkim/* mox/config/hostkeys/*'
 fingerprint() { sim exec -T server sh -c "cd /opt/eigenpost && sha256sum $GENERATED"; }
 
 log "Running the install again (the upgrade)"
@@ -663,6 +679,14 @@ outside_rerun() {
 		cat /tmp/mox.conf >/opt/eigenpost/mox/config/mox.conf"
 	[ "$(sim exec -T outside grep -cE '^		CardDAVHTTPS?:$' /opt/eigenpost/mox/config/mox.conf)" = 0 ] ||
 		die "the test could not take CardDAV out of mox.conf"
+	# As an install from before the host keys for DANE: the re-run adds them from the certificates mox
+	# has, so the ECDSA key, whose certificate the clients here were served, stays the same.
+	ECDSA_KEY=$(sim exec -T outside sh -c 'cat /opt/eigenpost/mox/config/hostkeys/*.ecdsap256.*' | sha256sum)
+	sim exec -T outside sh -c "cd /opt/eigenpost/mox/config && rm -r hostkeys &&
+		awk '!/^\t\t\tHostPrivateKeyFiles:\$/ && !/^\t\t\t\t- hostkeys\//' mox.conf >/tmp/mox.conf &&
+		cat /tmp/mox.conf >mox.conf"
+	! sim exec -T outside grep -q HostPrivateKeyFiles /opt/eigenpost/mox/config/mox.conf ||
+		die "the test could not take the host keys out of mox.conf"
 	# An image an earlier version left: the re-run, an upgrade, removes it and keeps the ones in use.
 	sim exec -T outside sh -s <<'EOF' || die "could not make an old webmail image on outside"
 set -e
@@ -689,6 +713,12 @@ EOF
 		die "the re-run did not add CardDAV to an older mox.conf"
 	[ "$(sim exec -T outside grep -cE '^		CardDAVHTTPS?:$' /opt/eigenpost/mox/config/mox.conf)" = 2 ] ||
 		die "the re-run's mox.conf does not have CardDAV on both listeners once"
+	grep -q '^mox.conf: fixed host keys for DANE$' "$WORK/outside-2.log" ||
+		die "the re-run did not add host keys to an older mox.conf"
+	check_host_keys outside
+	[ "$(sim exec -T outside sh -c 'cat /opt/eigenpost/mox/config/hostkeys/*.ecdsap256.*' | sha256sum)" = "$ECDSA_KEY" ] ||
+		die "the re-run's ECDSA host key is not the one of mox's certificate"
+	pass "the re-run gave an older mox.conf host keys for DANE, the certificate's own"
 	client carddav mail.example.org bob@example.org "$BOB_PASSWORD" >/dev/null
 	sim exec -T outside grep -qF '"console.example.org"' /opt/eigenpost/config/eigenpost.yaml ||
 		die "the new admin host is not in eigenpost.yaml"
