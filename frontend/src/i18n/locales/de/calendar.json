@@ -117,5 +117,12 @@
   "calendar.invitation.cancelled": "Abgesagt",
   "calendar.invitation.remove": "Aus dem Kalender entfernen",
   "calendar.invitation.outdated": "Eine neuere Version ist im Kalender",
-  "calendar.editor.needsMailAccount": "Benötigt ein Mailkonto"
+  "calendar.editor.needsMailAccount": "Benötigt ein Mailkonto",
+  "calendar.menu.open": "Öffnen",
+  "calendar.menu.duplicate": "Duplizieren",
+  "calendar.menu.moveTo": "In Kalender verschieben",
+  "calendar.menu.moveRepeating": "Nicht für Terminserien",
+  "calendar.menu.noOtherCalendar": "Kein anderer Kalender",
+  "calendar.menu.newHere": "Neuer Termin hier",
+  "calendar.menu.newAllDay": "Neuer ganztägiger Termin"
 }

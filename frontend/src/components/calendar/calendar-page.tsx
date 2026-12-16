@@ -8,20 +8,10 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ArrowLeftIcon, CalendarDaysIcon, CalendarRangeIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from 'lucide-react'
 import type { CalendarEventInput } from '@eigenpost/api/types'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@eigenpost/ui/components/alert-dialog'
 import { Button } from '@eigenpost/ui/components/button'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@eigenpost/ui/components/sidebar'
 import { Unavailable } from '@eigenpost/ui/components/unavailable'
 import { NoticeSlot } from '@eigenpost/ui/components/notice-host'
-import { useNotify } from '@eigenpost/ui/lib/notify'
 import { AppSidebar } from '@/components/app-sidebar'
 import { ToolbarIconButton } from '@/components/pane-toolbar'
 import { ownerOf, useCalendar } from '@/context/calendar-context'
@@ -32,7 +22,7 @@ import { RAIL_WIDTH } from '@/hooks/use-icon-rail'
 import { useLayoutMode } from '@/hooks/use-layout-mode'
 import { useSession } from '@/hooks/use-session'
 import { useT } from '@/i18n'
-import { ApiError, updateEvent } from '@/lib/api'
+import { updateEvent } from '@/lib/api'
 import {
   addDays,
   addMonths,
@@ -50,6 +40,8 @@ import { preferenceOf, type CalendarView } from '@/lib/preferences'
 import { openNewComposeWindow } from '@/lib/read-window'
 import { CalendarPanel } from './calendar-panel'
 import { daysWithEvents, useCreateReason, useEventColour, useFirstDay, NEW_EVENT_MINUTES, useMinute } from './calendar-hooks'
+import { eventInput, scopeFor, useEventWrite } from './event-actions'
+import { ScopeQuestion } from './event-questions'
 import { MiniMonth } from './mini-month'
 import { MonthView } from './month-view'
 import { Segmented } from './segmented'
@@ -89,30 +81,16 @@ function CalendarSidebar({ accountId }: { accountId: string }) {
 
 /** The body of a change that moves an occurrence to `start`–`end`, all else kept. */
 function movedInput(event: SourceEvent, start: Date, end: Date): CalendarEventInput & { etag: string } {
-  return {
-    calendarId: event.calendarId,
-    title: event.title,
-    start: start.toISOString(),
-    end: end.toISOString(),
-    allDay: false,
-    timeZone: event.timeZone,
-    location: event.location,
-    color: event.color,
-    notes: event.notes,
-    reminderMinutes: event.reminderMinutes,
-    repeat: event.repeat,
-    attendees: event.attendees.map((attendee) => ({ address: attendee.address, name: attendee.name })),
-    etag: event.etag,
-  }
+  return { ...eventInput(event), start: start.toISOString(), end: end.toISOString(), allDay: false, etag: event.etag }
 }
 
 function CalendarScreen() {
   const t = useT()
   const navigate = useNavigate()
-  const notify = useNotify()
   const { session } = useSession()
   const { preferences, setPreference } = usePreferences()
-  const { openEditor, eventsChanged, unavailable } = useCalendar()
+  const { openEditor, unavailable } = useCalendar()
+  const write = useEventWrite()
   const layoutMode = useLayoutMode()
   const phone = layoutMode === 'phone'
   const view = preferenceOf(preferences, 'calendarView')
@@ -152,24 +130,10 @@ function CalendarScreen() {
     setAnchor(startOfDay(day))
   }
 
-  async function move(event: SourceEvent, start: Date, end: Date, scope: 'this' | 'all') {
-    try {
-      await updateEvent(
-        ownerOf({ kind: event.sourceKind, id: event.sourceId }),
-        event.eventId,
-        movedInput(event, start, end),
-        scope === 'this' && event.occurrence !== null ? { scope: 'this', occurrence: event.occurrence } : { scope: 'all' },
-      )
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'event_changed') {
-        notify({ tone: 'warning', text: t('calendar.editor.changedElsewhere') })
-      } else {
-        notify({ tone: 'danger', text: err instanceof Error ? err.message : String(err) })
-      }
-    } finally {
-      eventsChanged()
-    }
-  }
+  const move = (event: SourceEvent, start: Date, end: Date, scope: 'this' | 'all') =>
+    write(() =>
+      updateEvent(ownerOf({ kind: event.sourceKind, id: event.sourceId }), event.eventId, movedInput(event, start, end), scopeFor(event, scope)),
+    )
 
   const viewItems: { value: CalendarView; label: string; icon: ReactNode; unavailable?: string }[] = [
     { value: 'week', label: t('calendar.page.week'), icon: <CalendarRangeIcon />, unavailable: phone ? t('calendar.page.wider') : undefined },
@@ -276,33 +240,14 @@ function CalendarScreen() {
           </div>
         </div>
       )}
-      <AlertDialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('calendar.scope.saveTitle')}</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="outline"
-              onClick={() => {
-                if (moving !== null) void move(moving.event, moving.start, moving.end, 'this')
-                setMoving(null)
-              }}
-            >
-              {t('calendar.scope.thisEvent')}
-            </AlertDialogAction>
-            <AlertDialogAction
-              onClick={() => {
-                if (moving !== null) void move(moving.event, moving.start, moving.end, 'all')
-                setMoving(null)
-              }}
-            >
-              {t('calendar.scope.allEvents')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ScopeQuestion
+        asking={moving !== null ? 'save' : null}
+        onCancel={() => setMoving(null)}
+        onAnswer={(scope) => {
+          if (moving !== null) void move(moving.event, moving.start, moving.end, scope)
+          setMoving(null)
+        }}
+      />
     </div>
   )
 }

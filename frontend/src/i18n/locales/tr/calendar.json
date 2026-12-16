@@ -117,5 +117,12 @@
   "calendar.invitation.update": "Takvimi güncelle",
   "calendar.invitation.cancelled": "İptal edildi",
   "calendar.invitation.remove": "Takvimden kaldır",
-  "calendar.invitation.outdated": "Takviminizde daha yeni bir sürüm var"
+  "calendar.invitation.outdated": "Takviminizde daha yeni bir sürüm var",
+  "calendar.menu.open": "Aç",
+  "calendar.menu.duplicate": "Çoğalt",
+  "calendar.menu.moveTo": "Takvime taşı",
+  "calendar.menu.moveRepeating": "Yinelenen etkinlikler için değil",
+  "calendar.menu.noOtherCalendar": "Başka takvim yok",
+  "calendar.menu.newHere": "Buraya yeni etkinlik",
+  "calendar.menu.newAllDay": "Yeni tüm gün etkinliği"
 }

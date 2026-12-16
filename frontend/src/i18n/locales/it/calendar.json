@@ -126,5 +126,12 @@
   "calendar.invitation.update": "Aggiorna calendario",
   "calendar.invitation.cancelled": "Annullato",
   "calendar.invitation.remove": "Rimuovi dal calendario",
-  "calendar.invitation.outdated": "Nel tuo calendario c'è una versione più recente"
+  "calendar.invitation.outdated": "Nel tuo calendario c'è una versione più recente",
+  "calendar.menu.open": "Apri",
+  "calendar.menu.duplicate": "Duplica",
+  "calendar.menu.moveTo": "Sposta in calendario",
+  "calendar.menu.moveRepeating": "Non per eventi ricorrenti",
+  "calendar.menu.noOtherCalendar": "Nessun altro calendario",
+  "calendar.menu.newHere": "Nuovo evento qui",
+  "calendar.menu.newAllDay": "Nuovo evento di tutto il giorno"
 }

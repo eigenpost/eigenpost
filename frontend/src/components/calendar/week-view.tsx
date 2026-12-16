@@ -2,10 +2,12 @@
  * Seven days by the hour. All-day events sit in a strip above the hours; timed ones are blocks in
  * their calendar's tint, side by side where they overlap. A block drags to move (in quarter hours,
  * to another day too) and its bottom edge to resize; a drag on empty space makes a new event there.
- * Clicking a block opens it in the editor, which is also the keyboard's way to move it.
+ * Clicking a block opens it in the editor, which is also the keyboard's way to move it. A block, a
+ * free time and an all-day cell each have a right-click menu.
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { cn } from '@eigenpost/ui/lib/utils'
+import { ActionMenu, type MenuAction } from '@/components/action-menu'
 import { useCalendar } from '@/context/calendar-context'
 import { useClock } from '@/hooks/use-clock'
 import { useT } from '@/i18n'
@@ -23,7 +25,8 @@ import {
 } from '@/lib/calendar-dates'
 import { formatDayNumber, formatFullDay, formatHour, formatTime, formatWeekdayShort } from '@/lib/calendar-format'
 import { tint } from './colours'
-import { NEW_EVENT_MINUTES, useEventColour } from './calendar-hooks'
+import { NEW_EVENT_MINUTES, newEventTimes, useEventColour } from './calendar-hooks'
+import { useEventMenu, useSlotMenu } from './event-actions'
 
 /** One hour's height, px. */
 const HOUR = 48
@@ -58,6 +61,10 @@ export function WeekView({
   const scrollerRef = useRef<HTMLDivElement>(null)
   const columnsRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  // The free time last pressed, which the hours' menu offers a new event at.
+  const [slot, setSlot] = useState<{ day: number; minutes: number } | null>(null)
+  const menu = useEventMenu()
+  const slotGroups = useSlotMenu()
   const todayIndex = days.findIndex((day) => sameDay(day, now))
   const firstDay = days[0]?.getTime() ?? 0
 
@@ -107,10 +114,11 @@ export function WeekView({
   }
 
   function onPointerDown(pointer: ReactPointerEvent<HTMLDivElement>) {
-    if (pointer.button !== 0 || drag !== null) return
-    pointer.currentTarget.setPointerCapture(pointer.pointerId)
     const here = at(pointer.clientX, pointer.clientY)
     const from = Math.min(DAY_MINUTES - SNAP, Math.floor(here.minutes / SNAP) * SNAP)
+    setSlot({ day: here.day, minutes: from })
+    if (pointer.button !== 0 || drag !== null) return
+    pointer.currentTarget.setPointerCapture(pointer.pointerId)
     setDrag({ kind: 'create', day: here.day, from, start: from, end: Math.min(from + eventMinutes, DAY_MINUTES), x: pointer.clientX, y: pointer.clientY, moved: false })
   }
 
@@ -152,6 +160,12 @@ export function WeekView({
     }
   }
 
+  const slotDay = days[slot?.day ?? 0] ?? days[0]
+  const slotStart = atMinutes(slotDay, slot?.minutes ?? 9 * 60)
+  const hoursMenu = slotGroups(slotDay, { start: slotStart, end: new Date(slotStart.getTime() + eventMinutes * 60_000) })
+  // A press that opened a menu (a long touch) is not also a drag or a click.
+  const dropDrag = () => setDrag(null)
+
   const allDay = events.filter((event) => event.allDay || eventEnd(event).getTime() - eventStart(event).getTime() >= DAY_MINUTES * 60_000)
   const timed = events.filter((event) => !allDay.includes(event))
   const nowTop = (minutesInto(now, startOfDay(now)) / 60) * HOUR
@@ -177,24 +191,27 @@ export function WeekView({
         ))}
         <div className="flex items-start justify-end pe-2 pt-1 text-xs text-muted-foreground">{t('calendar.allDay')}</div>
         {days.map((day) => (
-          <div key={`all-${day.getTime()}`} className="flex min-h-8 flex-col gap-0.5 border-s px-0.5 py-1">
-            {allDay
-              .filter((event) => occursOn(event, day))
-              .map((event) => (
-                <button
-                  key={occurrenceKey(event)}
-                  type="button"
-                  onClick={() => openEditor({ kind: 'edit', event })}
-                  className="flex min-w-0 items-center gap-1.5 rounded-md py-0.5 pe-1.5 text-start text-xs font-medium outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ backgroundColor: tint(colourOf(event)) }}
-                >
-                  <span aria-hidden="true" className="w-[3px] self-stretch rounded-full" style={{ backgroundColor: colourOf(event) }} />
-                  <span dir="auto" className="truncate bidi-start">
-                    {event.title || t('calendar.event.untitled')}
-                  </span>
-                </button>
-              ))}
-          </div>
+          <ActionMenu key={`all-${day.getTime()}`} groups={slotGroups(day, newEventTimes(day, now, eventMinutes))}>
+            <div className="flex min-h-8 flex-col gap-0.5 border-s px-0.5 py-1">
+              {allDay
+                .filter((event) => occursOn(event, day))
+                .map((event) => (
+                  <ActionMenu key={occurrenceKey(event)} groups={menu.groupsFor(event)}>
+                    <button
+                      type="button"
+                      onClick={() => openEditor({ kind: 'edit', event })}
+                      className="flex min-w-0 items-center gap-1.5 rounded-md py-0.5 pe-1.5 text-start text-xs font-medium outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring"
+                      style={{ backgroundColor: tint(colourOf(event)) }}
+                    >
+                      <span aria-hidden="true" className="w-[3px] self-stretch rounded-full" style={{ backgroundColor: colourOf(event) }} />
+                      <span dir="auto" className="truncate bidi-start">
+                        {event.title || t('calendar.event.untitled')}
+                      </span>
+                    </button>
+                  </ActionMenu>
+                ))}
+            </div>
+          </ActionMenu>
         ))}
       </div>
       <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
@@ -210,54 +227,59 @@ export function WeekView({
               </span>
             ))}
           </div>
-          <div
-            ref={columnsRef}
-            className="relative grid touch-none grid-cols-7 select-none"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={() => setDrag(null)}
-          >
-            {/* Hour lines, and dotted half hours. */}
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              {Array.from({ length: 24 }, (_, hour) => (
-                <div key={hour} className="absolute inset-x-0" style={{ top: hour * HOUR, height: HOUR }}>
-                  {hour > 0 && <div className="border-t border-border/60" />}
-                  <div className="absolute inset-x-0 border-t border-dotted border-border/60" style={{ top: HOUR / 2 }} />
+          <ActionMenu groups={hoursMenu} onOpen={dropDrag}>
+            <div
+              ref={columnsRef}
+              className="relative grid touch-none grid-cols-7 select-none"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => setDrag(null)}
+            >
+              {/* Hour lines, and dotted half hours. */}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                {Array.from({ length: 24 }, (_, hour) => (
+                  <div key={hour} className="absolute inset-x-0" style={{ top: hour * HOUR, height: HOUR }}>
+                    {hour > 0 && <div className="border-t border-border/60" />}
+                    <div className="absolute inset-x-0 border-t border-dotted border-border/60" style={{ top: HOUR / 2 }} />
+                  </div>
+                ))}
+              </div>
+              {days.map((day, index) => (
+                <div key={day.getTime()} className="relative border-s">
+                  {placeDay(timed, day).map((placed) => {
+                    const dragging = drag !== null && drag.kind !== 'create' && occurrenceKey(drag.event) === occurrenceKey(placed.event)
+                    return (
+                      <EventBlock
+                        key={occurrenceKey(placed.event)}
+                        event={placed.event}
+                        colour={colourOf(placed.event)}
+                        top={placed.top}
+                        length={placed.length}
+                        lane={placed.lane}
+                        lanes={placed.lanes}
+                        faded={dragging && drag.moved}
+                        time={formatTime(eventStart(placed.event), clock)}
+                        resizable={writable(placed.event)}
+                        onPointerDown={(pointer) => startMove(placed.event, pointer, index)}
+                        onResize={(pointer) => startResize(placed.event, pointer, index)}
+                        onOpen={() => openEditor({ kind: 'edit', event: placed.event })}
+                        menu={menu.groupsFor(placed.event)}
+                        onMenu={dropDrag}
+                      />
+                    )
+                  })}
+                  {index === todayIndex && (
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-primary" style={{ top: nowTop }} />
+                  )}
+                  {drag !== null && drag.moved && drag.day === index && <DragGhost drag={drag} clock={clock} day={day} />}
                 </div>
               ))}
             </div>
-            {days.map((day, index) => (
-              <div key={day.getTime()} className="relative border-s">
-                {placeDay(timed, day).map((placed) => {
-                  const dragging = drag !== null && drag.kind !== 'create' && occurrenceKey(drag.event) === occurrenceKey(placed.event)
-                  return (
-                    <EventBlock
-                      key={occurrenceKey(placed.event)}
-                      event={placed.event}
-                      colour={colourOf(placed.event)}
-                      top={placed.top}
-                      length={placed.length}
-                      lane={placed.lane}
-                      lanes={placed.lanes}
-                      faded={dragging && drag.moved}
-                      time={formatTime(eventStart(placed.event), clock)}
-                      resizable={writable(placed.event)}
-                      onPointerDown={(pointer) => startMove(placed.event, pointer, index)}
-                      onResize={(pointer) => startResize(placed.event, pointer, index)}
-                      onOpen={() => openEditor({ kind: 'edit', event: placed.event })}
-                    />
-                  )
-                })}
-                {index === todayIndex && (
-                  <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-primary" style={{ top: nowTop }} />
-                )}
-                {drag !== null && drag.moved && drag.day === index && <DragGhost drag={drag} clock={clock} day={day} />}
-              </div>
-            ))}
-          </div>
+          </ActionMenu>
         </div>
       </div>
+      {menu.dialogs}
     </div>
   )
 }
@@ -289,6 +311,8 @@ function EventBlock({
   onPointerDown,
   onResize,
   onOpen,
+  menu,
+  onMenu,
 }: {
   event: SourceEvent
   colour: string
@@ -302,6 +326,8 @@ function EventBlock({
   onPointerDown: (pointer: ReactPointerEvent) => void
   onResize: (pointer: ReactPointerEvent) => void
   onOpen: () => void
+  menu: MenuAction[][]
+  onMenu: () => void
 }) {
   const t = useT()
   const height = (length / 60) * HOUR
@@ -310,25 +336,27 @@ function EventBlock({
       className={cn('absolute z-[1] px-px', faded && 'opacity-40')}
       style={{ top: (top / 60) * HOUR, height, insetInlineStart: `${(lane / lanes) * 100}%`, width: `${100 / lanes}%` }}
     >
-      <button
-        type="button"
-        onPointerDown={onPointerDown}
-        // A pointer press on a block that can move opens on release (it may become a drag); keys,
-        // and blocks that can't move, open at once.
-        onClick={(click) => {
-          if (click.detail === 0 || !resizable) onOpen()
-        }}
-        className="flex h-full w-full min-w-0 gap-1.5 overflow-hidden rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        style={{ backgroundColor: tint(colour) }}
-      >
-        <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: colour }} />
-        <span className="flex min-w-0 flex-col py-0.5 pe-1">
-          <span dir="auto" className="truncate text-sm font-medium text-foreground bidi-start">
-            {event.title || t('calendar.event.untitled')}
+      <ActionMenu groups={menu} onOpen={onMenu}>
+        <button
+          type="button"
+          onPointerDown={onPointerDown}
+          // A pointer press on a block that can move opens on release (it may become a drag); keys,
+          // and blocks that can't move, open at once.
+          onClick={(click) => {
+            if (click.detail === 0 || !resizable) onOpen()
+          }}
+          className="flex h-full w-full min-w-0 gap-1.5 overflow-hidden rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ backgroundColor: tint(colour) }}
+        >
+          <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: colour }} />
+          <span className="flex min-w-0 flex-col py-0.5 pe-1">
+            <span dir="auto" className="truncate text-sm font-medium text-foreground bidi-start">
+              {event.title || t('calendar.event.untitled')}
+            </span>
+            {height >= 40 && <span className="truncate text-xs text-muted-foreground tabular-nums">{time}</span>}
           </span>
-          {height >= 40 && <span className="truncate text-xs text-muted-foreground tabular-nums">{time}</span>}
-        </span>
-      </button>
+        </button>
+      </ActionMenu>
       {resizable && (
         <div
           aria-hidden="true"

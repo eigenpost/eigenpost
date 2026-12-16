@@ -15,15 +15,6 @@ import type {
   EventScope,
   Repeat,
 } from '@eigenpost/api/types'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@eigenpost/ui/components/alert-dialog'
 import { Button } from '@eigenpost/ui/components/button'
 import { Spinner } from '@eigenpost/ui/components/spinner'
 import {
@@ -66,13 +57,15 @@ import {
 } from '@/lib/calendar-dates'
 import { formatDayMonth, formatTime, formatWeekdayLong } from '@/lib/calendar-format'
 import { formatAddressList, parseAddressList } from '@/lib/reply'
-import { inLocal, readStored, writeStored } from '@/lib/stored'
-import { NEW_EVENT_REMINDER, useDefaultCalendar } from './calendar-hooks'
+import { inLocal, writeStored } from '@/lib/stored'
+import { LAST_CALENDAR_KEY, lastTarget, NEW_EVENT_REMINDER, useNewEventTargets } from './calendar-hooks'
 import { eventColour, SWATCHES } from './colours'
+import { scopeFor } from './event-actions'
+import { DeleteQuestion, ScopeQuestion } from './event-questions'
 import { GuestList, GuestStatusIcon } from './guest-status'
 import { useGuestTitle } from './guest-title'
 
-export const LAST_CALENDAR_KEY = 'eigenpost-last-calendar'
+export { LAST_CALENDAR_KEY } from './calendar-hooks'
 const REMINDERS = [null, 0, 5, 10, 30, 60, 1440] as const
 
 type RepeatChoice = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom' | 'kept'
@@ -249,24 +242,13 @@ export function EventEditor({ request, onClose }: { request: EditorRequest; onCl
   const t = useT()
   const phone = useLayoutMode() === 'phone'
   const { sources, calendarOf, eventsChanged } = useCalendar()
-  const defaultOf = useDefaultCalendar()
   const existing = request.kind === 'edit' ? request.event : null
-  // The accounts and linked accounts that take new events, each with the calendar its new events go
-  // to (the person's default); never a subscription, which is read-only. The account is a choice
-  // only when there are several.
-  const targets = sources.flatMap((source) => {
-    if (source.kind === 'subscription' || source.status !== 'ready') return []
-    const target = defaultOf(source.id, source.calendars)
-    return target === undefined ? [] : [{ sourceId: source.id, address: source.name, key: calendarKey(source.id, target.id) }]
-  })
+  // The account is a choice only when there are several.
+  const targets = useNewEventTargets()
   const showAccount = existing === null && targets.length > 1
   const [draft, setDraft] = useState<Draft>(() => {
     if (existing !== null) return draftOf(existing)
-    // The last account used, in its default calendar: the last calendar itself may since have
-    // stopped being the default.
-    const last = readStored(inLocal, LAST_CALENDAR_KEY)
-    const lastAccount = last === null ? null : last.slice(0, last.indexOf('/'))
-    const calendar = targets.find((entry) => entry.sourceId === lastAccount)?.key ?? targets[0]?.key ?? ''
+    const calendar = lastTarget(targets)?.key ?? ''
     return request.kind === 'new'
       ? newDraft(request.start, request.end, request.allDay, calendar, NEW_EVENT_REMINDER)
       : newDraft(new Date(), new Date(), false, calendar, NEW_EVENT_REMINDER)
@@ -373,7 +355,7 @@ export function EventEditor({ request, onClose }: { request: EditorRequest; onCl
     const op = asking
     setAsking(null)
     if (op === null || existing === null) return
-    void run({ op, scope: scope === 'this' ? { scope: 'this', occurrence: existing.occurrence ?? undefined } : { scope: 'all' } }, etag)
+    void run({ op, scope: scopeFor(existing, scope) }, etag)
   }
 
   const title = existing === null ? t('calendar.newEvent') : t('calendar.editor.editEvent')
@@ -474,43 +456,15 @@ export function EventEditor({ request, onClose }: { request: EditorRequest; onCl
 
   const dialogs = (
     <>
-      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {asking === 'delete' ? t('calendar.scope.deleteTitle') : t('calendar.scope.saveTitle')}
-            </AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant={asking === 'delete' ? 'destructive' : 'outline'} onClick={() => answerScope('this')}>
-              {t('calendar.scope.thisEvent')}
-            </AlertDialogAction>
-            <AlertDialogAction variant={asking === 'delete' ? 'destructive' : 'default'} onClick={() => answerScope('all')}>
-              {t('calendar.scope.allEvents')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('calendar.editor.deleteTitle')}</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                setConfirmDelete(false)
-                void run({ op: 'delete', scope: { scope: 'all' } }, etag)
-              }}
-            >
-              {t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ScopeQuestion asking={asking} onAnswer={answerScope} onCancel={() => setAsking(null)} />
+      <DeleteQuestion
+        open={confirmDelete}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          setConfirmDelete(false)
+          void run({ op: 'delete', scope: { scope: 'all' } }, etag)
+        }}
+      />
     </>
   )
 

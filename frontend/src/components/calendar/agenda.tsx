@@ -1,7 +1,7 @@
 /**
  * One day's events from every account: all-day first, then by start. Each row opens the event in
- * the editor; one under way says so. A failing account says so in one line and the others still
- * show.
+ * the editor, and has a right-click menu; one under way says so. A failing account says so in one
+ * line and the others still show.
  */
 import type { ReactNode } from 'react'
 import { PlusIcon } from 'lucide-react'
@@ -9,12 +9,14 @@ import { Button } from '@eigenpost/ui/components/button'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Unavailable } from '@eigenpost/ui/components/unavailable'
 import { cn } from '@eigenpost/ui/lib/utils'
+import { ActionMenu, type MenuAction } from '@/components/action-menu'
 import { useCalendar } from '@/context/calendar-context'
 import { useClock } from '@/hooks/use-clock'
 import { useT } from '@/i18n'
 import { eventEnd, eventStart, occurrenceKey, occursOn, type SourceEvent } from '@/lib/calendar-dates'
 import { formatDayHeading, formatTime } from '@/lib/calendar-format'
 import { useEventColour } from './calendar-hooks'
+import { useEventMenu } from './event-actions'
 import type { CalendarEvents } from '@/hooks/use-calendar-events'
 
 export function Agenda({
@@ -35,6 +37,7 @@ export function Agenda({
   const { openEditor } = useCalendar()
   const clock = useClock()
   const colourOf = useEventColour()
+  const menu = useEventMenu()
   const events = data.events.filter((event) => occursOn(event, day))
 
   return (
@@ -77,10 +80,12 @@ export function Agenda({
               colour={colourOf(event)}
               time={event.allDay ? null : formatTime(eventStart(event), clock)}
               onOpen={() => openEditor({ kind: 'edit', event })}
+              menu={menu.groupsFor(event)}
             />
           ))}
         </ul>
       )}
+      {menu.dialogs}
     </section>
   )
 }
@@ -111,45 +116,49 @@ function AgendaRow({
   colour,
   time,
   onOpen,
+  menu,
 }: {
   event: SourceEvent
   now: Date
   colour: string
   time: string | null
   onOpen: () => void
+  menu: MenuAction[][]
 }) {
   const t = useT()
   const underway = !event.allDay && eventStart(event) <= now && eventEnd(event) > now
   const title = event.title || t('calendar.event.untitled')
   return (
     <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="group flex w-full items-stretch gap-2 rounded-lg px-1 py-1.5 text-start outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      >
-        {time !== null && (
-          <span className="w-[4.5rem] shrink-0 pt-px text-sm whitespace-nowrap text-muted-foreground tabular-nums">{time}</span>
-        )}
-        <span
-          aria-hidden="true"
-          className={cn('w-[3px] shrink-0 rounded-full', underway ? 'self-stretch' : 'my-0.5 self-stretch')}
-          style={{ backgroundColor: colour }}
-        />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-baseline gap-2">
-            <span dir="auto" className="min-w-0 flex-1 truncate text-sm font-medium bidi-start">
-              {title}
-            </span>
-            {underway && <span className="shrink-0 text-xs font-medium text-brand-text">{t('calendar.agenda.now')}</span>}
-          </span>
-          {event.location !== '' && (
-            <span dir="auto" className="truncate text-sm text-muted-foreground bidi-start">
-              {event.location}
-            </span>
+      <ActionMenu groups={menu}>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="group flex w-full items-stretch gap-2 rounded-lg px-1 py-1.5 text-start outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          {time !== null && (
+            <span className="w-[4.5rem] shrink-0 pt-px text-sm whitespace-nowrap text-muted-foreground tabular-nums">{time}</span>
           )}
-        </span>
-      </button>
+          <span
+            aria-hidden="true"
+            className={cn('w-[3px] shrink-0 rounded-full', underway ? 'self-stretch' : 'my-0.5 self-stretch')}
+            style={{ backgroundColor: colour }}
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-baseline gap-2">
+              <span dir="auto" className="min-w-0 flex-1 truncate text-sm font-medium bidi-start">
+                {title}
+              </span>
+              {underway && <span className="shrink-0 text-xs font-medium text-brand-text">{t('calendar.agenda.now')}</span>}
+            </span>
+            {event.location !== '' && (
+              <span dir="auto" className="truncate text-sm text-muted-foreground bidi-start">
+                {event.location}
+              </span>
+            )}
+          </span>
+        </button>
+      </ActionMenu>
     </li>
   )
 }

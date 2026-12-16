@@ -2,6 +2,7 @@
  * its own colour or else its calendar's. */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { NotifyContext } from '@eigenpost/ui/lib/notify'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Calendar, CalendarEvent } from '@eigenpost/api/types'
 import { CalendarPanel } from '@/components/calendar/calendar-panel'
@@ -135,11 +136,13 @@ function renderPanel(preferences: Preferences = { 'calendarHidden:acct-1': ['cal
   }
   const view = render(
     <MemoryRouter>
-      <PreferencesContext value={prefs}>
-        <CalendarContext value={calendar}>
-          <CalendarPanel />
-        </CalendarContext>
-      </PreferencesContext>
+      <NotifyContext value={vi.fn(() => () => {})}>
+        <PreferencesContext value={prefs}>
+          <CalendarContext value={calendar}>
+            <CalendarPanel />
+          </CalendarContext>
+        </PreferencesContext>
+      </NotifyContext>
     </MemoryRouter>,
   )
   return { calendar, view }

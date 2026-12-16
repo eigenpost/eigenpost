@@ -108,5 +108,12 @@
   "calendar.invitation.cancelled": "취소됨",
   "calendar.invitation.remove": "캘린더에서 삭제",
   "calendar.invitation.outdated": "캘린더에 더 최신 버전이 있습니다",
-  "calendar.editor.calendar": "캘린더"
+  "calendar.editor.calendar": "캘린더",
+  "calendar.menu.open": "열기",
+  "calendar.menu.duplicate": "복제",
+  "calendar.menu.moveTo": "캘린더로 이동",
+  "calendar.menu.moveRepeating": "반복 일정에는 사용할 수 없음",
+  "calendar.menu.noOtherCalendar": "다른 캘린더 없음",
+  "calendar.menu.newHere": "여기에 새 일정",
+  "calendar.menu.newAllDay": "새 종일 일정"
 }
