@@ -3,6 +3,8 @@
   "list.actions.replyAll": "전체 답장",
   "list.actions.forward": "전달",
   "list.actions.openInWindow": "새 창에서 열기",
+  "list.actions.openBeside": "옆에 열기",
+  "list.actions.openBesideNarrow": "더 넓은 창이 필요합니다",
   "list.actions.filterLike": "이와 비슷한 메일 필터링",
   "list.actions.markRead": "읽음으로 표시",
   "list.actions.markUnread": "읽지 않음으로 표시",

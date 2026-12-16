@@ -577,6 +577,13 @@ function MailboxView({
   // open message stay put. Events name messages of `selectedFolder` only, so they touch
   // the open message only when it lives there (a search result may not).
   const openIsInFolder = selectedMessage !== null && sameFolder(selectedMessage.folder, selectedFolder)
+  // Each folder's open message, for this visit only: choosing the folder again opens it again.
+  // Closing it forgets it.
+  const openInFolder = useRef(new Map<string, ListRow>())
+  useEffect(() => {
+    if (openIsInFolder) openInFolder.current.set(selectedFolder, selectedMessage)
+    else if (selectedMessage === null) openInFolder.current.delete(selectedFolder)
+  }, [openIsInFolder, selectedFolder, selectedMessage])
   // A new-mail notification's click opens its message here, by this screen's rules.
   // Clicks come long after the render that registered: always the latest function.
   const openFromOutsideRef = useRef<MailOpener>(() => {})
@@ -748,7 +755,9 @@ function MailboxView({
     setProtectedUnreadKeys(new Set())
     leavePaneCompose()
     pendingStep.current = null
-    go(mailPath(folderName), false)
+    // Below 1024 px a message would cover the list the person went to.
+    const kept = singlePane || folderName === selectedFolder ? undefined : openInFolder.current.get(folderName)
+    go(mailPath(folderName, kept?.message.uid ?? null), false)
   }
 
   /** Opens `row`, whose message lives in `row.folder` (a search result's own folder,
@@ -1328,6 +1337,39 @@ function MailboxView({
     setMessageTiles((prev) => [...prev, { id: owner, slot: `s${number}`, row, gone: false }])
   }
 
+  /** Opens `row` as a tile beside the open message (Ctrl/Cmd or middle click, the row's
+   * menu), or as the open message when none is open. With the area full it takes the
+   * oldest message tile's place; a compose is never closed for it. */
+  function openBeside(row: ListRow) {
+    if (singlePane || tree === null) return
+    if (isDraftRow(row)) {
+      openDraft(row)
+      return
+    }
+    const openAt = openOwnerOf(row)
+    if (openAt !== null) {
+      if (openAt !== 'message') activateTile(openAt)
+      return
+    }
+    if (!hasOpenMessage) {
+      handleSelectMessage(row)
+      return
+    }
+    const oldest = tilesFull ? messageTiles[0] : undefined
+    if (tilesFull && oldest === undefined) {
+      notify({ tone: 'neutral', text: t('shell.tiles.full') })
+      return
+    }
+    const number = nextTileNumber.current++
+    const owner: TileOwner = `m:${number}`
+    setTileTree(oldest === undefined ? appendTile(tree, owner) : renameTile(tree, oldest.id, owner))
+    rememberUidValidity(accountId, row.folder, row.message.uid, row.uidValidity)
+    setMessageTiles((prev) => [
+      ...prev.filter((tile) => tile.id !== oldest?.id),
+      { id: owner, slot: `s${number}`, row, gone: false },
+    ])
+  }
+
   /** Focus went into tile `id`: its message becomes the open one, in the address, and the
    * message open until now takes the tile's place, so nothing on screen moves. */
   function activateTile(id: TileOwner) {
@@ -1710,6 +1752,10 @@ function MailboxView({
                 highlightKey={highlightKey}
                 onSelectMessage={handleSelectMessage}
                 onComposeFrom={handleComposeFrom}
+                openBeside={{
+                  run: openBeside,
+                  unavailableReason: singlePane ? t('list.actions.openBesideNarrow') : undefined,
+                }}
                 specialFolders={specialFolders}
                 folders={folders}
                 onMessageRemoved={handleMessageRemoved}

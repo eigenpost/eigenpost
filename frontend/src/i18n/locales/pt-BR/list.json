@@ -3,6 +3,8 @@
   "list.actions.replyAll": "Responder a todos",
   "list.actions.forward": "Encaminhar",
   "list.actions.openInWindow": "Abrir em nova janela",
+  "list.actions.openBeside": "Abrir ao lado",
+  "list.actions.openBesideNarrow": "Requer uma janela mais larga",
   "list.actions.filterLike": "Filtrar e-mails como este",
   "list.actions.markRead": "Marcar como lida",
   "list.actions.markUnread": "Marcar como não lida",

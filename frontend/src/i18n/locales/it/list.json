@@ -3,6 +3,8 @@
   "list.actions.replyAll": "Rispondi a tutti",
   "list.actions.forward": "Inoltra",
   "list.actions.openInWindow": "Apri in una nuova finestra",
+  "list.actions.openBeside": "Apri accanto",
+  "list.actions.openBesideNarrow": "Serve una finestra più larga",
   "list.actions.filterLike": "Filtra posta come questa",
   "list.actions.markRead": "Segna come letto",
   "list.actions.markUnread": "Segna come non letto",

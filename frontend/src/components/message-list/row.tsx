@@ -358,15 +358,21 @@ export function MessageRow({
         subject: subjectLabel,
       })
 
+  /** The row's Open beside, while tiles fit. */
+  const openBeside = () => actions.find((action) => action.id === 'openBeside' && action.unavailableReason === undefined)
+
   function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
     if (suppressClick.current) {
       suppressClick.current = false
       return
     }
-    // Shift opens the row in a window of its own; Shift on the tick box is what extends a selection.
+    // Shift opens the row in a window of its own, Ctrl (Cmd on a Mac) beside the open message;
+    // the tick box and Shift on it are what select. Where tiles don't fit it opens as a click.
     const inWindow = event.shiftKey ? actions.find((action) => action.id === 'openWindow') : undefined
-    if (inWindow) {
-      inWindow.run()
+    const beside = event.ctrlKey || event.metaKey ? openBeside() : undefined
+    const other = inWindow ?? beside
+    if (other) {
+      other.run()
       return
     }
     const byTouch = event.detail > 0 && lastPointerType.current !== 'mouse'
@@ -590,6 +596,15 @@ export function MessageRow({
             if (lastPointerType.current !== 'mouse') event.preventDefault()
           }}
           onClick={handleClick}
+          // A middle click opens beside, as Ctrl/Cmd+click; its press would start autoscroll.
+          onMouseDown={(event) => {
+            if (event.button === 1) event.preventDefault()
+          }}
+          onAuxClick={(event) => {
+            if (event.button !== 1) return
+            event.preventDefault()
+            openBeside()?.run()
+          }}
           aria-current={isSelected ? 'true' : undefined}
           className={cn(
             // The whole row opens the message, padding included: an invisible layer over

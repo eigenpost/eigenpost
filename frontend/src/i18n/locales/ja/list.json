@@ -3,6 +3,8 @@
   "list.actions.replyAll": "全員に返信",
   "list.actions.forward": "転送",
   "list.actions.openInWindow": "新しいウィンドウで開く",
+  "list.actions.openBeside": "横に開く",
+  "list.actions.openBesideNarrow": "より広いウィンドウが必要です",
   "list.actions.filterLike": "このようなメールをフィルタ",
   "list.actions.markRead": "既読にする",
   "list.actions.markUnread": "未読にする",

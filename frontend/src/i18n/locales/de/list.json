@@ -3,6 +3,8 @@
   "list.actions.replyAll": "Allen antworten",
   "list.actions.forward": "Weiterleiten",
   "list.actions.openInWindow": "In neuem Fenster öffnen",
+  "list.actions.openBeside": "Daneben öffnen",
+  "list.actions.openBesideNarrow": "Braucht ein breiteres Fenster",
   "list.actions.filterLike": "Ähnliche E-Mails filtern",
   "list.actions.markRead": "Als gelesen markieren",
   "list.actions.markUnread": "Als ungelesen markieren",

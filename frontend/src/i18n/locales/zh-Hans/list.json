@@ -3,6 +3,8 @@
   "list.actions.replyAll": "全部回复",
   "list.actions.forward": "转发",
   "list.actions.openInWindow": "在新窗口中打开",
+  "list.actions.openBeside": "在旁边打开",
+  "list.actions.openBesideNarrow": "需要更宽的窗口",
   "list.actions.filterLike": "过滤类似邮件",
   "list.actions.markRead": "标为已读",
   "list.actions.markUnread": "标为未读",

@@ -128,6 +128,8 @@
   "list.errors.folderNotFound": "Папка не найдена.",
   "list.errors.loadFailed": "Не удалось загрузить сообщения.",
   "list.actions.openInWindow": "Открыть в новом окне",
+  "list.actions.openBeside": "Открыть рядом",
+  "list.actions.openBesideNarrow": "Нужно окно пошире",
   "list.row.notSent": "Не отправлено",
   "list.row.sending": "Отправка…",
   "list.row.noRecipients": "(нет получателей)",

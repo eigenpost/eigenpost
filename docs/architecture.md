@@ -7,7 +7,9 @@ it. The REST API the backend and frontend share is described in [api/](api/READM
 
 The list (`frontend/src/components/message-list/`) runs on one reducer (`list-state.ts`) and loads more
 through an IntersectionObserver as it scrolls. Keep state changes going through the reducer; don't write
-back a list read before an `await`.
+back a list read before an `await`. Each folder keeps its place (first visible row) and, on desktop, its open
+message for the tab's visit, in component memory: coming back scrolls there, loading on as needed
+(`list.tsx`), and reopens the message (`mailbox-view.tsx`).
 
 **Don't use `useEffectEvent` in a `forwardRef` component.** In React 19.2.8 its function is only refreshed
 for plain function components, so inside `forwardRef` it keeps the first render's props forever (this once
@@ -499,7 +501,9 @@ Traps:
   `::-webkit-scrollbar` only where `scrollbar-color` is missing). The message list scrolls a plain element,
   not a scroll area. Mail content keeps its own.
 - **Tiles.** Messages dropped from the list on the reading area become tiles beside compose tiles, at most
-  `MAX_TILES` (4) of any kind (`lib/tiling.ts`). The address names the focused message tile.
+  `MAX_TILES` (4) of any kind (`lib/tiling.ts`). The address names the focused message tile. Ctrl/Cmd+click,
+  a middle click or the row's "Open beside" open one too (`openBeside` in `mailbox-view.tsx`); when full, the
+  new one takes the oldest message tile's place, never a compose's. Below 1024 px the item is disabled.
 
 ## Installable app
 
