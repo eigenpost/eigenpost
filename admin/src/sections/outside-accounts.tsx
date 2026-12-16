@@ -126,7 +126,12 @@ function Choices({ items }: { items: readonly string[] }) {
   )
 }
 
-const GOOGLE_SCOPES = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://mail.google.com/']
+const GOOGLE_SCOPES = [
+  'openid',
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://mail.google.com/',
+  'https://www.googleapis.com/auth/calendar',
+]
 const MICROSOFT_PERMISSIONS = ['openid', 'email', 'offline_access', 'IMAP.AccessAsUser.All', 'SMTP.Send']
 
 /** The note for the IT administrator, ready to copy. */
@@ -616,6 +621,7 @@ export function ProviderCard({
       body: (
         <>
           {say(microsoft ? 'admin.providers.approval.microsoft' : 'admin.providers.approval.google')}
+          {say(microsoft ? 'admin.providers.approval.msUnverified' : 'admin.providers.approval.gUnverified')}
           {approvalNote === null ? (
             <p className="text-sm text-muted-foreground">{t('admin.providers.noteNeedsId')}</p>
           ) : (
