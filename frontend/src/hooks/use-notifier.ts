@@ -2,13 +2,14 @@
  * New-mail notifications and the tab total, for the signed-in person.
  *
  * One tab per browser does the work: the one holding the Web Lock `eigenpost-notifier`, taken
- * while notifications are on and the browser allows them. It alone opens the person's
- * new-mail stream, shows the system notifications and plays the sound, so one arrival is one
- * notification however many tabs are open. When it closes, the browser hands the lock to
- * another tab, which opens the stream in turn.
+ * while someone is signed in. It alone opens the person's new-mail stream, shows the system
+ * notifications and plays the sound, so one arrival is one notification however many tabs are
+ * open. When it closes, the browser hands the lock to another tab, which opens the stream in turn.
+ * The stream counts with notifications off too: the account menu's bubbles need the counts.
  *
- * Every tab shows the total in its title and icon. The holder shares it with the other tabs
- * over the BroadcastChannel `eigenpost-notifier`, and a tab that opens asks for the latest. The
+ * Every tab shows the total in its title and icon, and each account's Inbox unread in the account
+ * menu. The holder shares both with the other tabs over the BroadcastChannel
+ * `eigenpost-notifier`, and a tab that opens asks for the latest. The
  * tabs also tell each other when they have focus: Eigenpost focused in any tab means the person
  * is looking, and no system notification shows.
  *
@@ -35,6 +36,7 @@ import { mailPath } from '@/lib/mail-route'
 import { usePushDevice } from '@/lib/push'
 import { decodeEncodedWords } from '@/lib/mime'
 import { rememberAccount } from '@/lib/tab-account'
+import { setAccountUnread } from '@/lib/account-unread'
 import { notificationPermission, takeLegacySetting } from '@/lib/notification-permission'
 import {
   connectNotificationStream,
@@ -60,7 +62,7 @@ interface Banner {
 }
 
 type ChannelMessage =
-  | { type: 'total'; userId: string; total: number }
+  | { type: 'total'; userId: string; total: number; inbox: Record<string, number> }
   | { type: 'banner'; userId: string; tab: string; banners: Banner[] }
   | { type: 'ask'; userId: string; tab: string }
   | { type: 'focus'; userId: string; tab: string; focused: boolean }
@@ -70,7 +72,8 @@ function parseChannelMessage(data: unknown): ChannelMessage | null {
   const message = data as Record<string, unknown>
   if (typeof message.userId !== 'string') return null
   if (message.type === 'total' && typeof message.total === 'number') {
-    return { type: 'total', userId: message.userId, total: message.total }
+    const inbox = parseInbox(message.inbox)
+    return inbox && { type: 'total', userId: message.userId, total: message.total, inbox }
   }
   if (message.type === 'banner' && typeof message.tab === 'string' && Array.isArray(message.banners)) {
     const banners = message.banners.filter(isBanner)
@@ -83,6 +86,11 @@ function parseChannelMessage(data: unknown): ChannelMessage | null {
     return { type: 'focus', userId: message.userId, tab: message.tab, focused: message.focused }
   }
   return null
+}
+
+function parseInbox(value: unknown): Record<string, number> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number'))
 }
 
 function isTarget(value: unknown): value is MailTarget {
@@ -212,7 +220,7 @@ export function useNotifier(userId: string): void {
   const [tab] = useState(newTabId)
   const [lockHeld, setLockHeld] = useState(false)
   // Without Web Locks every tab holds; the per-message tags keep one notification.
-  const holds = active && (lockHeld || !locksSupported())
+  const holds = lockHeld || !locksSupported()
   // The holder's latest counts per folder, empty until the stream sends them.
   const [counts, setCounts] = useState<ReadonlyMap<string, FolderCount> | null>(null)
   // The total the holder shared, in the other tabs.
@@ -241,6 +249,16 @@ export function useNotifier(userId: string): void {
 
   const total = active ? ((holds ? holderTotal : sharedTotal) ?? 0) : 0
 
+  // Each account's Inbox unread, for the account menu, whether notifications are on or off.
+  const holderInbox = useMemo(() => {
+    if (counts === null) return null
+    const inbox: Record<string, number> = {}
+    for (const { accountId, folder, unseen } of counts.values()) {
+      if (isInbox(folder)) inbox[accountId] = unseen
+    }
+    return inbox
+  }, [counts])
+
   const post = useCallback((message: ChannelMessage) => {
     try {
       channel.current?.postMessage(message)
@@ -253,6 +271,7 @@ export function useNotifier(userId: string): void {
   const latest = useRef({
     holds,
     holderTotal,
+    holderInbox,
     accounts,
     sound,
     navigate,
@@ -266,6 +285,7 @@ export function useNotifier(userId: string): void {
     latest.current = {
       holds,
       holderTotal,
+      holderInbox,
       accounts,
       sound,
       navigate,
@@ -336,9 +356,9 @@ export function useNotifier(userId: string): void {
     [showBanners, post, tab, userId],
   )
 
-  // The lock: held until this tab unmounts (sign-out, closing) or notifications go off.
+  // The lock: held until this tab unmounts (sign-out, closing).
   useEffect(() => {
-    if (!active || !locksSupported()) return
+    if (!locksSupported()) return
     const controller = new AbortController()
     let release = () => {}
     const held = new Promise<void>((resolve) => {
@@ -358,7 +378,7 @@ export function useNotifier(userId: string): void {
       release()
       setLockHeld(false)
     }
-  }, [active])
+  }, [])
 
   // The channel, open in every tab.
   useEffect(() => {
@@ -370,13 +390,16 @@ export function useNotifier(userId: string): void {
       const message = parseChannelMessage(event.data)
       if (message === null || message.userId !== userId) return
       if (message.type === 'total') {
-        if (!latest.current.holds) setSharedTotal(message.total)
+        if (!latest.current.holds) {
+          setSharedTotal(message.total)
+          setAccountUnread(message.inbox)
+        }
       } else if (message.type === 'banner') {
         if (message.tab === tab) showBanners(message.banners)
       } else if (message.type === 'ask') {
         focused(document.hasFocus())
-        const { holds: holding, holderTotal: shared } = latest.current
-        if (holding && shared !== null) post({ type: 'total', userId, total: shared })
+        const { holds: holding, holderTotal: shared, holderInbox: inbox } = latest.current
+        if (holding && shared !== null && inbox !== null) post({ type: 'total', userId, total: shared, inbox })
       } else if (message.focused) {
         focusedElsewhere.current.add(message.tab)
         if (latest.current.holds) deliverPending(message.tab)
@@ -410,8 +433,10 @@ export function useNotifier(userId: string): void {
   }, [holds, post, userId, tab])
 
   useEffect(() => {
-    if (holds && holderTotal !== null) post({ type: 'total', userId, total: holderTotal })
-  }, [holds, holderTotal, post, userId])
+    if (!holds || holderTotal === null || holderInbox === null) return
+    setAccountUnread(holderInbox)
+    post({ type: 'total', userId, total: holderTotal, inbox: holderInbox })
+  }, [holds, holderTotal, holderInbox, post, userId])
 
   /** A system notification; false when the browser wouldn't show it. */
   const showSystem = useCallback(
@@ -454,6 +479,8 @@ export function useNotifier(userId: string): void {
   const showArrived = useCallback(
     (arrived: Arrived) => {
       const { accounts: known, refetchAccounts: refetch, preferences: prefs, pushOn: pushed } = latest.current
+      // The server sends none while notifications are off; one already on its way when they went off.
+      if (!preferenceOf(prefs, 'notifications')) return
       const wantSystem = preferenceOf(prefs, 'notifySystem')
       const wantBanner = preferenceOf(prefs, 'notifyBanner')
       // Neither: only the tab's count, which the counts already keep.
@@ -519,6 +546,7 @@ export function useNotifier(userId: string): void {
   useEffect(
     () => () => {
       setInboxUnread(0)
+      setAccountUnread({})
       showTabTotal(0)
     },
     [],

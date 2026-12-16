@@ -90,14 +90,14 @@ reported as usual. Eigenpost-side limits (no free connection, shutting down) nev
 `GET /api/v1/notifications/events`
 
 One stream for the signed-in person across every account, for notifications and unread counts. One per browser is
-expected; a second from the same person is served alike.
+expected; a second from the same person is served alike. It runs whether notifications are on or off: with them off it sends
+`counts` and `server` but never `arrived`, and mail that came meanwhile never notifies later.
 
 | Event | Data | When |
 |---|---|---|
 | `arrived` | `{messages: [{accountId, folder, uid, uidValidity, from: {name, email}, subject}], count}` | New unread mail in notified folders, gathered over 2 s; `messages` holds at most 5, `count` all |
 | `counts` | `{folders: [{accountId, folder, unseen}]}` | On connect, and whenever a notified folder's unseen count changes |
 | `server` | `{accountId, reachable}` | An account's server stopped or started answering |
-| `off` | `{}` | The person turned notifications off; the stream ends |
 
 - The first `counts` lists every notified folder of every account; later ones may list only the folders that changed.
 - `folder` is the server name; the client shows it by its role's name.

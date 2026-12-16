@@ -12,7 +12,7 @@ import (
 
 // NotificationEvents opens notification streams (live.Hub).
 type NotificationEvents interface {
-	Notifications(ctx context.Context, userID string) (*live.Subscription, error)
+	PageNotifications(ctx context.Context, userID string) (*live.Subscription, error)
 }
 
 type notificationsHandler struct {
@@ -22,7 +22,8 @@ type notificationsHandler struct {
 
 // NewNotificationsHandler serves GET /api/v1/notifications/events: a
 // text/event-stream of new mail and unread counts across every account of
-// the signed-in user. Mount it behind RequireAccessToken.
+// the signed-in user, counting whether notifications are on or off. Mount
+// it behind RequireAccessToken.
 func NewNotificationsHandler(events NotificationEvents) http.Handler {
 	return &notificationsHandler{stream: newStream(), events: events}
 }
@@ -39,7 +40,7 @@ func (h *notificationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	sub, err := h.events.Notifications(r.Context(), user.ID)
+	sub, err := h.events.PageNotifications(r.Context(), user.ID)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return
@@ -48,8 +49,7 @@ func (h *notificationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	defer sub.Close()
-	// Turning notifications off ends the stream.
-	h.serve(w, r, flusher, sub, nil, func(ev live.Event) bool { return ev.Type == live.EventOff }, slog.Default(), "notifications")
+	h.serve(w, r, flusher, sub, nil, nil, slog.Default(), "notifications")
 }
 
 // AfterChange calls changed with the signed-in user's id after a request

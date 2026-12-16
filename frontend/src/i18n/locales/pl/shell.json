@@ -26,6 +26,7 @@
   "shell.sidebar.collapse": "Zwiń",
   "shell.navUser.switchAccount": "Przełącz konto",
   "shell.navUser.needsUpdate": "wymaga aktualizacji",
+  "shell.navUser.unreadElsewhere": "{{name}}, nieprzeczytana poczta na innych kontach",
   "shell.navUser.addAccount": "Dodaj kolejne konto…",
   "shell.navUser.settings": "Ustawienia",
   "shell.navUser.shortcuts": "Skróty klawiszowe",

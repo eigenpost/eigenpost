@@ -24,6 +24,7 @@
   "shell.sidebar.collapse": "Réduire",
   "shell.navUser.switchAccount": "Changer de compte",
   "shell.navUser.needsUpdate": "mise à jour requise",
+  "shell.navUser.unreadElsewhere": "{{name}}, e-mails non lus dans d’autres comptes",
   "shell.navUser.addAccount": "Ajouter un autre compte…",
   "shell.navUser.settings": "Paramètres",
   "shell.navUser.shortcuts": "Raccourcis clavier",

@@ -23,6 +23,7 @@
   "shell.sidebar.collapse": "收起",
   "shell.navUser.switchAccount": "切换账户",
   "shell.navUser.needsUpdate": "需要更新",
+  "shell.navUser.unreadElsewhere": "{{name}}，其他账户中有未读邮件",
   "shell.navUser.addAccount": "添加其他账户…",
   "shell.navUser.settings": "设置",
   "shell.navUser.shortcuts": "键盘快捷键",

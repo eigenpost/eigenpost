@@ -28,6 +28,7 @@
   "shell.sidebar.collapse": "طيّ",
   "shell.navUser.switchAccount": "تبديل الحساب",
   "shell.navUser.needsUpdate": "يحتاج إلى تحديث",
+  "shell.navUser.unreadElsewhere": "{{name}}، بريد غير مقروء في حسابات أخرى",
   "shell.navUser.addAccount": "إضافة حساب آخر…",
   "shell.navUser.settings": "الإعدادات",
   "shell.navUser.shortcuts": "اختصارات لوحة المفاتيح",

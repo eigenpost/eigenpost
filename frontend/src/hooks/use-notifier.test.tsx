@@ -214,7 +214,7 @@ describe('useNotifier', () => {
       ]),
     )
     expect(document.title).toBe('(3) Eigenpost')
-    expect(peer.received).toContainEqual({ type: 'total', userId: USER, total: 3 })
+    expect(peer.received).toContainEqual({ type: 'total', userId: USER, total: 3, inbox: { a1: 2 } })
   })
 
   it('the first counts after a reconnect replace the old ones; later ones add', () => {
@@ -352,7 +352,7 @@ describe('useNotifier', () => {
     expect(lockRequests).toBe(1)
     expect(mocks.streams).toHaveLength(0)
     const ask = peer.received.find((m) => (m as { type: string }).type === 'ask') as { tab: string }
-    fromPeer({ type: 'total', total: 4 })
+    fromPeer({ type: 'total', total: 4, inbox: {} })
     expect(document.title).toBe('(4) Eigenpost')
     fromPeer({ type: 'banner', tab: 'someone-else', banners: [{ text: 'x', count: 1, target: null }] })
     expect(notify).not.toHaveBeenCalled()
@@ -363,14 +363,16 @@ describe('useNotifier', () => {
   it("ignores another person's tabs", () => {
     holder = false
     renderNotifier({ notifications: true })
-    act(() => peer.postMessage({ type: 'total', userId: 'u2', total: 9 }))
+    act(() => peer.postMessage({ type: 'total', userId: 'u2', total: 9, inbox: {} }))
     expect(document.title).toBe('Eigenpost')
   })
 
-  it("with notifications off takes no lock and shows the open account's Inbox unread", () => {
+  it("with notifications off still counts, but the title shows the open account's Inbox unread", () => {
     renderNotifier({})
-    expect(lockRequests).toBe(0)
-    expect(mocks.streams).toHaveLength(0)
+    expect(lockRequests).toBe(1)
+    expect(mocks.streams).toHaveLength(1)
+    act(() => stream().onCounts([{ accountId: 'a2', folder: 'INBOX', unseen: 5 }]))
+    expect(document.title).toBe('Eigenpost')
     act(() => setInboxUnread(2))
     expect(document.title).toBe('(2) Eigenpost')
     act(() => setInboxUnread(0))
