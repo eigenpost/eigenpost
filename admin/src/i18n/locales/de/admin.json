@@ -1422,6 +1422,7 @@
   "admin.brand.tooFaint": "Zu blass",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Alle Einträge, die diese Domain bei ihrem DNS-Anbieter braucht.",
+  "admin.dns.daneNeedsDnssec": "DANE braucht zuerst DNSSEC: Aktivieren Sie DNSSEC für diese Domain bei ihrem DNS-Anbieter.",
   "admin.humanCheck.title": "Bot-Prüfung",
   "admin.humanCheck.description": "Cloudflare Turnstile bei der Anmeldung und beim Zurücksetzen des Passworts.",
   "admin.humanCheck.siteKey": "Websiteschlüssel",

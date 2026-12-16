@@ -1454,6 +1454,7 @@
   "admin.brand.tooFaint": "Demasiado tenue",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Todos los registros que este dominio necesita en su proveedor de DNS.",
+  "admin.dns.daneNeedsDnssec": "DANE necesita DNSSEC primero: activa DNSSEC para este dominio en su proveedor de DNS.",
   "admin.humanCheck.title": "Verificación humana",
   "admin.humanCheck.description": "Cloudflare Turnstile al iniciar sesión y al restablecer la contraseña.",
   "admin.humanCheck.siteKey": "Clave del sitio",

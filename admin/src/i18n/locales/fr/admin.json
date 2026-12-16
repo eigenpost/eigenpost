@@ -1454,6 +1454,7 @@
   "admin.brand.tooFaint": "Trop pâle",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Tous les enregistrements dont ce domaine a besoin chez son hébergeur DNS.",
+  "admin.dns.daneNeedsDnssec": "DANE nécessite d’abord DNSSEC : activez DNSSEC pour ce domaine chez son hébergeur DNS.",
   "admin.humanCheck.title": "Vérification humaine",
   "admin.humanCheck.description": "Cloudflare Turnstile à la connexion et à la réinitialisation du mot de passe.",
   "admin.humanCheck.siteKey": "Clé de site",

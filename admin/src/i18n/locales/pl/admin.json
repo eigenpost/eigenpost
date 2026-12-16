@@ -1486,6 +1486,7 @@
   "admin.brand.tooFaint": "Zbyt blady",
   "admin.dns.page": "DNS",
   "admin.dns.domainLead": "Wszystkie rekordy, których ta domena potrzebuje u swojego dostawcy DNS.",
+  "admin.dns.daneNeedsDnssec": "DANE wymaga najpierw DNSSEC: włącz DNSSEC dla tej domeny u jej dostawcy DNS.",
   "admin.humanCheck.title": "Weryfikacja człowieka",
   "admin.humanCheck.description": "Cloudflare Turnstile przy logowaniu i resetowaniu hasła.",
   "admin.humanCheck.siteKey": "Klucz witryny",
