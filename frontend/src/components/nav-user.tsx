@@ -122,7 +122,9 @@ export function NavUser() {
   const activeName = accountName(activeEmail)
   const triggerLabel = unreadElsewhere ? t('shell.navUser.unreadElsewhere', { name: activeName }) : activeName
   const avatar = (
-    <Avatar>
+    // The menu button truncates its last span, which the avatar is in the collapsed rail; the round
+    // clip would cut the unread dot on its corner down to a sliver.
+    <Avatar className="overflow-visible!">
       <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
       {/* On the avatar's top-right corner, cut out from it by a ring in the rail's colour. */}
       {unreadElsewhere && (
