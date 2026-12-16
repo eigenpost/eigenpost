@@ -29,6 +29,7 @@ const KIND_LABEL: Record<string, TranslationKey> = {
   invitation: 'admin.brand.mail.kind.invitation',
   invitationAccepted: 'admin.brand.mail.kind.invitationAccepted',
   newSignIn: 'admin.brand.mail.kind.newSignIn',
+  newVersion: 'admin.brand.mail.kind.newVersion',
   passwordChanged: 'admin.brand.mail.kind.passwordChanged',
   recoveryAddressChanged: 'admin.brand.mail.kind.recoveryAddressChanged',
   recoveryCodesCreated: 'admin.brand.mail.kind.recoveryCodesCreated',

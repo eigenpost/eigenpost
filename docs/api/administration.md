@@ -342,8 +342,9 @@ golden tests and parses the file back.
 
 An attention item: `{kind, target, count}`, `kind` one of `domain_not_ready` (target the domain),
 `domain_unchecked`, `queue_failing` (count of messages with a last error), `blocklisted` (target the list),
-`sign_in_failures` (count of failed sign-ins in the last hour, when at least 20). `target` and `count`
-are `null` when not applicable. Overview never waits on DNS: domain items come from the last results.
+`sign_in_failures` (count of failed sign-ins in the last hour, when at least 20), `new_version` (target
+the newer Eigenpost version, `url` its release page; only while the `versionCheck` setting is on; neutral, not a
+problem). `target` and `count` are `null` when not applicable; `url` is only on `new_version`. Overview never waits on DNS: domain items come from the last results.
 
 `webmailUrl` is the operator file's top-level `webmail` address, or `null` when unset.
 

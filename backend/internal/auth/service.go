@@ -344,6 +344,11 @@ type Service interface {
 	// error is returned as it is. ErrNotAdministrator unless adminID is one.
 	TestSystemMail(ctx context.Context, adminID string, mailer SystemMailer) error
 
+	// MailNewVersion tells every administrator that Eigenpost version is out,
+	// with link to its release page, each in their language. Without system
+	// mail nobody is mailed and the answer is nil; an error means nobody got it.
+	MailNewVersion(ctx context.Context, version, link string) error
+
 	// ListUsers returns everyone with an Eigenpost sign-in, administrators
 	// first, then by address; ErrNotAdministrator unless adminUserID is one.
 	ListUsers(ctx context.Context, adminUserID string) ([]UserSummary, error)

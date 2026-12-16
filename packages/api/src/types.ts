@@ -1475,7 +1475,7 @@ export interface DkimKey {
   removeAt: string | null
 }
 
-export type AttentionKind = 'domain_not_ready' | 'domain_unchecked' | 'queue_failing' | 'blocklisted' | 'sign_in_failures'
+export type AttentionKind = 'domain_not_ready' | 'domain_unchecked' | 'queue_failing' | 'blocklisted' | 'sign_in_failures' | 'new_version'
 
 /**
  * Something on the server needing a look. `target` and `count` are `null` when not applicable;
@@ -1485,6 +1485,8 @@ export interface AttentionItem {
   kind: AttentionKind
   target: string | null
   count: number | null
+  /** The release page, only for `new_version` (whose `target` is the version). */
+  url?: string
 }
 
 /** `GET /api/v1/admin/overview`. */
@@ -1747,6 +1749,11 @@ export interface AssistantsSetting {
   enabled: boolean
 }
 
+/** Whether the server checks for new Eigenpost versions; on until an administrator turns it off. */
+export interface VersionCheckSetting {
+  enabled: boolean
+}
+
 export type ServerSecurity = 'tls' | 'starttls' | 'none'
 
 /** One server's address, as setup and the settings take it. */
@@ -2000,6 +2007,7 @@ export interface OperatorSettings {
   externalAccounts: Setting<ExternalAccountsSetting>
   access: Setting<AccessSetting>
   humanCheck: Setting<HumanCheckSetting>
+  versionCheck: Setting<VersionCheckSetting>
   /** Answered only with a bundled server. */
   dns?: Setting<DnsSetting>
 }
@@ -2016,6 +2024,7 @@ export interface OperatorSettingUpdates {
   externalAccounts: ExternalAccountsUpdate
   access: AccessSetting
   humanCheck: HumanCheckUpdate
+  versionCheck: VersionCheckSetting
   dns: DnsSettingUpdate
 }
 

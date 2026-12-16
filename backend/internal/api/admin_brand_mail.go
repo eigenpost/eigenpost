@@ -79,6 +79,8 @@ func samplesFor(kind string) map[string]string {
 		values["address"] = "a***@example.net"
 	case "newSignIn", "factorAdded", "factorRemoved", "appPasswordCreated":
 		values["device"], values["ip"] = "Firefox on Linux", "192.0.2.10"
+	case "newVersion":
+		values["version"], values["link"] = "0.18.0", "https://github.com/eigenpost/webmail/releases"
 	}
 	return values
 }

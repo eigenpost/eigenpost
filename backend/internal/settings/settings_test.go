@@ -142,12 +142,13 @@ func mustJSON(t *testing.T, s string) any {
 func TestSettingsFromFileAndDefault(t *testing.T) {
 	f := newFixture(t, file)
 	want := map[string]string{
-		"assistants":  `{"value":{"enabled":true},"source":"default","fileSet":false}`,
-		"mailServers": `{"value":{"default":null,"domains":[{"domain":"example.com","server":{"imap":{"host":"mail.example.com","port":993,"tls":"tls"},"smtp":{"host":"mail.example.com","port":465,"tls":"tls"},"sieve":null}}]},"source":"file","fileSet":true}`,
-		"webmail":     `{"value":{"url":"https://mail.example.com"},"source":"file","fileSet":true}`,
-		"systemMail":  `{"value":{"address":"","name":"","mailbox":"","smtp":{"host":"","port":0,"tls":"tls"},"username":"","passwordSet":false,"invitations":{"address":"","mailbox":"","username":"","passwordSet":false}},"source":"default","fileSet":false}`,
-		"adminHosts":  `{"value":{"hosts":[]},"source":"default","fileSet":false}`,
-		"humanCheck":  `{"value":{"siteKey":"","secretSet":false},"source":"default","fileSet":false}`,
+		"assistants":   `{"value":{"enabled":true},"source":"default","fileSet":false}`,
+		"mailServers":  `{"value":{"default":null,"domains":[{"domain":"example.com","server":{"imap":{"host":"mail.example.com","port":993,"tls":"tls"},"smtp":{"host":"mail.example.com","port":465,"tls":"tls"},"sieve":null}}]},"source":"file","fileSet":true}`,
+		"webmail":      `{"value":{"url":"https://mail.example.com"},"source":"file","fileSet":true}`,
+		"systemMail":   `{"value":{"address":"","name":"","mailbox":"","smtp":{"host":"","port":0,"tls":"tls"},"username":"","passwordSet":false,"invitations":{"address":"","mailbox":"","username":"","passwordSet":false}},"source":"default","fileSet":false}`,
+		"adminHosts":   `{"value":{"hosts":[]},"source":"default","fileSet":false}`,
+		"humanCheck":   `{"value":{"siteKey":"","secretSet":false},"source":"default","fileSet":false}`,
+		"versionCheck": `{"value":{"enabled":true},"source":"default","fileSet":false}`,
 		// No stored rules: everyone may do both.
 		"access": `{"value":{"rules":[` + allServicesOn + `,{"match":"*","signIn":true,"addAccount":true}],"domains":[],"blocklist":[]},"source":"default","fileSet":false}`,
 	}
@@ -175,6 +176,13 @@ func TestSettingsPutEachKey(t *testing.T) {
 	f.put("assistants", `{"enabled":true}`)
 	if !c.AssistantsAllowed("alice@example.org") {
 		t.Error("assistants stay off")
+	}
+	if !f.store.VersionCheck() {
+		t.Error("the version check starts off")
+	}
+	f.put("versionCheck", `{"enabled":false}`)
+	if f.store.VersionCheck() {
+		t.Error("the version check stays on")
 	}
 	e := f.put("mailServers", `{"default":{"imap":{"host":"IMAP.example.net","port":993,"tls":"tls"},"smtp":{"host":"smtp.example.net","port":587,"tls":"starttls"},"sieve":null},
 		"domains":[{"domain":"example.org","server":{"imap":{"host":"imap.example.org","port":993,"tls":"tls"},"smtp":{"host":"smtp.example.org","port":465,"tls":"tls"},"sieve":{"host":"imap.example.org","port":4190,"tls":"starttls"}}}]}`)
