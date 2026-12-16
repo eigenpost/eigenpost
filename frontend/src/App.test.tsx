@@ -91,7 +91,7 @@ describe('App connection banner', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^You're offline$/)
   })
 
-  it('keeps "Server not responding" for Eigenpost after leaving the mailbox', async () => {
+  it('keeps the Eigenpost words after leaving the mailbox', async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Mark Eigenpost down' }))
     // Signed out: `/login` while signed in goes back to the mail screen.
@@ -100,13 +100,13 @@ describe('App connection banner', () => {
 
     expect(await screen.findByLabelText(/password/i)).toBeInTheDocument()
     expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Eigenpost isn't answering · Trying again$/)
   })
 
   const API = 'http://localhost:8080/api/v1/accounts'
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-  const unavailable = () => json(502, { error: 'imap_unavailable', message: 'down' })
+  const unavailable = () => json(502, { error: 'imap_unavailable', message: 'down', host: 'imap.gmail.com' })
   /** Runs one request through the real `authorizedFetch` with `response` as the answer, sent once. */
   async function request(url: string, response: Response) {
     vi.mocked(fetch).mockResolvedValueOnce(response)
@@ -142,12 +142,12 @@ describe('App connection banner', () => {
     expect(setFolderCounts).toHaveBeenCalledWith('INBOX', { exists: 9, unseen: 2 })
   })
 
-  it('a server event false shows "Server not responding" and true clears it', async () => {
+  it('a server event false shows the mail server down and true clears it', async () => {
     render(<App />)
     await screen.findByRole('list', { name: 'List INBOX' })
 
     act(() => liveHandlers()?.onServer?.(false))
-    expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Mail server isn't answering · Trying again$/)
 
     act(() => liveHandlers()?.onServer?.(true))
     expect(screen.getByRole('status')).toHaveTextContent(/^Back online$/)
@@ -161,12 +161,12 @@ describe('App connection banner', () => {
       vi.unstubAllGlobals()
     })
 
-    it('a 502 imap_unavailable for the shown account sets the banner and a later 200 clears it', async () => {
+    it('a 502 imap_unavailable for the shown account sets the banner with its host and a later 200 clears it', async () => {
       render(<App />)
       await screen.findByRole('list', { name: 'List INBOX' })
 
       await request(`${API}/acct-1/folders`, unavailable())
-      expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+      expect(screen.getByRole('status')).toHaveTextContent(/^imap\.gmail\.com isn't answering · Trying again$/)
 
       await request(`${API}/acct-1/folders/INBOX/messages?limit=50`, json(200, { messages: [] }))
       expect(screen.getByRole('status')).toHaveTextContent(/^Back online$/)
@@ -188,7 +188,7 @@ describe('App connection banner', () => {
 
       await request(`${API}/acct-2/folders`, json(200, { folders: [] }))
 
-      expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+      expect(screen.getByRole('status')).toHaveTextContent(/^imap\.gmail\.com isn't answering · Trying again$/)
     })
 
     it('reauth_required and a sieve 502 do nothing', async () => {
@@ -237,7 +237,7 @@ describe('App connection banner', () => {
       vi.mocked(useFolders).mockReturnValue(failed)
       render(<App />)
       fireEvent.click(await screen.findByRole('button', { name: 'Mark mail down' }))
-      expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+      expect(screen.getByRole('status')).toHaveTextContent(/^Mail server isn't answering · Trying again$/)
 
       // The folders' own retry succeeds; its ok clears the banner in the same render.
       vi.mocked(useFolders).mockReturnValue({
@@ -257,14 +257,14 @@ describe('App connection banner', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Mark mail down' }))
     expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Mail server isn't answering · Trying again$/)
 
     // Signed out: `/login` while signed in goes back to the mail screen.
     vi.mocked(useSession).mockReturnValue({ ...makeSession(), session: { status: 'unauthenticated' } })
     fireEvent.click(screen.getByRole('link', { name: 'Go to login' }))
 
     expect(await screen.findByLabelText(/password/i)).toBeInTheDocument()
-    expect(screen.queryByText('Server not responding')).not.toBeInTheDocument()
+    expect(screen.queryByText("Mail server isn't answering · Trying again")).not.toBeInTheDocument()
   })
 })
 
@@ -554,13 +554,13 @@ describe('App account switch', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Mark mail down' }))
     expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Mail server isn't answering · Trying again$/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to acct-2' }))
 
     expect(await screen.findByRole('list', { name: 'List INBOX' })).toBeInTheDocument()
     expect(fakes.listAccountIds.at(-1)).toBe('acct-2')
-    expect(screen.queryByText('Server not responding')).not.toBeInTheDocument()
+    expect(screen.queryByText("Mail server isn't answering · Trying again")).not.toBeInTheDocument()
   })
 
   it("after switching to B, a 502 for A does nothing and one for B shows the banner", async () => {
@@ -583,7 +583,7 @@ describe('App account switch', () => {
       expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
       await send('acct-2')
-      expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+      expect(screen.getByRole('status')).toHaveTextContent(/^Mail server isn't answering · Trying again$/)
     } finally {
       vi.unstubAllGlobals()
     }

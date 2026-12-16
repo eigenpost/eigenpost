@@ -416,6 +416,8 @@ export interface ApiErrorBody {
   service?: string
   /** On `event_changed`: the server's newer copy. */
   event?: CalendarEvent
+  /** On `imap_unavailable` for one account: the IMAP host it uses. */
+  host?: string
 }
 
 /** Mirrors the send request shape (docs/api/compose-and-drafts.md#send). */

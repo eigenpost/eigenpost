@@ -8,23 +8,28 @@
  * - `mailDown`: belongs to the shown account. Only the account-keyed
  *   `MailConnectionProvider` sets it (`useMailConnection().setMailDown`); it
  *   resets to false when that provider unmounts (account switch, leaving the mailbox),
- *   and a setter from an unmounted mailbox is ignored.
+ *   and a setter from an unmounted mailbox is ignored. `mailHost` is the IMAP host a 502
+ *   named while it is down, kept until it is up again.
  */
 import { createContext, useContext } from 'react'
 import { useT } from '@/i18n'
 
-export type BannerText = "You're offline" | 'Server not responding'
+export type BannerText = "You're offline" | 'Eigenpost down' | 'Mail server down'
 
 export interface ConnectionInputs {
   offline: boolean
   eigenpostDown: boolean
   mailDown: boolean
+  /** While `mailDown`, the shown account's IMAP host when a response named it. */
+  mailHost?: string
 }
 
-/** Offline wins; else either kind of down; else no banner. */
+/** Offline wins; else Eigenpost, since the mail server can't be told about without it; else
+ * the mail server; else no banner. */
 export function bannerText({ offline, eigenpostDown, mailDown }: ConnectionInputs): BannerText | null {
   if (offline) return "You're offline"
-  if (eigenpostDown || mailDown) return 'Server not responding'
+  if (eigenpostDown) return 'Eigenpost down'
+  if (mailDown) return 'Mail server down'
   return null
 }
 
@@ -32,13 +37,13 @@ export interface AppConnectionValue extends ConnectionInputs {
   /** Stable across renders. */
   setEigenpostDown: (down: boolean) => void
   /** Stable across renders. Use `useMailConnection` instead, which scopes it. */
-  setMailDown: (down: boolean) => void
+  setMailDown: (down: boolean, host?: string) => void
 }
 
 export interface MailConnectionValue {
   mailDown: boolean
-  /** Stable across renders. */
-  setMailDown: (down: boolean) => void
+  /** Stable across renders. Down without a host keeps the one already named. */
+  setMailDown: (down: boolean, host?: string) => void
 }
 
 export const AppConnectionContext = createContext<AppConnectionValue | null>(null)
@@ -59,8 +64,8 @@ export function useAppConnection(): AppConnectionValue {
 
 /** All three inputs and the derived banner. `mailDown` is false with no mailbox mounted. */
 export function useConnection(): ConnectionValue {
-  const { offline, eigenpostDown, mailDown, setEigenpostDown } = useAppConnection()
-  return { offline, eigenpostDown, mailDown, banner: bannerText({ offline, eigenpostDown, mailDown }), setEigenpostDown }
+  const { offline, eigenpostDown, mailDown, mailHost, setEigenpostDown } = useAppConnection()
+  return { offline, eigenpostDown, mailDown, mailHost, banner: bannerText({ offline, eigenpostDown, mailDown }), setEigenpostDown }
 }
 
 /** The shown account's mail-server state. Only inside `MailConnectionProvider`. */

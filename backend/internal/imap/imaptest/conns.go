@@ -2,6 +2,8 @@ package imaptest
 
 import (
 	"bufio"
+	"errors"
+	"io"
 	"net"
 	"strings"
 	"time"
@@ -165,8 +167,17 @@ func (s *Server) handleIdle(cs *connState, r *bufio.Reader, w *bufio.Writer, tag
 
 	s.mu.Lock()
 	cs.idling = false
+	hang := s.hangCmds["DONE"]
 	s.mu.Unlock()
 	if err != nil || !s.waitResumed() {
+		return false
+	}
+	if hang {
+		// HangCommand("DONE"): never answer; wait for the peer (or Close)
+		// to end the connection.
+		if _, err := io.Copy(io.Discard, r); err != nil && !errors.Is(err, net.ErrClosed) {
+			s.t.Logf("imaptest: read after an unanswered DONE: %v", err)
+		}
 		return false
 	}
 	if !strings.EqualFold(strings.TrimSpace(line), "DONE") {

@@ -202,10 +202,7 @@ func writeDraftError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &uidUnknown):
 		// The draft WAS saved; only its UID is unknown. 502 so the client
 		// re-lists Drafts instead of trusting a guessed identifier.
-		writeJSON(w, http.StatusBadGateway, map[string]any{
-			"error":   "imap_unavailable",
-			"message": err.Error(),
-		})
+		writeJSON(w, http.StatusBadGateway, mailErrorBody(r, "imap_unavailable", err.Error()))
 	default:
 		writeImapError(w, r, err)
 	}

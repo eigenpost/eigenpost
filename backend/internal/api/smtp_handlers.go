@@ -303,10 +303,7 @@ func writeSmtpError(w http.ResponseWriter, r *http.Request, err error) {
 			"message": err.Error(),
 		})
 	case isUnavailable(err):
-		writeJSON(w, http.StatusBadGateway, map[string]any{
-			"error":   "imap_unavailable",
-			"message": err.Error(),
-		})
+		writeJSON(w, http.StatusBadGateway, mailErrorBody(r, "imap_unavailable", err.Error()))
 	default:
 		writeInternalError(w, r, err)
 	}

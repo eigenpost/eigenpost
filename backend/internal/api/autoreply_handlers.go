@@ -335,7 +335,7 @@ func writeAutoReplyError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "script_rejected", "message": "The mail server rejected the auto-reply"})
 	case isUnavailable(err):
 		slog.Default().WarnContext(r.Context(), "api: auto-reply: sieve server unavailable", "accountID", r.PathValue("accountID"), "error", err)
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "imap_unavailable", "message": mailServerUnavailableMessage})
+		writeJSON(w, http.StatusBadGateway, mailErrorBody(r, "imap_unavailable", mailServerUnavailableMessage))
 	default:
 		writeInternalError(w, r, err)
 	}

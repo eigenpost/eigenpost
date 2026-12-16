@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"syscall"
@@ -113,6 +114,9 @@ func NewSafeDialer(dns HostResolver) *SafeDialer {
 
 // DialContext connects to address ("host:port") over TCP. It fails with
 // ErrBlockedAddress when every address the host resolves to is refused.
+// The allowed addresses race as RFC 8305 has them: families alternate, one
+// more attempt starts every attemptDelay or as soon as one fails, the first
+// connection wins and the dialer's Timeout bounds the whole race.
 func (d *SafeDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	switch network {
 	case "tcp", "tcp4", "tcp6":
@@ -128,21 +132,106 @@ func (d *SafeDialer) DialContext(ctx context.Context, network, address string) (
 		return nil, err
 	}
 	var errs []error
+	var allowed []netip.Addr
 	for _, a := range addrs {
 		if err := CheckAddr(a); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		conn, err := d.connect(ctx, network, net.JoinHostPort(a.String(), port))
+		allowed = append(allowed, a)
+	}
+	if len(allowed) > 0 {
+		conn, err := d.race(ctx, network, port, interleave(allowed))
 		if err == nil {
 			return conn, nil
 		}
 		errs = append(errs, err)
-		if ctx.Err() != nil {
-			break
-		}
 	}
 	return nil, fmt.Errorf("discovery: dial %s: %w", host, errors.Join(errs...))
+}
+
+// attemptDelay is RFC 8305's Connection Attempt Delay: how long one attempt
+// runs alone before the next one starts.
+const attemptDelay = 250 * time.Millisecond
+
+// race dials addrs in order, starting the next one after attemptDelay or as
+// soon as one fails, and returns the first connection made; the others are
+// stopped and closed before it returns.
+func (d *SafeDialer) race(ctx context.Context, network, port string, addrs []netip.Addr) (net.Conn, error) {
+	if d.dialer.Timeout > 0 {
+		var cancelTimeout context.CancelFunc
+		ctx, cancelTimeout = context.WithTimeout(ctx, d.dialer.Timeout)
+		defer cancelTimeout()
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	type result struct {
+		conn net.Conn
+		err  error
+	}
+	results := make(chan result)
+	next, running := 0, 0
+	start := func() {
+		target := net.JoinHostPort(addrs[next].String(), port)
+		next++
+		running++
+		go func() {
+			conn, err := d.connect(ctx, network, target)
+			results <- result{conn, err}
+		}()
+	}
+	start()
+	timer := time.NewTimer(attemptDelay)
+	defer timer.Stop()
+	var errs []error
+	for running > 0 {
+		select {
+		case r := <-results:
+			running--
+			if r.err == nil {
+				cancel()
+				for ; running > 0; running-- {
+					if lost := <-results; lost.conn != nil {
+						if err := lost.conn.Close(); err != nil {
+							slog.Default().Debug("discovery: close a surplus connection", "error", err)
+						}
+					}
+				}
+				return r.conn, nil
+			}
+			errs = append(errs, r.err)
+		case <-timer.C:
+		}
+		if next < len(addrs) && ctx.Err() == nil {
+			start()
+			timer.Reset(attemptDelay)
+		}
+	}
+	return nil, errors.Join(errs...)
+}
+
+// interleave orders addrs the way RFC 8305 section 4 does: alternating
+// address families, starting with the family of the first.
+func interleave(addrs []netip.Addr) []netip.Addr {
+	var first, other []netip.Addr
+	for _, a := range addrs {
+		if a.Unmap().Is4() == addrs[0].Unmap().Is4() {
+			first = append(first, a)
+		} else {
+			other = append(other, a)
+		}
+	}
+	out := make([]netip.Addr, 0, len(addrs))
+	for i := range max(len(first), len(other)) {
+		if i < len(first) {
+			out = append(out, first[i])
+		}
+		if i < len(other) {
+			out = append(out, other[i])
+		}
+	}
+	return out
 }
 
 func (d *SafeDialer) lookup(ctx context.Context, host string) ([]netip.Addr, error) {

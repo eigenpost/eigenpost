@@ -184,6 +184,13 @@ func (w *watch) setPhase(phase watchPhase, stopAttempt context.CancelFunc) {
 	}
 }
 
+// ranFor returns how long the current session has been connected.
+func (w *watch) ranFor() time.Duration {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.h.now().Sub(w.connectedAt)
+}
+
 // endAttempt records that the current attempt is over and reports whether
 // restartNow ended it.
 func (w *watch) endAttempt() bool {
@@ -278,6 +285,11 @@ func (w *watch) run(ctx context.Context) {
 			w.end(err)
 			w.markReady()
 			return
+		}
+		if errors.Is(err, imap.ErrStaleSession) && w.ranFor() >= backoff {
+			// The provider dropped a quiet session (the pool logged it):
+			// reconnect now; a server really down fails that connect.
+			continue
 		}
 		// While the account is unreachable the pool has logged why, once;
 		// a retry per backoff would only repeat it.

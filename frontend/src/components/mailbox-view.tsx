@@ -151,7 +151,7 @@ function MailboxView({
     setConnectionReporter((report) => {
       if (report.accountId !== accountId) return
       if (report.kind === 'refused') setListRefused(true)
-      else setMailDown(report.kind === 'unavailable')
+      else setMailDown(report.kind === 'unavailable', report.host)
     })
     return () => setConnectionReporter(null)
   }, [accountId, setMailDown])

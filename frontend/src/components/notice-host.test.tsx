@@ -216,7 +216,7 @@ describe('notify()', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'down' }))
     show({ tone: 'danger', text: "Couldn't move message" })
-    const banner = screen.getByText('Server not responding')
+    const banner = screen.getByText("Eigenpost isn't answering · Trying again")
     const notice = screen.getByRole('alert')
     expect(banner).toBeVisible()
     expect(notice).toBeVisible()
