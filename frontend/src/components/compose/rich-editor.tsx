@@ -38,6 +38,7 @@ import { Toggle } from '@eigenpost/ui/components/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@eigenpost/ui/components/tooltip'
 import { isAllowedLink } from '@/lib/compose-link'
 import { SIGNATURE_CLASS } from '@/lib/html-to-text'
+import { fitsInMessage, pastedFiles } from './compose-helpers'
 import { useT } from '@/i18n'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { LinkDialog } from './link-dialog'
@@ -102,6 +103,13 @@ const PICTURE_MAX_WIDTH = 320
 
 /** A picture over this many bytes is refused. */
 const PICTURE_MAX_BYTES = 200 * 1024
+
+/** The widest a pasted picture starts: about a mail's reading width, so a full-screen
+ * screenshot doesn't arrive wider than the reader's window in apps that ignore `max-width`. */
+const PASTED_MAX_WIDTH = 640
+
+/** The picture types the schema keeps (`PICTURE_SRC`). */
+const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif']
 
 /** An embedded picture (signature logos). `cid` is the Content-ID a reopened
  * draft sent it under, kept so the next save reuses that part. */
@@ -177,6 +185,8 @@ export interface RichEditorProps {
   minHeight?: 'compose' | 'small'
   /** Offers a Picture button (the signature editor); errors go to `onPictureError`. */
   pictures?: { onError: (message: string) => void }
+  /** Takes pasted files: a PNG, JPEG or GIF goes in where it's pasted, the rest come here. */
+  onPasteFiles?: (files: File[]) => void
 }
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -192,6 +202,7 @@ export default function RichEditor({
   onBlur,
   minHeight = 'compose',
   pictures,
+  onPasteFiles,
 }: RichEditorProps) {
   const t = useT()
   const [linkOpen, setLinkOpen] = useState(false)
@@ -238,6 +249,12 @@ export default function RichEditor({
         }
         return false
       },
+      handlePaste: (_view, event) => {
+        const files = onPasteFiles && event.clipboardData ? pastedFiles(event.clipboardData) : []
+        if (files.length === 0) return false
+        pasteFiles(files)
+        return true
+      },
     },
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
     onBlur: () => onBlur?.(),
@@ -253,9 +270,24 @@ export default function RichEditor({
 
   const linkHref = editor?.getAttributes('link').href ?? ''
 
-  async function insertPicture(file: File) {
-    if (!editor || !pictures) return
-    if (!['image/png', 'image/jpeg', 'image/gif'].includes(file.type)) {
+  /** Puts `file` in at the cursor, at most `maxWidth` wide; false when it doesn't decode. */
+  async function insertPicture(file: File, maxWidth: number): Promise<boolean> {
+    if (!editor) return false
+    const src = await readDataUrl(file)
+    const width = await naturalWidth(src)
+    if (width === null) return false
+    editor
+      .chain()
+      .focus()
+      .insertContent({ type: 'image', attrs: { src, width: Math.min(width, maxWidth) } })
+      .run()
+    return true
+  }
+
+  /** The signature editor's Picture button. */
+  async function pickPicture(file: File) {
+    if (!pictures) return
+    if (!PICTURE_TYPES.includes(file.type)) {
       pictures.onError(t('compose.picture.wrongType'))
       return
     }
@@ -263,17 +295,25 @@ export default function RichEditor({
       pictures.onError(t('compose.picture.tooLarge'))
       return
     }
-    const src = await readDataUrl(file)
-    const width = await naturalWidth(src)
-    if (width === null) {
-      pictures.onError(t('compose.picture.wrongType'))
-      return
+    if (!(await insertPicture(file, PICTURE_MAX_WIDTH))) pictures.onError(t('compose.picture.wrongType'))
+  }
+
+  /** Pasted files: pictures that can be sent go in where they were pasted, everything else
+   * (and a picture that doesn't decode) is attached. */
+  function pasteFiles(files: File[]) {
+    const inline = files.filter((file) => PICTURE_TYPES.includes(file.type) && fitsInMessage(file.size))
+    const attached = files.filter((file) => !inline.includes(file))
+    if (attached.length > 0) onPasteFiles?.(attached)
+    for (const file of inline) {
+      insertPicture(file, PASTED_MAX_WIDTH)
+        .then((inserted) => {
+          if (!inserted) onPasteFiles?.([file])
+        })
+        .catch((err: unknown) => {
+          console.warn('pasted picture not inserted', err)
+          onPasteFiles?.([file])
+        })
     }
-    editor
-      .chain()
-      .focus()
-      .insertContent({ type: 'image', attrs: { src, width: Math.min(width, PICTURE_MAX_WIDTH) } })
-      .run()
   }
   const hasSelection = editor ? !editor.state.selection.empty : false
 
@@ -301,7 +341,7 @@ export default function RichEditor({
             const file = event.target.files?.[0]
             event.target.value = ''
             if (file) {
-              insertPicture(file).catch((err: unknown) => {
+              pickPicture(file).catch((err: unknown) => {
                 console.warn('picture not inserted', err)
                 pictures.onError(t('compose.picture.wrongType'))
               })

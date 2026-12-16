@@ -30,7 +30,7 @@ import { loadFailureCode } from '@/lib/load-failure'
 import { getLanguage, t as translate, useT } from '@/i18n'
 import { formatMessages } from '@/lib/format-count'
 import { formatCount } from '@eigenpost/i18n/format-number'
-import type { MessageSummary, ScheduledItem, SearchScope, SpecialFolders } from '@eigenpost/api/types'
+import type { MessagePart, MessageSummary, ScheduledItem, SearchScope, SpecialFolders } from '@eigenpost/api/types'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -160,6 +160,8 @@ export interface MessageListBodyProps {
   onToggleFlag: (message: MessageSummary, messageFolder: string, isSearchRow: boolean) => Promise<void>
   /** Mutes or unmutes a conversation row. */
   onToggleMute: (message: MessageSummary, rowFolder: string) => void
+  /** An attachment named on a row was clicked. */
+  onOpenAttachment?: (message: MessageSummary, rowFolder: string, isSearchRow: boolean, part: MessagePart) => void
   /** Why Mute can't be used in the folder shown (it holds no keywords); `undefined` when it can. */
   muteUnavailableReason?: string
   onMove: (
@@ -216,6 +218,7 @@ export function MessageListBody({
   onToggleRead,
   onToggleFlag,
   onToggleMute,
+  onOpenAttachment,
   muteUnavailableReason,
   spamKind,
   onRowDragStart,
@@ -684,6 +687,7 @@ export function MessageListBody({
         onDragEnd={onRowDragEnd}
         schedule={scheduleOf?.(rowFolder, message.uid)}
         showsRecipients={listsRecipients(rowFolder)}
+        onOpenAttachment={onOpenAttachment && ((part) => onOpenAttachment(message, rowFolder, isSearchRow, part))}
         onSelectMessage={(selected, selectedFolder) => {
           // Opened from the list: the row is already where the user is looking.
           revealedKey.current = key

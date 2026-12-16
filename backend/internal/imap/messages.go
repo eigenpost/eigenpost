@@ -673,6 +673,7 @@ func IsConnectionFailure(err error) bool {
 // go-imap types leak through the Engine boundary. Snippet is left empty:
 // the caller fills it from fetchSnippets.
 func mapFetchMessageBuffer(b *imapclient.FetchMessageBuffer) MessageSummary {
+	attachments := listedAttachments(b.BodyStructure)
 	var env Envelope
 	if b.Envelope != nil {
 		env = Envelope{
@@ -696,7 +697,8 @@ func mapFetchMessageBuffer(b *imapclient.FetchMessageBuffer) MessageSummary {
 		Envelope:       env,
 		Flags:          flags,
 		Size:           uint32(b.RFC822Size),
-		HasAttachments: hasAttachment(b.BodyStructure),
+		HasAttachments: len(attachments) > 0,
+		Attachments:    attachments,
 	}
 }
 

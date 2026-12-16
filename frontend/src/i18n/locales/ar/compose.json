@@ -31,6 +31,8 @@
   "compose.draft.notSaved": "لم يتم الحفظ",
   "compose.attachments": "المرفقات",
   "compose.attachFiles": "إرفاق ملفات",
+  "compose.dropToAttach": "أفلِت للإرفاق",
+  "compose.fileTooLarge": "\"{{name}}\" أكبر من أن يُرسَل",
   "compose.removeAttachment": "إزالة {{name}}",
   "compose.status.sent": "تم الإرسال",
   "compose.status.sentAndArchived": "تم الإرسال والأرشفة",

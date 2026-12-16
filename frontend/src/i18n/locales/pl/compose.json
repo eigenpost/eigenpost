@@ -31,6 +31,8 @@
   "compose.draft.notSaved": "Nie zapisano",
   "compose.attachments": "Załączniki",
   "compose.attachFiles": "Dołącz pliki",
+  "compose.dropToAttach": "Upuść, aby załączyć",
+  "compose.fileTooLarge": "„{{name}}” jest za duży, by go wysłać",
   "compose.removeAttachment": "Usuń {{name}}",
   "compose.status.sent": "Wysłano",
   "compose.status.sentAndArchived": "Wysłano i zarchiwizowano",

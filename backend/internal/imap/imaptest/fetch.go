@@ -61,6 +61,7 @@ func (s *Server) handleFetch(cs *connState, w *bufio.Writer, tag, verb, rest str
 		internalDate:  strings.Contains(itemsUpper, "INTERNALDATE"),
 		header:        strings.Contains(itemsUpper, "[HEADER]"),
 		sections:      requestedSections(itemsUpper),
+		partHeaders:   requestedPartHeaders(itemsUpper),
 		headerFields:  requestedHeaderFields(items),
 	}
 	// A BODY[...] section without .PEEK sets \Seen (RFC 3501 §6.4.5).
@@ -233,6 +234,19 @@ func (s *Server) writeFetchResponse(
 		s.writeSection(w, m.Body, path)
 	}
 
+	for _, path := range extras.partHeaders {
+		var nums []int
+		for _, field := range strings.Split(path, ".") {
+			n, _ := strconv.Atoi(field)
+			nums = append(nums, n)
+		}
+		header := headerBlock(string(sectionBytes(m.Body, nums))) + "\r\n\r\n"
+		fmt.Fprintf(w, " BODY[%s.HEADER] {%d}\r\n", path, len(header))
+		w.Flush()
+		w.WriteString(header)
+		w.Flush()
+	}
+
 	if extras.header {
 		header := headerBlock(m.Body) + "\r\n\r\n"
 		fmt.Fprintf(w, " BODY[HEADER] {%d}\r\n", len(header))
@@ -255,6 +269,9 @@ type fetchExtras struct {
 	// sections are the part paths of requested BODY[<part>] /
 	// BODY.PEEK[<part>] items, e.g. "1.2".
 	sections []string
+	// partHeaders are the part paths of requested BODY[<part>.HEADER]
+	// items: an embedded message's header.
+	partHeaders []string
 	// headerFields are the field names of a requested
 	// BODY[HEADER.FIELDS (...)] item, nil when there is none.
 	headerFields []string
@@ -268,6 +285,20 @@ var sectionItemRe = regexp.MustCompile(`BODY(?:\.PEEK)?\[(\d+(?:\.\d+)*)\]`)
 func requestedSections(itemsUpper string) []string {
 	var paths []string
 	for _, m := range sectionItemRe.FindAllStringSubmatch(itemsUpper, -1) {
+		paths = append(paths, m[1])
+	}
+	return paths
+}
+
+// partHeaderItemRe matches a BODY[<part>.HEADER] or BODY.PEEK[<part>.HEADER]
+// fetch item.
+var partHeaderItemRe = regexp.MustCompile(`BODY(?:\.PEEK)?\[(\d+(?:\.\d+)*)\.HEADER\]`)
+
+// requestedPartHeaders lists the part paths of the BODY[<part>.HEADER] items
+// in itemsUpper.
+func requestedPartHeaders(itemsUpper string) []string {
+	var paths []string
+	for _, m := range partHeaderItemRe.FindAllStringSubmatch(itemsUpper, -1) {
 		paths = append(paths, m[1])
 	}
 	return paths

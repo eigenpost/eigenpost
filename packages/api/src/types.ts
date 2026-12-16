@@ -76,6 +76,9 @@ export interface MessageSummary {
    * server-side from BODYSTRUCTURE alongside the rest of this summary, never a
    * second request. Drives the row list's attachment indicator. */
   hasAttachments: boolean
+  /** The first few (at most 10) attachment-role parts, as the structure lists them, from the
+   * same BODYSTRUCTURE; absent when none. Fetch one with `fetchMessagePart`. */
+  attachments?: MessagePart[]
   /** Set when the list was requested with `deferPreviews`: `snippet` is empty because
    * it has not been fetched yet (fill it in with `fetchPreviews`), not because the
    * message has no text. Absent otherwise. */

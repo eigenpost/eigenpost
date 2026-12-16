@@ -119,6 +119,8 @@ type fakeEngine struct {
 	// Known senders, for remote images.
 	RecentEnvelopesFunc func(folder string, limit int) ([]imap.EnvelopeAddresses, error)
 	FetchStructureFunc  func(folder string, uid, uidValidity uint32) (imap.MessageStructure, error)
+	// FetchAttachedStructureFunc answers structure?part=.
+	FetchAttachedStructureFunc func(folder string, uid uint32, partPath string) (imap.MessageStructure, error)
 
 	// Marking the original of a reply or forward.
 	PermanentFlagsFunc func(folder string) ([]string, error)
@@ -221,6 +223,17 @@ func (f *fakeEngine) FetchStructure(ctx context.Context, folder string, uid, uid
 	f.gotUID = uid
 	f.gotUIDValidity = uidValidity
 	return f.FetchStructureFunc(folder, uid, uidValidity)
+}
+
+func (f *fakeEngine) FetchAttachedStructure(ctx context.Context, folder string, uid, uidValidity uint32, partPath string) (imap.MessageStructure, error) {
+	f.gotFolder = folder
+	f.gotUID = uid
+	f.gotUIDValidity = uidValidity
+	f.gotPartPath = partPath
+	if f.FetchAttachedStructureFunc != nil {
+		return f.FetchAttachedStructureFunc(folder, uid, partPath)
+	}
+	panic("fakeEngine: FetchAttachedStructureFunc not set")
 }
 
 func (f *fakeEngine) Capabilities(ctx context.Context) (map[string]bool, error) {

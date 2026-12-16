@@ -110,6 +110,30 @@ func TestFetchStructure_OK_NoBodiesNoUIDValidity(t *testing.T) {
 	}
 }
 
+// With ?part= the attached message's structure comes back in the same shape,
+// read-only: no sender verification, no invitation.
+func TestFetchStructure_AttachedPart(t *testing.T) {
+	t.Parallel()
+	engine := &fakeEngine{
+		FetchAttachedStructureFunc: func(folder string, uid uint32, partPath string) (imap.MessageStructure, error) {
+			return imap.MessageStructure{Headers: imap.MessageHeaders{Subject: "Lunch"}, Size: 40, Text: "3.1", Parts: []imap.MessagePart{
+				{Path: "3.1", Type: "text/plain", Size: 11, Role: imap.PartRoleText},
+			}}, nil
+		},
+	}
+	rec := serveStructure(t, NewImapHandlers(fixedImapResolver(engine)), "/api/v1/accounts/acct1/folders/INBOX/messages/5/structure?part=3&uidValidity=9")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
+	}
+	want := mustJSON(t, `{"headers": {"subject": "Lunch"}, "size": 40, "text": "3.1", "parts": [{"path": "3.1", "type": "text/plain", "size": 11, "role": "text"}], "invitation": null}`)
+	if got := structureJSON(t, rec); !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %v, want %v", got, want)
+	}
+	if engine.gotPartPath != "3" || engine.gotUIDValidity != 9 {
+		t.Errorf("engine got part %q uidValidity %d, want 3 and 9", engine.gotPartPath, engine.gotUIDValidity)
+	}
+}
+
 func TestFetchStructure_Errors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

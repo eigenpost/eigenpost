@@ -25,7 +25,8 @@ import { usePreference } from '@/hooks/use-preference'
 import { formatSendTime } from '@eigenpost/i18n/format-date'
 import { formatRowDate } from '@/lib/row-date'
 import { formatAddressName, formatInitials } from '@/lib/format-address'
-import type { EnvelopeAddress, MessageSummary, ScheduledItem } from '@eigenpost/api/types'
+import type { EnvelopeAddress, MessagePart, MessageSummary, ScheduledItem } from '@eigenpost/api/types'
+import { attachmentName } from '@/lib/message-parts'
 import { decodeEncodedWords } from '@/lib/mime'
 import type { SwipeAction } from '@/lib/preferences'
 import { cn } from '@eigenpost/ui/lib/utils'
@@ -107,7 +108,12 @@ export interface MessageRowProps {
   motion?: RowMotion
   /** A sideways swipe of this row started (`true`) or ended. */
   onSwipeActive?: (active: boolean) => void
+  /** One of the attachments named on the row was clicked: open or save it as the message would. */
+  onOpenAttachment?: (part: MessagePart) => void
 }
+
+/** Attachments named on a row; the rest are counted. */
+const ROW_ATTACHMENTS = 3
 
 const HOVER_ACTIONS: RowMenuAction['id'][] = ['read', 'archive', 'delete']
 
@@ -143,6 +149,7 @@ export function MessageRow({
   showsRecipients = false,
   motion = null,
   onSwipeActive,
+  onOpenAttachment,
 }: MessageRowProps) {
   const t = useT()
   const [hovered, setHovered] = useState(false)
@@ -480,7 +487,7 @@ export function MessageRow({
         className={cn(
           // Compact: two lines, no snippet, tighter padding; about 48 px. `relative`: the
           // open button's hit area below stretches over all of it.
-          'relative flex items-start gap-2 px-2 py-2 transition-colors compact:py-1',
+          'relative flex flex-wrap items-start gap-x-2 gap-y-1 px-2 py-2 transition-colors compact:py-1',
           // Keyboard focus: a quiet 1 px outline inside the row, only for
           // :focus-visible and never on the open row, whose own style already marks it
           // (a key pressed after a click would otherwise outline the clicked row).
@@ -682,6 +689,38 @@ export function MessageRow({
             )}
           </span>
         </button>
+        {onOpenAttachment && message.attachments && message.attachments.length > 0 && (
+          // Its own line under the text, above the row's open button so each name takes its click;
+          // the gaps between them still open the message.
+          <div
+            className={cn(
+              'pointer-events-none relative z-10 flex basis-full items-center gap-1.5 compact:hidden',
+              senderPictures ? 'ps-10' : 'ps-8',
+            )}
+          >
+            {message.attachments.slice(0, ROW_ATTACHMENTS).map((part) => {
+              const name = attachmentName(part)
+              return (
+                <button
+                  key={part.path}
+                  type="button"
+                  tabIndex={-1}
+                  title={name}
+                  onClick={() => onOpenAttachment(part)}
+                  className="pointer-events-auto flex min-w-0 max-w-40 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <PaperclipIcon className="size-3 shrink-0" aria-hidden="true" />
+                  <span dir="auto" className="truncate">{name}</span>
+                </button>
+              )
+            })}
+            {message.attachments.length > ROW_ATTACHMENTS && (
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                +{message.attachments.length - ROW_ATTACHMENTS}
+              </span>
+            )}
+          </div>
+        )}
       </div>
       </div>
       </div>

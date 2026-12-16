@@ -31,6 +31,8 @@
   "compose.draft.notSaved": "저장되지 않음",
   "compose.attachments": "첨부파일",
   "compose.attachFiles": "파일 첨부",
+  "compose.dropToAttach": "놓아서 첨부",
+  "compose.fileTooLarge": "\"{{name}}\"은(는) 너무 커서 보낼 수 없습니다",
   "compose.removeAttachment": "{{name}} 제거",
   "compose.status.sent": "보냄",
   "compose.status.sentAndArchived": "보내고 보관했습니다",

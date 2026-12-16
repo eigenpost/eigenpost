@@ -55,6 +55,12 @@ type Engine interface {
 	// ErrNotFound.
 	FetchStructure(ctx context.Context, folder string, uid, uidValidity uint32) (MessageStructure, error)
 
+	// FetchAttachedStructure is FetchStructure for the message attached at
+	// partPath, its part paths in the outer message's numbering so
+	// FetchBodyPart serves them. A path that isn't an attached message is
+	// ErrNotFound.
+	FetchAttachedStructure(ctx context.Context, folder string, uid, uidValidity uint32, partPath string) (MessageStructure, error)
+
 	// RecentEnvelopes returns the ENVELOPE addresses of the newest limit
 	// messages in folder, newest first, for address suggestions.
 	RecentEnvelopes(ctx context.Context, folder string, limit int) ([]EnvelopeAddresses, error)
@@ -716,6 +722,9 @@ type MessageSummary struct {
 	// Envelope/Flags/Snippet — never a second round trip. The structure
 	// route uses the same roles, so the list and the reading pane agree.
 	HasAttachments bool
+	// Attachments are the first few attachment-role parts (attachments.go's
+	// listedAttachments), from the same BODYSTRUCTURE; nil when none.
+	Attachments []MessagePart
 	// PreviewPending is set when the list was fetched with
 	// FetchWindow.DeferPreviews: Snippet is empty because it was not
 	// fetched yet, not because the message has no text.

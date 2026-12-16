@@ -63,6 +63,9 @@ an old date, so a UID-only cursor would skip or repeat messages.
   in [conversations.md](conversations.md#test-vectors-conversations).
 - **`hasAttachments`** says whether any part has the `attachment` role, by the same rules as
   [the structure](#structure).
+- **`attachments`**: the first 10 of those parts, in the structure's part shape (`path`, `type`, `size`,
+  `filename`, `role`…), from the same fetch; omitted when there are none. Conversation rows carry their latest
+  member's; search results carry their own.
 - **Drafts.** A message is a draft when its `flags` hold `\Draft`.
 - A message without a Date header sorts last.
 
@@ -134,6 +137,17 @@ The message's headers and its parts, without the bodies. Never sets `\Seen`. `ui
 **Errors**: `404 not_found`, `409 uid_validity_changed`, `400 bad_request` for a non-numeric `uid` or
 `uidValidity`.
 
+### Attached message
+
+`GET .../messages/{uid}/structure?part={path}&uidValidity=`
+
+The structure of the message attached at `path` (a `message/rfc822` or `message/global` part), in the same shape.
+`headers` are the attached message's, `size` is the part's. Part paths keep the outer message's numbering, so
+[Parts](#parts) serves them as they are: a multipart message attached at `2` has `2.1`, `2.2`, …; a single-part
+one has `2.1`. A message attached inside it is `part=2.3` and so on. `senderVerified` and `madeBy` are omitted
+and `invitation` is `null`: an attached message is shown read-only. `404 not_found` when `path` isn't an
+attached message.
+
 ## Invitations
 
 The `invitation` on a message's structure:
@@ -192,7 +206,21 @@ an event the account organises;
 One part, `path` as in the structure. The content is streamed with its transfer encoding removed.
 `Content-Type` is the part's type, with `charset` for text parts; `Content-Length` is set only when known after
 decoding (otherwise chunked). Always `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`.
-Never sets `\Seen`. An unknown path is `404 not_found`.
+Never sets `\Seen`. An unknown path is `404 not_found`. Paths inside an attached message, as
+[its structure](#attached-message) lists them, are served too.
+
+### All attachments
+
+`GET .../messages/{uid}/attachments?uidValidity=&part=`
+
+Every `attachment`-role part in one zip (`Content-Type: application/zip`,
+`Content-Disposition: attachment; filename*=UTF-8''<subject>.zip`, `attachments.zip` without a subject). With
+`part`, the attachments of the message attached there. Each part is fetched from the mail server and written
+into the zip as it arrives; nothing is held whole or stored. Entry names are the parts' file names, made safe
+(`/ \ : * ? " < > |` and control characters become `_`, spaces and dots trimmed at both ends) or
+`attachment.<ext>` from the type; a name already used gets ` (2)`, ` (3)`, … before its extension (compared
+case-insensitively). `404 not_found` when there is no attachment. A failure after the status line aborts the
+connection, so a client never gets a zip cut short that looks complete.
 
 ### Whole message
 

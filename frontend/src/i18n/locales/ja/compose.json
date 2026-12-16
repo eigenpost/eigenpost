@@ -15,6 +15,8 @@
   "compose.draft.notSaved": "保存されていません",
   "compose.attachments": "添付ファイル",
   "compose.attachFiles": "ファイルを添付",
+  "compose.dropToAttach": "ドロップして添付",
+  "compose.fileTooLarge": "「{{name}}」は大きすぎて送信できません",
   "compose.removeAttachment": "{{name}}を削除",
   "compose.status.sent": "送信しました",
   "compose.status.sentNoCopy": "送信しましたが、送信済みに保存できませんでした",
