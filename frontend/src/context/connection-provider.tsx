@@ -32,7 +32,17 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const session = useContext(SessionContext)?.session
   const offline = browserOffline || (session?.status === 'authenticated' && session.offline === true)
   const [eigenpostDown, setEigenpostDown] = useState(false)
-  const [mailDown, setMailDown] = useState(false)
+  // The host stays while down: the stream's `server` event doesn't name it.
+  const [mail, setMail] = useState<{ down: boolean; host?: string }>({ down: false })
+  const setMailDown = useCallback(
+    (down: boolean, host?: string) =>
+      setMail((previous) => {
+        const next = down ? (host ?? (previous.down ? previous.host : undefined)) : undefined
+        return previous.down === down && previous.host === next ? previous : { down, host: next }
+      }),
+    [],
+  )
+  const { down: mailDown, host: mailHost } = mail
 
   // Requests and the live stream report whether Eigenpost answers.
   useEffect(() => {
@@ -51,8 +61,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   }, [showing])
 
   const value = useMemo<AppConnectionValue>(
-    () => ({ offline, eigenpostDown, mailDown, setEigenpostDown, setMailDown }),
-    [offline, eigenpostDown, mailDown],
+    () => ({ offline, eigenpostDown, mailDown, mailHost, setEigenpostDown, setMailDown }),
+    [offline, eigenpostDown, mailDown, mailHost, setMailDown],
   )
   return <AppConnectionContext value={value}>{children}</AppConnectionContext>
 }
@@ -74,8 +84,8 @@ export function MailConnectionProvider({ children }: { children: ReactNode }) {
   }, [setAppMailDown])
 
   const setMailDown = useCallback(
-    (down: boolean) => {
-      if (mounted.current) setAppMailDown(down)
+    (down: boolean, host?: string) => {
+      if (mounted.current) setAppMailDown(down, host)
     },
     [setAppMailDown],
   )

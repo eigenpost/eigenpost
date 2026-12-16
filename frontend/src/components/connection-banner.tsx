@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { useConnection } from '@/context/connection-context'
+import { useBrand } from '@eigenpost/session/brand'
 import { useClock } from '@/hooks/use-clock'
 import { useT, type Translate } from '@/i18n'
 import { formatCompactTimestamp, type Clock } from '@eigenpost/i18n/format-date'
@@ -30,7 +31,8 @@ function offlineText(t: Translate, clock: Clock | undefined): string {
  */
 export function ConnectionBanner() {
   const t = useT()
-  const { banner } = useConnection()
+  const { banner, mailHost } = useConnection()
+  const product = useBrand()?.name ?? 'Eigenpost'
   const clock = useClock()
   const ref = useRef<HTMLDivElement>(null)
   const [previous, setPrevious] = useState(banner)
@@ -56,7 +58,11 @@ export function ConnectionBanner() {
         ? t('shell.connectionBanner.backOnline')
         : state === "You're offline"
           ? offlineText(t, clock)
-          : t('shell.connectionBanner.serverDown')
+          : state === 'Eigenpost down'
+            ? t('shell.connectionBanner.notAnswering', { name: product })
+            : mailHost === undefined
+              ? t('shell.connectionBanner.mailServerNotAnswering')
+              : t('shell.connectionBanner.notAnswering', { name: mailHost })
 
   useLayoutEffect(() => {
     const element = ref.current

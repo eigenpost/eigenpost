@@ -18,6 +18,12 @@ function Controls() {
       <button type="button" onClick={() => setMailDown(true)}>
         mail down
       </button>
+      <button type="button" onClick={() => setMailDown(true, 'imap.gmail.com')}>
+        gmail down
+      </button>
+      <button type="button" onClick={() => setMailDown(true, 'outlook.office365.com')}>
+        outlook down
+      </button>
       <button type="button" onClick={() => setMailDown(false)}>
         mail up
       </button>
@@ -79,18 +85,23 @@ describe('ConnectionBanner', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^You're offline$/)
   })
 
-  it('shows "Server not responding" while Eigenpost is down', () => {
+  it('names Eigenpost while it is down', () => {
     renderBanner()
     fireEvent.click(screen.getByRole('button', { name: 'eigenpost down' }))
-    expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Eigenpost isn't answering · Trying again$/)
     fireEvent.click(screen.getByRole('button', { name: 'eigenpost up' }))
     expect(screen.getByRole('status')).toHaveTextContent(/^Back online$/)
   })
 
-  it("shows \"Server not responding\" while the account's mail server is down", () => {
+  // The banner for each imap_unavailable body (docs/api/errors.md).
+  it.each([
+    ['gmail down', "imap.gmail.com isn't answering · Trying again"],
+    ['outlook down', "outlook.office365.com isn't answering · Trying again"],
+    ['mail down', "Mail server isn't answering · Trying again"],
+  ])("names the account's mail server while it is down (%s)", (button, text) => {
     renderBanner()
-    fireEvent.click(screen.getByRole('button', { name: 'mail down' }))
-    expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    expect(screen.getByRole('status').textContent).toBe(text)
     fireEvent.click(screen.getByRole('button', { name: 'mail up' }))
     expect(screen.getByRole('status')).toHaveTextContent(/^Back online$/)
   })
@@ -135,7 +146,7 @@ describe('ConnectionBanner', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^You're offline$/)
 
     goOnline()
-    expect(screen.getByRole('status')).toHaveTextContent(/^Server not responding$/)
+    expect(screen.getByRole('status').textContent).toBe("Eigenpost isn't answering · Trying again")
   })
 
   it('shows "Back online" for 3 s after an outage, then hides', () => {

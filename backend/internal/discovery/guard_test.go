@@ -145,3 +145,40 @@ func TestSafeDialerRefusesPrivateAnswers(t *testing.T) {
 		t.Fatalf("udp dial err = %v, want ErrBlockedAddress", err)
 	}
 }
+
+// Addresses race (RFC 8305): when the first address hangs, the next one
+// starts after attemptDelay and its connection wins well inside the budget;
+// the hanging attempt is stopped.
+func TestSafeDialerRacesAddresses(t *testing.T) {
+	dns := newFakeDNS().host("imap.example.com", "2001:db8::1", "192.0.2.10")
+	d := NewSafeDialer(dns)
+	hung := make(chan error, 1)
+	d.connect = func(ctx context.Context, _, address string) (net.Conn, error) {
+		if address == "[2001:db8::1]:993" {
+			<-ctx.Done()
+			hung <- ctx.Err()
+			return nil, ctx.Err()
+		}
+		client, server := net.Pipe()
+		t.Cleanup(func() {
+			if err := server.Close(); err != nil {
+				t.Errorf("close pipe: %v", err)
+			}
+		})
+		return client, nil
+	}
+	start := time.Now()
+	conn, err := d.DialContext(context.Background(), "tcp", "imap.example.com:993")
+	if err != nil {
+		t.Fatalf("DialContext() error = %v", err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Errorf("close: %v", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("connected after %v, want about attemptDelay", took)
+	}
+	if err := <-hung; err == nil {
+		t.Fatal("the hanging attempt was not stopped")
+	}
+}

@@ -3,6 +3,7 @@ package pool
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/eigenpost/webmail/backend/internal/imap"
 )
@@ -125,9 +126,11 @@ func (p *Pool) Watch(ctx context.Context, userID string, cfg imap.SessionConfig)
 // unreachable -- unless the pool itself cut the session off (replaced, its
 // account closing, shutdown), which only looks like a dropped connection.
 // A watcher stopping on its own context is a cancellation and changes
-// nothing; its successes show at its next connect.
+// nothing; its successes show at its next connect. Nor does an IDLE that
+// stopped answering (imap.ErrStaleSession): providers drop quiet sessions,
+// so it is logged and the watcher's reconnect tells.
 func (p *Pool) releaseWatch(sl *accountSlot, s *imap.Session) {
-	failed := s.ConnectionFailed()
+	failed, quiet := s.ConnectionFailed(), s.StaleFor()
 	p.mu.Lock()
 	_, own := sl.watchers[s]
 	if own {
@@ -138,10 +141,14 @@ func (p *Pool) releaseWatch(sl *accountSlot, s *imap.Session) {
 		wakeOneLocked(sl)
 		p.wakeGlobalLocked()
 	}
-	serverDown := failed && own && !sl.closing && !p.closed
+	ours := own && !sl.closing && !p.closed
 	p.mu.Unlock()
-	if serverDown {
+	switch {
+	case failed && ours:
 		p.markUnreachable(sl.accountID)
+	case quiet > 0 && ours:
+		p.cfg.Logger.Info("imap pool: idling watch session stopped answering; reconnecting",
+			"accountID", sl.accountID, "host", sl.cfg.Host, "quiet", quiet.Round(time.Second).String())
 	}
 	p.closeSession(s, sl.accountID, "watch ended")
 }
