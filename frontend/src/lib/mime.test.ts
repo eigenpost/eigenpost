@@ -75,4 +75,14 @@ describe('decodeEncodedWords', () => {
   it('passes plain ASCII text through unchanged', () => {
     expect(decodeEncodedWords('Plain Subject')).toBe('Plain Subject')
   })
+
+  it('joins adjacent encoded-words without the folding space between them', () => {
+    const subject =
+      '=?Windows-1252?Q?drops_for_30=9650_s_every_9_mi?=\r\n =?Windows-1252?Q?nutes_(VPS)?='
+    expect(decodeEncodedWords(subject)).toBe('drops for 30–50 s every 9 minutes (VPS)')
+  })
+
+  it('keeps the space between an encoded-word and plain text', () => {
+    expect(decodeEncodedWords('=?UTF-8?Q?Caf=C3=A9?= Meeting')).toBe('Café Meeting')
+  })
 })
