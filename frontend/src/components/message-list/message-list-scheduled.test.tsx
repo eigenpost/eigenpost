@@ -23,7 +23,7 @@ const TWENTY_FOUR_HOUR: PreferencesValue = {
   setPreference: () => {},
   resetLayout: () => {},
   setFolderOrder: () => {},
-  setNotifyFolders: () => {},
+  setNotifyFolders: () => {}, setSavedSearches: () => {},
 }
 
 function Providers({ children }: { children: ReactNode }) {

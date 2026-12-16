@@ -31,7 +31,7 @@ const PLAIN_COMPOSE: PreferencesValue = {
   setPreference: () => {},
   resetLayout: () => {},
   setFolderOrder: () => {},
-  setNotifyFolders: () => {},
+  setNotifyFolders: () => {}, setSavedSearches: () => {},
 }
 
 function Providers({ children }: { children: ReactNode }) {

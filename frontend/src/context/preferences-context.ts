@@ -4,7 +4,7 @@
  * document after sign-in, changes saved in the background.
  */
 import { createContext, useContext } from 'react'
-import type { CalendarAccountField, KnownPreferences, PreferenceField, Preferences } from '@/lib/preferences'
+import type { CalendarAccountField, KnownPreferences, PreferenceField, Preferences, SavedSearch } from '@/lib/preferences'
 
 export interface PreferencesValue {
   /** Absent field = its default (`preferenceOf`). Unknown fields are carried. */
@@ -21,6 +21,8 @@ export interface PreferencesValue {
   setFolderOrder: (accountId: string, names: string[] | null) => void
   /** Stores the folders `accountId` notifies for; `null` removes the choice (the Inbox again). */
   setNotifyFolders: (accountId: string, names: string[] | null) => void
+  /** Stores `accountId`'s saved searches, in order. */
+  setSavedSearches: (accountId: string, searches: SavedSearch[]) => void
 }
 
 export const PreferencesContext = createContext<PreferencesValue | null>(null)

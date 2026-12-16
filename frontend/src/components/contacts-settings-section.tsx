@@ -3,7 +3,8 @@
  * where that has one, else in Eigenpost; the page says so only when it can't be reached.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { CopyIcon, Trash2Icon, UserPenIcon } from 'lucide-react'
+import { useNavigate } from 'react-router'
+import { CopyIcon, SearchIcon, Trash2Icon, UserPenIcon } from 'lucide-react'
 import { ActionMenu } from '@/components/action-menu'
 import {
   AlertDialog,
@@ -42,6 +43,7 @@ import { lowerText } from '@eigenpost/i18n/locale-text'
 import { t as translate, useT } from '@/i18n'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useOfflineReason } from '@/context/connection-context'
+import { mailPath } from '@/lib/mail-route'
 
 export type Editing = { contact: Contact | null } | null
 
@@ -61,6 +63,9 @@ export function ContactsSettingsSection() {
   const fileRef = useRef<HTMLInputElement>(null)
   const notify = useNotify()
   const copy = useCopyText()
+  const navigate = useNavigate()
+  // Searching asks the server.
+  const offlineReason = useOfflineReason()
   const [deleting, setDeleting] = useState<Contact | null>(null)
 
   async function handleDeleteConfirm() {
@@ -221,7 +226,18 @@ export function ContactsSettingsSection() {
                     [
                       { id: 'edit', label: t('settings.contacts.edit'), icon: <UserPenIcon />, run: () => setEditing({ contact }) },
                       ...(contact.addresses[0]
-                        ? [{ id: 'copy', label: t('settings.shared.copyAddress'), icon: <CopyIcon />, run: () => void copy(contact.addresses[0]) }]
+                        ? [
+                            { id: 'copy', label: t('settings.shared.copyAddress'), icon: <CopyIcon />, run: () => void copy(contact.addresses[0]) },
+                            {
+                              id: 'search',
+                              label: t('shell.personMenu.searchAddress'),
+                              icon: <SearchIcon />,
+                              unavailableReason: offlineReason,
+                              // Every message with the contact, in every folder.
+                              run: () =>
+                                void navigate(mailPath('INBOX', null, { query: '', scope: 'all_folders', filters: { with: contact.addresses[0] } })),
+                            },
+                          ]
                         : []),
                     ],
                     [{ id: 'delete', label: t('settings.shared.deleteEllipsis'), icon: <Trash2Icon />, destructive: true, run: () => setDeleting(contact) }],

@@ -342,9 +342,11 @@ type SearchFilters struct {
 	// so it matches multipart/mixed mail, plus mail carrying the
 	// $HasAttachment keyword where the folder lists it.
 	Attachments bool
-	// From matches the From header; To matches To or Cc.
+	// From matches the From header; To matches To or Cc; With matches
+	// From, To or Cc.
 	From string
 	To   string
+	With string
 	// Since and Until are whole days, both inclusive, by the date the
 	// server received the message; only their year, month and day count.
 	// Zero leaves that end open.
@@ -369,6 +371,7 @@ const (
 	SearchFilterAttachments SearchFilter = "attachments"
 	SearchFilterFrom        SearchFilter = "from"
 	SearchFilterTo          SearchFilter = "to"
+	SearchFilterWith        SearchFilter = "with"
 	SearchFilterSince       SearchFilter = "since"
 	SearchFilterUntil       SearchFilter = "until"
 	SearchFilterLarger      SearchFilter = "larger"

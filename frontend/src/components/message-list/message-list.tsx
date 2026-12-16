@@ -123,6 +123,7 @@ import { rowActions, type PendingDelete, type PendingPermanentDelete } from './r
 import { useListSearch } from './use-list-search'
 import { usePageFeed } from './use-page-feed'
 import { MessageListHeader, SelectionBar, SelectionBottomBar, type SelectionActionsProps } from './toolbar'
+import { SaveSearchButton } from '@/components/saved-searches'
 import {
   LARGE_BULK_ACTION_THRESHOLD,
   PAGE_SIZE,
@@ -1573,6 +1574,15 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           searchFilters={searchFilters}
           setSearchFilters={changeSearchFilters}
           notices={notices}
+          saveSearch={
+            <SaveSearchButton
+              accountId={accountId}
+              folder={folder}
+              query={trimmedSearchQuery}
+              scope={searchScope}
+              filters={searchFilters}
+            />
+          }
         />
       )}
       <MessageListBody

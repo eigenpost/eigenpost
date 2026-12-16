@@ -653,8 +653,14 @@ The Filter button beside search narrows the list. The query parameters are in
   `$HasAttachment` where the folder lists that keyword. So mail with only an inline image usually doesn't
   count, and mail with an attachment nobody sees might.
 - **In the address.** Filters live in the address next to `q` (`unread`, `flagged`, `att`, `from`, `to`,
-  `since`, `until`, `larger`), so reload, Back and links keep them, and leaving the folder clears them. Date
+  `with`, `since`, `until`, `larger`), so reload, Back and links keep them, and leaving the folder clears them. Date
   presets are stored as days, so a link means the same days later.
+- **With.** `with` is From, To or Cc in one OR. Search this address (a person in a message's header, a contact in
+  Settings) opens it over all folders.
+- **Saved searches.** Save, beside the scope while searching, keeps the words, filters, scope and (for one folder)
+  the folder in the preference `savedSearches:<account id>`, up to 20. A date that is still a preset's days is kept
+  as the preset, so it moves with the days. The sidebar lists them under the folders (`saved-searches.tsx`); one
+  opens as its search, and its menu renames, moves and deletes. They drag into order like folders.
 
 Traps:
 

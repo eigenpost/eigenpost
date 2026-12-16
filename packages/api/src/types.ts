@@ -118,6 +118,8 @@ export interface SearchFilters {
   from?: string
   /** To or Cc text, 1–200 characters. */
   to?: string
+  /** From, To or Cc text, 1–200 characters. */
+  with?: string
   /** `YYYY-MM-DD`, inclusive. */
   since?: string
   /** `YYYY-MM-DD`, inclusive. */

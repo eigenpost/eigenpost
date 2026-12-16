@@ -1,6 +1,6 @@
 /**
  * The mailbox's addresses: `/mail/<folder>[/<uid>]?q=<query>&scope=all`, plus the list's filters
- * (`unread=1&flagged=1&att=1&from=…&to=…&since=…&until=…&larger=…`). The folder name is one path
+ * (`unread=1&flagged=1&att=1&from=…&to=…&with=…&since=…&until=…&larger=…`). The folder name is one path
  * segment, `encodeURIComponent`-encoded (a `/` in it included). The address names the folder, open message
  * and search but not the account: that is the tab's (see `tab-account.ts`), so a shared or bookmarked
  * address carries no account identifier.
@@ -42,12 +42,12 @@ function decodeSegment(segment: string): string | null {
   }
 }
 
-/** The longest From or To text the server is asked for; longer text is cut. */
+/** The longest From, To or With text the server is asked for; longer text is cut. */
 export const MAX_FILTER_TEXT = 200
 /** The largest size filter, in MB. */
 const MAX_LARGER_MB = 1000
 
-const FILTER_PARAMS = ['unread', 'flagged', 'att', 'from', 'to', 'since', 'until', 'larger'] as const
+const FILTER_PARAMS = ['unread', 'flagged', 'att', 'from', 'to', 'with', 'since', 'until', 'larger'] as const
 
 /** `day` when it is a real calendar day as `YYYY-MM-DD`, else `undefined`. */
 function calendarDay(day: string | null): string | undefined {
@@ -85,6 +85,8 @@ function filtersOf(params: URLSearchParams): SearchFilters | undefined {
   if (from !== undefined) filters.from = from
   const to = filterText(params.get('to'))
   if (to !== undefined) filters.to = to
+  const withText = filterText(params.get('with'))
+  if (withText !== undefined) filters.with = withText
   const since = calendarDay(params.get('since'))
   const until = calendarDay(params.get('until'))
   // A range that ends before it starts matches nothing the person meant: neither end is kept.
@@ -106,6 +108,7 @@ export function hasFilters(filters: SearchFilters | undefined): filters is Searc
     filters.attachments === true ||
     (filters.from ?? '') !== '' ||
     (filters.to ?? '') !== '' ||
+    (filters.with ?? '') !== '' ||
     (filters.since ?? '') !== '' ||
     (filters.until ?? '') !== '' ||
     (filters.largerMb ?? 0) > 0
@@ -121,6 +124,7 @@ export function filterCount(filters: SearchFilters | undefined): number {
   if (filters.attachments) count++
   if (filters.from) count++
   if (filters.to) count++
+  if (filters.with) count++
   if (filters.since || filters.until) count++
   if (filters.largerMb) count++
   return count
@@ -156,6 +160,8 @@ export function withSearch(search: string, next: MailSearch): string {
     if (from !== undefined) params.set('from', from)
     const to = filterText(filters.to)
     if (to !== undefined) params.set('to', to)
+    const withText = filterText(filters.with)
+    if (withText !== undefined) params.set('with', withText)
     const since = calendarDay(filters.since ?? null)
     if (since !== undefined) params.set('since', since)
     const until = calendarDay(filters.until ?? null)

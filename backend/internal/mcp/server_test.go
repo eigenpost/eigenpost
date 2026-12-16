@@ -524,13 +524,13 @@ func TestSearchMessages_FiltersMapToTheAppsOnes(t *testing.T) {
 	t.Parallel()
 	larger := 5
 	q, bad := buildSearch(searchInput{Folder: "all", Query: "invoice", Filters: &filtersInput{
-		Flagged: true, Attachments: true, From: "alice", To: "bob", After: "2026-11-20", Before: "2026-11-27", LargerThan: &larger,
+		Flagged: true, Attachments: true, From: "alice", To: "bob", With: "carol", After: "2026-11-20", Before: "2026-11-27", LargerThan: &larger,
 	}})
 	if bad != "" {
 		t.Fatal(bad)
 	}
 	want := imap.SearchFilters{
-		Flagged: true, Attachments: true, From: "alice", To: "bob",
+		Flagged: true, Attachments: true, From: "alice", To: "bob", With: "carol",
 		Since: time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), Until: time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC),
 		LargerBytes: 5 << 20,
 	}
@@ -545,6 +545,7 @@ func TestSearchMessages_FiltersMapToTheAppsOnes(t *testing.T) {
 		{searchInput{Folder: "INBOX", Filters: &filtersInput{After: "2026-13-01"}}, "filters.after"},
 		{searchInput{Folder: "INBOX", Filters: &filtersInput{After: "2026-11-27", Before: "2026-11-20"}}, "filters.before"},
 		{searchInput{Folder: "INBOX", Filters: &filtersInput{LargerThan: new(int)}}, "filters.largerThan"},
+		{searchInput{Folder: "INBOX", Filters: &filtersInput{With: "bob\x07"}}, "filters.with"},
 		{searchInput{Folder: "INBOX", Query: "x", Cursor: "abc"}, "cursor"},
 		{searchInput{Query: "x"}, "folder is required"},
 	} {
