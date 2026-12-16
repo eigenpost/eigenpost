@@ -1,7 +1,30 @@
 #!/bin/sh
-# Both suites before every push: the same checks GitHub runs on the pull request. `make hooks` turns this on.
-# `git push --no-verify` skips it, for a push that changes no code.
+# Both suites before a push that brings new code: the same checks GitHub runs on the pull
+# request. `make hooks` turns this on. A push of commits already on the remote (a new branch
+# at a pushed commit, a release tag) or of documentation only skips the suites: that code
+# was tested when it was first pushed, and the docs have no tests.
 set -e
-make check-refs
+
+# Read the pushed refs before anything else can consume stdin.
+zero=0000000000000000000000000000000000000000
+new=""
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+	[ "$local_sha" = "$zero" ] && continue # deleting a ref
+	new="$new $(git rev-list "$local_sha^{commit}" --not --remotes)"
+done
+new=$(echo $new)
+
+make check-refs </dev/null
+
+if [ -z "$new" ]; then
+	echo "pre-push: no commits the remote lacks; suites skipped"
+	exit 0
+fi
+code=$(for c in $new; do git diff-tree --no-commit-id --name-only -r --root "$c"; done | sort -u | grep -v -E '\.md$' || true)
+if [ -z "$code" ]; then
+	echo "pre-push: documentation only; suites skipped"
+	exit 0
+fi
+
 make test
 make test-integration

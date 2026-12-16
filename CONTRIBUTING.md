@@ -68,8 +68,9 @@ make lint              # go vet and the frontend linter
 
 The frontend also has to typecheck: `pnpm --filter frontend exec tsc -b`. Go code is formatted with `gofmt`.
 
-`make hooks` installs a pre-push hook that runs the test suites before every push, so a failure shows up on
-your machine first. The suites are slow; while working, run only the tests you touch
+`make hooks` installs a pre-push hook that runs the test suites before a push that brings new code, so a
+failure shows up on your machine first. Commits already on GitHub (a release tag, a new branch at a pushed
+commit) and Markdown-only changes skip them. The suites are slow; while working, run only the tests you touch
 (`go test ./internal/x -run Name`, `pnpm exec vitest run <file>`) and the full set once before pushing.
 
 ## Commits
