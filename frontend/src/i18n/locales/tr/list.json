@@ -3,6 +3,8 @@
   "list.actions.replyAll": "Tümünü yanıtla",
   "list.actions.forward": "İlet",
   "list.actions.openInWindow": "Yeni pencerede aç",
+  "list.actions.openBeside": "Yanında aç",
+  "list.actions.openBesideNarrow": "Daha geniş bir pencere gerekir",
   "list.actions.filterLike": "Buna benzer postaları filtrele",
   "list.actions.markRead": "Okundu olarak işaretle",
   "list.actions.markUnread": "Okunmadı olarak işaretle",

@@ -3,6 +3,8 @@
   "list.actions.replyAll": "Répondre à tous",
   "list.actions.forward": "Transférer",
   "list.actions.openInWindow": "Ouvrir dans une nouvelle fenêtre",
+  "list.actions.openBeside": "Ouvrir à côté",
+  "list.actions.openBesideNarrow": "Nécessite une fenêtre plus large",
   "list.actions.filterLike": "Filtrer les messages similaires",
   "list.actions.markRead": "Marquer comme lu",
   "list.actions.markUnread": "Marquer comme non lu",

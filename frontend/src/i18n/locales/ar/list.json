@@ -3,6 +3,8 @@
   "list.actions.replyAll": "رد على الجميع",
   "list.actions.forward": "إعادة توجيه",
   "list.actions.openInWindow": "فتح في نافذة جديدة",
+  "list.actions.openBeside": "فتح بجانبها",
+  "list.actions.openBesideNarrow": "تحتاج إلى نافذة أعرض",
   "list.actions.filterLike": "تصفية البريد المشابه",
   "list.actions.markRead": "وضع علامة مقروءة",
   "list.actions.markUnread": "وضع علامة غير مقروءة",

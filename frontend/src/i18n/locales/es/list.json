@@ -3,6 +3,8 @@
   "list.actions.replyAll": "Responder a todos",
   "list.actions.forward": "Reenviar",
   "list.actions.openInWindow": "Abrir en una ventana nueva",
+  "list.actions.openBeside": "Abrir al lado",
+  "list.actions.openBesideNarrow": "Necesita una ventana más ancha",
   "list.actions.filterLike": "Filtrar correo como este",
   "list.actions.markRead": "Marcar como leído",
   "list.actions.markUnread": "Marcar como no leído",

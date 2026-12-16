@@ -170,6 +170,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     highlightKey = null,
     onSelectMessage,
     onComposeFrom,
+    openBeside,
     specialFolders,
     folders,
     onMessageRemoved,
@@ -959,6 +960,13 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         onComposeFrom?.(row, action)
         return
       }
+      case 'openBeside': {
+        // The row as listed, with its conversation, as a drag beside carries it.
+        const key = rowKey(rowFolder, message.uid)
+        const listed = (isSearchRow ? searchResultsList : listShown).find((row) => keyOf(row) === key)
+        openBeside?.run(listed ?? { folder: rowFolder, message, uidValidity: uidValidityOf(rowFolder, message.uid, isSearchRow) })
+        return
+      }
       case 'openWindow':
         openMessageWindow(
           { accountId, folder: rowFolder, uid: message.uid, uidValidity: uidValidityOf(rowFolder, message.uid, isSearchRow) },
@@ -1592,6 +1600,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         highlightKey={highlightKey}
         specialFolders={specialFolders}
         onSelectMessage={selectMessage}
+        openBeside={openBeside}
         listRows={listOrdered}
         refused={refusedRow}
         folderLabelOf={(name) => displayFolderName(name, folders)}
