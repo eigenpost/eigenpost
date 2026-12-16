@@ -27,12 +27,21 @@ export interface MenuAction {
   unavailableReason?: string
   destructive?: boolean
   /** A list to pick from instead (Move): `run` is unused. */
-  submenu?: { id: string; label: string; run: () => void }[]
+  submenu?: { id: string; label: string; icon?: ReactNode; run: () => void }[]
 }
 
 /** Groups split by separators. Fewer than two actions, or none that can run now and none
- * with a reason to read: no menu, and the browser's opens. */
-export function ActionMenu({ groups, children }: { groups: MenuAction[][]; children: ReactElement }) {
+ * with a reason to read: no menu, and the browser's opens. `onOpen` hears the menu or sheet open,
+ * for an element that must drop a press it already began (a drag). */
+export function ActionMenu({
+  groups,
+  onOpen,
+  children,
+}: {
+  groups: MenuAction[][]
+  onOpen?: () => void
+  children: ReactElement
+}) {
   const touch = useTouch()
   const [sheetOpen, setSheetOpen] = useState(false)
   const shown = groups.filter((group) => group.length > 0)
@@ -47,7 +56,9 @@ export function ActionMenu({ groups, children }: { groups: MenuAction[][]; child
         <ContextMenu
           open={false}
           onOpenChange={(open) => {
-            if (open) setSheetOpen(true)
+            if (!open) return
+            onOpen?.()
+            setSheetOpen(true)
           }}
         >
           <ContextMenuTrigger render={children} />
@@ -57,7 +68,7 @@ export function ActionMenu({ groups, children }: { groups: MenuAction[][]; child
     )
   }
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={(open) => open && onOpen?.()}>
       <ContextMenuTrigger render={children} />
       <ContextMenuContent>
         {shown.map((group, index) => (
@@ -77,6 +88,7 @@ export function ActionMenu({ groups, children }: { groups: MenuAction[][]; child
                   <DropdownMenuSubContent className="max-h-80">
                     {action.submenu.map((entry) => (
                       <ContextMenuItem key={entry.id} onClick={entry.run}>
+                        {entry.icon}
                         {entry.label}
                       </ContextMenuItem>
                     ))}

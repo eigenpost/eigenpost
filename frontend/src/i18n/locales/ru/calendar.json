@@ -135,5 +135,12 @@
   "calendar.editor.reminderDays_many": "За {{count}} дней",
   "calendar.editor.reminderDays_other": "За {{count}} дня",
   "calendar.editor.calendar": "Календарь",
-  "calendar.editor.needsMailAccount": "Нужна почтовая учётная запись"
+  "calendar.editor.needsMailAccount": "Нужна почтовая учётная запись",
+  "calendar.menu.open": "Открыть",
+  "calendar.menu.duplicate": "Дублировать",
+  "calendar.menu.moveTo": "Переместить в календарь",
+  "calendar.menu.moveRepeating": "Не для повторяющихся событий",
+  "calendar.menu.noOtherCalendar": "Нет другого календаря",
+  "calendar.menu.newHere": "Новое событие здесь",
+  "calendar.menu.newAllDay": "Новое событие на весь день"
 }

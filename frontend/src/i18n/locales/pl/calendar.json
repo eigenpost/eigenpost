@@ -135,5 +135,12 @@
   "calendar.invitation.cancelled": "Anulowano",
   "calendar.invitation.remove": "Usuń z kalendarza",
   "calendar.invitation.outdated": "Nowsza wersja jest w Twoim kalendarzu",
-  "calendar.editor.needsMailAccount": "Wymaga konta pocztowego"
+  "calendar.editor.needsMailAccount": "Wymaga konta pocztowego",
+  "calendar.menu.open": "Otwórz",
+  "calendar.menu.duplicate": "Duplikuj",
+  "calendar.menu.moveTo": "Przenieś do kalendarza",
+  "calendar.menu.moveRepeating": "Nie dla wydarzeń cyklicznych",
+  "calendar.menu.noOtherCalendar": "Brak innego kalendarza",
+  "calendar.menu.newHere": "Nowe wydarzenie tutaj",
+  "calendar.menu.newAllDay": "Nowe wydarzenie całodniowe"
 }

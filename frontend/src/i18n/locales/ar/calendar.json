@@ -153,5 +153,12 @@
   "calendar.invitation.remove": "إزالة من التقويم",
   "calendar.invitation.outdated": "توجد نسخة أحدث في تقويمك",
   "calendar.editor.calendar": "التقويم",
-  "calendar.editor.needsMailAccount": "يحتاج إلى حساب بريد"
+  "calendar.editor.needsMailAccount": "يحتاج إلى حساب بريد",
+  "calendar.menu.open": "فتح",
+  "calendar.menu.duplicate": "تكرار",
+  "calendar.menu.moveTo": "نقل إلى تقويم",
+  "calendar.menu.moveRepeating": "غير متاح للأحداث المتكررة",
+  "calendar.menu.noOtherCalendar": "لا يوجد تقويم آخر",
+  "calendar.menu.newHere": "حدث جديد هنا",
+  "calendar.menu.newAllDay": "حدث جديد طوال اليوم"
 }

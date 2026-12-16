@@ -126,5 +126,12 @@
   "calendar.invitation.cancelled": "Annulé",
   "calendar.invitation.remove": "Retirer de l’agenda",
   "calendar.invitation.outdated": "Une version plus récente est dans votre agenda",
-  "calendar.editor.needsMailAccount": "Nécessite un compte de messagerie"
+  "calendar.editor.needsMailAccount": "Nécessite un compte de messagerie",
+  "calendar.menu.open": "Ouvrir",
+  "calendar.menu.duplicate": "Dupliquer",
+  "calendar.menu.moveTo": "Déplacer vers un agenda",
+  "calendar.menu.moveRepeating": "Pas pour les événements récurrents",
+  "calendar.menu.noOtherCalendar": "Aucun autre agenda",
+  "calendar.menu.newHere": "Nouvel événement ici",
+  "calendar.menu.newAllDay": "Nouvel événement sur la journée"
 }

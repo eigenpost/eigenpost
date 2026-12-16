@@ -126,5 +126,12 @@
   "calendar.invitation.remove": "Remover da agenda",
   "calendar.invitation.outdated": "Uma versão mais recente está na sua agenda",
   "calendar.editor.calendar": "Agenda",
-  "calendar.editor.needsMailAccount": "Requer uma conta de e-mail"
+  "calendar.editor.needsMailAccount": "Requer uma conta de e-mail",
+  "calendar.menu.open": "Abrir",
+  "calendar.menu.duplicate": "Duplicar",
+  "calendar.menu.moveTo": "Mover para agenda",
+  "calendar.menu.moveRepeating": "Não para eventos recorrentes",
+  "calendar.menu.noOtherCalendar": "Nenhuma outra agenda",
+  "calendar.menu.newHere": "Novo evento aqui",
+  "calendar.menu.newAllDay": "Novo evento de dia todo"
 }

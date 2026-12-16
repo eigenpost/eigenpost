@@ -108,5 +108,12 @@
   "calendar.invitation.update": "更新日历",
   "calendar.invitation.cancelled": "已取消",
   "calendar.invitation.remove": "从日历中移除",
-  "calendar.invitation.outdated": "您的日历中有较新的版本"
+  "calendar.invitation.outdated": "您的日历中有较新的版本",
+  "calendar.menu.open": "打开",
+  "calendar.menu.duplicate": "复制",
+  "calendar.menu.moveTo": "移至日历",
+  "calendar.menu.moveRepeating": "不适用于重复日程",
+  "calendar.menu.noOtherCalendar": "没有其他日历",
+  "calendar.menu.newHere": "在此新建日程",
+  "calendar.menu.newAllDay": "新建全天日程"
 }

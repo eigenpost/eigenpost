@@ -108,5 +108,12 @@
   "calendar.invitation.update": "カレンダーを更新",
   "calendar.invitation.cancelled": "キャンセル済み",
   "calendar.invitation.remove": "カレンダーから削除",
-  "calendar.invitation.outdated": "より新しいバージョンがカレンダーにあります"
+  "calendar.invitation.outdated": "より新しいバージョンがカレンダーにあります",
+  "calendar.menu.open": "開く",
+  "calendar.menu.duplicate": "複製",
+  "calendar.menu.moveTo": "カレンダーを移動",
+  "calendar.menu.moveRepeating": "繰り返しの予定には使えません",
+  "calendar.menu.noOtherCalendar": "ほかのカレンダーがありません",
+  "calendar.menu.newHere": "ここに新規予定",
+  "calendar.menu.newAllDay": "新規終日予定"
 }

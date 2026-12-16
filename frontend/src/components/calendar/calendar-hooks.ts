@@ -7,8 +7,9 @@ import { useCalendar } from '@/context/calendar-context'
 import { PreferencesContext } from '@/context/preferences-context'
 import { usePreference } from '@/hooks/use-preference'
 import { useT } from '@/i18n'
-import { addDays, dayKey, eventEnd, eventStart, startOfDay, weekStartDay, type DayKey } from '@/lib/calendar-dates'
+import { addDays, calendarKey, dayKey, eventEnd, eventStart, startOfDay, weekStartDay, type DayKey, type SourceKind } from '@/lib/calendar-dates'
 import { calendarDefaultOf, calendarHiddenOf, type Preferences } from '@/lib/preferences'
+import { inLocal, readStored } from '@/lib/stored'
 import { eventColour } from './colours'
 
 /** The time now, moved on each minute while shown: "Now" and the week's line follow it. */
@@ -70,6 +71,41 @@ function usePreferencesDocument(): Preferences {
 export function defaultCalendar(calendars: readonly Calendar[], storedId: string | null): Calendar | undefined {
   const writable = calendars.filter((calendar) => !calendar.readOnly)
   return writable.find((calendar) => calendar.id === storedId) ?? writable[0]
+}
+
+/** Where the last new event went, `sourceId/calendarId`: the next starts in that account. */
+export const LAST_CALENDAR_KEY = 'eigenpost-last-calendar'
+
+/** An account or linked account that takes new events, with the calendar they go to. */
+export interface NewEventTarget {
+  sourceId: string
+  kind: SourceKind
+  address: string
+  calendarId: string
+  /** `sourceId/calendarId`. */
+  key: string
+}
+
+/** The accounts and linked accounts that take new events, each with the calendar its new events go
+ * to (the person's default); never a subscription, which is read-only. */
+export function useNewEventTargets(): NewEventTarget[] {
+  const { sources } = useCalendar()
+  const defaultOf = useDefaultCalendar()
+  return sources.flatMap((source) => {
+    if (source.kind === 'subscription' || source.status !== 'ready') return []
+    const target = defaultOf(source.id, source.calendars)
+    return target === undefined
+      ? []
+      : [{ sourceId: source.id, kind: source.kind, address: source.name, calendarId: target.id, key: calendarKey(source.id, target.id) }]
+  })
+}
+
+/** The last account used, in its default calendar (the last calendar itself may since have stopped
+ * being the default); else the first. */
+export function lastTarget(targets: NewEventTarget[]): NewEventTarget | undefined {
+  const last = readStored(inLocal, LAST_CALENDAR_KEY)
+  const lastAccount = last === null ? null : last.slice(0, last.indexOf('/'))
+  return targets.find((entry) => entry.sourceId === lastAccount) ?? targets[0]
 }
 
 /** Each source's default calendar, by the person's choice. */

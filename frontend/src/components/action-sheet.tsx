@@ -135,6 +135,7 @@ function Pages({
             <div role="group" aria-label={picking.label} className="flex flex-col">
               {shown.map((entry) => (
                 <button key={entry.id} type="button" data-sheet-row={entry.id} className={ROW} onClick={() => run(entry.run)}>
+                  {entry.icon}
                   <span className="min-w-0 truncate">{entry.label}</span>
                 </button>
               ))}
