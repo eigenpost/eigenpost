@@ -120,8 +120,9 @@ For maintainers.
 2. Merge it with a merge commit (not squash), so the release's history stays whole on `main`.
 3. Tag the merge commit on `main`: `git tag -a vX.Y.0 -m "vX.Y.0" && git push origin vX.Y.0`, then delete the
    release branch and cut the next one from `main`.
-4. Once the release workflow has published the image, rebuild the site so its docs follow:
-   `gh workflow run pages --repo eigenpost/eigenpost.github.io`.
+4. The release workflow publishes the image and the release page, then rebuilds the site so its docs and
+   landing page follow. Without its `SITE_PAGES_TOKEN` secret that last job fails, saying to run
+   `gh workflow run pages --repo eigenpost/eigenpost.github.io` by hand.
 
 The release workflow refuses to publish unless the mox the checks ran against (`MOX_REF` in
 `.github/workflows/ci.yml`) carries one of the fork's release tags, such as `v0.0.15.4`: the webmail is only
