@@ -37,6 +37,8 @@ For a test on your own machine, `http://localhost:8080/...` works with both prov
 assessment by an approved assessor before anyone outside your test users can sign in. This takes weeks and
 can cost money; plan for it before offering Google sign-in to the public. Internal apps and testing need
 neither.
+Until then, Google's sign-in page names the app by your webmail's domain, not its name, and warns that it
+isn't verified; people who aren't test users are blocked.
 
 ## Microsoft
 
@@ -60,6 +62,10 @@ addresses to copy, and takes the client ID and secret at the end.
 **Organisations that require admin consent.** Many Microsoft 365 organisations don't let users agree to an
 app themselves. Their administrator grants consent once, for everyone, from **Enterprise applications** in
 their own tenant, or with **Grant admin consent** if it's your tenant.
+
+**Unverified publisher.** Until Microsoft verifies the app's publisher (through Partner Center, with a domain
+you own set as the app's publisher domain), its consent page marks the app as unverified. Personal accounts can
+still agree; organisations that only allow apps from verified publishers need their administrator's consent.
 
 **Mailboxes with IMAP or SMTP turned off.** Microsoft 365 administrators can turn off IMAP, or SMTP AUTH,
 per mailbox or for the whole organisation. Eigenpost needs both; if either is off, sign-in works but mail
