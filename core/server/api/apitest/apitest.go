@@ -67,7 +67,7 @@ type FakeAuthService struct {
 	DisableTwoFactorFunc         func(userID string) error
 	RegenerateRecoveryCodesFunc  func(userID string) ([]string, error)
 	AdminDisableTwoFactorFunc    func(adminUserID, targetUserID string) error
-	ListRecoveryActionsFunc      func(adminUserID string) ([]auth.RecoveryActionRecord, error)
+	RequireAdministratorFunc     func(userID string) error
 	MintAccessTokenFunc          func(user auth.User) (string, time.Time, error)
 	EndSessionsFunc              func(userID string) error
 	ListUsersFunc                func(adminUserID string) ([]auth.UserSummary, error)
@@ -301,6 +301,9 @@ func (f *FakeAuthService) InvitationsAvailable(ctx context.Context, by auth.Invi
 }
 
 func (f *FakeAuthService) RequireAdministrator(ctx context.Context, userID string) error {
+	if f.RequireAdministratorFunc != nil {
+		return f.RequireAdministratorFunc(userID)
+	}
 	panic("FakeAuthService: RequireAdministrator not set")
 }
 
@@ -394,13 +397,6 @@ func (f *FakeAuthService) AdminDisableTwoFactor(ctx context.Context, adminUserID
 		return f.AdminDisableTwoFactorFunc(adminUserID, targetUserID)
 	}
 	panic("FakeAuthService: AdminDisableTwoFactorFunc not set")
-}
-
-func (f *FakeAuthService) ListRecoveryActions(ctx context.Context, adminUserID string) ([]auth.RecoveryActionRecord, error) {
-	if f.ListRecoveryActionsFunc != nil {
-		return f.ListRecoveryActionsFunc(adminUserID)
-	}
-	panic("FakeAuthService: ListRecoveryActionsFunc not set")
 }
 
 func (f *FakeAuthService) MintAccessToken(ctx context.Context, user auth.User) (string, time.Time, error) {

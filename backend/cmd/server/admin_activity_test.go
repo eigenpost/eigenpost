@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/admin/server/activity"
 )
 
 type countingPruner struct {
@@ -71,17 +71,17 @@ func TestPruneDailyLoop(t *testing.T) {
 	tick <- time.Now()
 	cancel()
 	<-done
-	activity, signIns := p.counts()
-	if activity < 2 || activity > 3 || signIns != activity {
-		t.Errorf("pruned activity %d and sign-ins %d times, want both once at start and once per tick", activity, signIns)
+	pruned, signIns := p.counts()
+	if pruned < 2 || pruned > 3 || signIns != pruned {
+		t.Errorf("pruned pruned %d and sign-ins %d times, want both once at start and once per tick", pruned, signIns)
 	}
-	if p.keeps[0] != auth.AdminActivityKeep || auth.AdminActivityKeep != 90*24*time.Hour {
+	if p.keeps[0] != activity.Keep || activity.Keep != 90*24*time.Hour {
 		t.Errorf("kept %v", p.keeps[0])
 	}
-	if len(p.dkimAt) != activity || !p.dkimAt[0].Equal(now) {
+	if len(p.dkimAt) != pruned || !p.dkimAt[0].Equal(now) {
 		t.Errorf("retired DKIM keys removed at %v, want %v each time", p.dkimAt, now)
 	}
-	if len(p.certsAt) != activity || !p.certsAt[0].Equal(now) {
+	if len(p.certsAt) != pruned || !p.certsAt[0].Equal(now) {
 		t.Errorf("certificates renewed at %v, want %v each time", p.certsAt, now)
 	}
 	if !p.cutoffs[0].Equal(now.Add(-30 * 24 * time.Hour)) {

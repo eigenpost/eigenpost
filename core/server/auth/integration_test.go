@@ -311,21 +311,6 @@ func TestService_Integration(t *testing.T) {
 		t.Fatalf("Login after admin-disable-2FA returned an empty Session.Token")
 	}
 
-	actions, err := svc.ListRecoveryActions(ctx, adminUser.ID)
-	if err != nil {
-		t.Fatalf("ListRecoveryActions error = %v, want nil", err)
-	}
-	foundRecord := false
-	for _, a := range actions {
-		if a.AdministratorUserID == adminUser.ID && a.AffectedUserID == user.ID && a.Action == RecoveryActionDisableTwoFactor {
-			foundRecord = true
-			break
-		}
-	}
-	if !foundRecord {
-		t.Fatalf("ListRecoveryActions() = %+v, want a record for administrator %q disabling user %q's 2FA", actions, adminUser.ID, user.ID)
-	}
-
 	// --- Two-tier auth: the access token minted alongside a real login's
 	// Session round-trips against the real User fetched from the real
 	// store, and an expired-claims token is rejected. ---

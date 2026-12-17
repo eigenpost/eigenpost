@@ -10,29 +10,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/admin/server/activity"
 )
 
 // memActivity is an activity log in memory.
 type memActivity struct {
 	mu      sync.Mutex
-	entries []auth.AdminActivity
+	entries []activity.Entry
 }
 
 func (m *memActivity) RecordAdminActivity(_ context.Context, userID, action, target string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.entries = append(m.entries, auth.AdminActivity{
+	m.entries = append(m.entries, activity.Entry{
 		ID: int64(len(m.entries) + 1), At: time.Date(2026, 11, 30, 12, 0, len(m.entries), 0, time.UTC),
 		UserID: userID, UserAddress: userID + "@example.org", Action: action, Target: target,
 	})
 	return nil
 }
 
-func (m *memActivity) ListAdminActivity(_ context.Context, filter auth.ActivityFilter, before int64, limit int) ([]auth.AdminActivity, error) {
+func (m *memActivity) ListAdminActivity(_ context.Context, filter activity.Filter, before int64, limit int) ([]activity.Entry, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := []auth.AdminActivity{}
+	out := []activity.Entry{}
 	for i := len(m.entries) - 1; i >= 0 && len(out) < limit; i-- {
 		e := m.entries[i]
 		target := strings.ToLower(e.Target)

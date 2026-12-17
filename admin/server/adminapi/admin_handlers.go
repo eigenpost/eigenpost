@@ -1,11 +1,13 @@
 package adminapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/eigenpost/webmail/admin/server/recovery"
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/auth"
 )
@@ -16,21 +18,27 @@ import (
 // GET /api/v1/admin/recovery-actions. Every handler here
 // requires an authenticated caller (UserFromContext, set by RequireAccessToken
 // -- see backend/cmd/server/main.go's wiring); whether that caller
-// is actually an administrator is re-verified inside auth.Service itself
-// (ErrNotAdministrator), never trusted from
-// the request here -- this handler layer only maps that sentinel to the
-// documented 403 administrator_required response.
-// Turning someone's two-factor off is written to activity.
-func NewAdminHandlers(service auth.Service, activity ActivityLog) http.Handler {
+// is actually an administrator is re-verified by auth.Service
+// (ErrNotAdministrator), never trusted from the request here -- this handler
+// layer only maps that sentinel to the documented 403 administrator_required
+// response. Turning someone's two-factor off is written to recoveries and
+// activity.
+func NewAdminHandlers(service auth.Service, recoveries RecoveryLog, activity ActivityLog) http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /api/v1/admin/users/{userID}/2fa/disable", handleAdminDisableTwoFactor(service, activity))
-	mux.HandleFunc("GET /api/v1/admin/recovery-actions", handleListRecoveryActions(service))
+	mux.HandleFunc("POST /api/v1/admin/users/{userID}/2fa/disable", handleAdminDisableTwoFactor(service, recoveries, activity))
+	mux.HandleFunc("GET /api/v1/admin/recovery-actions", handleListRecoveryActions(service, recoveries))
 
 	return mux
 }
 
-func handleAdminDisableTwoFactor(service auth.Service, activity ActivityLog) http.HandlerFunc {
+// RecoveryLog keeps the audit trail of administrators' recovery actions.
+type RecoveryLog interface {
+	Add(ctx context.Context, r recovery.Record) error
+	List(ctx context.Context) ([]recovery.Record, error)
+}
+
+func handleAdminDisableTwoFactor(service auth.Service, recoveries RecoveryLog, activity ActivityLog) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		caller, ok := api.UserFromContext(r.Context())
 		if !ok {
@@ -41,6 +49,12 @@ func handleAdminDisableTwoFactor(service auth.Service, activity ActivityLog) htt
 		targetUserID := r.PathValue("userID")
 
 		err := service.AdminDisableTwoFactor(r.Context(), caller.ID, targetUserID)
+		// Recorded last, so the trail only holds actions that took effect.
+		if err == nil {
+			err = recoveries.Add(r.Context(), recovery.Record{
+				AdministratorUserID: caller.ID, AffectedUserID: targetUserID, Action: recovery.ActionDisableTwoFactor,
+			})
+		}
 		if err != nil {
 			if errors.Is(err, auth.ErrNotAdministrator) {
 				api.WriteJSON(w, http.StatusForbidden, map[string]any{
@@ -49,8 +63,8 @@ func handleAdminDisableTwoFactor(service auth.Service, activity ActivityLog) htt
 				})
 				return
 			}
-			// Any other failure means targetUserID doesn't exist,
-			// which the contract answers with 404 Not Found.
+			// Any other failure is answered as targetUserID not existing,
+			// with the contract's 404 Not Found.
 			api.WriteJSON(w, http.StatusNotFound, map[string]any{
 				"error":   "not_found",
 				"message": "user not found",
@@ -81,7 +95,7 @@ type recoveryActionResponse struct {
 	CreatedAt           time.Time `json:"createdAt"`
 }
 
-func toRecoveryActionResponse(r auth.RecoveryActionRecord) recoveryActionResponse {
+func toRecoveryActionResponse(r recovery.Record) recoveryActionResponse {
 	return recoveryActionResponse{
 		ID:                  r.ID,
 		AdministratorUserID: r.AdministratorUserID,
@@ -91,7 +105,7 @@ func toRecoveryActionResponse(r auth.RecoveryActionRecord) recoveryActionRespons
 	}
 }
 
-func handleListRecoveryActions(service auth.Service) http.HandlerFunc {
+func handleListRecoveryActions(service auth.Service, recoveries RecoveryLog) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		caller, ok := api.UserFromContext(r.Context())
 		if !ok {
@@ -99,7 +113,11 @@ func handleListRecoveryActions(service auth.Service) http.HandlerFunc {
 			return
 		}
 
-		records, err := service.ListRecoveryActions(r.Context(), caller.ID)
+		err := service.RequireAdministrator(r.Context(), caller.ID)
+		var records []recovery.Record
+		if err == nil {
+			records, err = recoveries.List(r.Context())
+		}
 		if err != nil {
 			if errors.Is(err, auth.ErrNotAdministrator) {
 				api.WriteJSON(w, http.StatusForbidden, map[string]any{

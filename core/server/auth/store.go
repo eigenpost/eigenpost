@@ -212,16 +212,6 @@ type LiveSession struct {
 	Current bool
 }
 
-// RecoveryActionRecord is a write-only audit entry for an administrator's
-// recovery action on another User's account.
-type RecoveryActionRecord struct {
-	ID                  string
-	AdministratorUserID string
-	AffectedUserID      string
-	Action              string
-	CreatedAt           time.Time
-}
-
 // TrustedSender is one sender whose mail a User shows with remote content
 // loaded. Address is lower-cased; a User has each
 // address at most once.
@@ -239,11 +229,6 @@ type Signature struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
-
-// RecoveryAction values for RecoveryActionRecord.Action.
-const (
-	RecoveryActionDisableTwoFactor = "disable_two_factor"
-)
 
 // Store is the persistence boundary Service depends on.
 // Every method that concerns a specific User's data takes that User's ID as
@@ -528,15 +513,6 @@ type Store interface {
 	// CancelPendingRecoveryAddress deletes the user's unused recovery-address
 	// confirmation links, so none of them changes the address any more.
 	CancelPendingRecoveryAddress(ctx context.Context, userID string) error
-
-	// InsertRecoveryActionRecord appends a new audit entry (write-only, no
-	// update/delete path).
-	InsertRecoveryActionRecord(ctx context.Context, record RecoveryActionRecord) (RecoveryActionRecord, error)
-
-	// ListRecoveryActionRecords returns the full audit trail (restricted
-	// to administrators at the Service layer, not here --
-	// Store itself has no notion of "who is calling").
-	ListRecoveryActionRecords(ctx context.Context) ([]RecoveryActionRecord, error)
 
 	// PromoteAdministratorByAddress sets IsAdministrator = true for the User
 	// who signs in with exactly this normalised address; sign-in addresses are

@@ -11,9 +11,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/eigenpost/webmail/admin/server/activity"
 	"github.com/eigenpost/webmail/admin/server/adminapi"
 	"github.com/eigenpost/webmail/admin/server/dnscert"
 	"github.com/eigenpost/webmail/admin/server/publicaddr"
+	"github.com/eigenpost/webmail/admin/server/recovery"
 	"github.com/eigenpost/webmail/admin/server/release"
 	"github.com/eigenpost/webmail/admin/server/setup"
 	"github.com/eigenpost/webmail/core/server/api"
@@ -441,15 +443,15 @@ func main() {
 		// --- Administrator recovery wiring ---
 		//
 		// Both admin endpoints need only RequireAccessToken, same reasoning
-		// as the account-management routes above: auth.Service.
-		// AdminDisableTwoFactor/ListRecoveryActions themselves re-verify the
+		// as the account-management routes above: auth.Service's
+		// AdminDisableTwoFactor/RequireAdministrator re-verify the
 		// caller's administrator role (ErrNotAdministrator) rather than trusting anything derived here,
 		// so no separate "require administrator" middleware exists --
 		// admin_handlers.go's own error mapping is the only enforcement
 		// point needed at this layer.
 		// What administrators change in the admin app, kept 90 days; the
 		// people's sign-ins, kept 30.
-		activity := auth.NewAdminActivityLog(dbPool)
+		activityLog := activity.NewLog(dbPool)
 		// The server's public addresses, for the records the admin hosts
 		// need; found at first ask and kept a while.
 		publicAddresses := publicaddr.New(bundled.listening(), logger)
@@ -470,8 +472,8 @@ func main() {
 			}
 			certRenewal = certs
 		}
-		go pruneDaily(jobs, activity, store, dkimRetirement, certRenewal, logger)
-		adminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewAdminHandlers(authService, activity))
+		go pruneDaily(jobs, activityLog, store, dkimRetirement, certRenewal, logger)
+		adminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewAdminHandlers(authService, recovery.NewLog(dbPool), activityLog))
 		mux.Handle("POST /api/v1/admin/users/{userID}/2fa/disable", adminHandler)
 		mux.Handle("GET /api/v1/admin/recovery-actions", adminHandler)
 		// The dashboard's domains, mailboxes and aliases on the bundled mail
@@ -490,7 +492,7 @@ func main() {
 		}
 		go versionCheck.Run(jobs)
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewMailAdminHandlers(adminapi.MailAdmin{
-			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activity, Background: jobs,
+			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activityLog, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
 			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
 			DNSProvider: func() string { return operatorConfig.DNS().Provider },
@@ -505,7 +507,7 @@ func main() {
 		// Moving another server's mailboxes into the bundled one, in the
 		// background until the server stops.
 		importHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewImportAdminHandlers(adminapi.ImportAdmin{
-			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger, importSourceDial(dialFor)))), Activity: activity,
+			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger, importSourceDial(dialFor)))), Activity: activityLog,
 		}))
 		for _, pattern := range adminapi.ImportAdminRoutes {
 			mux.Handle(pattern, importHandler)
@@ -513,7 +515,7 @@ func main() {
 		// Administrators, the activity log and the admin app's own settings,
 		// which need no mail server.
 		peopleAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewPeopleAdminHandlers(adminapi.PeopleAdmin{
-			Auth: authService, Activity: activity, Webmail: operatorConfig.Webmail, Server: bundled.server(),
+			Auth: authService, Activity: activityLog, Webmail: operatorConfig.Webmail, Server: bundled.server(),
 			PublicAddresses: publicAddresses.Get,
 		}))
 		for _, pattern := range adminapi.PeopleAdminRoutes {
@@ -521,7 +523,7 @@ func main() {
 		}
 		// Brands and sign-in providers in the dashboard, for administrators.
 		brandAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewBrandAdminHandlers(adminapi.BrandAdmin{
-			Auth: authService, Brands: brands, Activity: activity,
+			Auth: authService, Brands: brands, Activity: activityLog,
 		}))
 		for _, pattern := range adminapi.BrandAdminRoutes {
 			mux.Handle(pattern, brandAdminHandler)
@@ -534,7 +536,7 @@ func main() {
 			mux.Handle(pattern, brandMailHandler)
 		}
 		providerAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewProviderAdminHandlers(adminapi.ProviderAdmin{
-			Auth: authService, Providers: providerSettings, Webmails: operatorConfig.WebmailAddresses, Activity: activity,
+			Auth: authService, Providers: providerSettings, Webmails: operatorConfig.WebmailAddresses, Activity: activityLog,
 		}))
 		for _, pattern := range adminapi.ProviderAdminRoutes {
 			mux.Handle(pattern, providerAdminHandler)
@@ -548,11 +550,11 @@ func main() {
 		recordCancel()
 		mountSetup(mux, setupDeps{
 			cfg: operatorConfig, state: setupState, service: authService, settings: operatorSettings, bundled: bundled,
-			resolver: resolver, access: rules, activity: activity, keys: keys, logger: logger, publicAddresses: publicAddresses,
+			resolver: resolver, access: rules, activity: activityLog, keys: keys, logger: logger, publicAddresses: publicAddresses,
 			dialFor: dialFor, brandFor: brands.BrandForPerson, dns: dns,
 			requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(tokens, accessCheck)(h) },
 		})
-		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver), activity))
+		invitationsHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewInvitationHandlers(authService, invitationDomains(operatorConfig, resolver), activityLog))
 		mux.Handle("GET /api/v1/admin/invitations", invitationsHandler)
 		mux.Handle("POST /api/v1/admin/invitations", invitationsHandler)
 		mux.Handle("POST /api/v1/admin/invitations/{id}/resend", invitationsHandler)

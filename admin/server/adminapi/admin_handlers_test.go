@@ -1,15 +1,32 @@
 package adminapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/eigenpost/webmail/admin/server/recovery"
 	"github.com/eigenpost/webmail/core/server/api/apitest"
 	"github.com/eigenpost/webmail/core/server/auth"
 )
+
+// memRecoveries is a recovery trail in memory.
+type memRecoveries struct {
+	records []recovery.Record
+}
+
+func (m *memRecoveries) Add(_ context.Context, r recovery.Record) error {
+	m.records = append(m.records, r)
+	return nil
+}
+
+func (m *memRecoveries) List(context.Context) ([]recovery.Record, error) {
+	return m.records, nil
+}
 
 func TestHandleAdminDisableTwoFactor_NoContent(t *testing.T) {
 	t.Parallel()
@@ -25,7 +42,8 @@ func TestHandleAdminDisableTwoFactor_NoContent(t *testing.T) {
 		},
 	}
 	activity := &memActivity{}
-	handler := withUser(auth.User{ID: "admin-1"}, NewAdminHandlers(svc, activity))
+	recoveries := &memRecoveries{}
+	handler := withUser(auth.User{ID: "admin-1"}, NewAdminHandlers(svc, recoveries, activity))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/user-2/2fa/disable", nil)
 	rec := httptest.NewRecorder()
@@ -38,6 +56,9 @@ func TestHandleAdminDisableTwoFactor_NoContent(t *testing.T) {
 		t.Errorf("AdminDisableTwoFactor got (%q, %q), want (%q, %q)", gotAdminID, gotTargetID, "admin-1", "user-2")
 	}
 	activity.expect(t, "admin-1 user.disable_2fa bob@example.org")
+	if want := []recovery.Record{{AdministratorUserID: "admin-1", AffectedUserID: "user-2", Action: recovery.ActionDisableTwoFactor}}; !reflect.DeepEqual(recoveries.records, want) {
+		t.Errorf("recovery trail = %+v, want %+v", recoveries.records, want)
+	}
 }
 
 func TestHandleAdminDisableTwoFactor_NotAdministrator_403(t *testing.T) {
@@ -47,7 +68,7 @@ func TestHandleAdminDisableTwoFactor_NotAdministrator_403(t *testing.T) {
 			return auth.ErrNotAdministrator
 		},
 	}
-	handler := withUser(auth.User{ID: "not-admin"}, NewAdminHandlers(svc, nil))
+	handler := withUser(auth.User{ID: "not-admin"}, NewAdminHandlers(svc, nil, nil))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/user-2/2fa/disable", nil)
 	rec := httptest.NewRecorder()
@@ -73,7 +94,7 @@ func TestHandleAdminDisableTwoFactor_TargetNotFound_404(t *testing.T) {
 			return apitest.ErrNotOwned
 		},
 	}
-	handler := withUser(auth.User{ID: "admin-1"}, NewAdminHandlers(svc, nil))
+	handler := withUser(auth.User{ID: "admin-1"}, NewAdminHandlers(svc, nil, nil))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/no-such-user/2fa/disable", nil)
 	rec := httptest.NewRecorder()
@@ -95,7 +116,7 @@ func TestHandleAdminDisableTwoFactor_TargetNotFound_404(t *testing.T) {
 func TestHandleAdminDisableTwoFactor_Unauthenticated(t *testing.T) {
 	t.Parallel()
 	svc := &apitest.FakeAuthService{}
-	handler := NewAdminHandlers(svc, nil) // no withUser wrapper -- no User in context
+	handler := NewAdminHandlers(svc, nil, nil) // no withUser wrapper -- no User in context
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/user-2/2fa/disable", nil)
 	rec := httptest.NewRecorder()
@@ -110,22 +131,23 @@ func TestHandleListRecoveryActions_OK(t *testing.T) {
 	t.Parallel()
 	createdAt := time.Date(2026, 7, 27, 12, 0, 0, 0, time.UTC)
 	svc := &apitest.FakeAuthService{
-		ListRecoveryActionsFunc: func(adminUserID string) ([]auth.RecoveryActionRecord, error) {
-			if adminUserID != "admin-1" {
-				t.Errorf("ListRecoveryActions got adminUserID = %q, want %q", adminUserID, "admin-1")
+		RequireAdministratorFunc: func(userID string) error {
+			if userID != "admin-1" {
+				t.Errorf("RequireAdministrator got userID = %q, want %q", userID, "admin-1")
 			}
-			return []auth.RecoveryActionRecord{
-				{
-					ID:                  "rec-1",
-					AdministratorUserID: "admin-1",
-					AffectedUserID:      "user-2",
-					Action:              auth.RecoveryActionDisableTwoFactor,
-					CreatedAt:           createdAt,
-				},
-			}, nil
+			return nil
 		},
 	}
-	handler := withUser(auth.User{ID: "admin-1"}, NewAdminHandlers(svc, nil))
+	recoveries := &memRecoveries{records: []recovery.Record{
+		{
+			ID:                  "rec-1",
+			AdministratorUserID: "admin-1",
+			AffectedUserID:      "user-2",
+			Action:              recovery.ActionDisableTwoFactor,
+			CreatedAt:           createdAt,
+		},
+	}}
+	handler := withUser(auth.User{ID: "admin-1"}, NewAdminHandlers(svc, recoveries, nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recovery-actions", nil)
 	rec := httptest.NewRecorder()
@@ -145,7 +167,7 @@ func TestHandleListRecoveryActions_OK(t *testing.T) {
 		t.Fatalf("len(actions) = %d, want 1", len(body.Actions))
 	}
 	a := body.Actions[0]
-	if a.ID != "rec-1" || a.AdministratorUserID != "admin-1" || a.AffectedUserID != "user-2" || a.Action != auth.RecoveryActionDisableTwoFactor {
+	if a.ID != "rec-1" || a.AdministratorUserID != "admin-1" || a.AffectedUserID != "user-2" || a.Action != recovery.ActionDisableTwoFactor {
 		t.Errorf("actions[0] = %+v, unexpected", a)
 	}
 	if !a.CreatedAt.Equal(createdAt) {
@@ -156,11 +178,11 @@ func TestHandleListRecoveryActions_OK(t *testing.T) {
 func TestHandleListRecoveryActions_NotAdministrator_403(t *testing.T) {
 	t.Parallel()
 	svc := &apitest.FakeAuthService{
-		ListRecoveryActionsFunc: func(adminUserID string) ([]auth.RecoveryActionRecord, error) {
-			return nil, auth.ErrNotAdministrator
+		RequireAdministratorFunc: func(string) error {
+			return auth.ErrNotAdministrator
 		},
 	}
-	handler := withUser(auth.User{ID: "not-admin"}, NewAdminHandlers(svc, nil))
+	handler := withUser(auth.User{ID: "not-admin"}, NewAdminHandlers(svc, nil, nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recovery-actions", nil)
 	rec := httptest.NewRecorder()
@@ -182,7 +204,7 @@ func TestHandleListRecoveryActions_NotAdministrator_403(t *testing.T) {
 func TestHandleListRecoveryActions_Unauthenticated(t *testing.T) {
 	t.Parallel()
 	svc := &apitest.FakeAuthService{}
-	handler := NewAdminHandlers(svc, nil)
+	handler := NewAdminHandlers(svc, nil, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recovery-actions", nil)
 	rec := httptest.NewRecorder()

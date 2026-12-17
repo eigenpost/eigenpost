@@ -122,7 +122,7 @@ func (e *SignatureFieldError) Error() string {
 func (e *SignatureFieldError) Unwrap() error { return ErrSignatureNotFound }
 
 // ErrNotAdministrator is returned by AdminDisableTwoFactor/
-// ListRecoveryActions when the calling User does not have the
+// RequireAdministrator when the calling User does not have the
 // administrator role.
 var ErrNotAdministrator = fmt.Errorf("auth: caller is not an administrator")
 

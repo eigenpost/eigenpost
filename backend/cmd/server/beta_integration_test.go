@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eigenpost/webmail/admin/server/activity"
 	"github.com/eigenpost/webmail/admin/server/setup"
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/config"
@@ -147,7 +148,7 @@ func TestBeta_Integration_SettingsAndKeys(t *testing.T) {
 	if strings.Contains(value, secret) || strings.Contains(string(sealed), secret) {
 		t.Fatalf("the password is in the clear: %s", value)
 	}
-	if err := auth.NewAdminActivityLog(pool).RecordAdminActivity(ctx, userID, "settings.systemMail", ""); err != nil {
+	if err := activity.NewLog(pool).RecordAdminActivity(ctx, userID, "settings.systemMail", ""); err != nil {
 		t.Fatalf("activity: %v", err)
 	}
 

@@ -7,14 +7,14 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/eigenpost/webmail/admin/server/activity"
 	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
 )
 
 // ActivityLog keeps the admin app's activity log.
 type ActivityLog interface {
 	RecordAdminActivity(ctx context.Context, userID, action, target string) error
-	ListAdminActivity(ctx context.Context, filter auth.ActivityFilter, before int64, limit int) ([]auth.AdminActivity, error)
+	ListAdminActivity(ctx context.Context, filter activity.Filter, before int64, limit int) ([]activity.Entry, error)
 }
 
 // audit records a change the admin app made: who made it, the action (one of
@@ -56,7 +56,7 @@ func listActivity(log ActivityLog) adminHandlerFunc {
 			before = n
 		}
 		// One more than a page tells whether there is a next one.
-		filter := auth.ActivityFilter{UserID: query.Get("user"), Domain: api.NormalDomain(query.Get("domain"))}
+		filter := activity.Filter{UserID: query.Get("user"), Domain: api.NormalDomain(query.Get("domain"))}
 		entries, err := log.ListAdminActivity(r.Context(), filter, before, activityPage+1)
 		if err != nil {
 			api.WriteInternalError(w, r, err)
