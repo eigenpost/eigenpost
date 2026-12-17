@@ -117,7 +117,7 @@ The sign-in routes outside `/api/v1` answer in OAuth's own `{error, error_descri
 | `last_calendar` | 409 | Deleting an account's last writable calendar |
 | `calendar_kept` | 409 | The mail server refuses to delete this calendar |
 | `calendar_managed_elsewhere` | 409 | Creating, renaming, recolouring or deleting a Google account's calendar |
-| `provider_unsupported` | 409 | `POST .../provider-access` for a feature the account's provider doesn't offer here (calendar on Microsoft), or on a password account |
+| `provider_unsupported` | 409 | `POST .../provider-access` for a feature the account's provider doesn't offer here (calendar or contacts on Microsoft), or on a password account |
 | `link_needs_password` | 409 | A linked calendar account's stored password stopped working |
 | `link_exists` | 409 | Linking the same calendar server and user name twice |
 | `too_many_links` | 409 | Linking an eleventh calendar account |

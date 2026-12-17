@@ -364,6 +364,7 @@
   "settings.contacts.export": "تصدير",
   "settings.contacts.addEllipsis": "إضافة جهة اتصال…",
   "settings.contacts.unreachable": "تعذّر الوصول إلى دفتر عناوين خادم البريد.",
+  "settings.contacts.googleAccess": "احتفظ بجهات اتصالك في جهات اتصال Google",
   "settings.contacts.loading": "جارٍ تحميل جهات الاتصال…",
   "settings.contacts.search": "البحث في جهات الاتصال",
   "settings.contacts.searchPlaceholder": "بحث",

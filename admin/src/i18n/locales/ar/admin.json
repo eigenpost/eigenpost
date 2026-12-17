@@ -1090,6 +1090,7 @@
   "admin.providers.change": "تغيير",
   "admin.providers.copyNote": "نسخ الملاحظة",
   "admin.providers.autoReplyScope": "للرد التلقائي، أضف هذا أيضًا. يسمح به المستخدمون عند أول استخدام.",
+  "admin.providers.contactsScope": "لجهات الاتصال، فعّل واجهة Google Contacts CardDAV API في المكتبة وأضف هذا النطاق أيضًا. يسمح به المستخدمون عند أول استخدام.",
   "admin.providers.testFirst": "اختبر أولًا",
   "admin.providers.fixAndRetest": "أصلح المشكلة أعلاه ثم اختبر مجددًا",
   "admin.providers.noteNeedsId": "أدخل معرّف العميل أولًا",

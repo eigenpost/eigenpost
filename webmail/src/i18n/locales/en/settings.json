@@ -348,6 +348,7 @@
   "settings.contacts.export": "Export",
   "settings.contacts.addEllipsis": "Add contact…",
   "settings.contacts.unreachable": "Your mail server's address book can't be reached.",
+  "settings.contacts.googleAccess": "Keep your contacts in Google Contacts",
   "settings.contacts.loading": "Loading contacts…",
   "settings.contacts.search": "Search contacts",
   "settings.contacts.searchPlaceholder": "Search",

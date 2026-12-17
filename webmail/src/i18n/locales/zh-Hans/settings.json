@@ -344,6 +344,7 @@
   "settings.contacts.export": "导出",
   "settings.contacts.addEllipsis": "添加联系人…",
   "settings.contacts.unreachable": "无法连接您邮件服务器的通讯录。",
+  "settings.contacts.googleAccess": "将联系人保存在 Google 通讯录中",
   "settings.contacts.loading": "正在加载联系人…",
   "settings.contacts.search": "搜索联系人",
   "settings.contacts.searchPlaceholder": "搜索",

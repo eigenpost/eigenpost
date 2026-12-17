@@ -344,6 +344,7 @@
   "settings.contacts.export": "내보내기",
   "settings.contacts.addEllipsis": "연락처 추가…",
   "settings.contacts.unreachable": "메일 서버의 주소록에 연결할 수 없습니다.",
+  "settings.contacts.googleAccess": "연락처를 Google 주소록에 보관",
   "settings.contacts.loading": "연락처를 불러오는 중…",
   "settings.contacts.search": "연락처 검색",
   "settings.contacts.searchPlaceholder": "검색",

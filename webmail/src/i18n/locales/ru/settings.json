@@ -356,6 +356,7 @@
   "settings.contacts.export": "Экспорт",
   "settings.contacts.addEllipsis": "Добавить контакт…",
   "settings.contacts.unreachable": "Адресная книга вашего почтового сервера недоступна.",
+  "settings.contacts.googleAccess": "Хранить контакты в Google Контактах",
   "settings.contacts.loading": "Загрузка контактов…",
   "settings.contacts.search": "Поиск контактов",
   "settings.contacts.searchPlaceholder": "Поиск",

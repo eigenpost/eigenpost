@@ -348,6 +348,7 @@
   "settings.contacts.export": "Dışa aktar",
   "settings.contacts.addEllipsis": "Kişi ekle…",
   "settings.contacts.unreachable": "Posta sunucunuzun adres defterine ulaşılamıyor.",
+  "settings.contacts.googleAccess": "Kişilerinizi Google Kişiler’de tutun",
   "settings.contacts.loading": "Kişiler yükleniyor…",
   "settings.contacts.search": "Kişilerde ara",
   "settings.contacts.searchPlaceholder": "Ara",

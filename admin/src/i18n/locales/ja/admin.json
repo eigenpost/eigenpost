@@ -968,6 +968,7 @@
   "admin.providers.change": "変更",
   "admin.providers.copyNote": "メモをコピー",
   "admin.providers.autoReplyScope": "自動返信にはこれも追加します。利用者は初めて使うときに許可します。",
+  "admin.providers.contactsScope": "連絡先には、ライブラリで Google Contacts CardDAV API を有効にし、このスコープも追加します。利用者は初回利用時に許可します。",
   "admin.providers.testFirst": "先にテストしてください",
   "admin.providers.fixAndRetest": "上の問題を修正して、もう一度テストしてください",
   "admin.providers.noteNeedsId": "先にクライアントIDを入力してください",

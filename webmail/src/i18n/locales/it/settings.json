@@ -352,6 +352,7 @@
   "settings.contacts.export": "Esporta",
   "settings.contacts.addEllipsis": "Aggiungi contatto…",
   "settings.contacts.unreachable": "La rubrica del tuo server di posta non è raggiungibile.",
+  "settings.contacts.googleAccess": "Conserva i contatti in Google Contatti",
   "settings.contacts.loading": "Caricamento contatti…",
   "settings.contacts.search": "Cerca contatti",
   "settings.contacts.searchPlaceholder": "Cerca",

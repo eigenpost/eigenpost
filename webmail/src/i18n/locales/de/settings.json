@@ -348,6 +348,7 @@
   "settings.contacts.export": "Exportieren",
   "settings.contacts.addEllipsis": "Kontakt hinzufügen…",
   "settings.contacts.unreachable": "Das Adressbuch Ihres Mailservers ist nicht erreichbar.",
+  "settings.contacts.googleAccess": "Kontakte in Google Kontakte speichern",
   "settings.contacts.loading": "Kontakte werden geladen…",
   "settings.contacts.search": "Kontakte durchsuchen",
   "settings.contacts.searchPlaceholder": "Suchen",

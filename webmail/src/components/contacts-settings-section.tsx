@@ -1,6 +1,7 @@
 /**
  * Settings → Contacts: the person's address book. It lives on their mail server
  * where that has one, else in Eigenpost; the page says so only when it can't be reached.
+ * A Google account's person is offered Allow access, to keep it in Google Contacts.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
@@ -35,6 +36,7 @@ import {
   getContactsSource,
   importContacts,
   listContacts,
+  requestProviderAccess,
   saveBlob,
   updateContact,
 } from '@/lib/api'
@@ -170,6 +172,11 @@ export function ContactsSettingsSection() {
       }
     >
       {unreachable && <Notice tone="danger">{t('settings.contacts.unreachable')}</Notice>}
+      {source?.accessAccountId && (
+        <Notice tone="neutral" action={<AllowGoogleContacts accountId={source.accessAccountId} />}>
+          {t('settings.contacts.googleAccess')}
+        </Notice>
+      )}
       {error && (
         <Notice
           tone="danger"
@@ -295,6 +302,33 @@ export function ContactsSettingsSection() {
         </AlertDialogContent>
       </AlertDialog>
     </SettingsPage>
+  )
+}
+
+/** Allow access: off to Google to allow its contacts, and back to this page. */
+function AllowGoogleContacts({ accountId }: { accountId: string }) {
+  const t = useT()
+  const offlineReason = useOfflineReason()
+  const notify = useNotify()
+  const [pending, setPending] = useState(false)
+
+  async function allow() {
+    setPending(true)
+    try {
+      window.location.assign(await requestProviderAccess(accountId, 'contacts'))
+    } catch (err) {
+      notify({ tone: 'danger', text: message(err) })
+      setPending(false)
+    }
+  }
+
+  return (
+    <UnavailableIf reason={offlineReason}>
+      <Button type="button" variant="outline" size="sm" disabled={pending} focusableWhenDisabled onClick={() => void allow()}>
+        {pending && <Spinner data-icon="inline-start" />}
+        {t('settings.providerAccess.allow')}
+      </Button>
+    </UnavailableIf>
   )
 }
 

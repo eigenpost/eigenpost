@@ -344,6 +344,7 @@
   "settings.contacts.export": "エクスポート",
   "settings.contacts.addEllipsis": "連絡先を追加…",
   "settings.contacts.unreachable": "メールサーバーのアドレス帳に接続できません。",
+  "settings.contacts.googleAccess": "連絡先を Google コンタクトに保存",
   "settings.contacts.loading": "連絡先を読み込み中…",
   "settings.contacts.search": "連絡先を検索",
   "settings.contacts.searchPlaceholder": "検索",
