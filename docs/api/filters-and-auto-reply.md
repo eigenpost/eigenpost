@@ -2,7 +2,8 @@
 
 Filters and the auto-reply are Sieve scripts on the account's ManageSieve server (RFC 5804). Eigenpost writes its own
 parts into marked blocks of one script and leaves any other text alone. The mail server is the only validator of a
-script.
+script. On a Google or Microsoft account the auto-reply is the provider's own instead
+([Provider accounts](#provider-accounts)).
 
 Every route is under `/api/v1/accounts/{accountID}` and needs the access token. Every route here may also answer:
 
@@ -148,6 +149,8 @@ Lines end in CRLF in the script. They're shown here without the CRLF. The vector
 - `ended`: on, with `end` before today's date in UTC on Eigenpost's clock. The mail server's own Sieve date decides the
   real cut-off; `ended` only drives the display.
 - `scheduled`: on, with `start` after today (same clock).
+- `unavailable` (provider accounts only): the fields the provider doesn't keep, each with who decides it,
+  `"google"` or `"microsoft"`; shown disabled with "Set by Google" / "Set by Microsoft". Absent otherwise.
 
 ### Save the auto-reply
 
@@ -161,6 +164,27 @@ Lines end in CRLF in the script. They're shown here without the CRLF. The vector
   is false;
 - `422 unsupported_extension` when the server lacks `vacation` (the script routes answer `404` for the same);
 - `422 script_rejected` with the fixed message `The mail server rejected the auto-reply`.
+- Provider accounts: fields in `unavailable` aren't checked (the subject may be empty, `days` anything);
+  `400 invalid_request` when only one of `start` and `end` is sent to Microsoft; `403 provider_access_needed`.
+
+### Provider accounts
+
+`GET` and `PUT .../auto-reply` keep the shapes above; the provider keeps the auto-reply. Before the person allowed
+access (`features.reason: "access"`, [accounts.md](accounts.md#provider-access)) both answer
+`403 provider_access_needed` without asking the provider; so does a provider that refuses the token (`401`/`403`).
+A refused grant is `409 reauth_required`; a provider that fails, `502 imap_unavailable`.
+
+| Field | Gmail `users/me/settings/vacation` | Graph `/me/mailboxSettings` `automaticRepliesSetting` |
+|---|---|---|
+| `on` | `enableAutoReply` | `status`: `disabled`; `alwaysEnabled`; `scheduled` with dates |
+| `subject` | `responseSubject` | none: `unavailable.subject = "microsoft"` |
+| `body` | written to `responseBodyPlainText` (`responseBodyHtml` removed); read from it, else the HTML as text | written HTML-escaped, line breaks as `<br>`, to `internalReplyMessage` and `externalReplyMessage` with `externalAudience: "all"`; read as text from the internal one |
+| `start` | `startTime`: the day's 00:00 UTC in epoch ms | `scheduledStartDateTime`: the day's `T00:00:00`, `UTC` |
+| `end` | `endTime`: the next day's 00:00 UTC (Gmail's end is exclusive) | `scheduledEndDateTime`: the next day's `T00:00:00`, `UTC` |
+| `days` | none: `unavailable.days = "google"` | none: `unavailable.days = "microsoft"` |
+
+Gmail's `PUT` replaces the whole setting, so the other fields read first (contacts only, domain only) are written
+back unchanged. `dates` is always `true`.
 
 ### The block
 

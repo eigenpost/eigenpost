@@ -1027,6 +1027,7 @@
   "admin.providers.isSetUp": "Ready",
   "admin.providers.change": "Change",
   "admin.providers.copyNote": "Copy note",
+  "admin.providers.autoReplyScope": "For auto-reply, add this one too. People allow it when they first use it.",
   "admin.providers.testFirst": "Test first",
   "admin.providers.fixAndRetest": "Fix the problem above and test again",
   "admin.providers.noteNeedsId": "Enter the client ID first",

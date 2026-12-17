@@ -31,9 +31,10 @@ const (
 	renewTimeout = 2*requestTimeout + 10*time.Second
 )
 
-// Tokens hands out access tokens for provider accounts. Each account's
-// token lives in memory only and is renewed from the stored grant a minute
-// before it lapses, one renewal per account at a time: the pool, the live
+// Tokens hands out access tokens for provider accounts, one per account and
+// resource (Microsoft's mail and Graph tokens are separate). Each lives in
+// memory only and is renewed from the stored grant a minute before it lapses,
+// one renewal per account at a time, whatever the resource: the pool, the live
 // watch, the sender and the assistants all share it, and Microsoft rotates
 // the grant on every renewal, so two at once would race to store theirs.
 type Tokens struct {
@@ -46,15 +47,32 @@ type Tokens struct {
 	accounts map[string]*accountTokens
 }
 
-// accountTokens is one account's token and the renewal under way, if any.
+// accountTokens is one account's tokens, by resource.
 type accountTokens struct {
-	mu     sync.Mutex
+	mu        sync.Mutex
+	resources map[Resource]*resourceToken
+	// renewing is held through each renewal, so the account's renewals run one at a time.
+	renewing sync.Mutex
+	// refused is the refresh token the provider last refused for mail: it isn't
+	// sent again until another is stored, by signing in again.
+	refused string
+}
+
+// resourceToken is one resource's token and the renewal under way, if any.
+type resourceToken struct {
 	token  string
 	expiry time.Time
 	flight *renewal
-	// refused is the refresh token the provider last refused: it isn't sent
-	// again until another is stored, by signing in again.
-	refused string
+}
+
+// resource returns a's entry for r; a.mu must be held.
+func (a *accountTokens) resource(r Resource) *resourceToken {
+	rt := a.resources[r]
+	if rt == nil {
+		rt = &resourceToken{}
+		a.resources[r] = rt
+	}
+	return rt
 }
 
 // renewal is one renewal in flight; done closes once token or err is set.
@@ -88,6 +106,13 @@ func (t *Tokens) Source(provider, userID, accountID string) func(ctx context.Con
 // A grant the provider refused is ErrInvalidGrant; a provider that couldn't
 // be reached, ErrUnavailable.
 func (t *Tokens) Token(ctx context.Context, provider, userID, accountID string) (string, error) {
+	return t.TokenFor(ctx, provider, userID, accountID, ResourceMail)
+}
+
+// TokenFor is Token for one resource. A grant refused for a resource other than
+// mail is ErrAccessNeeded, not ErrInvalidGrant: the person never allowed it, or
+// took it back, and mail still works.
+func (t *Tokens) TokenFor(ctx context.Context, provider, userID, accountID string, resource Resource) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -97,18 +122,19 @@ func (t *Tokens) Token(ctx context.Context, provider, userID, accountID string) 
 	}
 	a := t.account(accountID)
 	a.mu.Lock()
-	if a.token != "" && t.now().Add(renewEarly).Before(a.expiry) {
-		token := a.token
+	rt := a.resource(resource)
+	if rt.token != "" && t.now().Add(renewEarly).Before(rt.expiry) {
+		token := rt.token
 		a.mu.Unlock()
 		return token, nil
 	}
-	f := a.flight
+	f := rt.flight
 	if f == nil {
 		f = &renewal{done: make(chan struct{})}
-		a.flight = f
+		rt.flight = f
 		// The renewal runs apart from this caller's cancellation, bounded
-		// by its own timeout, and ends by clearing a.flight.
-		go t.renew(context.WithoutCancel(ctx), p, userID, accountID, a, f)
+		// by its own timeout, and ends by clearing rt.flight.
+		go t.renew(context.WithoutCancel(ctx), p, userID, accountID, resource, a, f)
 	}
 	a.mu.Unlock()
 
@@ -125,7 +151,7 @@ func (t *Tokens) account(accountID string) *accountTokens {
 	defer t.mu.Unlock()
 	a := t.accounts[accountID]
 	if a == nil {
-		a = &accountTokens{}
+		a = &accountTokens{resources: map[Resource]*resourceToken{}}
 		t.accounts[accountID] = a
 	}
 	return a
@@ -139,7 +165,7 @@ func (t *Tokens) Forget(accountID string) {
 	delete(t.accounts, accountID)
 }
 
-// Put caches an access token the caller already has, such as the one a
+// Put caches a mail access token the caller already has, such as the one a
 // sign-in just exchanged its code for.
 func (t *Tokens) Put(accountID, token string, expiry time.Time) {
 	if token == "" {
@@ -150,20 +176,24 @@ func (t *Tokens) Put(accountID, token string, expiry time.Time) {
 	}
 	a := t.account(accountID)
 	a.mu.Lock()
-	a.token, a.expiry = token, expiry
+	rt := a.resource(ResourceMail)
+	rt.token, rt.expiry = token, expiry
 	a.mu.Unlock()
 }
 
-func (t *Tokens) renew(ctx context.Context, p *Provider, userID, accountID string, a *accountTokens, f *renewal) {
+func (t *Tokens) renew(ctx context.Context, p *Provider, userID, accountID string, resource Resource, a *accountTokens, f *renewal) {
 	ctx, cancel := context.WithTimeout(ctx, renewTimeout)
 	defer cancel()
-	token, expiry, err := t.fetch(ctx, p, userID, accountID, a)
+	a.renewing.Lock()
+	token, expiry, err := t.fetch(ctx, p, userID, accountID, resource, a)
+	a.renewing.Unlock()
 
 	a.mu.Lock()
+	rt := a.resource(resource)
 	if err == nil {
-		a.token, a.expiry = token, expiry
+		rt.token, rt.expiry = token, expiry
 	}
-	a.flight = nil
+	rt.flight = nil
 	a.mu.Unlock()
 	f.token, f.err = token, err
 	close(f.done)
@@ -171,7 +201,7 @@ func (t *Tokens) renew(ctx context.Context, p *Provider, userID, accountID strin
 
 // fetch renews from the stored grant and stores the outcome. Logs name the
 // account and what happened, never a token.
-func (t *Tokens) fetch(ctx context.Context, p *Provider, userID, accountID string, a *accountTokens) (string, time.Time, error) {
+func (t *Tokens) fetch(ctx context.Context, p *Provider, userID, accountID string, resource Resource, a *accountTokens) (string, time.Time, error) {
 	refresh, err := t.grants.LoadGrant(ctx, userID, accountID)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("provider: reading the grant: %w: %w", ErrUnavailable, err)
@@ -186,12 +216,17 @@ func (t *Tokens) fetch(ctx context.Context, p *Provider, userID, accountID strin
 		return "", time.Time{}, fmt.Errorf("provider: %s refused this grant before: %w", p.name, ErrInvalidGrant)
 	}
 
-	tok, err := p.Renew(ctx, refresh)
+	tok, err := p.RenewFor(ctx, refresh, resource)
 	if errors.Is(err, ErrUnavailable) && ctx.Err() == nil {
 		t.logger.Info("provider: renewing an access token failed; trying once more", "provider", p.name, "accountId", accountID, "error", err)
-		tok, err = p.Renew(ctx, refresh)
+		tok, err = p.RenewFor(ctx, refresh, resource)
 	}
 	if err != nil {
+		if errors.Is(err, ErrInvalidGrant) && resource != ResourceMail {
+			// Microsoft refuses a resource nobody consented to as invalid_grant.
+			t.logger.Info("provider: no access to the resource; mail is unaffected", "provider", p.name, "accountId", accountID, "resource", string(resource))
+			return "", time.Time{}, fmt.Errorf("provider: %s: %w", p.name, ErrAccessNeeded)
+		}
 		if errors.Is(err, ErrInvalidGrant) {
 			a.mu.Lock()
 			a.refused = refresh
@@ -214,6 +249,6 @@ func (t *Tokens) fetch(ctx context.Context, p *Provider, userID, accountID strin
 	if expiry.IsZero() {
 		expiry = now.Add(defaultLifetime)
 	}
-	t.logger.Debug("provider: access token renewed", "provider", p.name, "accountId", accountID, "rotated", tok.RefreshToken != "", "expiresIn", expiry.Sub(now).Round(time.Second).String())
+	t.logger.Debug("provider: access token renewed", "provider", p.name, "accountId", accountID, "resource", string(resource), "rotated", tok.RefreshToken != "", "expiresIn", expiry.Sub(now).Round(time.Second).String())
 	return tok.AccessToken, expiry, nil
 }

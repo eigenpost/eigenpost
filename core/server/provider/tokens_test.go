@@ -269,3 +269,33 @@ func TestTokensPutAndForget(t *testing.T) {
 		t.Fatalf("%d renewals, want 1", f.renewals)
 	}
 }
+
+// Microsoft's Graph token is renewed apart from the mail one, asking for Graph's scope; a Graph
+// nobody consented to is ErrAccessNeeded, and mail keeps working.
+func TestTokensPerResource(t *testing.T) {
+	grants := newMemGrants("acct-1", "refresh-1")
+	tokens, f, _ := newTestTokens(t, grants)
+	mail, err := tokens.Token(context.Background(), Microsoft, "u", "acct-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := tokens.TokenFor(context.Background(), Microsoft, "u", "acct-1", ResourceGraph)
+	if err != nil || graph == mail {
+		t.Fatalf("graph token %q (mail %q), %v", graph, mail, err)
+	}
+	f.mu.Lock()
+	asked := append([]string(nil), f.asked...)
+	f.noConsent = GraphMailboxSettingsScope
+	f.mu.Unlock()
+	if len(asked) != 2 || !HasScope(asked[0], "https://outlook.office.com/IMAP.AccessAsUser.All") || !HasScope(asked[1], GraphMailboxSettingsScope) || HasScope(asked[1], "https://outlook.office.com/IMAP.AccessAsUser.All") {
+		t.Fatalf("scopes asked: %q", asked)
+	}
+
+	tokens.Forget("acct-1")
+	if _, err := tokens.TokenFor(context.Background(), Microsoft, "u", "acct-1", ResourceGraph); !errors.Is(err, ErrAccessNeeded) {
+		t.Fatalf("graph without consent: %v, want ErrAccessNeeded", err)
+	}
+	if _, err := tokens.Token(context.Background(), Microsoft, "u", "acct-1"); err != nil {
+		t.Fatalf("mail after Graph was refused: %v", err)
+	}
+}

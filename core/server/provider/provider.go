@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -29,6 +31,44 @@ const (
 // CalendarScope is Google's scope for the person's calendars. It is asked for with mail,
 // but mail never needs it: a person may decline it and still sign in.
 const CalendarScope = "https://www.googleapis.com/auth/calendar"
+
+// Features a person allows at first use, never at sign-in, so declining one never costs mail.
+const (
+	FeatureCalendar  = "calendar"
+	FeatureAutoReply = "autoReply"
+)
+
+// Scopes a feature adds to the mail scopes, at first use.
+const (
+	// GmailSettingsScope reads and writes Gmail's settings: the auto-reply.
+	GmailSettingsScope = "https://www.googleapis.com/auth/gmail.settings.basic"
+	// GraphMailboxSettingsScope reads and writes an Outlook mailbox's settings: the auto-reply.
+	GraphMailboxSettingsScope = "https://graph.microsoft.com/MailboxSettings.ReadWrite"
+)
+
+// FeatureScope is the scope feature needs at provider, "" when the provider has none for it.
+func FeatureScope(provider, feature string) string {
+	switch provider + " " + feature {
+	case Google + " " + FeatureCalendar:
+		return CalendarScope
+	case Google + " " + FeatureAutoReply:
+		return GmailSettingsScope
+	case Microsoft + " " + FeatureAutoReply:
+		return GraphMailboxSettingsScope
+	}
+	return ""
+}
+
+// Resource is what an access token is for. Google's one token serves its mail and its APIs alike;
+// Microsoft issues one per resource, so Graph needs a token of its own beside the mail one.
+type Resource string
+
+const (
+	// ResourceMail is IMAP and SMTP, and at Google its APIs too.
+	ResourceMail Resource = ""
+	// ResourceGraph is Microsoft Graph.
+	ResourceGraph Resource = "graph"
+)
 
 // HasScope reports whether scopes, space-separated as a grant keeps them, include want.
 func HasScope(scopes, want string) bool {
@@ -65,6 +105,9 @@ var (
 	// ErrScopeMissing means the person signed in but didn't give mail
 	// access.
 	ErrScopeMissing = errors.New("provider: mail access was not granted")
+	// ErrAccessNeeded means the grant doesn't cover a feature beyond mail: the
+	// person allows it at first use, and mail works either way.
+	ErrAccessNeeded = errors.New("provider: access to this feature was not allowed")
 	// ErrIdentity means the ID token didn't say who signed in in a way
 	// that can be trusted: no verified address, or not for this sign-in.
 	ErrIdentity = errors.New("provider: the sign-in did not name a usable address")
@@ -190,6 +233,19 @@ func IncludeGrantedScopes() AuthOption {
 	}
 }
 
+// AskAlso adds scopes to what the sign-in asks for, such as a feature's at first use.
+func AskAlso(scopes ...string) AuthOption {
+	return func(p *Provider, opts []oauth2.AuthCodeOption) []oauth2.AuthCodeOption {
+		asked := strings.Join(p.oauth.Scopes, " ")
+		for _, s := range scopes {
+			if s != "" && !HasScope(asked, s) {
+				asked += " " + s
+			}
+		}
+		return append(opts, oauth2.SetAuthURLParam("scope", asked))
+	}
+}
+
 // AuthCodeURL is the provider's sign-in address for one flow: state and
 // nonce tie the answer to it, verifier is its PKCE secret (only its hash
 // goes in the address), loginHint is the address the person typed, if any,
@@ -237,10 +293,12 @@ type Grant struct {
 // (ErrScopeMissing).
 func (p *Provider) Exchange(ctx context.Context, code, verifier, nonce, redirect string) (Grant, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, p.client)
-	tok, err := p.oauth.Exchange(ctx, code,
-		oauth2.VerifierOption(verifier),
-		oauth2.SetAuthURLParam("redirect_uri", redirect),
-	)
+	opts := []oauth2.AuthCodeOption{oauth2.VerifierOption(verifier), oauth2.SetAuthURLParam("redirect_uri", redirect)}
+	if p.name == Microsoft {
+		// The mail resource's token, even when the consent also covered Graph.
+		opts = append(opts, oauth2.SetAuthURLParam("scope", p.resourceScope(ResourceMail)))
+	}
+	tok, err := p.oauth.Exchange(ctx, code, opts...)
 	if err != nil {
 		return Grant{}, classify(ctx, "exchange", err)
 	}
@@ -379,11 +437,23 @@ type Token struct {
 	RefreshToken string
 }
 
-// Renew gets a fresh access token from a stored grant. A refused grant is
+// Renew gets a fresh access token for mail from a stored grant. A refused grant is
 // ErrInvalidGrant; anything else that goes wrong is ErrUnavailable.
 func (p *Provider) Renew(ctx context.Context, refresh string) (Token, error) {
+	return p.RenewFor(ctx, refresh, ResourceMail)
+}
+
+// RenewFor is Renew for one resource. At Microsoft every renewal names its resource's scopes, since
+// one grant can cover two resources and a token never serves both.
+func (p *Provider) RenewFor(ctx context.Context, refresh string, resource Resource) (Token, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, p.client)
-	tok, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+	var tok *oauth2.Token
+	var err error
+	if p.name == Microsoft {
+		tok, err = p.refreshWithScope(ctx, refresh, p.resourceScope(resource))
+	} else {
+		tok, err = p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+	}
 	if err != nil {
 		return Token{}, classify(ctx, "renew", err)
 	}
@@ -395,6 +465,54 @@ func (p *Provider) Renew(ctx context.Context, refresh string) (Token, error) {
 		out.RefreshToken = tok.RefreshToken
 	}
 	return out, nil
+}
+
+// resourceScope is what a Microsoft token request asks for to get resource's token.
+func (p *Provider) resourceScope(resource Resource) string {
+	if resource == ResourceGraph {
+		return "offline_access " + GraphMailboxSettingsScope
+	}
+	return strings.Join(p.oauth.Scopes, " ")
+}
+
+// refreshWithScope is a refresh-token request that names its scope, which x/oauth2's own refresh
+// can't send. A refusal comes back as *oauth2.RetrieveError, for classify; its body is never kept.
+func (p *Provider) refreshWithScope(ctx context.Context, refresh, scope string) (*oauth2.Token, error) {
+	form := url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {refresh},
+		"client_id":     {p.oauth.ClientID},
+		"client_secret": {p.oauth.ClientSecret},
+		"scope":         {scope},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.oauth.Endpoint.TokenURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var body struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		ExpiresIn    int64  `json:"expires_in"`
+		Error        string `json:"error"`
+	}
+	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body)
+	if resp.StatusCode != http.StatusOK {
+		return nil, &oauth2.RetrieveError{Response: resp, ErrorCode: body.Error}
+	}
+	if decodeErr != nil {
+		return nil, fmt.Errorf("the answer is not JSON: %w", decodeErr)
+	}
+	tok := &oauth2.Token{AccessToken: body.AccessToken, RefreshToken: body.RefreshToken}
+	if body.ExpiresIn > 0 {
+		tok.Expiry = time.Now().Add(time.Duration(body.ExpiresIn) * time.Second)
+	}
+	return tok, nil
 }
 
 // classify turns a token request's failure into ErrInvalidGrant,

@@ -1081,6 +1081,7 @@
   "admin.providers.isSetUp": "Готово",
   "admin.providers.change": "Изменить",
   "admin.providers.copyNote": "Копировать заметку",
+  "admin.providers.autoReplyScope": "Для автоответа добавьте и это. Пользователи разрешают его при первом использовании.",
   "admin.providers.testFirst": "Сначала проверьте",
   "admin.providers.fixAndRetest": "Устраните проблему выше и проверьте снова",
   "admin.providers.noteNeedsId": "Сначала введите ID клиента",

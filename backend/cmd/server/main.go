@@ -872,8 +872,9 @@ func main() {
 		mux.Handle("/api/v1/accounts/{accountID}/sieve/", requireAuth(webmailapi.NewSieveHandlers(manager, resolveSieveConfig)))
 
 		// The auto-reply, a block Eigenpost owns in the active Sieve
-		// script, behind the same checks as the script routes.
-		autoReplyHandler := requireAuth(webmailapi.NewAutoReplyHandlers(manager, resolveSieveConfig, authService))
+		// script, behind the same checks as the script routes; on a Google or
+		// Microsoft account, Gmail's or Graph's own.
+		autoReplyHandler := requireAuth(webmailapi.NewAutoReplyHandlers(manager, resolveSieveConfig, authService, webmailapi.WithProviderAutoReply(grants)))
 		mux.Handle("GET /api/v1/accounts/{accountID}/auto-reply", autoReplyHandler)
 		mux.Handle("PUT /api/v1/accounts/{accountID}/auto-reply", autoReplyHandler)
 
@@ -894,8 +895,8 @@ func main() {
 		for _, route := range webmailapi.CalendarRoutes {
 			mux.Handle(route, calendarHandler)
 		}
-		// A Google account's person allows calendar access through Google again.
-		mux.Handle("POST /api/v1/accounts/{accountID}/calendar/access", requireAuth(http.HandlerFunc(providerHandlers.CalendarAccess)))
+		// A provider account's person allows a feature's access (calendar, auto-reply) at first use.
+		mux.Handle("POST /api/v1/accounts/{accountID}/provider-access", requireAuth(http.HandlerFunc(providerHandlers.ProviderAccess)))
 		// A phone's calendar is set up from a link the phone opens without signing in, so the
 		// link carries its own sealed proof. It is a page of the webmail, outside /api; as a
 		// route of its own it wins over the pages' catch-all below.

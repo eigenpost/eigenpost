@@ -55,7 +55,7 @@ import { dropAccount } from '@/lib/mail-cache/store'
 import { offeredForNotifying, MAX_NOTIFY_FOLDERS } from '@/lib/notify-folders'
 import { sameFolder } from '@/lib/folder-role'
 import { folderOrderOf, notifyFoldersOf, preferenceOf } from '@/lib/preferences'
-import { accountProvider, featureOffText, managedAtText } from '@/lib/provider-features'
+import { accountProvider, featureOffText, managedAtText, needsAccess } from '@/lib/provider-features'
 import { ACCOUNT_PAGE_LABEL, ACCOUNT_ROWS, accountPath, type AccountPageId } from '@/lib/settings-index'
 import { getLanguage, useT, type Translate } from '@/i18n'
 import { formatMessageDate } from '@eigenpost/i18n/format-date'
@@ -182,6 +182,9 @@ function useAutoReplyRow(account: AccountListItem): MailRow {
   const offReason = featureOffText(account, 'autoReply', t)
   const { data, error } = useAutoReply(offReason === null ? account.id : '')
   const offline = useOffline()
+  if (needsAccess(account, 'autoReply')) {
+    return { label, row: <LinkRow to={accountPath(account.id, 'auto-reply')} label={label} value={t('settings.providerAccess.needed')} /> }
+  }
   if (offReason !== null) return { label, off: offReason }
   if (data !== null && !data.available) return { label, off: t('settings.notOnServer') }
   const value =

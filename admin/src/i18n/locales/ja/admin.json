@@ -1000,6 +1000,7 @@
   "admin.providers.isSetUp": "準備完了",
   "admin.providers.change": "変更",
   "admin.providers.copyNote": "メモをコピー",
+  "admin.providers.autoReplyScope": "自動返信にはこれも追加します。利用者は初めて使うときに許可します。",
   "admin.providers.testFirst": "先にテストしてください",
   "admin.providers.fixAndRetest": "上の問題を修正して、もう一度テストしてください",
   "admin.providers.noteNeedsId": "先にクライアントIDを入力してください",

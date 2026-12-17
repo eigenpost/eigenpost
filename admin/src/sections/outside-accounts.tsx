@@ -133,6 +133,9 @@ const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar',
 ]
 const MICROSOFT_PERMISSIONS = ['openid', 'email', 'offline_access', 'IMAP.AccessAsUser.All', 'SMTP.Send']
+/** Asked for at first use, never at sign-in: the auto-reply through Gmail's and Graph's APIs. */
+const GOOGLE_AUTO_REPLY_SCOPES = ['https://www.googleapis.com/auth/gmail.settings.basic']
+const MICROSOFT_AUTO_REPLY_PERMISSIONS = ['MailboxSettings.ReadWrite']
 
 /** The note for the IT administrator, ready to copy. */
 function AdminNote({ text }: { text: string }) {
@@ -408,6 +411,8 @@ export function ProviderCard({
             <>
               {say('admin.providers.g.scopes.body')}
               <CopyList label={t('admin.providers.g.scopes.title')} values={GOOGLE_SCOPES} copyLabel={copyValue} />
+              {say('admin.providers.autoReplyScope')}
+              <CopyList label={t('admin.providers.autoReplyScope')} values={GOOGLE_AUTO_REPLY_SCOPES} copyLabel={copyValue} />
               {consoleLink}
             </>
           ),
@@ -437,6 +442,8 @@ export function ProviderCard({
           <>
             {say('admin.providers.ms.permissions.body')}
             <CopyList label={t('admin.providers.ms.permissions.title')} values={MICROSOFT_PERMISSIONS} copyLabel={copyValue} />
+            {say('admin.providers.autoReplyScope')}
+            <CopyList label={t('admin.providers.autoReplyScope')} values={MICROSOFT_AUTO_REPLY_PERMISSIONS} copyLabel={copyValue} />
             {consoleLink}
           </>
         ),

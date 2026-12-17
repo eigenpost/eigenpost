@@ -1,8 +1,11 @@
 /**
  * An account's Auto-reply (Settings → the account → Auto-reply): its out-of-office reply,
  * kept by the mail server in the account's filter script, so it answers while Eigenpost is
- * closed. Turning it on or off saves at once; the text waits for Save. On an account whose auto-reply its provider manages (Google, Microsoft), or whose mail server has
- * none, the form shows empty and disabled with that reason, and nothing is asked of its server.
+ * closed. Turning it on or off saves at once; the text waits for Save. On a Google or Microsoft account
+ * it is the provider's own auto-reply: until the person allows access there, the form shows empty and
+ * disabled with Allow access; fields the provider decides itself show disabled with "Set by Google".
+ * On an account whose mail server has none, the form shows empty and disabled with that reason, and
+ * nothing is asked of its server.
  */
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@eigenpost/ui/components/button'
@@ -13,8 +16,8 @@ import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Textarea } from '@eigenpost/ui/components/textarea'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import { useAutoReply } from '@/hooks/use-auto-reply'
-import { featureOffText } from '@/lib/provider-features'
-import { ApiError, saveAutoReply } from '@/lib/api'
+import { featureOffText, needsAccess, setByText } from '@/lib/provider-features'
+import { ApiError, requestProviderAccess, saveAutoReply } from '@/lib/api'
 import type { AccountListItem, AutoReply, AutoReplyInput } from '@eigenpost/api/types'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { ROWS, SwitchRow } from '@/components/settings/rows'
@@ -33,6 +36,12 @@ export function AutoReplySettingsSection({ account }: { account: AccountListItem
   const accountId = account.id
   const offReason = featureOffText(account, 'autoReply', t)
   const { data, error, setData } = useAutoReply(offReason === null ? accountId : '')
+  // Not allowed yet, or taken back at the provider since.
+  const access = needsAccess(account, 'autoReply') || (error instanceof ApiError && error.code === 'provider_access_needed')
+
+  if (access) {
+    return <AutoReplyForm key={accountId} accountId={accountId} initial={MANAGED_INITIAL} onSaved={setData} managedReason={t('settings.providerAccess.needed')} allowAccess />
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -80,9 +89,11 @@ interface AutoReplyFormProps {
   onSaved: (value: AutoReply) => void
   /** Set when auto-reply can't be set here (managed at the provider, or not on the server): every control is off, for this reason. */
   managedReason?: string
+  /** The provider needs the person's leave first: Allow access stands in for Save. */
+  allowAccess?: boolean
 }
 
-function AutoReplyForm({ accountId, initial, onSaved, managedReason }: AutoReplyFormProps) {
+function AutoReplyForm({ accountId, initial, onSaved, managedReason, allowAccess }: AutoReplyFormProps) {
   const t = useT()
   const offlineReason = useOfflineReason()
   const notify = useNotify()
@@ -99,6 +110,8 @@ function AutoReplyForm({ accountId, initial, onSaved, managedReason }: AutoReply
   const formRef = useRef<HTMLFormElement>(null)
   const endedId = `${id}-ended`
   const ended = initial.on && initial.ended && initial.end
+  const subjectOwner = initial.unavailable?.subject
+  const daysOwner = initial.unavailable?.days
 
   /** The fields as shown. */
   function fields(nextOn: boolean): AutoReplyInput {
@@ -137,7 +150,7 @@ function AutoReplyForm({ accountId, initial, onSaved, managedReason }: AutoReply
     // Already what the server has: on was never saved, for want of valid fields.
     if (next === initial.on) return
     // Invalid fields: on stays local, and Save shows what's missing.
-    if (next && !(formRef.current?.checkValidity() && subject.trim() !== '')) return
+    if (next && !(formRef.current?.checkValidity() && (subjectOwner !== undefined || subject.trim() !== ''))) return
     if (!(await save('switch', next ? fields(true) : storedOff()))) setOn(!next)
   }
 
@@ -181,8 +194,15 @@ function AutoReplyForm({ accountId, initial, onSaved, managedReason }: AutoReply
               value={subject}
               maxLength={SUBJECT_MAX}
               required
+              disabled={subjectOwner !== undefined}
+              aria-describedby={subjectOwner !== undefined ? `${id}-subject-owner` : undefined}
               onChange={(event) => setSubject(event.target.value)}
             />
+            {subjectOwner !== undefined && (
+              <p id={`${id}-subject-owner`} className="text-sm text-muted-foreground">
+                {setByText(subjectOwner, t)}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -233,11 +253,17 @@ function AutoReplyForm({ accountId, initial, onSaved, managedReason }: AutoReply
               max={30}
               required
               className="w-16"
-              aria-describedby={`${id}-days-unit`}
+              disabled={daysOwner !== undefined}
+              aria-describedby={daysOwner !== undefined ? `${id}-days-unit ${id}-days-owner` : `${id}-days-unit`}
               value={days}
               onChange={(event) => setDays(event.target.value)}
             />
             <span id={`${id}-days-unit`}>{afterDays.trim()}</span>
+            {daysOwner !== undefined && (
+              <span id={`${id}-days-owner`} className="text-muted-foreground">
+                · {setByText(daysOwner, t)}
+              </span>
+            )}
           </div>
         </div>
       </fieldset>
@@ -249,13 +275,44 @@ function AutoReplyForm({ accountId, initial, onSaved, managedReason }: AutoReply
       )}
 
       <div>
-        <UnavailableIf reason={managedReason ?? offlineReason}>
-          <Button type="submit" disabled={pending !== null} focusableWhenDisabled>
-            {pending === 'save' && <Spinner data-icon="inline-start" />}
-            {pending === 'save' ? t('settings.shared.saving') : t('common.save')}
-          </Button>
-        </UnavailableIf>
+        {allowAccess ? (
+          <AllowAccess accountId={accountId} />
+        ) : (
+          <UnavailableIf reason={managedReason ?? offlineReason}>
+            <Button type="submit" disabled={pending !== null} focusableWhenDisabled>
+              {pending === 'save' && <Spinner data-icon="inline-start" />}
+              {pending === 'save' ? t('settings.shared.saving') : t('common.save')}
+            </Button>
+          </UnavailableIf>
+        )}
       </div>
     </form>
+  )
+}
+
+/** Allow access: off to Google or Microsoft to allow the auto-reply, and back to this page. */
+function AllowAccess({ accountId }: { accountId: string }) {
+  const t = useT()
+  const offlineReason = useOfflineReason()
+  const notify = useNotify()
+  const [pending, setPending] = useState(false)
+
+  async function allow() {
+    setPending(true)
+    try {
+      window.location.assign(await requestProviderAccess(accountId, 'autoReply'))
+    } catch (err) {
+      notify({ tone: 'danger', text: err instanceof ApiError && err.message ? err.message : t('settings.shared.somethingWrong') })
+      setPending(false)
+    }
+  }
+
+  return (
+    <UnavailableIf reason={offlineReason}>
+      <Button type="button" disabled={pending} focusableWhenDisabled onClick={() => void allow()}>
+        {pending && <Spinner data-icon="inline-start" />}
+        {t('settings.providerAccess.allow')}
+      </Button>
+    </UnavailableIf>
   )
 }

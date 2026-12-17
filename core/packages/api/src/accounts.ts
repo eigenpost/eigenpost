@@ -8,6 +8,7 @@ import type {
   AppPasswordScope,
   CreatedAppPassword,
   JunkSettings,
+  ProviderFeature,
 } from './types'
 import { DEFAULT_BASE_URL, authorizedFetch, throwApiError } from './core'
 
@@ -265,4 +266,17 @@ export async function removeAppPassword(accountId: string, id: string, baseUrl: 
   if (!response.ok) {
     await throwApiError(response)
   }
+}
+
+/** POST …/provider-access: where to send the browser for a Google or Microsoft account to allow
+ * `feature`. It comes back to the feature's settings with `?done=access` or `?error=`. */
+export async function requestProviderAccess(accountId: string, feature: ProviderFeature, baseUrl: string = DEFAULT_BASE_URL): Promise<string> {
+  const response = await authorizedFetch(
+    `${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}/provider-access`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feature }) },
+    baseUrl,
+  )
+  if (!response.ok) await throwApiError(response)
+  const { url } = (await response.json()) as { url: string }
+  return url
 }
