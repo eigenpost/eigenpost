@@ -192,6 +192,7 @@ export {
   answerInvitation,
   applyInvitation,
   importCalendar,
+  readCalendarFile,
   calendarExportUrl,
   requestPhoneLink,
   listCalendarLinks,

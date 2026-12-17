@@ -42,6 +42,14 @@ const (
 	feedRetry = time.Minute
 )
 
+// Limits on reading a calendar file once from a link in a message.
+const (
+	// MaxFileBytes is the largest calendar file read from a link.
+	MaxFileBytes = 1 << 20
+	// fileTimeout bounds one read, redirects included.
+	fileTimeout = 15 * time.Second
+)
+
 var (
 	// ErrInvalidFeedURL reports a link that isn't http, https, webcal or webcals, or is too long.
 	ErrInvalidFeedURL = errors.New("calendar: not a calendar link")
@@ -125,7 +133,8 @@ func NewFeeds(dial DialFunc, opts ...FeedOption) *Feeds {
 		ResponseHeaderTimeout: feedTimeout,
 	}
 	f := &Feeds{
-		client:  &http.Client{Transport: repeat.Reads(transport), Timeout: feedTimeout, CheckRedirect: checkFeedRedirect},
+		// No client timeout: each fetch's context bounds it, as feeds and files differ.
+		client:  &http.Client{Transport: repeat.Reads(transport), CheckRedirect: checkFeedRedirect},
 		now:     time.Now,
 		log:     slog.Default(),
 		entries: map[string]*feedEntry{},
@@ -240,9 +249,15 @@ func (f *Feeds) Get(ctx context.Context, link string) (Feed, error) {
 	return Feed{}, e.err
 }
 
-// fetch reads the link and splits it into its events.
-func (f *Feeds) fetch(ctx context.Context, link string) ([]*series, error) {
-	ctx, cancel := context.WithTimeout(ctx, feedTimeout)
+// ReadFile fetches a calendar file from link once, keeping nothing: at most MaxFileBytes,
+// within 15 seconds. It fails with ErrFeedUnreachable.
+func (f *Feeds) ReadFile(ctx context.Context, link string) ([]byte, error) {
+	return f.download(ctx, link, MaxFileBytes, fileTimeout)
+}
+
+// download reads link: at most limit bytes, within timeout.
+func (f *Feeds) download(ctx context.Context, link string, limit int64, timeout time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
@@ -252,18 +267,32 @@ func (f *Feeds) fetch(ctx context.Context, link string) ([]*series, error) {
 	req.Header.Set("User-Agent", "Eigenpost-Calendar")
 	resp, err := f.client.Do(req)
 	if err != nil {
+		// What went wrong, without the link it names: errors are logged, links aren't.
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err
+		}
 		return nil, fmt.Errorf("%w: %w", ErrFeedUnreachable, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%w: the link answered %d", ErrFeedUnreachable, resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxFeedBytes+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrFeedUnreachable, err)
 	}
-	if len(body) > MaxFeedBytes {
-		return nil, fmt.Errorf("%w: over %d bytes", ErrFeedUnreachable, MaxFeedBytes)
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("%w: over %d bytes", ErrFeedUnreachable, limit)
+	}
+	return body, nil
+}
+
+// fetch reads the link and splits it into its events.
+func (f *Feeds) fetch(ctx context.Context, link string) ([]*series, error) {
+	body, err := f.download(ctx, link, MaxFeedBytes, feedTimeout)
+	if err != nil {
+		return nil, err
 	}
 	cal, err := ParseFile(body)
 	if err != nil {

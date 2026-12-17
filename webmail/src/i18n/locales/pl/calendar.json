@@ -142,5 +142,15 @@
   "calendar.menu.moveRepeating": "Nie dla wydarzeń cyklicznych",
   "calendar.menu.noOtherCalendar": "Brak innego kalendarza",
   "calendar.menu.newHere": "Nowe wydarzenie tutaj",
-  "calendar.menu.newAllDay": "Nowe wydarzenie całodniowe"
+  "calendar.menu.newAllDay": "Nowe wydarzenie całodniowe",
+  "calendar.add.title": "Dodaj do kalendarza",
+  "calendar.add.named": "Dodaj {{name}} do kalendarza",
+  "calendar.add.add": "Dodaj",
+  "calendar.add.openLink": "Otwórz link",
+  "calendar.add.loading": "Wczytywanie",
+  "calendar.add.notCalendar": "To nie jest plik kalendarza",
+  "calendar.add.unreachable": "Nie udało się otworzyć linku",
+  "calendar.add.repeats": "Powtarza się",
+  "calendar.add.added": "Dodano do kalendarza",
+  "calendar.add.none": "Nic nie dodano"
 }

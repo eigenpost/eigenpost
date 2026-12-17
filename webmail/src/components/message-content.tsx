@@ -6,9 +6,14 @@
  * HTML goes through `lib/sanitize-mail.ts` and into a sandboxed `srcdoc` frame without
  * scripts, under a CSP that blocks remote loads until "Load images".
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { DownloadIcon, ExternalLinkIcon, FileArchiveIcon, FileIcon, FileTextIcon, ImageIcon, XIcon } from 'lucide-react'
+import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { CalendarPlusIcon, DownloadIcon, ExternalLinkIcon, FileArchiveIcon, FileIcon, FileTextIcon, ImageIcon, XIcon } from 'lucide-react'
 import { ActionMenu } from '@/components/action-menu'
+import { AddToCalendarDialog, type CalendarFileSource } from '@/components/calendar/add-to-calendar-dialog'
+import { SubscriptionDialog } from '@/components/calendar-settings-dialogs'
+import { CalendarContext } from '@/context/calendar-context'
+import { fetchMessagePart } from '@/lib/api'
+import { calendarLinkKind } from '@/lib/calendar-link'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { useT } from '@/i18n'
 import { formatSize } from '@eigenpost/i18n/format-number'
@@ -28,10 +33,13 @@ import { useOfflineReason } from '@/context/connection-context'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { cn } from '@eigenpost/ui/lib/utils'
 
+/** Takes a link the reading pane handles itself (a calendar link); true when it did. */
+type LinkHandler = (href: string, text: string) => boolean
+
 /** A plain-text body with its URLs and addresses as links opening a new tab. Each line
  * takes the direction of its own first letter (`unicode-bidi: plaintext`), so a reply in
  * Arabic above an English quote reads right in both. */
-function PlainTextBody({ text }: { text: string }) {
+function PlainTextBody({ text, onLink }: { text: string; onLink?: LinkHandler }) {
   const blocks = useMemo(() => quoteBlocks(text), [text])
   const font = usePreference('plainTextFont')
   return (
@@ -44,16 +52,16 @@ function PlainTextBody({ text }: { text: string }) {
       )}
     >
       {blocks.map((block, index) => (
-        <QuotedRun key={index} depth={block.depth} text={block.text} />
+        <QuotedRun key={index} depth={block.depth} text={block.text} onLink={onLink} />
       ))}
     </div>
   )
 }
 
 /** One run of lines at `depth`: inside one bar per quote level, its links live. */
-function QuotedRun({ depth, text }: { depth: number; text: string }) {
+function QuotedRun({ depth, text, onLink }: { depth: number; text: string; onLink?: LinkHandler }) {
   const pieces = useMemo(() => linkify(text), [text])
-  let content: ReactNode = <LinkedText pieces={pieces} />
+  let content: ReactNode = <LinkedText pieces={pieces} onLink={onLink} />
   for (let level = 0; level < depth; level++) {
     content = (
       <div dir="auto" className="border-s-2 border-border ps-3 text-muted-foreground [unicode-bidi:plaintext]">
@@ -65,7 +73,7 @@ function QuotedRun({ depth, text }: { depth: number; text: string }) {
   return content
 }
 
-function LinkedText({ pieces }: { pieces: ReturnType<typeof linkify> }) {
+function LinkedText({ pieces, onLink }: { pieces: ReturnType<typeof linkify>; onLink?: LinkHandler }) {
   return (
     <>
       {pieces.map((piece, index) =>
@@ -78,6 +86,9 @@ function LinkedText({ pieces }: { pieces: ReturnType<typeof linkify> }) {
             target="_blank"
             rel="noopener noreferrer"
             className="text-brand-text underline underline-offset-2"
+            onClick={(event) => {
+              if (onLink?.(piece.href, piece.text) === true) event.preventDefault()
+            }}
           >
             {piece.text}
           </a>
@@ -121,6 +132,11 @@ function attachmentIcon(mimeType: string, filename: string | null): typeof FileI
   return FileIcon
 }
 
+/** A calendar file by its type or name. */
+function isCalendarFile(part: MessagePart): boolean {
+  return part.type === 'text/calendar' || part.type === 'application/ics' || /\.ics$/i.test(part.filename ?? '')
+}
+
 /** Mail built at a fixed width wider than the frame (a 600 or 742 pixel newsletter table, often
  * kept by a forward) is scaled down to fit, as phone mail apps do: no CSS limit can shrink a table
  * whose cells have pixel widths. The width is measured at full size each time, so a wider pane
@@ -160,13 +176,50 @@ function useFitToWidth(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: st
   }, [frameRef, srcDoc, onFitted])
 }
 
+/** Hands each link clicked in the frame to `onLink`, which can take it instead of the new tab. The
+ * frame runs no scripts, so the listener sits on its document from here. */
+function useFrameLinks(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: string, onLink?: LinkHandler) {
+  const handle = useEffectEvent((href: string, text: string) => onLink?.(href, text) === true)
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame) return
+    let doc: Document | null = null
+    const onClick = (event: MouseEvent) => {
+      const view = doc?.defaultView
+      if (!view || !(event.target instanceof view.Element)) return
+      const anchor = event.target.closest('a[href]')
+      if (anchor !== null && handle(anchor.getAttribute('href') ?? '', anchor.textContent)) event.preventDefault()
+    }
+    const start = () => {
+      doc?.removeEventListener('click', onClick)
+      doc = frame.contentDocument
+      doc?.addEventListener('click', onClick)
+    }
+    frame.addEventListener('load', start)
+    return () => {
+      frame.removeEventListener('load', start)
+      doc?.removeEventListener('click', onClick)
+    }
+  }, [frameRef, srcDoc])
+}
+
 /** The message's HTML in a frame as tall as its mail, so the pane scrolls its messages as one.
  * Links (forced to `target="_blank"`) open a normal tab through `allow-popups-to-escape-sandbox`.
  * Like compose's quote it has the app's origin but no scripts (`allow-same-origin` without
  * `allow-scripts`), so nothing in it runs and its size can be read to fit the mail. Its canvas is
  * transparent, and its scheme matches its document's (light, or dark for mail drawn in the theme's
  * colours); a mismatch makes browsers paint an opaque canvas behind the frame. */
-function FittedMailFrame({ srcDoc, dark, adapt }: { srcDoc: string; dark: boolean; adapt: MailTheme | null }) {
+function FittedMailFrame({
+  srcDoc,
+  dark,
+  adapt,
+  onLink,
+}: {
+  srcDoc: string
+  dark: boolean
+  adapt: MailTheme | null
+  onLink?: LinkHandler
+}) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const ready = useMailColours(frameRef, srcDoc, adapt)
   const [height, setHeight] = useState(0)
@@ -186,6 +239,7 @@ function FittedMailFrame({ srcDoc, dark, adapt }: { srcDoc: string; dark: boolea
     setHeight(Math.ceil(drawn + (Number.isFinite(margins) ? margins : 0)))
   }, [])
   useFitToWidth(frameRef, srcDoc, followHeight)
+  useFrameLinks(frameRef, srcDoc, onLink)
   return (
     <iframe
       ref={frameRef}
@@ -254,6 +308,10 @@ export interface MessageBodyProps {
 export function MessageBody({ content, foldQuote = false, onOpenMessage }: MessageBodyProps) {
   const { state, sanitized, attachments, showRemoteBar, sender, trustingFor, openKey, showRaw, raw } = content
   const [quoteShown, setQuoteShown] = useState(false)
+  const [calendarFile, setCalendarFile] = useState<CalendarFileSource | null>(null)
+  const [subscribeUrl, setSubscribeUrl] = useState<string | null>(null)
+  // Read without the throwing hook: a message in its own window has no calendar, and its links open as links.
+  const calendar = useContext(CalendarContext)
   const t = useT()
   const offlineReason = useOfflineReason()
   const offline = offlineReason !== undefined
@@ -266,6 +324,29 @@ export function MessageBody({ content, foldQuote = false, onOpenMessage }: Messa
     () => (foldQuote && textBody !== null ? splitPlainQuote(textBody) : null),
     [foldQuote, textBody],
   )
+  const openCalendarLink: LinkHandler | undefined =
+    calendar === null
+      ? undefined
+      : (href, text) => {
+          const kind = calendarLinkKind(href, text)
+          if (kind === 'subscribe') setSubscribeUrl(href)
+          else if (kind === 'add') setCalendarFile({ url: href })
+          return kind !== null
+        }
+  // An `.ics` attachment adds to the calendar, unless it is the invitation the card above answers.
+  const partSource = content.source
+  const hasInvitation = state.status === 'done' && (state.structure.invitation ?? null) !== null
+  const addAttachment =
+    calendar === null || partSource === null || hasInvitation
+      ? undefined
+      : (part: MessagePart) =>
+          setCalendarFile({
+            file: async () => {
+              const { bytes } = await fetchMessagePart(partSource.accountId, partSource.folder, partSource.uid, part.path, partSource.uidValidity)
+              return new Blob([bytes], { type: 'text/calendar' })
+            },
+          })
+
   // The document shown: without its trailing quote while that is folded.
   const shownDocument = useMemo(() => {
     if (sanitized === null) return null
@@ -340,7 +421,7 @@ export function MessageBody({ content, foldQuote = false, onOpenMessage }: Messa
           <div className={cn(state.body.kind === 'html' && sanitized !== null ? 'p-1' : 'p-3')}>
             {state.body.kind === 'html' && sanitized !== null && shownDocument !== null ? (
               <>
-                <FittedMailFrame srcDoc={shownDocument} dark={sanitized.dark} adapt={sanitized.adapt} />
+                <FittedMailFrame srcDoc={shownDocument} dark={sanitized.dark} adapt={sanitized.adapt} onLink={openCalendarLink} />
                 {htmlSplit !== null && (
                   <div className="px-2 pb-2">
                     <QuoteToggle shown={quoteShown} onToggle={() => setQuoteShown((shown) => !shown)} />
@@ -350,12 +431,12 @@ export function MessageBody({ content, foldQuote = false, onOpenMessage }: Messa
             ) : state.body.kind === 'text' ? (
               textSplit !== null ? (
                 <div className="flex flex-col items-start gap-2">
-                  <PlainTextBody text={textSplit.body} />
+                  <PlainTextBody text={textSplit.body} onLink={openCalendarLink} />
                   <QuoteToggle shown={quoteShown} onToggle={() => setQuoteShown((shown) => !shown)} />
-                  {quoteShown && <PlainTextBody text={textSplit.quote} />}
+                  {quoteShown && <PlainTextBody text={textSplit.quote} onLink={openCalendarLink} />}
                 </div>
               ) : (
-                <PlainTextBody text={state.body.text} />
+                <PlainTextBody text={state.body.text} onLink={openCalendarLink} />
               )
             ) : attachments.length > 0 ? null : (
               <p className="text-sm text-muted-foreground">{t('reading.content.noContent')}</p>
@@ -390,15 +471,19 @@ export function MessageBody({ content, foldQuote = false, onOpenMessage }: Messa
                   // An attached message opens in place, safe types in a tab (each with a separate
                   // Download); the rest download.
                   const inPlace = onOpenMessage !== undefined && isAttachedMessage(part)
-                  const opens = inPlace || viewableType(part.type) !== null
-                  const open = () => (inPlace ? onOpenMessage(part) : void content.openAttachment(part))
+                  const adds = addAttachment !== undefined && isCalendarFile(part)
+                  const opens = adds || inPlace || viewableType(part.type) !== null
+                  const open = () =>
+                    adds ? addAttachment(part) : inPlace ? onOpenMessage(part) : void content.openAttachment(part)
                   return (
                     <ActionMenu
                       key={part.path}
                       groups={[
                         opens
                           ? [
-                              { id: 'open', label: t('reading.content.open'), icon: <ExternalLinkIcon className="rtl:-scale-x-100" />, run: open, unavailableReason: offlineReason },
+                              adds
+                                ? { id: 'add', label: t('calendar.add.title'), icon: <CalendarPlusIcon />, run: open, unavailableReason: offlineReason }
+                                : { id: 'open', label: t('reading.content.open'), icon: <ExternalLinkIcon className="rtl:-scale-x-100" />, run: open, unavailableReason: offlineReason },
                               { id: 'download', label: t('reading.content.download'), icon: <DownloadIcon />, run: () => void content.saveAttachment(part), unavailableReason: offlineReason },
                             ]
                           : [],
@@ -412,7 +497,13 @@ export function MessageBody({ content, foldQuote = false, onOpenMessage }: Messa
                         <button
                           type="button"
                           onClick={() => (opens ? open() : void content.saveAttachment(part))}
-                          aria-label={opens ? t('reading.content.openNamed', { name }) : t('reading.content.downloadNamed', { name })}
+                          aria-label={
+                            adds
+                              ? t('calendar.add.named', { name })
+                              : opens
+                                ? t('reading.content.openNamed', { name })
+                                : t('reading.content.downloadNamed', { name })
+                          }
                           className="flex min-w-0 flex-1 items-center gap-2.5 p-2 text-start"
                         >
                           <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
@@ -474,6 +565,20 @@ export function MessageBody({ content, foldQuote = false, onOpenMessage }: Messa
             </div>
           )}
         </>
+      )}
+
+      {calendarFile !== null && <AddToCalendarDialog source={calendarFile} onClose={() => setCalendarFile(null)} />}
+      {subscribeUrl !== null && calendar !== null && (
+        <SubscriptionDialog
+          subscription={null}
+          url={subscribeUrl}
+          onClose={() => setSubscribeUrl(null)}
+          onSaved={(subscription) => {
+            setSubscribeUrl(null)
+            calendar.subscriptionSaved(subscription)
+            calendar.eventsChanged()
+          }}
+        />
       )}
     </>
   )

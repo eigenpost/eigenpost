@@ -290,6 +290,8 @@ export type ApiErrorCode =
   | 'too_many_subscriptions'
   | 'feed_unreachable'
   | 'not_a_calendar'
+  | 'not_a_calendar_link'
+  | 'calendar_link_unreachable'
   | 'too_large'
   | 'too_many_events'
   // Mail, folder, send, draft and Sieve routes
@@ -2248,6 +2250,26 @@ export interface CalendarSubscription {
 export interface SubscriptionEvents {
   events: CalendarEvent[]
   stale: boolean
+}
+
+/** One event of a calendar file, as `POST /api/v1/calendar-files/read` lists it: a repeating event's
+ * first occurrence, with `repeats`. Times as calendar events have them. */
+export interface CalendarFilePreview {
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  timeZone: string | null
+  location: string
+  repeats?: boolean
+}
+
+/** `POST /api/v1/calendar-files/read`: the events in start order (at most 50, `more` beyond), and the
+ * file as read, to import. */
+export interface CalendarFileRead {
+  events: CalendarFilePreview[]
+  ics: string
+  more?: number
 }
 
 /** One event an import couldn't write. */

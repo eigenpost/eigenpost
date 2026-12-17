@@ -115,5 +115,15 @@
   "calendar.menu.moveRepeating": "반복 일정에는 사용할 수 없음",
   "calendar.menu.noOtherCalendar": "다른 캘린더 없음",
   "calendar.menu.newHere": "여기에 새 일정",
-  "calendar.menu.newAllDay": "새 종일 일정"
+  "calendar.menu.newAllDay": "새 종일 일정",
+  "calendar.add.title": "캘린더에 추가",
+  "calendar.add.named": "{{name}}을(를) 캘린더에 추가",
+  "calendar.add.add": "추가",
+  "calendar.add.openLink": "링크 열기",
+  "calendar.add.loading": "불러오는 중",
+  "calendar.add.notCalendar": "캘린더 파일이 아닙니다",
+  "calendar.add.unreachable": "링크를 열 수 없습니다",
+  "calendar.add.repeats": "반복",
+  "calendar.add.added": "캘린더에 추가됨",
+  "calendar.add.none": "추가된 항목 없음"
 }

@@ -223,6 +223,32 @@ calendar_read_only`; and the calendar errors above.
 | empty | an event with `METHOD:REQUEST` and attendees | `added: 1`, stored without `METHOD`, no mail sent |
 | empty | a `VTODO` and an event | `added: 1`, `failed: [{"reason": "not_an_event"}]` |
 
+### Read a calendar file
+
+A calendar file linked from mail, or an `.ics` attachment, read before it is added. Nothing is kept.
+
+- `POST /api/v1/calendar-files/read` with `{"url": "https://…"}` (`http`, `https`, `webcal`, `webcals`; webcal
+  becomes https) or `multipart/form-data` with `file` → `200 {"events": [Preview, …], "ics": "<the file as read>",
+  "more": 10}`. Events in start order, at most 50; `more` only when there are more. `Preview` is `{"title",
+  "start", "end", "allDay", "timeZone", "location", "repeats"}`, times as [Event](#event) has them; a repeating
+  event gives its first occurrence and `repeats: true`.
+- **Fetching:** one fetch through the subscriptions' dialer (private, loopback and link-local addresses refused,
+  after every redirect too); 15 s, 1 MB and 10 redirects at most.
+- Adding: post `ics` as `file` to `…/calendars/{calendarID}/import`.
+
+**Errors**: `400 not_a_calendar_link`: not one of those schemes, or over 2,000 characters; `422 not_a_calendar`:
+not iCalendar, or no event; `502 calendar_link_unreachable`: couldn't fetch (refused address, timeout, status ≥ 400,
+too big). An uploaded file has the import's limits (`413 too_large` over 5 MB).
+
+| Input | Answer |
+|---|---|
+| `{"url": "ftp://example.org/a.ics"}` | 400 `not_a_calendar_link` |
+| URL → `BEGIN:VCALENDAR` with one VEVENT "Interview", 2026-12-17T15:00Z–16:00Z | 200, one Preview, `allDay` false |
+| URL → `<html>…` | 422 `not_a_calendar` |
+| URL → 127.0.0.1 or 10.0.0.5 (directly or by redirect) | 502 `calendar_link_unreachable` |
+| file with a weekly RRULE event | 200, `repeats` true |
+| file with 60 VEVENTs | 200, 50 listed, `more` 10 |
+
 ## Events in a range
 
 `GET /api/v1/accounts/{accountID}/calendar/events?from=&to=&calendars=` → `200 {"events": [Event, …]}`

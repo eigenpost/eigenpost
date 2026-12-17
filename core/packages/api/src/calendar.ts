@@ -4,6 +4,7 @@ import type {
   Calendar,
   CalendarEvent,
   CalendarEventInput,
+  CalendarFileRead,
   CalendarImportResult,
   CalendarInput,
   CalendarLink,
@@ -220,6 +221,26 @@ export async function importCalendar(
   )
   if (!response.ok) await throwApiError(response)
   return (await response.json()) as CalendarImportResult
+}
+
+/** POST /api/v1/calendar-files/read: the events of a calendar file, from a link the server fetches
+ * once (`http`, `https`, `webcal`, `webcals`) or from a file. `not_a_calendar_link` (400),
+ * `not_a_calendar` (422) or `calendar_link_unreachable` (502) when it can't. Nothing is kept. */
+export async function readCalendarFile(
+  input: { url: string } | { file: Blob },
+  baseUrl: string = DEFAULT_BASE_URL,
+): Promise<CalendarFileRead> {
+  const form = new FormData()
+  if ('file' in input) form.append('file', input.file)
+  const response = await authorizedFetch(
+    `${baseUrl}/api/v1/calendar-files/read`,
+    'url' in input
+      ? { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ url: input.url }) }
+      : { method: 'POST', body: form },
+    baseUrl,
+  )
+  if (!response.ok) await throwApiError(response)
+  return (await response.json()) as CalendarFileRead
 }
 
 /** GET …/calendars/{id}/export: every event as one `.ics` file. Saved through

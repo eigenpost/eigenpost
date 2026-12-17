@@ -133,5 +133,15 @@
   "calendar.menu.moveRepeating": "Pas pour les événements récurrents",
   "calendar.menu.noOtherCalendar": "Aucun autre agenda",
   "calendar.menu.newHere": "Nouvel événement ici",
-  "calendar.menu.newAllDay": "Nouvel événement sur la journée"
+  "calendar.menu.newAllDay": "Nouvel événement sur la journée",
+  "calendar.add.title": "Ajouter au calendrier",
+  "calendar.add.named": "Ajouter {{name}} au calendrier",
+  "calendar.add.add": "Ajouter",
+  "calendar.add.openLink": "Ouvrir le lien",
+  "calendar.add.loading": "Chargement",
+  "calendar.add.notCalendar": "Pas un fichier de calendrier",
+  "calendar.add.unreachable": "Impossible d’ouvrir le lien",
+  "calendar.add.repeats": "Se répète",
+  "calendar.add.added": "Ajouté au calendrier",
+  "calendar.add.none": "Rien n’a été ajouté"
 }
