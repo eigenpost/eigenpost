@@ -19,7 +19,7 @@ import {
   testMailServer,
 } from '@eigenpost/api'
 import type { MailServer, OperatorSettingKey, OperatorSettings } from '@eigenpost/api/types'
-import { access, domain, externalAccounts, openOn, renderPage } from '@/test-render'
+import { access, domain, openOn, renderPage } from '@/test-render'
 import { AdminAddressesSection, AssistantsSettingsSection, MailServersSection, UpdatesSection, WebAddressSection } from '@/sections/settings-section'
 import { AccessSection } from '@/sections/access-section'
 import { KeysSection } from '@/sections/keys-section'
@@ -35,8 +35,6 @@ const SERVER: MailServer = {
 
 function settings(): OperatorSettings {
   return {
-    signIn: { value: { allow: ['example.org'], block: [] }, source: 'file', fileSet: true },
-    addAccount: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
     assistants: { value: { enabled: true }, source: 'default', fileSet: false },
     mailServers: { value: { default: null, domains: [{ domain: 'example.net', server: SERVER }] }, source: 'dashboard', fileSet: false },
     webmail: { value: { url: 'https://mail.example.org' }, source: 'file', fileSet: true },
@@ -46,7 +44,6 @@ function settings(): OperatorSettings {
       fileSet: true,
     },
     adminHosts: { value: { hosts: ['admin.example.org'] }, source: 'dashboard', fileSet: false },
-    externalAccounts: externalAccounts(),
     access: access(),
     humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     versionCheck: { value: { enabled: true }, source: 'default', fileSet: false },

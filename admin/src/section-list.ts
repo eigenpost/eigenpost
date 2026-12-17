@@ -193,6 +193,23 @@ export const MOVED_PAGES: Readonly<Record<string, string>> = {
   'settings/keys': '/keys',
 }
 
+/**
+ * Parts of an old page that became pages of their own, by the old address and its `#` part: the redirect goes
+ * to the part's page instead of the old page's first.
+ */
+export const MOVED_PARTS: Readonly<Record<string, string>> = {
+  'settings/access#human-check': '/human-check',
+  'settings/dns#certificates': '/certificates',
+  'outgoing#outgoing-hold-rules': '/hold-rules',
+  'outgoing#outgoing-history': '/delivery-log',
+}
+
+/** Where an old address goes: its part's own page, else the page's; the query kept, and the `#` part unless it named a part. */
+export function movedTarget(from: string, to: string, search: string, hash: string): string {
+  const part = MOVED_PARTS[`${from}${hash}`]
+  return part !== undefined ? `${part}${search}` : `${to}${search}${hash}`
+}
+
 /** A domain's sidebar, its pages under `/domains/:domain/`. */
 export const DOMAIN_MENU: readonly MenuItem[] = [
   { path: '', label: 'admin.section.overview', icon: LayoutDashboardIcon, Component: DomainOverviewSection },

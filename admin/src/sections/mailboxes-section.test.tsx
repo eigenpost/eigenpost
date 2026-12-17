@@ -26,7 +26,7 @@ import {
 import type { AdminMailbox, AdminMailboxDetail } from '@eigenpost/api/types'
 import { InvitationsSection, MailboxesSection } from '@/sections/mailboxes-section'
 import { MailboxPage } from '@/sections/mailbox-page'
-import { pageLocation, renderPage } from '@/test-render'
+import { domain, pageLocation, renderPage } from '@/test-render'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 
@@ -49,7 +49,7 @@ function fill(label: string, value: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(listDomains).mockResolvedValue([{ domain: 'example.org', ready: true, checkedAt: null, mailboxes: 0, disabled: false, catchAll: null, checking: false, signInAt: '' }])
+  vi.mocked(listDomains).mockResolvedValue([domain('example.org', { checkedAt: null })])
   vi.mocked(listMailboxes).mockResolvedValue([])
   vi.mocked(listInvitations).mockResolvedValue({ invitations: [], domains: ['example.org'] })
 })

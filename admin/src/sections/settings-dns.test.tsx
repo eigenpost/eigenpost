@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, checkDns, downloadAuthorizedFile, getDnsSummary, getSettings, listCertificates, listDomains, putSetting, resetSetting } from '@eigenpost/api'
 import type { DnsCheck, DnsSetting, DnsSummary, OperatorSettings } from '@eigenpost/api/types'
-import { access, domain, externalAccounts, renderPage } from '@/test-render'
+import { access, domain, renderPage } from '@/test-render'
 import { CertificatesSection, DnsSettingsSection } from '@/sections/settings-dns'
 import { formatDay } from '@/format'
 
@@ -18,8 +18,6 @@ const CLOUDFLARE: DnsSetting = { provider: 'cloudflare', fields: {}, tokenSet: t
 
 function settings(dns: DnsSetting): OperatorSettings {
   return {
-    signIn: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
-    addAccount: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
     assistants: { value: { enabled: true }, source: 'default', fileSet: false },
     mailServers: { value: { default: null, domains: [] }, source: 'default', fileSet: false },
     webmail: { value: { url: 'https://mail.example.org' }, source: 'default', fileSet: false },
@@ -29,7 +27,6 @@ function settings(dns: DnsSetting): OperatorSettings {
       fileSet: false,
     },
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
-    externalAccounts: externalAccounts(),
     access: access(),
     humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     versionCheck: { value: { enabled: true }, source: 'default', fileSet: false },

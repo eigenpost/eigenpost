@@ -4,6 +4,7 @@
  * domain alone. Suspend and Delete are in the header's ⋯, as in the domain list.
  */
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { CircleCheckIcon } from 'lucide-react'
 import { getOverview, listBrands, setDomainDisabled } from '@eigenpost/api'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@eigenpost/ui/components/dropdown-menu'
@@ -11,7 +12,8 @@ import { useNotify } from '@eigenpost/ui/lib/notify'
 import { Page, PageHeader, SectionHeading, StatusBadge } from '@/sections/admin-shared'
 import { RowMenu, UnavailableItem } from '@/data-table'
 import { StatusBand, StatusFact } from '@/sections/page-parts'
-import { DomainDialogs, type Pending } from '@/sections/domains-section'
+import { DomainDialogs, SuspendItem, type Pending } from '@/sections/domains-section'
+import { WEBMAIL_SOURCE } from '@/access-domain'
 import { domainStatus } from '@/sections/domain-checks'
 import { AttentionRow, QuietLine } from '@/sections/overview-section'
 import { concerns } from '@/attention'
@@ -25,6 +27,7 @@ import { FRAME } from '@/frame'
 export function DomainOverviewSection() {
   const t = useT()
   const notify = useNotify()
+  const navigate = useNavigate()
   const name = useRouteDomain() ?? ''
   const bundled = useBundled()
   const domains = useDomains()
@@ -55,23 +58,19 @@ export function DomainOverviewSection() {
           badges={
             <>
               {status !== null && <StatusBadge tone={status.tone}>{status.text}</StatusBadge>}
-              {domain?.disabled === true && <StatusBadge tone="warning">{t('admin.page.suspended')}</StatusBadge>}
+              {domain?.disabled === true && <StatusBadge tone="warning">{t('admin.domains.off')}</StatusBadge>}
             </>
           }
           tools={
             <RowMenu header label={t('admin.actionsFor', { name })}>
-              {domain === undefined || bundled !== true ? (
-                <UnavailableItem reason={t('admin.bundledOnly')}>{t('admin.page.suspendEllipsis')}</UnavailableItem>
-              ) : domain.disabled ? (
-                <DropdownMenuItem onClick={() => void turnOn()}>{t('admin.turnOn')}</DropdownMenuItem>
+              {domain === undefined ? (
+                <UnavailableItem reason={t('admin.loading')}>{t('admin.turnOffEllipsis')}</UnavailableItem>
               ) : (
-                <DropdownMenuItem variant="destructive" onClick={() => setPending({ kind: 'turnOff', domain })}>
-                  {t('admin.page.suspendEllipsis')}
-                </DropdownMenuItem>
+                <SuspendItem domain={domain} bundled={bundled} onTurnOn={() => void turnOn()} onSuspend={() => setPending({ kind: 'turnOff', domain })} />
               )}
               <DropdownMenuSeparator />
-              {domain === undefined || bundled !== true ? (
-                <UnavailableItem reason={t('admin.bundledOnly')}>{t('admin.deleteEllipsis')}</UnavailableItem>
+              {domain === undefined ? (
+                <UnavailableItem reason={t('admin.loading')}>{t('admin.deleteEllipsis')}</UnavailableItem>
               ) : domain.mailboxes > 0 ? (
                 <UnavailableItem reason={t('admin.domains.hasMailboxes', { count: domain.mailboxes })}>{t('admin.deleteEllipsis')}</UnavailableItem>
               ) : (
@@ -106,7 +105,8 @@ export function DomainOverviewSection() {
             label={t('admin.page.webAddress')}
             to={domainPath(name, 'web-address')}
             loading={domain === undefined && domains.error === null}
-            value={domain?.signInAt ? <span dir="ltr">{domain.signInAt}</span> : t('admin.page.serverDefaultShort')}
+            value={domain?.webmail ? <span dir="ltr">{domain.webmail}</span> : t('admin.source.none')}
+            detail={domain === undefined ? undefined : t(WEBMAIL_SOURCE[domain.webmailSource])}
           />
         </StatusBand>
       </div>
@@ -124,7 +124,7 @@ export function DomainOverviewSection() {
         )}
       </section>
 
-      <DomainDialogs pending={pending} onClose={() => setPending(null)} />
+      <DomainDialogs pending={pending} onClose={() => setPending(null)} onDeleted={() => void navigate('/domains', { replace: true })} />
     </Page>
   )
 }

@@ -9,7 +9,7 @@ import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { LinkIcon } from 'lucide-react'
 import { getSettings, listProviders } from '@eigenpost/api'
-import type { AccessAddRule, AccessDomain, AccessSetting, AdminDomain, Setting } from '@eigenpost/api/types'
+import type { AccessAddRule, AccessSetting, AdminDomain, Setting } from '@eigenpost/api/types'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { AdminLoadError, PageHeader } from '@/sections/admin-shared'
 import { SaveButton, SettingCard } from '@/sections/settings-card'
@@ -24,18 +24,9 @@ import { useAdminLoad } from '@/use-admin'
 import { BlockEntries } from '@/sections/blocklist-section'
 import { useAdministratorAddress } from '@/setup/setup-address'
 import { DomainSecondFactor } from '@/sections/domain-second-factor'
+import { domainEntry, webmailAddress, withDomainEntry } from '@/access-domain'
+import { ServerDefault } from '@/sections/page-parts'
 import { useT, type TranslationKey } from '@/i18n'
-
-/** A webmail address as stored: `https://` and a host alone; null when what's typed isn't one. */
-function webmailAddress(typed: string): string | null {
-  const text = typed.trim().toLowerCase()
-  if (text === '') return null
-  const full = text.includes('://') ? text : `https://${text}`
-  if (!URL.canParse(full)) return null
-  const url = new URL(full)
-  if (url.protocol !== 'https:' || url.hostname === '' || url.pathname !== '/' || url.search !== '' || url.hash !== '') return null
-  return url.origin
-}
 
 /** One part of a domain's sign-in settings, each a page of its own; the three share one stored setting. */
 export type DomainAccessPart = 'signInAt' | 'add' | 'block'
@@ -94,8 +85,7 @@ function DomainAccess({ part, domain, setting, onSaved }: { part: DomainAccessPa
   const t = useT()
   const id = useId()
   const title = t('admin.domainAccess.title')
-  const others = (setting.value.domains ?? []).filter((entry) => entry.domain !== domain.domain)
-  const stored: AccessDomain = (setting.value.domains ?? []).find((entry) => entry.domain === domain.domain) ?? { domain: domain.domain, signInAt: [], add: null, blocklist: [] }
+  const stored = domainEntry(setting.value, domain.domain)
   const storedBlock = stored.blocklist ?? []
   const [signInAt, setSignInAt] = useState<string[]>(stored.signInAt)
   const [add, setAdd] = useState<AccessAddRule[] | null>(stored.add)
@@ -139,10 +129,7 @@ function DomainAccess({ part, domain, setting, onSaved }: { part: DomainAccessPa
   }
 
   function submit() {
-    const entry: AccessDomain = { domain: domain.domain, signInAt, add, blocklist: block }
-    // A domain with nothing of its own is left out, as if never set.
-    const kept = signInAt.length === 0 && add === null && block.length === 0 ? [] : [entry]
-    void save({ rules: setting.value.rules, domains: [...others, ...kept], blocklist: setting.value.blocklist ?? [] })
+    void save(withDomainEntry(setting.value, { ...stored, signInAt, add, blocklist: block }, bundled === true))
   }
 
   // Microsoft accounts can't connect at all until its sign-in is set up; until the providers are known, nothing is said.
@@ -179,12 +166,14 @@ function DomainAccess({ part, domain, setting, onSaved }: { part: DomainAccessPa
         )}
 
         {part === 'add' && (
+        <>
+        <ServerDefault to="/add-accounts">{byDefault === null ? t('admin.domainAccess.defaultMixed') : answerLabel[byDefault]}</ServerDefault>
         <AnswerGroup<AddAnswer | 'same'>
           question={t('admin.domainAccess.addQuestion', { domain: domain.domain })}
           value={answer}
           disabled={busy}
           options={[
-            { value: 'same', label: t('admin.domainAccess.same'), detail: byDefault === null ? t('admin.domainAccess.defaultMixed') : answerLabel[byDefault] },
+            { value: 'same', label: t('admin.inherit.useDefault') },
             { value: 'any', label: answerLabel.any, detail: t('admin.access.answer.anyDetail') },
             { value: 'organization', label: answerLabel.organization, unavailable: bundled === false ? t('admin.access.noOwnDomains') : undefined, content: ownList },
             { value: 'nothing', label: answerLabel.nothing, detail: t('admin.access.answer.nothingDetail'), content: ownList },
@@ -200,6 +189,7 @@ function DomainAccess({ part, domain, setting, onSaved }: { part: DomainAccessPa
             </p>
           )}
         </AnswerGroup>
+        </>
         )}
 
         {part === 'block' && (

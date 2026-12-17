@@ -95,6 +95,7 @@ export function MailServersCard({
       description={t(bundled === true ? 'admin.settings.mailServers.otherDescription' : 'admin.settings.mailServers.description')}
       unset={!anySet}
       error={null}
+      bare
     >
       {/* The same panel as every list in the admin app: adding on top, then each domain with its servers and actions. */}
       <EntryList

@@ -1,9 +1,7 @@
 /**
  * A domain's Mailboxes page, and its Invitations page: the invitations still waiting for a mailbox;
  * the server's Invitations page has every domain's. A mailbox is made with a password, or by an invitation mailed to the person's
- * current address. Its address opens its page; "Quick look" in its ⋯ opens a panel (`?mailbox=`) with how
- * it stands and the everyday actions. Ticked
- * mailboxes can be turned off or on together. Anything that stops mail asks first; deleting asks for
+ * current address. Its address opens its page. Ticked mailboxes can be suspended or turned on together. Anything that stops mail asks first; deleting asks for
  * the address typed.
  */
 import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'

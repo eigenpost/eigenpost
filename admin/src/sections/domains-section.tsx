@@ -48,6 +48,7 @@ import { domainStatus, useDomainCheck } from '@/sections/domain-checks'
 import { adminErrorText, isNoServer, mailChangeErrorText, useAdminLoad } from '@/use-admin'
 import { domainPath, useDomains, useRouteDomain } from '@/domains-state'
 import { useOfflineReason } from '@/offline'
+import { useBundled } from '@/app-info-state'
 import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 import { FRAME } from '@/frame'
@@ -88,11 +89,16 @@ export function DomainsSection() {
 }
 
 const COLUMNS = '@4xl:grid-cols-[minmax(0,2fr)_10rem_6rem_minmax(0,1.2fr)_7rem_minmax(0,1.5fr)_2.25rem]'
+/** Without a mail server here a domain has no state, mailboxes or catch-all: its brand and web address. */
+const SIGN_IN_COLUMNS = '@3xl:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,2fr)_2.25rem]'
 
 function DomainList({ onAct }: { onAct: (pending: Pending) => void }) {
   const t = useT()
   const navigate = useNavigate()
   const { data, error, reload } = useDomains()
+  const bundled = useBundled()
+  const hosted = bundled !== false
+  const columns = hosted ? COLUMNS : SIGN_IN_COLUMNS
   const brands = useAdminLoad(listBrands)
   const [params] = useSearchParams()
   const [search, setSearch] = useState('')
@@ -105,7 +111,7 @@ function DomainList({ onAct }: { onAct: (pending: Pending) => void }) {
 
   return (
     <Page width="wide">
-      <PageHeader title={t('admin.section.domains')} lead={t('admin.domains.lead')} count={data?.length}>
+      <PageHeader title={t('admin.section.domains')} lead={t(hosted ? 'admin.domains.lead' : 'admin.domains.leadSignIn')} count={data?.length}>
         {!noServer && (
           <UnavailableIf reason={offlineReason}>
             <Button type="button" onClick={() => setAdding(true)}>
@@ -128,21 +134,25 @@ function DomainList({ onAct }: { onAct: (pending: Pending) => void }) {
           ) : (
             <DataTable
               label={t('admin.section.domains')}
-              columns={COLUMNS}
-              heads={[
-                t('admin.domain'),
-                t('admin.domains.status'),
-                t('admin.section.mailboxes'),
-                t('admin.domains.brand'),
-                t('admin.domains.lastChecked'),
-                t('admin.domains.catchAll'),
-                <span key="actions" className="sr-only">{t('admin.actions')}</span>,
-              ]}
+              columns={columns}
+              heads={
+                hosted
+                  ? [
+                      t('admin.domain'),
+                      t('admin.domains.status'),
+                      t('admin.section.mailboxes'),
+                      t('admin.domains.brand'),
+                      t('admin.domains.lastChecked'),
+                      t('admin.domains.catchAll'),
+                      <span key="actions" className="sr-only">{t('admin.actions')}</span>,
+                    ]
+                  : [t('admin.domain'), t('admin.domains.brand'), t('admin.page.webAddress'), <span key="actions" className="sr-only">{t('admin.actions')}</span>]
+              }
             >
               {page.map((item) => {
                 const brand = brandOfDomain(brands.data, item.domain)
                 return (
-                  <DataRow key={item.domain} columns={COLUMNS}>
+                  <DataRow key={item.domain} columns={columns}>
                     <DataCell kind="main">
                       <Link
                         to={domainPath(item.domain)}
@@ -154,14 +164,18 @@ function DomainList({ onAct }: { onAct: (pending: Pending) => void }) {
                         {item.domain}
                       </Link>
                     </DataCell>
+                    {hosted && (
                     <DataCell label={t('admin.domains.status')}>
                       <Link to={domainPath(item.domain, 'health')} aria-label={t('admin.domains.checksOf', { domain: item.domain })} className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <DomainStatus domain={item} />
                       </Link>
                     </DataCell>
+                    )}
+                    {hosted && (
                     <DataCell label={t('admin.section.mailboxes')}>
                       <span className="tabular-nums">{formatCount(item.mailboxes)}</span>
                     </DataCell>
+                    )}
                     <DataCell label={t('admin.domains.brand')}>
                       {brand === undefined ? (
                         <span className="text-muted-foreground">{brands.data === null ? '' : t('admin.domains.brandDefault')}</span>
@@ -171,6 +185,8 @@ function DomainList({ onAct }: { onAct: (pending: Pending) => void }) {
                         </Link>
                       )}
                     </DataCell>
+                    {hosted ? (
+                    <>
                     <DataCell label={t('admin.domains.lastChecked')}>
                       {item.checkedAt === null ? <span className="text-muted-foreground">–</span> : <Age at={item.checkedAt} className="text-xs" />}
                     </DataCell>
@@ -179,6 +195,14 @@ function DomainList({ onAct }: { onAct: (pending: Pending) => void }) {
                         {item.catchAll ?? t('admin.domains.catchAllNone')}
                       </span>
                     </DataCell>
+                    </>
+                    ) : (
+                    <DataCell label={t('admin.page.webAddress')}>
+                      <span dir="ltr" className={cn('block truncate', !item.webmail && 'text-muted-foreground')} title={item.webmail ?? undefined}>
+                        {item.webmail || t('admin.source.none')}
+                      </span>
+                    </DataCell>
+                    )}
                     <DataCell kind="actions">
                       <DomainMenu domain={item} onAct={onAct} />
                     </DataCell>
@@ -196,7 +220,8 @@ function DomainList({ onAct }: { onAct: (pending: Pending) => void }) {
         onClose={() => setAdding(false)}
         onAdded={(added) => {
           reload()
-          void navigate(domainPath(added.domain, 'health'), { state: { routedElsewhere: added.routedElsewhere } })
+          // Without a mail server here there are no checks to wait for.
+          void navigate(domainPath(added.domain, hosted ? 'health' : ''), { state: { routedElsewhere: added.routedElsewhere === true } })
         }}
       />
     </Page>
@@ -208,6 +233,7 @@ function DomainMenu({ domain, onAct }: { domain: AdminDomain; onAct: (pending: P
   const t = useT()
   const notify = useNotify()
   const { reload } = useDomains()
+  const bundled = useBundled()
 
   async function turnOn() {
     const startedAt = Date.now()
@@ -222,13 +248,7 @@ function DomainMenu({ domain, onAct }: { domain: AdminDomain; onAct: (pending: P
   return (
     <RowMenu label={t('admin.actionsFor', { name: domain.domain })}>
       <DropdownMenuItem render={<Link to={domainPath(domain.domain)} />}>{t('admin.open')}</DropdownMenuItem>
-      {domain.disabled ? (
-        <DropdownMenuItem onClick={() => void turnOn()}>{t('admin.turnOn')}</DropdownMenuItem>
-      ) : (
-        <DropdownMenuItem variant="destructive" onClick={() => onAct({ kind: 'turnOff', domain })}>
-          {t('admin.turnOffEllipsis')}
-        </DropdownMenuItem>
-      )}
+      <SuspendItem domain={domain} bundled={bundled} onTurnOn={() => void turnOn()} onSuspend={() => onAct({ kind: 'turnOff', domain })} />
       <DropdownMenuSeparator />
       {domain.mailboxes > 0 ? (
         <UnavailableItem reason={t('admin.domains.hasMailboxes', { count: domain.mailboxes })}>{t('admin.deleteEllipsis')}</UnavailableItem>
@@ -241,9 +261,22 @@ function DomainMenu({ domain, onAct }: { domain: AdminDomain; onAct: (pending: P
   )
 }
 
-export function DomainDialogs({ pending, onClose }: { pending: Pending; onClose: () => void }) {
+/** Suspend, or Turn on for a suspended domain; a domain without a mail server here has nothing to suspend. */
+export function SuspendItem({ domain, bundled, onTurnOn, onSuspend }: { domain: AdminDomain; bundled: boolean | undefined; onTurnOn: () => void; onSuspend: () => void }) {
+  const t = useT()
+  if (bundled !== true) return <UnavailableItem reason={t('admin.bundledOnly')}>{t('admin.turnOffEllipsis')}</UnavailableItem>
+  if (domain.disabled) return <DropdownMenuItem onClick={onTurnOn}>{t('admin.turnOn')}</DropdownMenuItem>
+  return (
+    <DropdownMenuItem variant="destructive" onClick={onSuspend}>
+      {t('admin.turnOffEllipsis')}
+    </DropdownMenuItem>
+  )
+}
+
+export function DomainDialogs({ pending, onClose, onDeleted }: { pending: Pending; onClose: () => void; onDeleted?: () => void }) {
   const t = useT()
   const { reload } = useDomains()
+  const bundled = useBundled()
   const name = pending?.domain.domain ?? ''
   return (
     <>
@@ -264,7 +297,7 @@ export function DomainDialogs({ pending, onClose }: { pending: Pending; onClose:
       <TypeToConfirmDialog
         open={pending?.kind === 'delete'}
         title={t('admin.deleteConfirm', { name })}
-        body={t('admin.domains.deleteWarning')}
+        body={t(bundled === false ? 'admin.domains.deleteWarningSignIn' : 'admin.domains.deleteWarning')}
         expected={name}
         typeLabel={t('admin.domains.typeDomain')}
         confirm={t('admin.domains.delete')}
@@ -272,6 +305,7 @@ export function DomainDialogs({ pending, onClose }: { pending: Pending; onClose:
         onConfirm={async () => {
           await removeDomain(name)
           reload()
+          onDeleted?.()
         }}
         onClose={onClose}
       />

@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, deleteProvider, getSettings, listAccounts, listDomains, listProviders, putProvider, putSetting, testProvider } from '@eigenpost/api'
 import type { AccessSetting, AdminProvider, OperatorSettings } from '@eigenpost/api/types'
-import { ADMIN_ADDRESS, access, domain, externalAccounts, renderPage } from '@/test-render'
+import { ADMIN_ADDRESS, access, domain, renderPage } from '@/test-render'
 import { AccessSection } from '@/sections/access-section'
 import { BlocklistSection } from '@/sections/blocklist-section'
 import { SignInProvidersSection } from '@/sections/sign-in-providers-section'
@@ -33,14 +33,11 @@ function provider(rest: Partial<AdminProvider> & Pick<AdminProvider, 'provider'>
 
 function settings(): OperatorSettings {
   return {
-    signIn: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
-    addAccount: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
     assistants: { value: { enabled: true }, source: 'default', fileSet: false },
     mailServers: { value: { default: null, domains: [] }, source: 'default', fileSet: false },
     webmail: { value: { url: 'https://mail.example.org' }, source: 'default', fileSet: false },
     systemMail: { value: { address: '', name: '', mailbox: '', smtp: { host: '', port: 587, tls: 'starttls' }, username: '', passwordSet: false, invitations: { address: '', mailbox: '', username: '', passwordSet: false } }, source: 'default', fileSet: false },
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
-    externalAccounts: externalAccounts(),
     access: access(),
     humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     versionCheck: { value: { enabled: true }, source: 'default', fileSet: false },

@@ -1,8 +1,8 @@
 /**
  * The tabs of a mailbox's page. Addresses: its extra addresses. Delivery: its storage and daily sending
  * limits, saved together, and the addresses its mail isn't sent to, each with why in words before the
- * server's own reply. Access: its password actions, its recent sign-ins, its second factors with their reset,
- * its app passwords, then whether it is a system mailbox and its send keys.
+ * server's own reply. Security: its password actions, its recent sign-ins, where it is signed in now, its second
+ * factors with their reset and its app passwords. Sending: whether it is a system mailbox and its send keys.
  */
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -25,6 +25,7 @@ import { MailboxAppPasswords } from '@/sections/mailbox-app-passwords'
 import { MailboxFactors } from '@/sections/mailbox-factors'
 import { SaveButton, SettingCard } from '@/sections/settings-card'
 import { SignInTable } from '@/sections/sign-ins-section'
+import { MailboxSessions } from '@/sections/user-sessions-dialog'
 import { Pager } from '@/data-table'
 import { usePaged } from '@/list-state'
 import { suppressedReason } from '@/suppressed-reason'
@@ -92,6 +93,7 @@ export function MailboxSecurityTab({ mailbox, facts, linkReason, onAct, onSendLi
     <div className="flex flex-col gap-10">
       <Password mailbox={mailbox} linkReason={linkReason} onAct={onAct} onSendLink={onSendLink} />
       <SignIns facts={facts} />
+      <MailboxSessions address={mailbox.address} />
       <MailboxFactors address={mailbox.address} onReset={() => setResets((n) => n + 1)} />
       <MailboxAppPasswords key={resets} address={mailbox.address} />
     </div>

@@ -1,28 +1,33 @@
 /**
- * A domain's Look pages: its Brand, picked from the brands (or none, the default design), the same assignment a
- * brand's Used by page makes; its own Web address, beside the server's; and its Mail server, its own or the
- * server default. Each says what it takes from the server while it sets nothing of its own.
+ * A domain's Settings pages: its Brand, picked from the brands (or none, the default design), the same assignment a
+ * brand's Used by page makes; its Web address, its own or the default, with what it needs to answer; and its Mail
+ * server, its own or the server default. Each says what it takes from the server while it sets nothing of its own.
  */
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { getSettings, listBrands, putSetting, setBrandAssignments } from '@eigenpost/api'
-import type { AdminBrand, MailServer, MailServersSetting } from '@eigenpost/api/types'
+import { ApiError, getSettings, listBrands, putSetting, setBrandAssignments } from '@eigenpost/api'
+import type { AccessSetting, AdminBrand, AdminDomain, MailServer, MailServersSetting, Setting } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
+import { Checkbox } from '@eigenpost/ui/components/checkbox'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { useNotify } from '@eigenpost/ui/lib/notify'
-import { AdminLoadError, ConfirmDialog, Page, PageHeader } from '@/sections/admin-shared'
+import { AdminLoadError, ConfirmDialog, Page, PageHeader, StatusBadge } from '@/sections/admin-shared'
 import { AnswerGroup, LeaveGuard } from '@/sections/access-rows'
 import { SaveBar, SaveButton } from '@/sections/settings-card'
+import { useSettingSave } from '@/sections/settings-save'
+import { WEBMAIL_SOURCE, domainEntry, webmailAddress, withDomainEntry } from '@/access-domain'
+import { AdminHostReach, AdminHostRecords } from '@/admin-hosts'
+import { hostOf } from '@/admin-host-rules'
 import { ServerDefault } from '@/sections/page-parts'
 import { ServerDialog, ServerLines } from '@/sections/settings-mail-servers'
 import { brandPath } from '@/brand-pages'
 import { useDomains, useRouteDomain } from '@/domains-state'
-import { useBundled } from '@/app-info-state'
+import { useAppInfo, useBundled } from '@/app-info-state'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
-import { useT } from '@/i18n'
+import { t, useT } from '@/i18n'
 
 const DEFAULT = 'default'
 const OWN = 'own'
@@ -114,43 +119,179 @@ export function DomainBrandSection() {
   )
 }
 
-/** The domain's own webmail address, beside the server's. Stored in the operator file today, so not yet saved here. */
+/**
+ * The domain's own webmail address, or the default, and whether its users sign in only there; then what the
+ * address needs to answer: its DNS records and whether it reaches this server yet. Saved in the `access` setting.
+ */
 export function DomainWebAddressSection() {
   const t = useT()
   const name = useRouteDomain() ?? ''
   const settings = useAdminLoad(getSettings)
-  const domain = useDomains().data?.find((item) => item.domain === name)
-  const own = domain?.signInAt ?? ''
-  const serverUrl = settings.data?.webmail.value.url ?? ''
+  const domains = useDomains()
+  // A save answers the setting as it now stands.
+  const [saved, setSaved] = useState<Setting<AccessSetting> | null>(null)
+  const access = saved ?? settings.data?.access ?? null
+  const domain = domains.data?.find((item) => item.domain === name)
 
   return (
     <Page width="form">
       <PageHeader title={t('admin.page.webAddress')} lead={t('admin.page.domainWebAddressLead')} />
       {settings.error !== null && <AdminLoadError error={settings.error} fallback="admin.settings.loadFailed" onRetry={settings.reload} />}
-      {(settings.data === null || domain === undefined) && settings.error === null && <Loading />}
-      {settings.data !== null && domain !== undefined && (
-        <div className="flex flex-col gap-6">
-          <ServerDefault to="/web-address">{serverUrl || t('admin.source.none')}</ServerDefault>
-          <AnswerGroup<string>
-            question={t('admin.page.webAddressQuestion', { domain: name })}
-            value={own === '' ? DEFAULT : OWN}
-            disabled
-            options={[
-              { value: DEFAULT, label: t('admin.inherit.useDefault') },
-              { value: OWN, label: t('admin.inherit.setFor', { domain: name }) },
-            ]}
-            onChoose={() => undefined}
-          />
-          <div className="flex max-w-md flex-col gap-1.5">
-            <Label htmlFor="domain-web-address">{t('admin.settings.webmail.url')}</Label>
-            <Input id="domain-web-address" dir="ltr" disabled value={own} placeholder={`https://mail.${name}`} />
-          </div>
-          <SaveBar>
-            <SaveButton busy={false} dirty reason={t('admin.page.coming')} />
-          </SaveBar>
-        </div>
+      {(access === null || domain === undefined) && settings.error === null && <Loading />}
+      {settings.data !== null && access !== null && domain !== undefined && (
+        <WebAddressForm
+          // Keyed by what is stored, so a save starts the form afresh from the answer.
+          key={`${name}-${JSON.stringify(domainEntry(access.value, name))}`}
+          domain={domain}
+          access={access}
+          serverUrl={settings.data.webmail.value.url ?? ''}
+          onSaved={(next) => {
+            setSaved(next)
+            domains.reload()
+          }}
+        />
       )}
     </Page>
+  )
+}
+
+/** A refused save of a domain's web address in plain words; the server's own message is never shown. */
+function webAddressErrorText(err: unknown, host: string | null): string {
+  // The shared error type doesn't list the codes only this route answers.
+  const code: string | undefined = err instanceof ApiError ? err.code : undefined
+  switch (code) {
+    case 'invalid_request':
+      return err instanceof ApiError && err.field?.endsWith('.webmail') === true ? t('admin.domainAccess.addressInvalid') : adminErrorText(err, 'admin.settings.saveFailed')
+    case 'host_in_use':
+      return t('admin.setup.hosts.inUse', { host: hostOf(host) ?? '' })
+    case 'webmail_site_missing':
+      return t('admin.setup.hosts.webmailSiteMissing')
+    case 'web_server_refused':
+      return t('admin.setup.hosts.refused')
+    default:
+      return adminErrorText(err, 'admin.settings.saveFailed')
+  }
+}
+
+function WebAddressForm({
+  domain,
+  access,
+  serverUrl,
+  onSaved,
+}: {
+  domain: AdminDomain
+  access: Setting<AccessSetting>
+  serverUrl: string
+  onSaved: (setting: Setting<AccessSetting>) => void
+}) {
+  const t = useT()
+  const id = useId()
+  const bundled = useBundled()
+  const info = useAppInfo()
+  const entry = domainEntry(access.value, domain.domain)
+  const stored = entry.webmail ?? null
+  const [mode, setMode] = useState(stored === null ? DEFAULT : OWN)
+  // Starts from the address in force, so setting one's own begins from what works now.
+  const [url, setUrl] = useState(stored ?? domain.webmail ?? '')
+  const [only, setOnly] = useState(entry.signInOnlyThere === true)
+  const [invalid, setInvalid] = useState(false)
+  const { save, busy, error, field } = useSettingSave('access', t('admin.page.webAddress'), onSaved, (err) => webAddressErrorText(err, typed))
+  const typed = webmailAddress(url)
+  const own = mode === OWN ? (typed ?? url.trim()) : null
+  const dirty = own !== stored || only !== (entry.signInOnlyThere === true)
+  // The address as it would answer: the one typed, else the one in force.
+  const host = hostOf(own === null ? domain.webmail : typed)
+  // A refusal about the address itself marks its field.
+  const refused = error !== null && field !== null && field.endsWith('.webmail')
+
+  function submit() {
+    if (!dirty) return
+    if (mode === OWN && typed === null) {
+      setInvalid(true)
+      document.getElementById(`${id}-url`)?.focus()
+      return
+    }
+    void save(withDomainEntry(access.value, { ...entry, webmail: mode === OWN ? typed : null, signInOnlyThere: only }, bundled === true))
+  }
+
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-8"
+      onSubmit={(event) => {
+        event.preventDefault()
+        submit()
+      }}
+    >
+      <LeaveGuard dirty={dirty && !busy} />
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <span className="text-muted-foreground">{t('admin.webAddress.inForce')}</span>
+        <span dir="ltr" className="font-medium break-all">
+          {domain.webmail || t('admin.source.none')}
+        </span>
+        <StatusBadge tone="neutral">{t(WEBMAIL_SOURCE[domain.webmailSource])}</StatusBadge>
+      </p>
+      <div className="flex flex-col gap-3">
+        <ServerDefault to="/web-address">{serverUrl || t('admin.source.none')}</ServerDefault>
+        <AnswerGroup<string>
+          question={t('admin.page.webAddressQuestion', { domain: domain.domain })}
+          value={mode}
+          disabled={busy}
+          options={[
+            { value: DEFAULT, label: t('admin.inherit.useDefault') },
+            {
+              value: OWN,
+              label: t('admin.inherit.setFor', { domain: domain.domain }),
+              content: (
+                <div className="flex max-w-md flex-col gap-1.5 ps-7">
+                  <Label htmlFor={`${id}-url`}>{t('admin.settings.webmail.url')}</Label>
+                  <Input
+                    id={`${id}-url`}
+                    type="url"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder={`https://mail.${domain.domain}`}
+                    value={url}
+                    disabled={busy}
+                    aria-invalid={invalid || refused}
+                    aria-describedby={invalid ? `${id}-url-error` : undefined}
+                    onChange={(event) => {
+                      setUrl(event.target.value)
+                      setInvalid(false)
+                    }}
+                  />
+                  {invalid && (
+                    <p id={`${id}-url-error`} role="alert" className="text-sm text-destructive">
+                      {t('admin.domainAccess.addressInvalid')}
+                    </p>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          onChoose={(next) => {
+            setMode(next)
+            setInvalid(false)
+          }}
+        />
+      </div>
+      <div className="flex items-center gap-3">
+        <Checkbox id={`${id}-only`} checked={only} disabled={busy || (host === null && !only)} onCheckedChange={(checked: boolean) => setOnly(checked)} />
+        <Label htmlFor={`${id}-only`}>{t('admin.webAddress.signInOnlyThere')}</Label>
+      </div>
+      {host !== null && (
+        <>
+          <AdminHostRecords hosts={[host]} addresses={info?.publicAddresses} heading="h2" />
+          <AdminHostReach hosts={[host]} heading="h2" />
+        </>
+      )}
+      {bundled === false && <p className="text-sm text-muted-foreground">{t('admin.webAddress.ownProxy')}</p>}
+      {error !== null && <Notice tone="danger">{error}</Notice>}
+      <SaveBar>
+        <SaveButton busy={busy} dirty={dirty} />
+      </SaveBar>
+    </form>
   )
 }
 

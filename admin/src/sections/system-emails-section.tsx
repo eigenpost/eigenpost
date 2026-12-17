@@ -3,9 +3,9 @@
  * system mailboxes, picked from a list, and Eigenpost does the rest; otherwise another mail server, typed in.
  * Invitations come from the same sender or from one of their own. Each sender can be tested before saving.
  */
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
-import { ApiError, addSystemMailbox, getSettings, listSystemMailboxes } from '@eigenpost/api'
+import { ApiError, addSystemMailbox, getSettings, listSystemAddresses, listSystemMailboxes } from '@eigenpost/api'
 import type { ServerEndpoint, Setting, SystemMailSetting, SystemMailTest, SystemMailUpdate } from '@eigenpost/api/types'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
@@ -31,6 +31,8 @@ import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { useOfflineReason } from '@/offline'
 import { useT, type TranslationKey } from '@/i18n'
 import { useDomains } from '@/domains-state'
+import { useBundled } from '@/app-info-state'
+import { SetDifferentlyOn } from '@/sections/page-parts'
 import { validLocalPart } from '@/local-part'
 
 /** Send from's choice for a server typed in; a mailbox's choice is its address, which always holds an `@`. */
@@ -62,6 +64,7 @@ export function SystemEmailsSection() {
   return (
     <Page width="form">
       <PageHeader title={t('admin.page.systemMail')} lead={t('admin.page.systemMailLead')} />
+      <OwnNoreply />
       {settings.error !== null && <AdminLoadError error={settings.error} fallback="admin.settings.loadFailed" onRetry={settings.reload} />}
       {setting === null && settings.error === null && (
         <div className="flex flex-col gap-4" role="status">
@@ -74,6 +77,35 @@ export function SystemEmailsSection() {
       )}
     </Page>
   )
+}
+
+/**
+ * The domains whose own noreply sends their mail instead, each a link to its System addresses; asked of every
+ * domain, so only where the mail server is this machine's.
+ */
+function OwnNoreply() {
+  const bundled = useBundled()
+  const { data } = useDomains()
+  const [own, setOwn] = useState<string[]>([])
+  const key = bundled === true ? (data ?? []).map((item) => item.domain).join(',') : ''
+  useEffect(() => {
+    if (key === '') return
+    let current = true
+    const list = key.split(',')
+    void Promise.allSettled(list.map((domain) => listSystemAddresses(domain))).then((results) => {
+      if (!current) return
+      const found: string[] = []
+      results.forEach((result, at) => {
+        if (result.status === 'rejected') console.warn('Loading system addresses failed', result.reason)
+        else if (result.value.some((item) => item.kind === 'noreply' && item.state === 'ready' && item.problem === '')) found.push(list[at]!)
+      })
+      setOwn(found)
+    })
+    return () => {
+      current = false
+    }
+  }, [key])
+  return <SetDifferentlyOn domains={key === '' ? [] : own} page="system-addresses" />
 }
 
 /** The form as typed. The fields of the mode not chosen keep what was typed until the page is left. */

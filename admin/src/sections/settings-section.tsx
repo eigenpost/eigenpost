@@ -80,7 +80,7 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
       />
     )
   } else if (settings !== null && group === 'webAddress') {
-    overridden = { domains: (domains.data ?? []).filter((item) => item.signInAt !== '').map((item) => item.domain), page: 'web-address' }
+    overridden = { domains: (domains.data ?? []).filter((item) => item.webmailSource !== 'server').map((item) => item.domain), page: 'web-address' }
     cards = <WebmailCard key={`webmail-${JSON.stringify(settings.webmail)}`} setting={settings.webmail} onSaved={(next) => update('webmail', next)} />
   } else if (settings !== null && group === 'mailServers') {
     overridden = { domains: (settings.mailServers.value.domains ?? []).map((entry) => entry.domain), page: 'mail-server' }
@@ -207,7 +207,7 @@ function VersionCheckCard({
       }}
     >
       <LeaveGuard dirty={dirty && !busy} />
-      <SettingCard id={id} title={title} error={error} errorField={field} footer={<SaveButton busy={busy} dirty={dirty} />}>
+      <SettingCard id={id} title={title} error={error} errorField={field} bare footer={<SaveButton busy={busy} dirty={dirty} />}>
         <div className="flex items-center gap-3">
           <Switch id={`${id}-enabled`} checked={value.enabled} disabled={busy} onCheckedChange={(enabled: boolean) => setValue({ enabled })} />
           <Label htmlFor={`${id}-enabled`}>{t('admin.settings.versionCheck.label')}</Label>
@@ -262,6 +262,7 @@ function WebmailCard({ setting, onSaved }: { setting: Setting<{ url: string }>; 
         unset={stored === ''}
         effect={t('admin.settings.webmail.effect')}
         warnUnset
+        bare
         error={error}
         errorField={field}
         fieldId={() => `${id}-url`}

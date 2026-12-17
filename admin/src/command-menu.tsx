@@ -1,11 +1,13 @@
 /**
- * The command menu, on Ctrl+K (⌘K on a Mac) or the search button in the top bar: go to any page, any domain or
- * one of its pages, any brand or one of its pages, or any mailbox by its address. Mailboxes are fetched when the menu first opens, one request per domain, and kept until the page reloads.
+ * The command menu, on Ctrl+K (⌘K on a Mac) or the search button at the top of the sidebar: go to any page, any
+ * domain or one of its pages, any brand or one of its pages, any mailbox by its address, or anyone who has signed
+ * in. Mailboxes (one request per domain), brands and people are fetched when the menu first opens, and kept until
+ * the page reloads.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { GlobeIcon, InboxIcon, PaletteIcon, SearchIcon } from 'lucide-react'
-import { listBrands, listMailboxes } from '@eigenpost/api'
+import { GlobeIcon, InboxIcon, PaletteIcon, SearchIcon, UserIcon } from 'lucide-react'
+import { listBrands, listMailboxes, listUsers } from '@eigenpost/api'
 import { Button } from '@eigenpost/ui/components/button'
 import {
   Command,
@@ -90,6 +92,7 @@ export function CommandMenu({ iconOnly = false }: { iconOnly?: boolean }) {
   // Without a mail server of its own there are no mailboxes to go to.
   const mailboxes = useAllMailboxes(opened, bundled === false ? [] : domains)
   const brands = useAdminLoad(opened ? listBrands : null)
+  const people = useAdminLoad(opened ? listUsers : null)
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -143,6 +146,11 @@ export function CommandMenu({ iconOnly = false }: { iconOnly?: boolean }) {
       ]),
     },
     { value: 'mailboxes', label: t('admin.section.mailboxes'), items: mailboxes },
+    {
+      value: 'people',
+      label: t('admin.page.people'),
+      items: (people.data ?? []).map((user) => ({ id: `person:${user.id}`, label: user.address, to: `/people?q=${encodeURIComponent(user.address)}`, icon: UserIcon })),
+    },
   ].filter((group) => group.items.length > 0)
 
   function go(entry: Entry) {

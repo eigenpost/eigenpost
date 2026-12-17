@@ -16,7 +16,7 @@ import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { TooltipProvider } from '@eigenpost/ui/components/tooltip'
 import { getLanguage, subscribeLanguage } from '@/i18n'
 import { AdminShell, NotAdministrator } from '@/shell'
-import { DOMAIN_PAGES, MOVED_DOMAIN_PAGES, MOVED_PAGES, SECTIONS } from '@/section-list'
+import { DOMAIN_PAGES, MOVED_DOMAIN_PAGES, MOVED_PAGES, SECTIONS, movedTarget } from '@/section-list'
 import { BrandEditor } from '@/sections/brands-section'
 import { DomainLayout } from '@/sections/domains-section'
 import { MailboxPage } from '@/sections/mailbox-page'
@@ -58,9 +58,9 @@ function LoginRoute() {
 }
 
 /** An old address: on to the page's new one, keeping the query and the `#` part a link may carry. */
-function Moved({ to }: { to: string }) {
+function Moved({ from, to }: { from: string; to: string }) {
   const { search, hash } = useLocation()
-  return <Navigate to={`${to}${search}${hash}`} replace />
+  return <Navigate to={movedTarget(from, to, search, hash)} replace />
 }
 
 /** Signed in, and an administrator: the shell. Anyone else is told so. */
@@ -100,7 +100,7 @@ export function App() {
                       ),
                     )}
                     {Object.entries(MOVED_PAGES).map(([from, to]) => (
-                      <Route key={from} path={from} element={<Moved to={to} />} />
+                      <Route key={from} path={from} element={<Moved from={from} to={to} />} />
                     ))}
                     <Route path="domains/:domain/mailboxes/:address/:tab?" element={<MailboxPage />} />
                     <Route path="domains/:domain" element={<DomainLayout />}>
@@ -112,7 +112,7 @@ export function App() {
                         />
                       ))}
                       {Object.entries(MOVED_DOMAIN_PAGES).map(([from, to]) => (
-                        <Route key={from} path={from} element={<Moved to={`../${to}`} />} />
+                        <Route key={from} path={from} element={<Moved from={`domains/:domain/${from}`} to={`../${to}`} />} />
                       ))}
                     </Route>
                     <Route path="brands/:id/:page?" element={<BrandEditor />} />

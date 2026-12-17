@@ -76,7 +76,7 @@ export function CertificatesCard({ connected }: { connected: boolean }) {
       id={id}
       anchor="certificates"
       title={t('admin.certificates.title')}
-      description={t('admin.certificates.description')}
+      bare
       error={error}
       errorField={error === null ? null : 'names'}
       fieldId={() => `${id}-names`}
