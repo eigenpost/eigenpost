@@ -59,6 +59,10 @@ type SettingsAdmin struct {
 	// bundled mail server's web server before they are kept; nil without
 	// one.
 	AdminHosts func(ctx context.Context, hosts []string) error
+	// WebmailHosts, when set, gives the hosts of the domains' own web
+	// addresses in the access setting to the bundled mail server's web
+	// server before they are kept, as AdminHosts; nil without one.
+	WebmailHosts func(ctx context.Context, hosts []string) error
 	// Changed, when set, hears of each setting kept: setup moves on when its
 	// screens are answered. It reports whether the setting finished setup.
 	Changed func(ctx context.Context, key string) (setupFinished bool)
@@ -234,7 +238,30 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 		// The mail server serves them first, so a host is never named
 		// without a web server behind it.
 		if err := d.AdminHosts(r.Context(), hosts); err != nil {
-			writeAdminHostsError(w, r, v.Hosts, err)
+			writeWebHostsError(w, r, err, func(host string) string { return hostField(v.Hosts, host) }, "hosts", adminSiteMissing)
+			return
+		}
+	}
+	webmailChanged := false
+	if key == config.KeyAccess && d.WebmailHosts != nil {
+		_, _, domains, err := d.Settings.ParseAccess(body)
+		if err != nil {
+			writeSettingError(w, r, err)
+			return
+		}
+		before := d.webmailHosts()
+		after := webmailHosts(domains)
+		webmailChanged = !slices.Equal(before, after)
+		// As for the admin hosts: the mail server serves them first.
+		if err := d.WebmailHosts(r.Context(), after); err != nil {
+			field := func(host string) string {
+				i := slices.IndexFunc(domains, func(d config.AccessDomain) bool { return webmailHost(d.Webmail) == host })
+				if i < 0 {
+					return "domains"
+				}
+				return fmt.Sprintf("domains[%d].webmail", i)
+			}
+			writeWebHostsError(w, r, err, field, "domains", webmailSiteMissing)
 			return
 		}
 	}
@@ -247,7 +274,7 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 	if d.Changed != nil && d.Changed(r.Context(), key) {
 		audit(r, d.Activity, adminID, "setup.finish", "")
 	}
-	if key == config.KeyAdminHosts {
+	if key == config.KeyAdminHosts || webmailChanged {
 		publishAll(r, d.Activity, adminID, d.DNS)
 	}
 	api.WriteJSON(w, http.StatusOK, entry)
@@ -258,26 +285,64 @@ type UserLookup interface {
 	GetUser(ctx context.Context, userID string) (auth.User, error)
 }
 
-// writeAdminHostsError answers a failure to serve the admin hosts on the
-// mail server's web server. Every answer has a code and a message of its
-// own: what mox says when it refuses a save is about its configuration
-// files, so it goes to the log, not to the screen.
-func writeAdminHostsError(w http.ResponseWriter, r *http.Request, sent []string, err error) {
+// What webmail_site_missing says, for the admin hosts and for domains' web
+// addresses.
+const (
+	adminSiteMissing   = "The mail server has no site for the webmail yet, so the admin app can't be added beside it."
+	webmailSiteMissing = "The mail server has no site for the webmail yet, so a domain's web address can't be added beside it."
+)
+
+// webmailHost is the host of a domain's web address, "" for none.
+func webmailHost(address string) string {
+	return strings.TrimPrefix(address, "https://")
+}
+
+// webmailHosts are the hosts of the domains' own web addresses, sorted,
+// without repeats.
+func webmailHosts(domains []config.AccessDomain) []string {
+	out := []string{}
+	for _, d := range domains {
+		if h := webmailHost(d.Webmail); h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// webmailHosts are the hosts of the domains' own web addresses in force.
+func (d SettingsAdmin) webmailHosts() []string {
+	// Every install has the access setting, always of this shape.
+	v, _ := d.Settings.All()[config.KeyAccess].Value.(settings.Access)
+	domains := make([]config.AccessDomain, 0, len(v.Domains))
+	for _, a := range v.Domains {
+		if a.Webmail != nil {
+			domains = append(domains, config.AccessDomain{Webmail: *a.Webmail})
+		}
+	}
+	return webmailHosts(domains)
+}
+
+// writeWebHostsError answers a failure to serve hosts on the mail server's
+// web server: field names the entry standing for a host, whole the field for
+// all of them. Every answer has a code and a message of its own: what mox
+// says when it refuses a save is about its configuration files, so it goes
+// to the log, not to the screen.
+func writeWebHostsError(w http.ResponseWriter, r *http.Request, err error, field func(host string) string, whole, siteMissing string) {
 	var inUse *mailadmin.ErrHostInUse
 	var rejected *mailadmin.ErrRejected
 	switch {
 	case errors.Is(err, mailadmin.ErrNoWebmailSite):
 		api.WriteJSON(w, http.StatusConflict, map[string]any{
-			"error": "webmail_site_missing", "field": "hosts",
-			"message": "The mail server has no site for the webmail yet, so the admin app can't be added beside it.",
+			"error": "webmail_site_missing", "field": whole, "message": siteMissing,
 		})
 	case errors.As(err, &inUse):
 		api.WriteJSON(w, http.StatusConflict, map[string]any{
-			"error": "host_in_use", "field": hostField(sent, inUse.Host),
+			"error": "host_in_use", "field": field(inUse.Host),
 			"message": inUse.Host + " is already another site on the mail server.",
 		})
 	case errors.As(err, &rejected), errors.Is(err, mailadmin.ErrNotFound), errors.Is(err, mailadmin.ErrAddressTaken):
-		slog.Default().ErrorContext(r.Context(), "admin: the mail server refused the admin hosts", "error", err)
+		slog.Default().ErrorContext(r.Context(), "admin: the mail server refused the web hosts", "error", err)
 		api.WriteJSON(w, http.StatusConflict, map[string]any{
 			"error": "web_server_refused", "message": "The mail server refused the change to its web server.",
 		})
@@ -328,6 +393,12 @@ func (d SettingsAdmin) remove(w http.ResponseWriter, r *http.Request, adminID st
 			// The setting is back to the file's; the mail server catches up
 			// when the hosts next change.
 			slog.Default().ErrorContext(r.Context(), "admin: the mail server's web server keeps the old admin hosts", "error", err)
+		}
+	}
+	if key == config.KeyAccess && d.WebmailHosts != nil {
+		if err := d.WebmailHosts(r.Context(), d.webmailHosts()); err != nil {
+			// As for the admin hosts: caught up on the next change.
+			slog.Default().ErrorContext(r.Context(), "admin: the mail server's web server keeps the old domain web addresses", "error", err)
 		}
 	}
 	audit(r, d.Activity, adminID, "settings."+key, "")

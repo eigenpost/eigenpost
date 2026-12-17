@@ -195,6 +195,9 @@ func TestMailAdminGate(t *testing.T) {
 		req = req.WithContext(api.WithUserContext(req.Context(), auth.User{ID: adminID}))
 		rec := httptest.NewRecorder()
 		none.ServeHTTP(rec, req)
+		if _, listed := withoutServerRoutes[pattern]; listed {
+			continue
+		}
 		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"not_found"`) {
 			t.Errorf("%s without a bundled server = %d %s", pattern, rec.Code, rec.Body)
 		}
@@ -220,7 +223,8 @@ func TestMailAdminDomains(t *testing.T) {
 	}
 
 	// Not checked yet but being checked; its postmaster isn't a mailbox.
-	unchecked := map[string]any{"domain": "example.org", "ready": nil, "checkedAt": nil, "checking": true, "mailboxes": float64(0), "disabled": false, "catchAll": nil, "signInAt": ""}
+	unchecked := map[string]any{"domain": "example.org", "ready": nil, "checkedAt": nil, "checking": true, "mailboxes": float64(0), "disabled": false, "catchAll": nil, "signInAt": "",
+		"webmail": nil, "webmailSource": "server", "signInOnlyThere": false}
 	waiting := f.expect("GET", "/api/v1/admin/domains/example.org/checks", nil, 200, "")
 	if want := map[string]any{"ready": nil, "checkedAt": nil, "checking": true, "checks": []any{}}; !reflect.DeepEqual(waiting, want) {
 		t.Errorf("checks before the first result = %v", waiting)

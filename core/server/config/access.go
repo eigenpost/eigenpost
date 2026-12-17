@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -383,6 +384,12 @@ type AccessDomain struct {
 	// Blocklist is what the domain's people may not add, and which of its
 	// addresses may not sign in, before Add and the rules.
 	Blocklist AccessRules
+	// Webmail is the domain's own web address, as https://host, "" to use
+	// the operator file's for it, else the server's.
+	Webmail string
+	// SignInOnlyThere limits the domain's people, administrators aside, to
+	// its web address in force.
+	SignInOnlyThere bool
 }
 
 // AccessDomainInput is a domain's lists as sent, before they are checked.
@@ -393,13 +400,17 @@ type AccessDomainInput struct {
 	Add *[]AccessRuleInput
 	// Blocklist entries as sent, as for NewAccessBlocklist.
 	Blocklist []string
+	// Webmail is the domain's own web address as sent, nil or "" for none.
+	Webmail         *string
+	SignInOnlyThere bool
 }
 
 // NewAccessDomains checks the domains' lists as sent, beside the rules they
 // are sent with: a built-in entry left out of a domain's add list takes the
 // rules' addAccount for it, so turning a list on starts from the rules.
 // bundled is as for NewAccessRules. The error is a *SettingError naming
-// "domains[i].domain", "domains[i].signInAt[j]" or "domains[i].add[j]".
+// "domains[i].domain", "domains[i].signInAt[j]", "domains[i].add[j]" or
+// "domains[i].webmail".
 func NewAccessDomains(domains []AccessDomainInput, rules AccessRules, bundled bool) ([]AccessDomain, error) {
 	out := make([]AccessDomain, 0, len(domains))
 	seen := map[string]bool{}
@@ -416,7 +427,12 @@ func NewAccessDomains(domains []AccessDomainInput, rules AccessRules, bundled bo
 			return nil, fail("domain", fmt.Sprintf("%q is given twice", domain))
 		}
 		seen[domain] = true
-		d := AccessDomain{Domain: domain, SignInAt: []string{}}
+		d := AccessDomain{Domain: domain, SignInAt: []string{}, SignInOnlyThere: in.SignInOnlyThere}
+		if in.Webmail != nil && strings.TrimSpace(*in.Webmail) != "" {
+			if d.Webmail, err = NewDomainWebmail(*in.Webmail); err != nil {
+				return nil, fail("webmail", err.Error())
+			}
+		}
 		d.Blocklist, err = newAccessBlocklist(in.Blocklist, func(j int) string { return fmt.Sprintf("%s.blocklist[%d]", field, j) })
 		if err != nil {
 			return nil, err
@@ -451,6 +467,16 @@ func NewAccessDomains(domains []AccessDomainInput, rules AccessRules, bundled bo
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+// NewDomainWebmail checks a domain's own web address: https and a host
+// alone, no port or path. It answers it as https://host.
+func NewDomainWebmail(address string) (string, error) {
+	at, err := NewWebmailAddress(address)
+	if err != nil || !strings.HasPrefix(at, "https://") || strings.Contains(strings.TrimPrefix(at, "https://"), ":") {
+		return "", errors.New("must be an address like https://mail.example.com")
+	}
+	return at, nil
 }
 
 // plainDomain checks a domain named on its own: no "*", not an address.

@@ -11,13 +11,15 @@ import (
 )
 
 // The web handlers the install writes in mox's domains.conf: the webmail's,
-// named eigenpost, and one per admin app host, named eigenpost-admin-<host>. Each
+// named eigenpost, one per admin app host, named eigenpost-admin-<host>, and
+// one per domain's own web address, named eigenpost-webmail-<host>. Each
 // forwards every path to the webmail, which tells the hosts apart, and mox
-// fetches each host's certificate. Both are stored names:
+// fetches each host's certificate. All are stored names:
 // installed mox configurations hold them.
 const (
-	webmailHandler     = "eigenpost"
-	adminHandlerPrefix = "eigenpost-admin-"
+	webmailHandler       = "eigenpost"
+	adminHandlerPrefix   = "eigenpost-admin-"
+	webmailHandlerPrefix = "eigenpost-webmail-"
 )
 
 // dnsDomain is a domain as mox's admin API gives it: its ASCII form, and its
@@ -50,10 +52,11 @@ type webHandler struct {
 	WebForward json.RawMessage
 }
 
-// ours reports whether the handler is one Eigenpost writes: the webmail's or
-// an admin host's.
+// ours reports whether the handler is one Eigenpost writes: the webmail's, an
+// admin host's or a domain's web address's.
 func (h webHandler) ours() bool {
-	return h.LogName == webmailHandler || strings.HasPrefix(h.LogName, adminHandlerPrefix)
+	return h.LogName == webmailHandler || strings.HasPrefix(h.LogName, adminHandlerPrefix) ||
+		strings.HasPrefix(h.LogName, webmailHandlerPrefix)
 }
 
 // serves reports whether the handler answers for host.
@@ -72,6 +75,18 @@ func (h webHandler) serves(host string) bool {
 // ErrHostInUse and nothing is saved, as is a new host when mox has no
 // webmail handler to copy, with ErrNoWebmailSite.
 func (m *Mox) SetAdminHosts(ctx context.Context, hosts []string) error {
+	return m.setHosts(ctx, adminHandlerPrefix, hosts)
+}
+
+// SetWebmailHosts makes mox's web server serve exactly hosts as domains' own
+// web addresses, as SetAdminHosts does the admin app's.
+func (m *Mox) SetWebmailHosts(ctx context.Context, hosts []string) error {
+	return m.setHosts(ctx, webmailHandlerPrefix, hosts)
+}
+
+// setHosts makes mox's web server serve exactly hosts by handlers named
+// prefix+host, as SetAdminHosts says.
+func (m *Mox) setHosts(ctx context.Context, prefix string, hosts []string) error {
 	var old json.RawMessage
 	if err := m.call(ctx, "WebserverConfig", nil, &old); err != nil {
 		return err
@@ -94,6 +109,10 @@ func (m *Mox) SetAdminHosts(ctx context.Context, hosts []string) error {
 			return &ErrUnavailable{Err: errors.New("WebserverConfig: unreadable handler")}
 		}
 	}
+	// A domain whose web address is the webmail's own needs no second handler.
+	hosts = slices.DeleteFunc(slices.Clone(hosts), func(host string) bool {
+		return prefix == webmailHandlerPrefix && slices.ContainsFunc(parsed, func(h webHandler) bool { return h.LogName == webmailHandler && h.serves(host) })
+	})
 	for _, host := range hosts {
 		if _, err := netip.ParseAddr(host); err == nil {
 			continue
@@ -111,11 +130,11 @@ func (m *Mox) SetAdminHosts(ctx context.Context, hosts []string) error {
 	changed := false
 	for i, raw := range handlers {
 		h := parsed[i]
-		host, ours := strings.CutPrefix(h.LogName, adminHandlerPrefix)
+		host, ours := strings.CutPrefix(h.LogName, prefix)
 		switch {
 		case h.LogName == webmailHandler:
 			template = h.WebForward
-		case ours && template == nil && len(h.WebForward) > 0 && string(h.WebForward) != "null":
+		case h.ours() && template == nil && len(h.WebForward) > 0 && string(h.WebForward) != "null":
 			template = h.WebForward
 		}
 		if ours && !slices.Contains(hosts, host) {
@@ -136,7 +155,7 @@ func (m *Mox) SetAdminHosts(ctx context.Context, hosts []string) error {
 			return ErrNoWebmailSite
 		}
 		raw, err := json.Marshal(map[string]any{
-			"LogName": adminHandlerPrefix + host, "Domain": host, "PathRegexp": "^/",
+			"LogName": prefix + host, "Domain": host, "PathRegexp": "^/",
 			"DontRedirectPlainHTTP": false, "Compress": false,
 			"WebStatic": nil, "WebRedirect": nil, "WebForward": template, "WebInternal": nil,
 			"Name": "", "DNSDomain": map[string]string{"ASCII": host, "Unicode": ""},

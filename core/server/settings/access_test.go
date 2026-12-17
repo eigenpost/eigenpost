@@ -50,9 +50,9 @@ func TestSettingsAccessDomains(t *testing.T) {
 			{"match":"service:aol","addAccount":true},
 			{"match":"service:gmx","addAccount":true},
 			{"match":"alice@example.edu","addAccount":false},
-			{"match":"*","addAccount":true}],"blocklist":[]},
-		{"domain":"example.org","signInAt":[],"add":null,"blocklist":[]},
-		{"domain":"example.edu","signInAt":[],"add":null,"blocklist":[]}]`)
+			{"match":"*","addAccount":true}],"blocklist":[],"webmail":null,"signInOnlyThere":false},
+		{"domain":"example.org","signInAt":[],"add":null,"blocklist":[],"webmail":null,"signInOnlyThere":false},
+		{"domain":"example.edu","signInAt":[],"add":null,"blocklist":[],"webmail":null,"signInOnlyThere":false}]`)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("domains = %v\nwant %v", got, want)
 	}
@@ -119,6 +119,9 @@ func TestSettingsAccessDomainsRefused(t *testing.T) {
 		{`[{"domain":"example.org","add":[{"match":"example.com"}]}]`, "domains[0].add[0]"},
 		{`[{"domain":"example.org","add":[{"match":"example.com","signIn":true,"addAccount":true}]}]`, "domains[0].add[0]"},
 		{`[{"domain":"example.org","extra":1}]`, "domains[0]"},
+		{`[{"domain":"example.org","webmail":"http://x"}]`, "domains[0].webmail"},
+		{`[{"domain":"example.org","webmail":"https://x/path"}]`, "domains[0].webmail"},
+		{`[{"domain":"example.org","signInOnlyThere":"yes"}]`, "domains[0]"},
 	} {
 		_, err := f.store.Put(context.Background(), "access", []byte(`{`+domainRules+`,"domains":`+c.domains+`}`), "user-1")
 		var se *config.SettingError
@@ -136,5 +139,34 @@ func TestSettingsAccessDomainsRefused(t *testing.T) {
 	}
 	if len(f.rows.rows) != 0 || len(plain.rows.rows) != 0 {
 		t.Error("refused values were kept")
+	}
+}
+
+// A domain's own web address and sign-in limit: kept and answered; an entry
+// without signInOnlyThere, as kept before it existed, keeps the file's limit.
+func TestSettingsAccessDomainWebmail(t *testing.T) {
+	f := newFixture(t, `webmail: "https://mail.example.net"
+servers:
+  - domains: ["example.org"]
+    imap: {host: "mail.example.org", port: 993, tls: "tls"}
+    smtp: {host: "mail.example.org", port: 465, tls: "tls"}
+    webmail: "https://webmail.example.org"
+`)
+	e := f.put("access", `{"rules":[],"domains":[
+		{"domain":"example.com","webmail":"https://Mail.Example.com/","signInOnlyThere":true},
+		{"domain":"example.org","webmail":null},
+		{"domain":"example.edu","webmail":""}]}`)
+	got := asJSON(t, asJSON(t, e.Value).(map[string]any)["domains"])
+	want := mustJSON(t, `[
+		{"domain":"example.com","signInAt":[],"add":null,"blocklist":[],"webmail":"https://mail.example.com","signInOnlyThere":true},
+		{"domain":"example.org","signInAt":[],"add":null,"blocklist":[],"webmail":null,"signInOnlyThere":true},
+		{"domain":"example.edu","signInAt":[],"add":null,"blocklist":[],"webmail":null,"signInOnlyThere":false}]`)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("domains = %v\nwant %v", got, want)
+	}
+	for domain, at := range map[string]string{"example.com": "https://mail.example.com", "example.org": "https://webmail.example.org", "example.edu": ""} {
+		if got := f.cfg.SignInAt(domain); got != at {
+			t.Errorf("SignInAt(%s) = %q, want %q", domain, got, at)
+		}
 	}
 }

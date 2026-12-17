@@ -426,12 +426,15 @@ type AccessRule struct {
 }
 
 // AccessDomain is one domain's own lists as the API shows them. Add is null
-// when the rules decide what its people may add.
+// when the rules decide what its people may add; Webmail is null when the
+// domain uses the address it would have without the entry.
 type AccessDomain struct {
-	Domain    string          `json:"domain"`
-	SignInAt  []string        `json:"signInAt"`
-	Add       []AccessAddRule `json:"add"`
-	Blocklist []string        `json:"blocklist"`
+	Domain          string          `json:"domain"`
+	SignInAt        []string        `json:"signInAt"`
+	Add             []AccessAddRule `json:"add"`
+	Blocklist       []string        `json:"blocklist"`
+	Webmail         *string         `json:"webmail"`
+	SignInOnlyThere bool            `json:"signInOnlyThere"`
 }
 
 // AccessAddRule is one entry of a domain's add list.
@@ -449,7 +452,10 @@ func accessOf(rules config.AccessRules, domains []config.AccessDomain, blocklist
 		out.Rules = append(out.Rules, AccessRule{Match: r.Match, SignIn: r.SignIn, AddAccount: r.AddAccount})
 	}
 	for _, d := range domains {
-		v := AccessDomain{Domain: d.Domain, SignInAt: orEmpty(d.SignInAt), Blocklist: make([]string, 0, len(d.Blocklist))}
+		v := AccessDomain{Domain: d.Domain, SignInAt: orEmpty(d.SignInAt), Blocklist: make([]string, 0, len(d.Blocklist)), SignInOnlyThere: d.SignInOnlyThere}
+		if d.Webmail != "" {
+			v.Webmail = &d.Webmail
+		}
 		for _, r := range d.Blocklist {
 			v.Blocklist = append(v.Blocklist, r.Match)
 		}
@@ -473,7 +479,9 @@ type accessValue struct {
 }
 
 // parseAccess reads {rules: [{match, signIn, addAccount}], domains?: [{domain,
-// signInAt?, add?}], blocklist?: [match]}, every field of a rule required. Stored rules keep
+// signInAt?, add?, blocklist?, webmail?, signInOnlyThere?}], blocklist?: [match]}, every field
+// of a rule required. A domain without signInOnlyThere keeps what the file
+// says for it, so values kept before it existed still do. Stored rules keep
 // working when the bundled server has gone: their own rules are left out, as
 // they cover nothing.
 func parseAccess(file *config.Config, body []byte, stored bool) (accessValue, error) {
@@ -502,10 +510,12 @@ func parseAccess(file *config.Config, body []byte, stored bool) (accessValue, er
 	for i, raw := range v.Domains {
 		field := fmt.Sprintf("domains[%d]", i)
 		var d struct {
-			Domain    *string           `json:"domain"`
-			SignInAt  []string          `json:"signInAt"`
-			Add       []json.RawMessage `json:"add"`
-			Blocklist []string          `json:"blocklist"`
+			Domain          *string           `json:"domain"`
+			SignInAt        []string          `json:"signInAt"`
+			Add             []json.RawMessage `json:"add"`
+			Blocklist       []string          `json:"blocklist"`
+			Webmail         *string           `json:"webmail"`
+			SignInOnlyThere *bool             `json:"signInOnlyThere"`
 		}
 		if err := decodeStrict(key, raw, &d); err != nil {
 			return accessValue{}, fieldError(field, err)
@@ -513,7 +523,12 @@ func parseAccess(file *config.Config, body []byte, stored bool) (accessValue, er
 		if d.Domain == nil {
 			return accessValue{}, &config.SettingError{Key: key, Field: field + ".domain", Reason: "required"}
 		}
-		one := config.AccessDomainInput{Domain: *d.Domain, SignInAt: d.SignInAt, Blocklist: d.Blocklist}
+		one := config.AccessDomainInput{Domain: *d.Domain, SignInAt: d.SignInAt, Blocklist: d.Blocklist, Webmail: d.Webmail}
+		if d.SignInOnlyThere != nil {
+			one.SignInOnlyThere = *d.SignInOnlyThere
+		} else {
+			one.SignInOnlyThere = file.FileSignInOwn(strings.ToLower(strings.TrimSpace(*d.Domain)))
+		}
 		// A null or missing add leaves d.Add nil: the rules decide.
 		if d.Add != nil {
 			add, err := accessRuleInputs(d.Add, field+".add", stored && !bundled, false)
