@@ -227,3 +227,51 @@ func TestSettingsAccessDomainWebmail(t *testing.T) {
 		t.Errorf("DELETE = %d, hosts sent %v", code, sent)
 	}
 }
+
+// An admin host and a domain's web address never share a name: whichever is
+// saved second is refused with host_in_use at its own field, nothing kept.
+func TestSettingsSharedHostRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name              string
+		firstKey, first   string
+		secondKey, second string
+		field             string
+	}{
+		{"web address that is an admin host",
+			"adminHosts", `{"hosts":["admin.example.com"]}`,
+			"access", `{"rules":[],"domains":[{"domain":"example.org"},{"domain":"example.com","webmail":"https://Admin.example.com"}]}`,
+			"domains[1].webmail"},
+		{"admin host that is a web address",
+			"access", `{"rules":[],"domains":[{"domain":"example.com","webmail":"https://mail.example.com"}]}`,
+			"adminHosts", `{"hosts":["admin.example.com","Mail.Example.com"]}`,
+			"hosts[1]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, store, rows := newSettingsStore(t, bundledYAML)
+			h := NewSettingsAdminHandlers(SettingsAdmin{Auth: &mailAdminAuth{}, Settings: store, Activity: &memActivity{}})
+			put := func(key, body string) (int, map[string]any) {
+				req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/settings/"+key, strings.NewReader(body))
+				req = req.WithContext(api.WithUserContext(req.Context(), auth.User{ID: adminID}))
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				var out map[string]any
+				if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+					t.Fatalf("%s: %v in %s", key, err, rec.Body)
+				}
+				return rec.Code, out
+			}
+			if code, out := put(tc.firstKey, tc.first); code != http.StatusOK {
+				t.Fatalf("first = %d %v", code, out)
+			}
+			code, out := put(tc.secondKey, tc.second)
+			if code != http.StatusConflict || out["error"] != "host_in_use" || out["field"] != tc.field {
+				t.Errorf("second = %d %v, want 409 host_in_use at %s", code, out, tc.field)
+			}
+			if _, kept := rows.rows[tc.secondKey]; kept {
+				t.Error("the refused value was kept")
+			}
+		})
+	}
+}

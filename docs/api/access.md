@@ -143,7 +143,9 @@ domain is the domain of the address they signed in with.
 
 - **`domain`:** a plain domain (no `*`, not an address), given once (compared lower-cased).
 - **`webmail`:** the domain's own web address, `https://` and a host alone (no port, no path), answered as
-  `https://host` in lower case; `null` (or `""`, or left out) uses the one it has without it. The address in force is
+  `https://host` in lower case; `null` (or `""`, or left out) uses the one it has without it. Its host is never an
+  admin host: `409 host_in_use` with `field: "domains[i].webmail"`, and `PUT adminHosts` naming a domain's `webmail`
+  host is refused the same way at `hosts[i]`; nothing is kept. The address in force is
   this, else the operator file's `servers[].webmail` for the domain, else the server's address
   (`GET /api/v1/admin/domains` answers it with `webmailSource`: `domain`, `file` or `server`). Its links (set-password,
   invitations, notices) and its sign-in limit use the address in force. On a bundled server, `PUT` first gives each

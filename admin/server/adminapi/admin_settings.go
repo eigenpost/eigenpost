@@ -196,6 +196,14 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 		d.putHumanCheck(w, r, adminID, body)
 		return
 	}
+	// A name is the admin app's or a domain's web address, never both: the
+	// admin app would answer where the domain's people sign in.
+	if field, host := d.sharedHost(key, body); field != "" {
+		api.WriteJSON(w, http.StatusConflict, map[string]any{
+			"error": "host_in_use", "field": field, "message": host + " is already " + sharedHostWhat[key] + ".",
+		})
+		return
+	}
 	if key == config.KeyAccess && d.Users != nil && d.Access != nil {
 		// Rules that don't pass are refused by the store below, with the
 		// rule at fault.
@@ -308,6 +316,50 @@ func webmailHosts(domains []config.AccessDomain) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// sharedHostWhat says what a host refused by sharedHost already is, by the
+// setting being saved.
+var sharedHostWhat = map[string]string{
+	config.KeyAccess:     "the admin app's address",
+	config.KeyAdminHosts: "a domain's web address",
+}
+
+// sharedHost finds, in body as key's new value, a domain's web address that
+// is an admin host in force (key access) or an admin host that is a domain's
+// web address in force (key adminHosts): the field naming it and its host,
+// "" for none. A value that doesn't parse is left to the store to refuse.
+func (d SettingsAdmin) sharedHost(key string, body []byte) (field, host string) {
+	all := d.Settings.All()
+	switch key {
+	case config.KeyAccess:
+		_, _, domains, err := d.Settings.ParseAccess(body)
+		if err != nil {
+			return "", ""
+		}
+		admin, _ := all[config.KeyAdminHosts].Value.(settings.AdminHosts)
+		for i, dom := range domains {
+			if h := webmailHost(dom.Webmail); h != "" && slices.Contains(admin.Hosts, h) {
+				return fmt.Sprintf("domains[%d].webmail", i), h
+			}
+		}
+	case config.KeyAdminHosts:
+		var v settings.AdminHosts
+		if json.Unmarshal(body, &v) != nil {
+			return "", ""
+		}
+		hosts, err := config.NewAdminHosts(v.Hosts)
+		if err != nil {
+			return "", ""
+		}
+		taken := d.webmailHosts()
+		for _, h := range hosts {
+			if slices.Contains(taken, h) {
+				return hostField(v.Hosts, h), h
+			}
+		}
+	}
+	return "", ""
 }
 
 // webmailHosts are the hosts of the domains' own web addresses in force.
