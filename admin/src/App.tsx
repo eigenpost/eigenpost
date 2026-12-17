@@ -16,11 +16,10 @@ import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { TooltipProvider } from '@eigenpost/ui/components/tooltip'
 import { getLanguage, subscribeLanguage } from '@/i18n'
 import { AdminShell, NotAdministrator } from '@/shell'
-import { DOMAIN_PAGES, MOVED_PAGES, SECTIONS } from '@/section-list'
+import { DOMAIN_PAGES, MOVED_DOMAIN_PAGES, MOVED_PAGES, SECTIONS } from '@/section-list'
 import { BrandEditor } from '@/sections/brands-section'
 import { DomainLayout } from '@/sections/domains-section'
 import { MailboxPage } from '@/sections/mailbox-page'
-import { DOMAIN_HOME } from '@/domains-state'
 import { applyTheme, useTheme } from '@/device-prefs'
 import { BundledOnly } from '@/bundled-only'
 import { SetupGate } from '@/setup/setup-gate'
@@ -105,12 +104,18 @@ export function App() {
                     ))}
                     <Route path="domains/:domain/mailboxes/:address/:tab?" element={<MailboxPage />} />
                     <Route path="domains/:domain" element={<DomainLayout />}>
-                      <Route index element={<Navigate to={DOMAIN_HOME} replace />} />
                       {DOMAIN_PAGES.map((page) => (
-                        <Route key={page.path} path={page.path} element={<page.Component />} />
+                        <Route
+                          key={page.path}
+                          {...(page.path === '' ? { index: true } : { path: page.path })}
+                          element={page.bundledOnly ? <BundledOnly section={page} /> : <page.Component />}
+                        />
+                      ))}
+                      {Object.entries(MOVED_DOMAIN_PAGES).map(([from, to]) => (
+                        <Route key={from} path={from} element={<Moved to={`../${to}`} />} />
                       ))}
                     </Route>
-                    <Route path="brands/:id" element={<BrandEditor />} />
+                    <Route path="brands/:id/:page?" element={<BrandEditor />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Routes>

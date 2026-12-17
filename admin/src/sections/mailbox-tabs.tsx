@@ -16,7 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { AtSignIcon, MailXIcon } from 'lucide-react'
 import { useNotify } from '@eigenpost/ui/lib/notify'
-import { AdminListSkeleton, AdminLoadError, ConfirmDialog, EmptyLine, SectionHeading, Time } from '@/sections/admin-shared'
+import { AdminListSkeleton, AdminLoadError, ConfirmDialog, EmptyLine, Facts, SectionHeading, Time } from '@/sections/admin-shared'
+import { domainPath } from '@/domains-state'
 import { EntryField, EntryList, EntryName, type ListEntry } from '@/sections/access-rows'
 import { useResetReason, type MailboxAction, type MailboxFacts } from '@/sections/mailbox-state'
 import { SystemMailbox } from '@/sections/mailbox-system'
@@ -60,7 +61,31 @@ export function MailboxDeliveryTab({ mailbox, facts }: MailboxTabProps) {
   )
 }
 
-export function MailboxAccessTab({ mailbox, facts, linkReason, onChanged, onAct, onSendLink }: MailboxTabProps) {
+/** Who the mailbox is: its name, its addresses, its domain and whether it is a system mailbox. */
+export function MailboxOverviewTab({ mailbox }: MailboxTabProps) {
+  const t = useT()
+  const domain = mailbox.address.split('@')[1] ?? ''
+  return (
+    <Facts
+      className="max-w-2xl"
+      items={[
+        { label: t('admin.page.name'), value: mailbox.name || '–' },
+        { label: t('admin.extra.title'), value: mailbox.addresses.length === 0 ? '–' : mailbox.addresses.join(', ') },
+        {
+          label: t('admin.domain'),
+          value: (
+            <Link to={domainPath(domain)} className="underline-offset-4 hover:underline">
+              {domain}
+            </Link>
+          ),
+        },
+        { label: t('admin.system.title'), value: mailbox.system ? t('admin.mailboxes.system') : '–' },
+      ]}
+    />
+  )
+}
+
+export function MailboxSecurityTab({ mailbox, facts, linkReason, onAct, onSendLink }: MailboxTabProps) {
   // A second factor's reset also removes the app passwords: their list loads again after one.
   const [resets, setResets] = useState(0)
   return (
@@ -69,6 +94,13 @@ export function MailboxAccessTab({ mailbox, facts, linkReason, onChanged, onAct,
       <SignIns facts={facts} />
       <MailboxFactors address={mailbox.address} onReset={() => setResets((n) => n + 1)} />
       <MailboxAppPasswords key={resets} address={mailbox.address} />
+    </div>
+  )
+}
+
+export function MailboxSendingTab({ mailbox, facts, onChanged }: MailboxTabProps) {
+  return (
+    <div className="flex flex-col gap-10">
       <SystemMailbox
         address={mailbox.address}
         system={mailbox.system}
@@ -453,7 +485,7 @@ function SignIns({ facts }: { facts: MailboxFacts }) {
         count={data === null || data.length === 0 ? undefined : formatCount(data.length)}
         description={t('admin.mailboxes.signInsDescription')}
       >
-        <Link to="/sign-ins?show=all" className={buttonVariants({ variant: 'link', size: 'sm', className: 'px-0' })}>
+        <Link to="/sign-in-log?show=all" className={buttonVariants({ variant: 'link', size: 'sm', className: 'px-0' })}>
           {t('admin.mailboxes.allSignIns')}
         </Link>
       </SectionHeading>

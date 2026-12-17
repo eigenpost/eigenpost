@@ -10,6 +10,8 @@ import { Button, buttonVariants } from '@eigenpost/ui/components/button'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { FRAME } from '@/frame'
+import { domainPath } from '@/domains-state'
+import { useT } from '@/i18n'
 
 export interface PageTab {
   to: string
@@ -131,5 +133,37 @@ export function StatusFact({
         {!loading && detail !== undefined && <span className="text-xs text-muted-foreground">{detail}</span>}
       </Link>
     </li>
+  )
+}
+
+/** A server default's page names the domains that replace it, each a link to its own page of the same thing. */
+export function SetDifferentlyOn({ domains, page }: { domains: readonly string[]; page: string }) {
+  const t = useT()
+  if (domains.length === 0) return null
+  return (
+    <p className="-mt-4 text-sm text-muted-foreground">
+      {t('admin.inherit.setDifferentlyOn')}{' '}
+      {domains.map((domain, at) => (
+        <span key={domain}>
+          {at > 0 && ', '}
+          <Link to={domainPath(domain, page)} className="text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            {domain}
+          </Link>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** What a domain page takes from the server when it sets nothing of its own, linking to where the default is set. */
+export function ServerDefault({ to, children }: { to: string; children: ReactNode }) {
+  const t = useT()
+  return (
+    <p className="text-sm text-muted-foreground">
+      {t('admin.inherit.serverDefault')}{' '}
+      <Link to={to} className="font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+        {children}
+      </Link>
+    </p>
   )
 }

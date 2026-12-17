@@ -1,5 +1,5 @@
 /**
- * The admin app's Blocklist page: addresses, domains and services that can neither sign in nor be added, whatever
+ * The admin app's Blocked page: addresses, domains and services that can neither sign in nor be added, whatever
  * Access or a domain's own page says. One list and one Save; the rules and the domains' lists go back unchanged. An
  * entry that would sign the administrator out says so and holds Save. A domain's Access page keeps a list of its own
  * with the same pieces.
@@ -16,6 +16,7 @@ import { matchEntry, noneFor } from '@/access-entries'
 import { blockingEntry, entryChoices } from '@/access-rules'
 import { useAdministratorAddress } from '@/setup/setup-address'
 import { useAdminLoad } from '@/use-admin'
+import { SetDifferentlyOn } from '@/sections/page-parts'
 import { useT } from '@/i18n'
 
 export function BlocklistSection() {
@@ -27,7 +28,8 @@ export function BlocklistSection() {
 
   return (
     <Page width="form">
-      <PageHeader title={t('admin.section.blocklist')} lead={t('admin.blocklist.lead')} />
+      <PageHeader title={t('admin.page.blocked')} lead={t('admin.blocklist.lead')} />
+      <SetDifferentlyOn domains={(access?.value.domains ?? []).filter((entry) => (entry.blocklist ?? []).length > 0).map((entry) => entry.domain)} page="blocked" />
       {error !== null && <AdminLoadError error={error} fallback="admin.settings.loadFailed" onRetry={reload} />}
       {data === null && error === null && (
         <div role="status">
@@ -43,7 +45,7 @@ export function BlocklistSection() {
 function Blocklist({ setting, onSaved }: { setting: Setting<AccessSetting>; onSaved: (setting: Setting<AccessSetting>) => void }) {
   const t = useT()
   const id = useId()
-  const title = t('admin.section.blocklist')
+  const title = t('admin.page.blocked')
   const stored = setting.value.blocklist ?? []
   const [list, setList] = useState<string[]>(stored)
   const [draft, setDraft] = useState('')

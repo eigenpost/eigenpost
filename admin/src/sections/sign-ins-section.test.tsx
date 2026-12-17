@@ -25,9 +25,9 @@ describe('Sign-ins', () => {
       signIn({ count: 12 }),
       signIn({ result: 'ok', protocol: 'webmail', userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/133.0' }),
     ])
-    renderPage(<SignInsSection />, '/sign-ins')
+    renderPage(<SignInsSection />, '/sign-in-log')
     const table = await screen.findByRole('table', { name: 'Sign-ins' })
-    expect(listSignIns).toHaveBeenCalledWith('failed')
+    expect(listSignIns).toHaveBeenCalledWith('failed', undefined)
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('Wrong password')
     expect(rows[0]).toHaveTextContent('×12')
@@ -41,10 +41,10 @@ describe('Sign-ins', () => {
   it('shows all sign-ins on asking, kept in the address', async () => {
     const user = userEvent.setup()
     vi.mocked(listSignIns).mockResolvedValue([])
-    renderPage(<SignInsSection />, '/sign-ins')
+    renderPage(<SignInsSection />, '/sign-in-log')
     expect(await screen.findByText('No failed sign-ins')).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'All' }))
-    await waitFor(() => expect(listSignIns).toHaveBeenLastCalledWith('all'))
+    await waitFor(() => expect(listSignIns).toHaveBeenLastCalledWith('all', undefined))
     expect(pageLocation().searchParams.get('show')).toBe('all')
   })
 })

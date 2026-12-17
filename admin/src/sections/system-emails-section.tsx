@@ -61,7 +61,7 @@ export function SystemEmailsSection() {
 
   return (
     <Page width="form">
-      <PageHeader title={t('admin.settings.systemEmails.title')} lead={t('admin.settings.systemEmails.lead')} />
+      <PageHeader title={t('admin.page.systemMail')} lead={t('admin.page.systemMailLead')} />
       {settings.error !== null && <AdminLoadError error={settings.error} fallback="admin.settings.loadFailed" onRetry={settings.reload} />}
       {setting === null && settings.error === null && (
         <div className="flex flex-col gap-4" role="status">

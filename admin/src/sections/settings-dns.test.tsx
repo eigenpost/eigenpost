@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, checkDns, downloadAuthorizedFile, getDnsSummary, getSettings, listCertificates, listDomains, putSetting, resetSetting } from '@eigenpost/api'
 import type { DnsCheck, DnsSetting, DnsSummary, OperatorSettings } from '@eigenpost/api/types'
 import { access, domain, externalAccounts, renderPage } from '@/test-render'
-import { DnsSettingsSection } from '@/sections/settings-dns'
+import { CertificatesSection, DnsSettingsSection } from '@/sections/settings-dns'
 import { formatDay } from '@/format'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
@@ -71,7 +71,7 @@ beforeEach(() => {
 
 async function renderDns() {
   renderPage(<DnsSettingsSection />, '/dns')
-  const heading = await screen.findByRole('heading', { level: 1, name: 'DNS' })
+  const heading = await screen.findByRole('heading', { level: 1, name: 'DNS provider' })
   await screen.findByRole('button', { name: 'Download zone file for example.org' })
   return heading.closest('header') as HTMLElement
 }
@@ -129,8 +129,8 @@ describe('DNS: Manual', () => {
   })
 
   it('shows the certificate field unavailable, with the reason', async () => {
-    await renderDns()
-    const field = screen.getByRole('combobox', { name: 'Order a certificate' })
+    renderPage(<CertificatesSection />, '/certificates')
+    const field = await screen.findByRole('combobox', { name: 'Order a certificate' })
     expect(field).toHaveAttribute('aria-disabled', 'true')
     expect(field).toHaveAccessibleDescription('Needs a DNS provider')
   })
@@ -148,6 +148,10 @@ describe('DNS: connected', () => {
     expect(fact('Certificates')).toHaveTextContent(`Next expires ${formatDay('2027-02-01T12:00:00Z')}`)
     expect(within(zoneRow('example.org')).getByText('Cloudflare')).toBeInTheDocument()
     expect(within(zoneRow('example.net')).getByText('Manual')).toBeInTheDocument()
+  })
+
+  it('offers to order a certificate', async () => {
+    renderPage(<CertificatesSection />, '/certificates')
     expect(await screen.findByRole('combobox', { name: 'Order a certificate' })).not.toHaveAttribute('aria-disabled', 'true')
   })
 

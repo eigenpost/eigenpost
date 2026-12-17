@@ -1,6 +1,6 @@
 /**
- * The admin app's theme and language, kept on this device only. The admin host has no preferences of
- * its own on the server, so both live in localStorage. Storage can be blocked (private windows, a
+ * The admin app's theme, language and open sidebar buttons, kept on this device only. The admin host has no preferences of
+ * its own on the server, so they live in localStorage. Storage can be blocked (private windows, a
  * policy): then the choice still applies for this visit and is logged as not kept.
  */
 import { useSyncExternalStore } from 'react'
@@ -71,4 +71,16 @@ export function getChosenLanguage(): string | null {
 
 export function keepLanguage(code: string): void {
   write(LANGUAGE_KEY, code)
+}
+
+const FOLD_KEY = 'eigenpost-admin-nav:'
+
+/** Whether a sidebar collapse button was left open on this device, or null if never touched. */
+export function foldKept(name: string): boolean | null {
+  const value = read(FOLD_KEY + name)
+  return value === null ? null : value === 'open'
+}
+
+export function keepFold(name: string, open: boolean): void {
+  write(FOLD_KEY + name, open ? 'open' : 'closed')
 }

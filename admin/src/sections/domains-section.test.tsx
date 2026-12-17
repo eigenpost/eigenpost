@@ -17,9 +17,9 @@ import {
 } from '@eigenpost/api'
 import type { DomainChecks } from '@eigenpost/api/types'
 import { currentUrl, domain, renderApp, renderPage, signedInAdmin } from '@/test-render'
-import { DomainChecksSection, DomainsSection } from '@/sections/domains-section'
+import { DomainHealthSection, DomainsSection, MailAppsSection } from '@/sections/domains-section'
 import { DomainDnsSection } from '@/sections/domain-dns'
-import { AddressesSection } from '@/sections/addresses-section'
+import { CatchAllSection } from '@/sections/addresses-section'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 
@@ -113,8 +113,8 @@ describe('Domains: the list', () => {
     await u.type(within(dialog).getByLabelText('Domain'), 'example.net')
     vi.mocked(listDomains).mockResolvedValue([domain('example.org'), domain('example.net')])
     await u.click(within(dialog).getByRole('button', { name: 'Add domain' }))
-    await waitFor(() => expect(currentUrl().pathname).toBe('/domains/example.net/checks'))
-    expect(await screen.findByRole('heading', { name: 'Checks', level: 1 })).toBeInTheDocument()
+    await waitFor(() => expect(currentUrl().pathname).toBe('/domains/example.net/health'))
+    expect(await screen.findByRole('heading', { name: 'Health checks', level: 1 })).toBeInTheDocument()
     expect(screen.queryByText('Still routed to another server')).not.toBeInTheDocument()
   })
 
@@ -137,7 +137,7 @@ describe('Domains: a domain’s checks and catch-all', () => {
   it('shows its health as a list of what to fix, the server’s text behind Details, its records a link away', async () => {
     const u = user()
     vi.mocked(getDomainChecks).mockResolvedValue(CHECKS)
-    renderPage(<DomainChecksSection />, '/domains/example.org/checks', { route: '/domains/:domain/checks' })
+    renderPage(<DomainHealthSection />, '/domains/example.org/health', { route: '/domains/:domain/health' })
     const checks = await screen.findByRole('region', { name: /Checks/ })
     expect(await within(checks).findByText('No MX record')).toBeInTheDocument()
     expect(within(checks).getByText('Failing')).toBeInTheDocument()
@@ -168,14 +168,14 @@ describe('Domains: a domain’s checks and catch-all', () => {
   it('Check again asks the server to check afresh', async () => {
     vi.mocked(getDomainChecks).mockResolvedValue(CHECKS)
     vi.mocked(recheckDomain).mockResolvedValue({ ...CHECKS, ready: true, checks: CHECKS.checks.map((check) => ({ ...check, ok: true, errors: [] })) })
-    renderPage(<DomainChecksSection />, '/domains/example.org/checks', { route: '/domains/:domain/checks' })
+    renderPage(<DomainHealthSection />, '/domains/example.org/health', { route: '/domains/:domain/health' })
     await user().click(await screen.findByRole('button', { name: 'Check again' }))
     await waitFor(() => expect(recheckDomain).toHaveBeenCalledWith('example.org'))
     expect(await screen.findByText('3 of 3 passed')).toBeInTheDocument()
   })
 
   it('shows the mail app settings with copy buttons', async () => {
-    renderPage(<DomainChecksSection />, '/domains/example.org/checks', { route: '/domains/:domain/checks' })
+    renderPage(<MailAppsSection />, '/domains/example.org/mail-apps', { route: '/domains/:domain/mail-apps' })
     const settings = await screen.findByRole('region', { name: 'Mail app settings' })
     expect(await within(settings).findByRole('button', { name: 'Copy IMAP Port' })).toBeInTheDocument()
     expect(within(settings).getByText('993')).toBeInTheDocument()
@@ -185,7 +185,7 @@ describe('Domains: a domain’s checks and catch-all', () => {
   it('sets a catch-all mailbox', async () => {
     const u = user()
     vi.mocked(setCatchAll).mockResolvedValue(undefined)
-    renderPage(<AddressesSection />, '/domains/example.org/addresses', { route: '/domains/:domain/addresses' })
+    renderPage(<CatchAllSection />, '/domains/example.org/catch-all', { route: '/domains/:domain/catch-all' })
     const section = await screen.findByRole('region', { name: 'Catch-all' })
     const select = within(section).getByRole('combobox')
     await waitFor(() => expect(select).not.toBeDisabled())
@@ -198,7 +198,7 @@ describe('Domains: a domain’s checks and catch-all', () => {
     const u = user()
     vi.mocked(listDomains).mockResolvedValue([domain('example.org', { checkedAt: FRESH, catchAll: 'bob@example.org' })])
     vi.mocked(setCatchAll).mockResolvedValue(undefined)
-    renderPage(<AddressesSection />, '/domains/example.org/addresses', { route: '/domains/:domain/addresses' })
+    renderPage(<CatchAllSection />, '/domains/example.org/catch-all', { route: '/domains/:domain/catch-all' })
     const section = await screen.findByRole('region', { name: 'Catch-all' })
     const select = within(section).getByRole('combobox')
     await waitFor(() => expect(select).not.toBeDisabled())

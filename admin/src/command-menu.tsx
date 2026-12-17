@@ -1,11 +1,11 @@
 /**
  * The command menu, on Ctrl+K (⌘K on a Mac) or the search button in the top bar: go to any page, any domain or
- * one of its pages, or any mailbox by its address. Mailboxes are fetched when the menu first opens, one request per domain, and kept until the page reloads.
+ * one of its pages, any brand or one of its pages, or any mailbox by its address. Mailboxes are fetched when the menu first opens, one request per domain, and kept until the page reloads.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { GlobeIcon, InboxIcon, SearchIcon } from 'lucide-react'
-import { listMailboxes } from '@eigenpost/api'
+import { GlobeIcon, InboxIcon, PaletteIcon, SearchIcon } from 'lucide-react'
+import { listBrands, listMailboxes } from '@eigenpost/api'
 import { Button } from '@eigenpost/ui/components/button'
 import {
   Command,
@@ -20,8 +20,10 @@ import {
   CommandShortcut,
 } from '@eigenpost/ui/components/command'
 import type { LucideIcon } from 'lucide-react'
-import { DOMAIN_PAGES, SECTIONS } from '@/section-list'
-import { DOMAIN_HOME, domainPath, mailboxPath, useDomains } from '@/domains-state'
+import { BRAND_MENU, DOMAIN_PAGES, SECTIONS } from '@/section-list'
+import { domainPath, mailboxPath, useDomains } from '@/domains-state'
+import { brandPath } from '@/brand-pages'
+import { useAdminLoad } from '@/use-admin'
 import { useT } from '@/i18n'
 import { useBundled } from '@/app-info-state'
 
@@ -83,9 +85,10 @@ export function CommandMenu() {
   const [opened, setOpened] = useState(false)
   const { data } = useDomains()
   const bundled = useBundled()
-  // Without a mail server of its own there are no domain or mailbox pages to go to.
-  const domains = useMemo(() => (bundled === false ? [] : (data ?? []).map((item) => item.domain)), [data, bundled])
-  const mailboxes = useAllMailboxes(opened, domains)
+  const domains = useMemo(() => (data ?? []).map((item) => item.domain), [data])
+  // Without a mail server of its own there are no mailboxes to go to.
+  const mailboxes = useAllMailboxes(opened, bundled === false ? [] : domains)
+  const brands = useAdminLoad(opened ? listBrands : null)
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -115,11 +118,25 @@ export function CommandMenu() {
       value: 'domains',
       label: t('admin.section.domains'),
       items: domains.flatMap((domain) => [
-        { id: `domain:${domain}`, label: domain, to: domainPath(domain, DOMAIN_HOME), icon: GlobeIcon },
-        ...DOMAIN_PAGES.map((page) => ({
+        { id: `domain:${domain}`, label: domain, to: domainPath(domain), icon: GlobeIcon },
+        ...DOMAIN_PAGES.filter((page) => page.path !== '').map((page) => ({
           id: `domain:${domain}:${page.path}`,
           label: t('admin.command.domainPage', { domain, page: t(page.label) }),
           to: domainPath(domain, page.path),
+          icon: page.icon,
+          unavailable: page.bundledOnly && bundled === false ? t('admin.bundledOnly') : undefined,
+        })),
+      ]),
+    },
+    {
+      value: 'brands',
+      label: t('admin.section.brands'),
+      items: (brands.data ?? []).flatMap((brand) => [
+        { id: `brand:${brand.id}`, label: brand.name, to: brandPath(brand.id), icon: PaletteIcon },
+        ...BRAND_MENU.filter((page) => page.path !== '').map((page) => ({
+          id: `brand:${brand.id}:${page.path}`,
+          label: t('admin.command.brandPage', { brand: brand.name, page: t(page.label) }),
+          to: brandPath(brand.id, page.path),
           icon: page.icon,
         })),
       ]),

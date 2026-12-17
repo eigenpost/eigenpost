@@ -20,7 +20,7 @@ import {
 } from '@eigenpost/api'
 import type { MailServer, OperatorSettingKey, OperatorSettings } from '@eigenpost/api/types'
 import { access, domain, externalAccounts, openOn, renderPage } from '@/test-render'
-import { AdminAppSettingsSection, AssistantsSettingsSection, MailSettingsSection } from '@/sections/settings-section'
+import { AdminAddressesSection, AssistantsSettingsSection, MailServersSection, UpdatesSection, WebAddressSection } from '@/sections/settings-section'
 import { AccessSection } from '@/sections/access-section'
 import { KeysSection } from '@/sections/keys-section'
 import { SystemEmailsSection } from '@/sections/system-emails-section'
@@ -86,9 +86,19 @@ afterEach(() => {
 const PAGES = {
   access: AccessSection,
   assistants: AssistantsSettingsSection,
-  mail: MailSettingsSection,
+  mail: () => (
+    <>
+      <WebAddressSection />
+      <MailServersSection />
+    </>
+  ),
   systemEmails: SystemEmailsSection,
-  adminApp: AdminAppSettingsSection,
+  adminApp: () => (
+    <>
+      <AdminAddressesSection />
+      <UpdatesSection />
+    </>
+  ),
   keys: KeysSection,
 }
 

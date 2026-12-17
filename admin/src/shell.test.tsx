@@ -25,29 +25,29 @@ beforeEach(() => {
 
 describe('Admin shell: the sidebar', () => {
   it('names the tab after the page', async () => {
-    renderApp('/users')
+    renderApp('/people')
     await screen.findByRole('navigation', { name: 'Administration' })
-    await waitFor(() => expect(document.title).toMatch(/^Users · .* admin$/))
+    await waitFor(() => expect(document.title).toMatch(/^Everyone · .* admin$/))
   })
 
   it('opens a fold by itself while one of its pages shows', async () => {
     renderApp('/keys')
     const nav = await screen.findByRole('navigation', { name: 'Administration' })
-    expect(within(nav).getByRole('button', { name: 'Server settings' })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(nav).getByRole('link', { name: 'Keys' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('button', { name: 'Mail settings' })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav).getByRole('button', { name: 'Server' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav).getByRole('link', { name: 'Encryption keys' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('button', { name: 'Webmail' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('shows a domain’s own menu while it is open, and its switcher keeps the page', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
-    renderApp('/domains/example.org/checks')
+    renderApp('/domains/example.org/health')
     const nav = await screen.findByRole('navigation', { name: 'Administration' })
     expect(within(nav).getByRole('link', { name: 'All domains' })).toHaveAttribute('href', '/domains')
     expect(within(nav).getByRole('link', { name: 'Signing keys' })).toHaveAttribute('href', '/domains/example.org/signing-keys')
-    expect(within(nav).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: 'Everyone' })).not.toBeInTheDocument()
     await user.click(within(nav).getByRole('button', { name: 'Switch domain: example.org' }))
     await user.click(await screen.findByRole('option', { name: 'example.net' }))
-    await waitFor(() => expect(currentUrl().pathname).toBe('/domains/example.net/checks'))
+    await waitFor(() => expect(currentUrl().pathname).toBe('/domains/example.net/health'))
   })
 
   it('sends an old Settings address to the page’s own, keeping the query and the # part', async () => {
@@ -115,7 +115,7 @@ describe('Admin shell: the trail', () => {
     renderApp('/domains/example.net/mailboxes')
     const trail = await screen.findByRole('navigation', { name: 'Breadcrumb' })
     expect(within(trail).getByRole('link', { name: 'Domains' })).toHaveAttribute('href', '/domains')
-    expect(within(trail).getByRole('link', { name: 'example.net' })).toHaveAttribute('href', '/domains/example.net/mailboxes')
+    expect(within(trail).getByRole('link', { name: 'example.net' })).toHaveAttribute('href', '/domains/example.net')
     expect(within(trail).getByText('Mailboxes')).toHaveAttribute('aria-current', 'page')
   })
 
@@ -144,7 +144,7 @@ describe('Admin shell: the command menu', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Go to' })
     await user.type(within(dialog).getByRole('combobox', { name: 'Search' }), 'bob@')
     await user.click(await within(dialog).findByRole('option', { name: 'bob@example.net' }))
-    await waitFor(() => expect(currentUrl().pathname).toBe('/domains/example.net/mailboxes/bob%40example.net/addresses'))
+    await waitFor(() => expect(currentUrl().pathname).toBe('/domains/example.net/mailboxes/bob%40example.net/overview'))
   })
 })
 
@@ -155,21 +155,21 @@ describe('Admin shell: a server Eigenpost did not install', () => {
   })
 
   it('shows the mail-server pages in the sidebar disabled, with the reason', async () => {
-    renderApp('/users')
+    renderApp('/queue')
     const nav = await screen.findByRole('navigation', { name: 'Administration' })
-    for (const name of ['Domains', 'Outgoing mail', 'Deliverability', 'Sign-ins']) {
+    for (const name of ['Queue', 'Hold rules', 'Delivery log', 'Deliverability']) {
       const item = await within(nav).findByRole('button', { name })
       expect(item).toHaveAttribute('aria-disabled', 'true')
       expect(item).toHaveAccessibleDescription('Not available on this server')
     }
-    for (const name of ['Users', 'Access', 'Activity', 'Brands', 'Assistants', 'Sign-in providers']) {
+    for (const name of ['Domains', 'Brands']) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
   })
 
   it('opens such a page by its address as its title and the reason', async () => {
     renderApp('/outgoing')
-    expect(await screen.findByRole('heading', { name: 'Outgoing mail', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Queue', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText('Not available on this server')).toBeInTheDocument()
   })
 })

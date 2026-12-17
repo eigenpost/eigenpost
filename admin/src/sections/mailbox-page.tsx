@@ -1,7 +1,7 @@
 /**
  * One mailbox's page, at `/domains/:domain/mailboxes/:address/:tab`: its address, state and name, the two
  * password actions with Turn off and Delete in the ⋯, previous and next through the domain's mailboxes,
- * how it stands in a band always in view, and three tabs: Addresses, Delivery and Access.
+ * how it stands in a band always in view, and five tabs: Overview, Addresses, Delivery, Security and Sending.
  */
 import { useCallback, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
@@ -16,7 +16,7 @@ import { RowMenu, UnavailableItem } from '@/data-table'
 import { MailboxBadges, MailboxDialogs, SetPasswordLinkDialog } from '@/sections/mailbox-actions'
 import { useLinkReason, useMailboxFacts, useResetReason, useTurnOn, type MailboxAction } from '@/sections/mailbox-state'
 import { MailboxStatusBand } from '@/sections/mailbox-status'
-import { MailboxAccessTab, MailboxAddressesTab, MailboxDeliveryTab, type MailboxTabProps } from '@/sections/mailbox-tabs'
+import { MailboxAddressesTab, MailboxDeliveryTab, MailboxOverviewTab, MailboxSecurityTab, MailboxSendingTab, type MailboxTabProps } from '@/sections/mailbox-tabs'
 import { PageTabs, StepButtons } from '@/sections/page-parts'
 import { domainPath, mailboxPath, useDomains, useRouteDomain } from '@/domains-state'
 import { useAdminLoad } from '@/use-admin'
@@ -25,10 +25,15 @@ import { useOfflineReason } from '@/offline'
 import { useT, type TranslationKey } from '@/i18n'
 
 const TABS: ReadonlyArray<{ path: string; label: TranslationKey; Component: (props: MailboxTabProps) => ReactNode }> = [
+  { path: 'overview', label: 'admin.section.overview', Component: MailboxOverviewTab },
   { path: 'addresses', label: 'admin.mailboxes.tab.addresses', Component: MailboxAddressesTab },
   { path: 'delivery', label: 'admin.mailboxes.tab.delivery', Component: MailboxDeliveryTab },
-  { path: 'access', label: 'admin.mailboxes.tab.access', Component: MailboxAccessTab },
+  { path: 'security', label: 'admin.mailboxes.tab.security', Component: MailboxSecurityTab },
+  { path: 'sending', label: 'admin.mailboxes.tab.sending', Component: MailboxSendingTab },
 ]
+
+/** Tabs that moved: old address → new one. */
+const MOVED_TABS: Readonly<Record<string, string>> = { access: 'security' }
 
 export function MailboxPage() {
   const t = useT()
@@ -48,7 +53,7 @@ export function MailboxPage() {
       </Page>
     )
   }
-  if (tab === undefined) return <Navigate to={mailboxPath(address, TABS[0]!.path)} replace />
+  if (tab === undefined) return <Navigate to={mailboxPath(address, MOVED_TABS[params.tab ?? ''] ?? TABS[0]!.path)} replace />
   if (known === false) {
     return (
       <EmptyLine>

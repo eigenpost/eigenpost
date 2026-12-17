@@ -34,7 +34,10 @@ type SignInChoice = SignInAnswer | 'organizationListed'
 /** Stands in the sentence for the Domains link, so it can be split where it goes. */
 const DOMAINS_MARK = '\u0000'
 
-export function AccessCard({ setting, onSaved }: { setting: Setting<AccessSetting>; onSaved: (setting: Setting<AccessSetting>) => void }) {
+/** One of the two questions, each on a page of its own; both when none is named. */
+export type AccessPart = 'signIn' | 'addAccount'
+
+export function AccessCard({ setting, part, onSaved }: { setting: Setting<AccessSetting>; part?: AccessPart; onSaved: (setting: Setting<AccessSetting>) => void }) {
   const t = useT()
   const id = useId()
   const title = t('admin.access.title')
@@ -215,6 +218,7 @@ export function AccessCard({ setting, onSaved }: { setting: Setting<AccessSettin
       <LeaveGuard dirty={dirty && !busy} />
       <SettingCard id={id} anchor="access" title={title} error={serverMatch === null ? error : null} footer={<SaveButton busy={busy} dirty={dirty} reason={reason} />} bare>
 
+        {part !== 'addAccount' && (
         <AnswerGroup<SignInChoice>
           question={t('admin.access.signInQuestion')}
           value={shown === 'organizationListed' ? 'listed' : shown}
@@ -235,7 +239,9 @@ export function AccessCard({ setting, onSaved }: { setting: Setting<AccessSettin
           {/* Rules no answer describes: their list, under the answers. */}
           {shown === null && rest?.signIn !== true && option('signIn')}
         </AnswerGroup>
+        )}
 
+        {part !== 'signIn' && (
         <AnswerGroup<AddAnswer>
           question={t('admin.access.addQuestion')}
           value={adds}
@@ -261,6 +267,7 @@ export function AccessCard({ setting, onSaved }: { setting: Setting<AccessSettin
           )}
           {adds === null && rest?.addAccount !== true && option('addAccount')}
         </AnswerGroup>
+        )}
       </SettingCard>
     </form>
   )

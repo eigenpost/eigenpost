@@ -128,7 +128,7 @@ export function DomainHealth({ state, status }: { state: CheckState; status?: Re
 function DnsHeader({ children }: { children: ReactNode }) {
   const t = useT()
   return (
-    <PageHeader title={t('admin.dns.page')} lead={t('admin.dns.domainLead')}>
+    <PageHeader title={t('admin.page.records')} lead={t('admin.dns.domainLead')}>
       {children}
     </PageHeader>
   )

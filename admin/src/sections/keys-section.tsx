@@ -37,7 +37,7 @@ export function KeysSection() {
 
   return (
     <Page width="form">
-      <PageHeader title={t('admin.keys.title')} lead={t('admin.keys.lead')}>
+      <PageHeader title={t('admin.page.encryptionKeys')} lead={t('admin.keys.lead')}>
         {/* Always there, so a screen reader hears the state change after a refresh; empty, it takes back its gap. */}
         <span role="status" className="flex items-center empty:-me-2">
           {resealing && <StatusBadge tone="warning">{t('admin.keys.resealing')}</StatusBadge>}

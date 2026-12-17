@@ -32,8 +32,8 @@ async function act(user: ReturnType<typeof setup>, address: string, item: string
 
 describe('Users', () => {
   it('lists everyone with role, two-factor and the year they joined, marking oneself', async () => {
-    renderPage(<UsersSection />, '/users')
-    const table = await screen.findByRole('table', { name: 'Users' })
+    renderPage(<UsersSection />, '/people')
+    const table = await screen.findByRole('table', { name: 'People' })
     const alice = within(table).getAllByRole('row').find((row) => row.textContent?.includes('alice@example.org'))!
     expect(within(alice).getByText('Administrator')).toBeInTheDocument()
     expect(within(alice).getByText('You')).toBeInTheDocument()
@@ -42,17 +42,17 @@ describe('Users', () => {
 
   it('filters by role, kept in the address', async () => {
     const user = setup()
-    renderPage(<UsersSection />, '/users')
+    renderPage(<UsersSection />, '/people')
     await user.click(await screen.findByRole('radio', { name: 'Administrators (1)' }))
     expect(pageLocation().searchParams.get('role')).toBe('administrators')
-    const table = screen.getByRole('table', { name: 'Users' })
+    const table = screen.getByRole('table', { name: 'People' })
     expect(within(table).queryByText('bob@example.org')).not.toBeInTheDocument()
     expect(within(table).getByText('alice@example.org')).toBeInTheDocument()
   })
 
   it('shows only the chosen domain’s people', async () => {
-    renderPage(<UsersSection />, '/users?domain=example.net')
-    const table = await screen.findByRole('table', { name: 'Users' })
+    renderPage(<UsersSection />, '/people?domain=example.net')
+    const table = await screen.findByRole('table', { name: 'People' })
     expect(within(table).getByText('carol@example.net')).toBeInTheDocument()
     expect(within(table).queryByText('bob@example.org')).not.toBeInTheDocument()
   })
@@ -60,7 +60,7 @@ describe('Users', () => {
   it('makes someone an administrator after asking', async () => {
     const user = setup()
     vi.mocked(setAdministrator).mockResolvedValue(undefined)
-    renderPage(<UsersSection />, '/users')
+    renderPage(<UsersSection />, '/people')
     const dialog = await act(user, 'bob@example.org', 'Make administrator')
     expect(dialog).toHaveAccessibleName('Make bob@example.org an administrator?')
     await user.click(within(dialog).getByRole('button', { name: 'Make administrator' }))
@@ -70,7 +70,7 @@ describe('Users', () => {
   it('refuses to remove the last administrator, saying why', async () => {
     const user = setup()
     vi.mocked(setAdministrator).mockRejectedValue(new ApiError({ status: 409, code: 'last_administrator', message: 'last administrator' }))
-    renderPage(<UsersSection />, '/users')
+    renderPage(<UsersSection />, '/people')
     const dialog = await act(user, 'alice@example.org', 'Remove administrator')
     // Removing one's own role warns first.
     expect(within(dialog).getByText('You lose access to this app.')).toBeInTheDocument()
@@ -82,7 +82,7 @@ describe('Users', () => {
   it('turns off a person’s two-factor; offers it disabled, with the reason, when already off', async () => {
     const user = setup()
     vi.mocked(adminDisableTwoFactor).mockResolvedValue(undefined)
-    renderPage(<UsersSection />, '/users')
+    renderPage(<UsersSection />, '/people')
     await user.click(await screen.findByRole('button', { name: 'Actions for bob@example.org' }))
     const off = await screen.findByRole('menuitem', { name: /Turn off two-factor/ })
     expect(off).toHaveAttribute('aria-disabled', 'true')
@@ -97,17 +97,17 @@ describe('Users', () => {
   it('sends a factor kept by the mail server to the mailbox’s page to reset', async () => {
     const user = setup()
     vi.mocked(listUsers).mockResolvedValue([ALICE, { ...BOB, twoFactor: true, twoFactorOnServer: true }, CAROL])
-    renderPage(<UsersSection />, '/users')
+    renderPage(<UsersSection />, '/people')
     await user.click(await screen.findByRole('button', { name: 'Actions for bob@example.org' }))
     expect(screen.queryByRole('menuitem', { name: /Turn off two-factor/ })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('menuitem', { name: 'Reset second factor…' }))
-    await waitFor(() => expect(pageLocation().pathname).toBe('/domains/example.org/mailboxes/bob%40example.org/access'))
+    await waitFor(() => expect(pageLocation().pathname).toBe('/domains/example.org/mailboxes/bob%40example.org/security'))
   })
 
   it('signs someone out everywhere', async () => {
     const user = setup()
     vi.mocked(signOutUser).mockResolvedValue(undefined)
-    renderPage(<UsersSection />, '/users')
+    renderPage(<UsersSection />, '/people')
     const dialog = await act(user, 'bob@example.org', 'Sign out everywhere')
     await user.click(within(dialog).getByRole('button', { name: 'Sign out everywhere' }))
     await waitFor(() => expect(signOutUser).toHaveBeenCalledWith('u2'))
@@ -115,7 +115,7 @@ describe('Users', () => {
 
   it('signing oneself out everywhere says this session ends too', async () => {
     const user = setup()
-    renderPage(<UsersSection />, '/users')
+    renderPage(<UsersSection />, '/people')
     // The session's own id must be known before the row is marked as oneself.
     await screen.findByText('You')
     const dialog = await act(user, 'alice@example.org', 'Sign out everywhere')
