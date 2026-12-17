@@ -33,11 +33,11 @@ code where it has one, else `message`.
 | `draft_gone` | 409 | The draft being replaced, or a draft named by `draftUid` with `keepAttachments`, no longer exists |
 | `conflict` | 409 | The mail server refused a folder name (already exists, naming policy) |
 | `protected_folder` | 409 | Rename or delete of a special-use folder |
-| `provider_access_needed` | 403 | A Google or Microsoft account's auto-reply before its person allowed access at the provider, or after they took it back: offer `POST .../provider-access` ([accounts.md](accounts.md#provider-access)) |
+| `provider_access_needed` | 403 | A Google or Microsoft account's auto-reply or filters before its person allowed access at the provider, or after they took it back: offer `POST .../provider-access` ([accounts.md](accounts.md#provider-access)) |
 | `reauth_required` | 409 | The mail server refused the stored credentials; the account needs a new password. **Not** an Eigenpost session problem: clients must not refresh their token on it |
 | `uid_validity_changed` | 409 | The request's `uidValidity` differs from the folder's current one; nothing changed |
 | `smtp_not_configured` | 409 | The account has no outgoing server |
-| `filter_action_unavailable` | 409 | A filter rule uses an action the server can't run |
+| `filter_action_unavailable` | 409 | A filter rule uses an action the server can't run, or a part of a rule a Google or Microsoft account's filters can't keep (`Not available on Gmail: …`) |
 | `schedule_busy` | 409 | Send now or cancel on a scheduled message that is being sent |
 | `too_many_signatures` | 409 | A 21st signature |
 | `free_mail_domain` | 400 | Trusting a whole free-mail domain such as `@gmail.com` ([messages.md](messages.md#trusted-senders)) |

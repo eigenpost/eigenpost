@@ -2,6 +2,8 @@
  * Settings → Filters for one account: Eigenpost's rules, in the order the server applies them,
  * and below them any filter scripts other apps wrote. The rules are edited in a form; the
  * other scripts can only be read, made active or deleted, because they're another app's.
+ * On a Google or Microsoft account the rules are the provider's own: what it can't do shows
+ * disabled with the reason, and its rules the form can't show are listed read-only, deletable.
  *
  * An account whose server has no filters, or can't run them, says so instead of a list.
  */
@@ -16,6 +18,7 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 import { ActionMenu, type MenuAction } from '@/components/action-menu'
+import { AllowAccess } from '@/components/auto-reply-settings-section'
 import { FilterScriptViewer } from '@/components/filter-editor'
 import { FilterRuleDialog } from '@/components/filter-rule-dialog'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
@@ -47,10 +50,11 @@ import { useFilters } from '@/hooks/use-filters'
 import { useFolders } from '@/hooks/use-folders'
 import { useSieveScripts } from '@/hooks/use-sieve-scripts'
 import { useT } from '@/i18n'
-import type { Folder, Rule, ScriptSummary } from '@eigenpost/api/types'
+import type { FieldOwner, ForeignRule, Folder, Rule, ScriptSummary } from '@eigenpost/api/types'
 import { whileDragging } from '@/lib/drag-cancel'
 import { carries, dragsWith } from '@/lib/drag'
-import { actionUnavailable, filterFolderLabel, MAX_RULES, ruleSentence } from '@/lib/filter-rules'
+import { actionUnavailable, filterFolderLabel, MAX_RULES, type ProviderLimits, ruleSentence } from '@/lib/filter-rules'
+import { madeInText, notOnText } from '@/lib/provider-features'
 import { cn } from '@eigenpost/ui/lib/utils'
 
 /** A private type, so other drop zones and apps ignore a rule's drag. */
@@ -96,11 +100,16 @@ export function FiltersPanel({ accountId }: FiltersPanelProps) {
 
   const [editing, setEditing] = useState<{ rule?: Rule } | null>(null)
   const [deletingRule, setDeletingRule] = useState<Rule | null>(null)
+  const [deletingForeign, setDeletingForeign] = useState<ForeignRule | null>(null)
   const [deletingScript, setDeletingScript] = useState<string | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
   const [activating, setActivating] = useState(false)
 
   const rules = filters.data?.rules ?? []
+  const foreign = filters.data?.foreign ?? []
+  const limits = filters.data?.unavailable
+  // One account, one provider: every limit names the same owner.
+  const owner: FieldOwner | undefined = Object.values(limits ?? {})[0]
   const otherScripts = scripts.scripts.filter((script) => !isEigenpostScript(script))
   const folderName = (name: string) => filterFolderLabel(name, folders)
   const atRuleLimit = rules.length >= MAX_RULES
@@ -169,7 +178,14 @@ export function FiltersPanel({ accountId }: FiltersPanelProps) {
         <p className="text-sm text-muted-foreground">{t('settings.filters.unavailable')}</p>
       )}
 
-      {filters.status === 'error' && (
+      {filters.status === 'error' && filters.error?.code === 'provider_access_needed' && (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-muted-foreground">{t('settings.providerAccess.needed')}</p>
+          <AllowAccess accountId={accountId} feature="filters" />
+        </div>
+      )}
+
+      {filters.status === 'error' && filters.error?.code !== 'provider_access_needed' && (
         <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
           {filters.error?.message || t('settings.filters.loadFailed')}
         </div>
@@ -205,14 +221,31 @@ export function FiltersPanel({ accountId }: FiltersPanelProps) {
                 rules={rules}
                 folders={folders}
                 folderName={folderName}
-                unavailable={(rule) => rule.actions.some((action) => actionUnavailable(action.type, filters.data?.extensions))}
+                unavailable={(rule) => rule.actions.some((action) => actionUnavailable(action.type, filters.data?.extensions, limits))}
+                limits={limits}
                 offlineReason={offlineReason}
                 onEdit={(rule) => setEditing({ rule })}
                 onDelete={setDeletingRule}
                 onChange={(next) => void saveRules(next)}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">{t('settings.filters.none')}</p>
+              foreign.length === 0 && <p className="text-sm text-muted-foreground">{t('settings.filters.none')}</p>
+            )}
+
+            {owner !== undefined && foreign.length > 0 && (
+              <ul className="flex flex-col divide-y rounded-lg border">
+                {foreign.map((rule) => (
+                  <li key={rule.id} className="flex min-h-11 items-center gap-2 px-3 py-1.5 text-sm first:rounded-t-lg last:rounded-b-lg">
+                    <span className="min-w-0 flex-1 wrap-break-word text-muted-foreground">{rule.description}</span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{madeInText(owner, t)}</span>
+                    <UnavailableIf reason={offlineReason}>
+                      <Button type="button" variant="ghost" size="sm" className="shrink-0 hover:text-destructive" onClick={() => setDeletingForeign(rule)}>
+                        {t('settings.shared.deleteEllipsis')}
+                      </Button>
+                    </UnavailableIf>
+                  </li>
+                ))}
+              </ul>
             )}
 
             <div>
@@ -260,6 +293,7 @@ export function FiltersPanel({ accountId }: FiltersPanelProps) {
         }}
         initial={editing?.rule}
         extensions={filters.data?.extensions ?? null}
+        limits={limits}
         onSave={saveFromForm}
       />
 
@@ -291,6 +325,22 @@ export function FiltersPanel({ accountId }: FiltersPanelProps) {
           const rule = deletingRule
           setDeletingRule(null)
           if (rule !== null) void saveRules(rules.filter((candidate) => candidate.id !== rule.id))
+        }}
+      />
+      <ConfirmDelete
+        title={deletingForeign === null ? '' : t('settings.shared.deleteConfirm', { name: deletingForeign.description })}
+        open={deletingForeign !== null}
+        onCancel={() => setDeletingForeign(null)}
+        onConfirm={() => {
+          const gone = deletingForeign
+          setDeletingForeign(null)
+          if (gone === null) return
+          filters
+            .save(
+              rules,
+              foreign.filter((rule) => rule.id !== gone.id).map((rule) => rule.id),
+            )
+            .catch(reportError)
         }}
       />
       <ConfirmDelete
@@ -346,6 +396,7 @@ function RuleList({
   folders,
   folderName,
   unavailable,
+  limits,
   offlineReason,
   onEdit,
   onDelete,
@@ -355,6 +406,8 @@ function RuleList({
   folders: Folder[] | null
   folderName: (name: string) => string
   unavailable: (rule: Rule) => boolean
+  /** What a Google or Microsoft account's filters can't do: no order, no rule that is off. */
+  limits: ProviderLimits
   offlineReason: string | undefined
   onEdit: (rule: Rule) => void
   onDelete: (rule: Rule) => void
@@ -362,6 +415,9 @@ function RuleList({
 }) {
   const t = useT()
   const listId = useId()
+  // The provider applies every rule regardless of order, or keeps none that is off.
+  const orderReason = limits?.order ? notOnText(limits.order, t) : undefined
+  const onReason = limits?.on ? notOnText(limits.on, t) : undefined
   // The rule a drag is over, and whether the dragged one lands before or after it.
   const [over, setOver] = useState<{ id: string; edge: 'before' | 'after' } | null>(null)
   const dragging = useRef<string | null>(null)
@@ -399,7 +455,7 @@ function RuleList({
         const overHere = over?.id === rule.id ? over : null
         const first = index === 0
         const last = index === rules.length - 1
-        const canDrag = offlineReason === undefined && rules.length > 1
+        const canDrag = offlineReason === undefined && orderReason === undefined && rules.length > 1
         const menuGroups: MenuAction[][] = [
           [{ id: 'edit', label: t('settings.filters.edit'), icon: <PencilIcon />, run: () => onEdit(rule) }],
           needingServer(
@@ -409,6 +465,7 @@ function RuleList({
                 label: t('settings.filters.moveUp'),
                 icon: <ArrowUpIcon />,
                 disabled: first,
+                unavailableReason: orderReason,
                 run: () => move(index, index - 1),
               },
               {
@@ -416,6 +473,7 @@ function RuleList({
                 label: t('settings.filters.moveDown'),
                 icon: <ArrowDownIcon />,
                 disabled: last,
+                unavailableReason: orderReason,
                 run: () => move(index, index + 1),
               },
             ],
@@ -514,37 +572,43 @@ function RuleList({
                 )}
               </button>
 
-              <Switch
-                size="sm"
-                checked={rule.on}
-                disabled={offlineReason !== undefined}
-                aria-labelledby={textId}
-                onCheckedChange={(on) => onChange(rules.map((candidate) => (candidate.id === rule.id ? { ...candidate, on } : candidate)))}
-              />
+              <UnavailableIf reason={onReason}>
+                <Switch
+                  size="sm"
+                  checked={rule.on}
+                  disabled={offlineReason !== undefined}
+                  aria-labelledby={textId}
+                  onCheckedChange={(on) => onChange(rules.map((candidate) => (candidate.id === rule.id ? { ...candidate, on } : candidate)))}
+                />
+              </UnavailableIf>
 
               <div className="flex shrink-0 items-center">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t('settings.filters.moveUp')}
-                  title={t('settings.filters.moveUp')}
-                  disabled={first || offlineReason !== undefined}
-                  onClick={() => move(index, index - 1)}
-                >
-                  <ArrowUpIcon />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t('settings.filters.moveDown')}
-                  title={t('settings.filters.moveDown')}
-                  disabled={last || offlineReason !== undefined}
-                  onClick={() => move(index, index + 1)}
-                >
-                  <ArrowDownIcon />
-                </Button>
+                <UnavailableIf reason={orderReason}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('settings.filters.moveUp')}
+                    title={t('settings.filters.moveUp')}
+                    disabled={first || offlineReason !== undefined}
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ArrowUpIcon />
+                  </Button>
+                </UnavailableIf>
+                <UnavailableIf reason={orderReason}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('settings.filters.moveDown')}
+                    title={t('settings.filters.moveDown')}
+                    disabled={last || offlineReason !== undefined}
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ArrowDownIcon />
+                  </Button>
+                </UnavailableIf>
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={

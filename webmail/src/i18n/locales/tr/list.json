@@ -6,6 +6,7 @@
   "list.actions.openBeside": "Yanında aç",
   "list.actions.openBesideNarrow": "Daha geniş bir pencere gerekir",
   "list.actions.filterLike": "Buna benzer postaları filtrele",
+  "list.actions.blockSender": "Göndereni engelle",
   "list.actions.markRead": "Okundu olarak işaretle",
   "list.actions.markUnread": "Okunmadı olarak işaretle",
   "list.actions.flag": "Yıldızla",

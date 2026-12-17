@@ -35,6 +35,7 @@ import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   ArrowUpIcon,
+  BanIcon,
   BellIcon,
   BellOffIcon,
   ChevronRightIcon,
@@ -690,6 +691,14 @@ export function MessageListBody({
         label: t('list.actions.filterLike'),
         icon: <ListFilterIcon />,
         run: () => filterLikeThis.open({ email: sender }),
+        unavailableReason: filterLikeThis.unavailableReason,
+      })
+      actions.push({
+        id: 'blockSender',
+        group: 3,
+        label: t('list.actions.blockSender'),
+        icon: <BanIcon />,
+        run: () => filterLikeThis.block({ email: sender }),
         unavailableReason: filterLikeThis.unavailableReason,
       })
     }

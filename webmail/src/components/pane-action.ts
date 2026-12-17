@@ -76,7 +76,7 @@ export const LOCAL_MESSAGE_ACTIONS = ['openWindow', 'openBeside', 'print', 'sele
 export const MESSAGE_MENU_GROUPS = [
   ['reply', 'replyAll', 'forward', 'forwardAttachment'],
   ['markRead', 'markUnread', 'flag'],
-  ['move', 'copy', 'archive', 'restore', 'spam', 'filterLike'],
+  ['move', 'copy', 'archive', 'restore', 'spam', 'filterLike', 'blockSender'],
   ['delete'],
   ['openWindow', 'download', 'print', 'raw'],
 ]

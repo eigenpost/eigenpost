@@ -967,7 +967,7 @@
   "admin.providers.isSetUp": "준비됨",
   "admin.providers.change": "변경",
   "admin.providers.copyNote": "안내문 복사",
-  "admin.providers.autoReplyScope": "자동 응답을 쓰려면 이것도 추가하세요. 사용자는 처음 사용할 때 허용합니다.",
+  "admin.providers.featureScopes": "자동 응답과 필터를 쓰려면 이것들도 추가하세요. 사용자는 처음 사용할 때 허용합니다.",
   "admin.providers.contactsScope": "연락처를 쓰려면 라이브러리에서 Google Contacts CardDAV API를 사용 설정하고 이 범위도 추가하세요. 사용자는 처음 사용할 때 허용합니다.",
   "admin.providers.testFirst": "먼저 테스트",
   "admin.providers.fixAndRetest": "위의 문제를 해결하고 다시 테스트하세요",

@@ -149,7 +149,7 @@ describe('useFilters', () => {
         saving = result.current.save([a, b])
       })
       expect(result.current.data?.rules).toEqual([a, b])
-      expect(putFilters).toHaveBeenCalledWith('test', [a, b])
+      expect(putFilters).toHaveBeenCalledWith('test', [a, b], undefined)
 
       await act(async () => {
         put.resolve(response([a, b], { active: true }))

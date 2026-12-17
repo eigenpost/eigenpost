@@ -34,7 +34,7 @@ func newAPIClient(base string, token TokenSource, client *http.Client) apiClient
 
 // do sends in (when not nil) as JSON and decodes the answer into out (when
 // not nil). A refusal for want of access (401, 403) is provider.ErrAccessNeeded;
-// any other failure, provider.ErrUnavailable. Answers are never quoted in errors.
+// any other failure, provider.ErrUnavailable, and a 400 ErrRejected as well. Answers are never quoted in errors.
 func (c apiClient) do(ctx context.Context, method, path string, in, out any) error {
 	token, err := c.token(ctx)
 	if err != nil {
@@ -65,6 +65,8 @@ func (c apiClient) do(ctx context.Context, method, path string, in, out any) err
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("mailfeatures: %s %s: %d: %w", method, path, resp.StatusCode, provider.ErrAccessNeeded)
+	case resp.StatusCode == http.StatusBadRequest:
+		return fmt.Errorf("mailfeatures: %s %s: %d: %w: %w", method, path, resp.StatusCode, ErrRejected, provider.ErrUnavailable)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return fmt.Errorf("mailfeatures: %s %s: %d: %w", method, path, resp.StatusCode, provider.ErrUnavailable)
 	}

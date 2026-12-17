@@ -2,10 +2,11 @@ import { render, renderHook, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useFilterLikeThisAction } from '@/components/filter-like-this-action'
+import { useBlockSenderAction, useFilterLikeThisAction } from '@/components/filter-like-this-action'
 import { FilterLikeThisProvider } from '@/components/filter-like-this-provider'
 import { AppConnectionContext, type AppConnectionValue } from '@/context/connection-context'
 import type { FiltersResponse, Folder, Rule } from '@eigenpost/api/types'
+import { NotifyContext } from '@eigenpost/ui/lib/notify'
 import type { UseFoldersResult } from '@/hooks/use-folders'
 
 vi.mock('@/hooks/use-folders', () => ({
@@ -163,7 +164,7 @@ describe('Filter mail like this', () => {
           conditions: [{ field: 'from', op: 'is', value: 'alice@example.com' }],
           actions: [{ type: 'flag' }],
         }),
-      ]),
+      ], undefined),
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -180,5 +181,74 @@ describe('Filter mail like this', () => {
 
     expect(await within(dialog).findByText('This account has no filters')).toBeInTheDocument()
     expect(putFilters).not.toHaveBeenCalled()
+  })
+})
+
+describe('Block sender', () => {
+  const notify = vi.fn()
+
+  /** Block sender, as a message's menu offers it. */
+  function Block({ email }: { email: string }) {
+    const action = useBlockSenderAction({ email })
+    if (action === null || action.kind !== 'command') return null
+    return (
+      <button type="button" onClick={action.onSelect}>
+        {action.label}
+      </button>
+    )
+  }
+
+  async function block(email = 'alice@example.com') {
+    render(
+      <NotifyContext value={notify}>
+        <FilterLikeThisProvider accountId="test">
+          <Block email={email} />
+        </FilterLikeThisProvider>
+      </NotifyContext>,
+    )
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Block sender' }))
+  }
+
+  beforeEach(() => {
+    notify.mockReset()
+    vi.mocked(getFilters).mockReset()
+    vi.mocked(putFilters).mockReset()
+  })
+
+  it('adds a rule sending the sender to Trash, with Undo taking it out again', async () => {
+    const a = rule('a')
+    vi.mocked(getFilters).mockResolvedValue(response([a]))
+    vi.mocked(putFilters).mockResolvedValue(response([]))
+    await block()
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ tone: 'success', text: 'Blocked alice@example.com' })))
+    const added = expect.objectContaining({ on: true, conditions: [{ field: 'from', op: 'is', value: 'alice@example.com' }], actions: [{ type: 'delete' }] })
+    expect(putFilters).toHaveBeenCalledWith('test', [a, added])
+
+    vi.mocked(getFilters).mockResolvedValue(response([a, { ...rule('b'), conditions: [{ field: 'from', op: 'is', value: 'alice@example.com' }], actions: [{ type: 'delete' }] }]))
+    notify.mock.calls[0][0].action.onAction()
+    await waitFor(() => expect(putFilters).toHaveBeenLastCalledWith('test', [a]))
+  })
+
+  it('says so when a rule already blocks the sender', async () => {
+    vi.mocked(getFilters).mockResolvedValue(
+      response([{ ...rule('x'), conditions: [{ field: 'from', op: 'contains', value: 'Alice@Example.com' }], actions: [{ type: 'delete' }] }]),
+    )
+    await block()
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ text: 'alice@example.com is already blocked' })))
+    expect(putFilters).not.toHaveBeenCalled()
+  })
+
+  it('matches by containing the address where the provider cannot match it whole', async () => {
+    vi.mocked(getFilters).mockResolvedValue({ ...response([]), unavailable: { 'from.is': 'google' } })
+    vi.mocked(putFilters).mockResolvedValue(response([]))
+    await block()
+
+    await waitFor(() =>
+      expect(putFilters).toHaveBeenCalledWith('test', [
+        expect.objectContaining({ conditions: [{ field: 'from', op: 'contains', value: 'alice@example.com' }] }),
+      ]),
+    )
   })
 })

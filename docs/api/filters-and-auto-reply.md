@@ -2,8 +2,8 @@
 
 Filters and the auto-reply are Sieve scripts on the account's ManageSieve server (RFC 5804). Eigenpost writes its own
 parts into marked blocks of one script and leaves any other text alone. The mail server is the only validator of a
-script. On a Google or Microsoft account the auto-reply is the provider's own instead
-([Provider accounts](#provider-accounts)).
+script. On a Google or Microsoft account the auto-reply and the filters are the provider's own instead
+([Provider accounts](#provider-accounts), [Provider filters](#provider-filters)).
 
 Every route is under `/api/v1/accounts/{accountID}` and needs the access token. Every route here may also answer:
 
@@ -75,6 +75,44 @@ Eigenpost's own rules, kept in its script's `# eigenpost:rules` block.
 - `409 filter_action_unavailable`: an action the server lacks (`imap4flags` for read and flag, `fileinto` for move and
   delete, or no Trash for delete);
 - `422 script_rejected`: the server's own message.
+
+### Provider filters
+
+On a Google or Microsoft account `GET` and `PUT .../filters` keep their shapes over the provider's own list, which is
+the truth: rule ids are the provider's, nothing is stored beside it. `POST .../filters/activate` answers as on an
+account without a Sieve server. Access and provider failures answer as the auto-reply's
+([Provider accounts](#provider-accounts)).
+
+- `active` is always `true`, `otherActive` `null`, `extensions` `{"mailbox": false, "imap4flags": true, "copy": true}`.
+- `unavailable`: what the provider can't do, each with who decides it (`"google"`, `"microsoft"`): an action type,
+  a `"<field>.<op>"` condition, `"any"` (match any of several conditions), `"name"`, `"on"` (a rule that is off) or
+  `"order"`. Gmail: `stop`, every `*.is`, `any`, `name`, `on`, `order`. Outlook: `flag`, `subject.is`, `list.is`,
+  `any`.
+- `foreign`: `[{"id", "description"}]`, the provider's rules the editor can't express (Gmail's search words,
+  Outlook's name), shown read-only. `PUT` takes `"foreign": [id…]`, the ones to keep; the rest are deleted. Absent
+  keeps every one.
+- A rule the provider can't keep: `409 filter_action_unavailable`, `Not available on Gmail: <what>` (or
+  `Outlook`), before anything is changed; one the provider refuses (a forward to an address Gmail hasn't verified):
+  `422 script_rejected`, `The mail server rejected the filters`.
+
+| Rule | Gmail `users/me/settings/filters` | Graph `/me/mailFolders/inbox/messageRules` |
+|---|---|---|
+| `from` / `to_cc` / `subject` contains | `criteria.from` / `to` / `subject` | `senderContains` / `recipientContains` / `subjectContains` |
+| `list` contains | `criteria.query` `list:V` (`"V"` when it has spaces) | `headerContains` |
+| `from` / `to_cc` is | — | `fromAddresses` / `sentToAddresses` |
+| `not_contains` | `criteria.negatedQuery` `from:V`, `{to:V cc:V}`, `subject:V`, `list:V`; one per rule | the same predicate under `exceptions` |
+| `move` | add the user label named as the folder, remove `INBOX` | `moveToFolder`: the id of the folder at that path (`Mail.ReadBasic`) |
+| `read` / `flag` / `delete` | remove `UNREAD` / add `STARRED` / add `TRASH` | `markAsRead` / — / `delete` |
+| `forward` | `action.forward` (one; Gmail's verified addresses only) | `forwardTo` |
+| `stop` | — | `stopProcessingRules` |
+| `name`, `on`, order | — | `displayName` (the first value when empty), `isEnabled`, `sequence` |
+
+At most one condition per field (per side on Outlook). Gmail has no update: a changed rule is made again, with a new
+id, and the old one deleted. Outlook keeps a rule whose conditions and actions are unchanged and patches only its
+`displayName`, `sequence` and `isEnabled`; a changed one is made again the same way. Every create comes before
+every delete, so a failure partway answers the error and leaves a duplicate (shown, deletable), never a lost rule;
+the next `GET` shows what the provider holds. Anything else a provider rule holds (attachments, size, categories, a
+label kept beside the inbox) makes it foreign.
 
 ### Rule
 

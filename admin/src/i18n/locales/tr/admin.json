@@ -993,7 +993,7 @@
   "admin.providers.isSetUp": "Hazır",
   "admin.providers.change": "Değiştir",
   "admin.providers.copyNote": "Notu kopyala",
-  "admin.providers.autoReplyScope": "Otomatik yanıt için bunu da ekleyin. Kişiler ilk kullanımda izin verir.",
+  "admin.providers.featureScopes": "Otomatik yanıt ve filtreler için bunları da ekleyin. Kullanıcılar ilk kullanımda izin verir.",
   "admin.providers.contactsScope": "Kişiler için kitaplıkta Google Contacts CardDAV API’yi etkinleştirin ve bu kapsamı da ekleyin. Kullanıcılar ilk kullanımda izin verir.",
   "admin.providers.testFirst": "Önce sına",
   "admin.providers.fixAndRetest": "Yukarıdaki sorunu giderip yeniden sınayın",

@@ -210,9 +210,12 @@ function useFiltersRow(account: AccountListItem): MailRow {
   const offReason = featureOffText(account, 'filters', t)
   const filters = useFilters(offReason === null ? account.id : '')
   const offline = useOffline()
+  if (needsAccess(account, 'filters')) {
+    return { label, row: <LinkRow to={accountPath(account.id, 'filters')} label={label} value={t('settings.providerAccess.needed')} /> }
+  }
   if (offReason !== null) return { label, off: offReason }
   if (filters.status === 'not-configured' || filters.status === 'unsupported') return { label, off: t('settings.notOnServer') }
-  const count = filters.data?.rules.length ?? 0
+  const count = (filters.data?.rules.length ?? 0) + (filters.data?.foreign?.length ?? 0)
   const value =
     filters.status === 'error'
       ? t('settings.accounts.unreachable')

@@ -1045,7 +1045,7 @@
   "admin.providers.isSetUp": "Готово",
   "admin.providers.change": "Изменить",
   "admin.providers.copyNote": "Копировать заметку",
-  "admin.providers.autoReplyScope": "Для автоответа добавьте и это. Пользователи разрешают его при первом использовании.",
+  "admin.providers.featureScopes": "Для автоответа и фильтров добавьте также эти. Пользователи разрешают их при первом использовании.",
   "admin.providers.contactsScope": "Для контактов включите Google Contacts CardDAV API в библиотеке и добавьте также эту область. Пользователи разрешают её при первом использовании.",
   "admin.providers.testFirst": "Сначала проверьте",
   "admin.providers.fixAndRetest": "Устраните проблему выше и проверьте снова",

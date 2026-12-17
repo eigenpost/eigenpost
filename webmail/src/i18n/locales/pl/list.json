@@ -6,6 +6,7 @@
   "list.actions.openBeside": "Otwórz obok",
   "list.actions.openBesideNarrow": "Wymaga szerszego okna",
   "list.actions.filterLike": "Filtruj podobne wiadomości",
+  "list.actions.blockSender": "Zablokuj nadawcę",
   "list.actions.markRead": "Oznacz jako przeczytane",
   "list.actions.markUnread": "Oznacz jako nieprzeczytane",
   "list.actions.flag": "Oznacz",

@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,31 +38,48 @@ const (
 	FeatureCalendar  = "calendar"
 	FeatureAutoReply = "autoReply"
 	FeatureContacts  = "contacts"
+	FeatureFilters   = "filters"
 )
 
 // Scopes a feature adds to the mail scopes, at first use.
 const (
-	// GmailSettingsScope reads and writes Gmail's settings: the auto-reply.
+	// GmailSettingsScope reads and writes Gmail's settings: the auto-reply and the filters.
 	GmailSettingsScope = "https://www.googleapis.com/auth/gmail.settings.basic"
-	// GraphMailboxSettingsScope reads and writes an Outlook mailbox's settings: the auto-reply.
+	// GraphMailboxSettingsScope reads and writes an Outlook mailbox's settings: the auto-reply and the inbox rules.
 	GraphMailboxSettingsScope = "https://graph.microsoft.com/MailboxSettings.ReadWrite"
 	// GoogleContactsScope reads and writes Google contacts over CardDAV.
 	GoogleContactsScope = "https://www.googleapis.com/auth/carddav"
+	// GraphMailReadBasicScope lists an Outlook mailbox's folders, which the inbox rules name by id.
+	GraphMailReadBasicScope = "https://graph.microsoft.com/Mail.ReadBasic"
 )
 
-// FeatureScope is the scope feature needs at provider, "" when the provider has none for it.
+// FeatureScope is the scope feature needs at provider, space-separated when it needs several, "" when
+// the provider has none for it.
 func FeatureScope(provider, feature string) string {
 	switch provider + " " + feature {
 	case Google + " " + FeatureCalendar:
 		return CalendarScope
-	case Google + " " + FeatureAutoReply:
+	case Google + " " + FeatureAutoReply, Google + " " + FeatureFilters:
 		return GmailSettingsScope
 	case Google + " " + FeatureContacts:
 		return GoogleContactsScope
 	case Microsoft + " " + FeatureAutoReply:
 		return GraphMailboxSettingsScope
+	case Microsoft + " " + FeatureFilters:
+		return GraphMailboxSettingsScope + " " + GraphMailReadBasicScope
 	}
 	return ""
+}
+
+// FeatureResource is the resource whose token feature's API takes at provider.
+func FeatureResource(provider, feature string) Resource {
+	switch provider + " " + feature {
+	case Microsoft + " " + FeatureAutoReply:
+		return ResourceGraph
+	case Microsoft + " " + FeatureFilters:
+		return ResourceGraphMail
+	}
+	return ResourceMail
 }
 
 // Resource is what an access token is for. Google's one token serves its mail and its APIs alike;
@@ -71,18 +89,23 @@ type Resource string
 const (
 	// ResourceMail is IMAP and SMTP, and at Google its APIs too.
 	ResourceMail Resource = ""
-	// ResourceGraph is Microsoft Graph.
+	// ResourceGraph is Microsoft Graph, for the mailbox's settings.
 	ResourceGraph Resource = "graph"
+	// ResourceGraphMail is Microsoft Graph for the mailbox's settings and its folders: a token of its
+	// own, since a grant may hold the settings' scope without the folders'.
+	ResourceGraphMail Resource = "graph-mail"
 )
 
-// HasScope reports whether scopes, space-separated as a grant keeps them, include want.
+// HasScope reports whether scopes, space-separated as a grant keeps them, include want: every one
+// of want's, when it names several.
 func HasScope(scopes, want string) bool {
-	for _, s := range strings.Fields(scopes) {
-		if strings.EqualFold(s, want) {
-			return true
+	have, wanted := strings.Fields(scopes), strings.Fields(want)
+	for _, w := range wanted {
+		if !slices.ContainsFunc(have, func(s string) bool { return strings.EqualFold(s, w) }) {
+			return false
 		}
 	}
-	return false
+	return len(wanted) > 0
 }
 
 // Endpoint is one of a provider's mail servers.
@@ -242,8 +265,8 @@ func IncludeGrantedScopes() AuthOption {
 func AskAlso(scopes ...string) AuthOption {
 	return func(p *Provider, opts []oauth2.AuthCodeOption) []oauth2.AuthCodeOption {
 		asked := strings.Join(p.oauth.Scopes, " ")
-		for _, s := range scopes {
-			if s != "" && !HasScope(asked, s) {
+		for _, s := range strings.Fields(strings.Join(scopes, " ")) {
+			if !HasScope(asked, s) {
 				asked += " " + s
 			}
 		}
@@ -474,8 +497,11 @@ func (p *Provider) RenewFor(ctx context.Context, refresh string, resource Resour
 
 // resourceScope is what a Microsoft token request asks for to get resource's token.
 func (p *Provider) resourceScope(resource Resource) string {
-	if resource == ResourceGraph {
+	switch resource {
+	case ResourceGraph:
 		return "offline_access " + GraphMailboxSettingsScope
+	case ResourceGraphMail:
+		return "offline_access " + GraphMailboxSettingsScope + " " + GraphMailReadBasicScope
 	}
 	return strings.Join(p.oauth.Scopes, " ")
 }

@@ -328,15 +328,7 @@ func writeAutoReplyError(w http.ResponseWriter, r *http.Request, err error) {
 	var reauth *sieve.ErrReauthRequired
 	var rejected *sieve.ScriptRejected
 	switch {
-	case errors.Is(err, provider.ErrAccessNeeded):
-		slog.Default().InfoContext(r.Context(), "api: auto-reply: no access at the provider", "accountID", r.PathValue("accountID"), "error", err)
-		api.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "provider_access_needed", "message": "Access was not allowed"})
-	case errors.Is(err, provider.ErrInvalidGrant):
-		slog.Default().InfoContext(r.Context(), "api: auto-reply: the provider refused the grant", "accountID", r.PathValue("accountID"), "error", err)
-		api.WriteJSON(w, http.StatusConflict, map[string]any{"error": "reauth_required", "message": api.MsgMailSignIn})
-	case errors.Is(err, provider.ErrUnavailable):
-		slog.Default().WarnContext(r.Context(), "api: auto-reply: the provider is unavailable", "accountID", r.PathValue("accountID"), "error", err)
-		api.WriteJSON(w, http.StatusBadGateway, api.MailErrorBody(r, "imap_unavailable", api.MailServerUnavailableMessage))
+	case writeProviderError(w, r, "auto-reply", err):
 	case errors.As(err, &reauth):
 		slog.Default().InfoContext(r.Context(), "api: auto-reply: sieve login failed", "accountID", r.PathValue("accountID"), "error", err)
 		api.WriteJSON(w, http.StatusConflict, map[string]any{"error": "reauth_required", "message": "Sign-in to the mail server failed"})
@@ -349,4 +341,25 @@ func writeAutoReplyError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		api.WriteInternalError(w, r, err)
 	}
+}
+
+// writeProviderError writes the answer to a provider API's failure for feature ("auto-reply",
+// "filters") and reports whether err was one: access not allowed, a refused grant, or a provider
+// that failed.
+func writeProviderError(w http.ResponseWriter, r *http.Request, feature string, err error) bool {
+	log := slog.Default().With("feature", feature, "accountID", r.PathValue("accountID"), "error", err)
+	switch {
+	case errors.Is(err, provider.ErrAccessNeeded):
+		log.InfoContext(r.Context(), "api: no access at the provider")
+		api.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "provider_access_needed", "message": "Access was not allowed"})
+	case errors.Is(err, provider.ErrInvalidGrant):
+		log.InfoContext(r.Context(), "api: the provider refused the grant")
+		api.WriteJSON(w, http.StatusConflict, map[string]any{"error": "reauth_required", "message": api.MsgMailSignIn})
+	case errors.Is(err, provider.ErrUnavailable):
+		log.WarnContext(r.Context(), "api: the provider is unavailable")
+		api.WriteJSON(w, http.StatusBadGateway, api.MailErrorBody(r, "imap_unavailable", api.MailServerUnavailableMessage))
+	default:
+		return false
+	}
+	return true
 }

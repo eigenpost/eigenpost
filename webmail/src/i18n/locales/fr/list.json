@@ -6,6 +6,7 @@
   "list.actions.openBeside": "Ouvrir à côté",
   "list.actions.openBesideNarrow": "Nécessite une fenêtre plus large",
   "list.actions.filterLike": "Filtrer les messages similaires",
+  "list.actions.blockSender": "Bloquer l’expéditeur",
   "list.actions.markRead": "Marquer comme lu",
   "list.actions.markUnread": "Marquer comme non lu",
   "list.actions.flag": "Suivre",

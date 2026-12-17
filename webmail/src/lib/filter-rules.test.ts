@@ -131,6 +131,18 @@ describe('validateRule', () => {
     expect(errors).toEqual({ conditions: [undefined], actions: [undefined] })
   })
 
+  it('marks what a Google or Microsoft account cannot do, with who decides it', () => {
+    const gmail = validateRule(
+      rule({ conditions: [{ field: 'from', op: 'is', value: 'a@example.com' }], actions: [{ type: 'stop' }] }),
+      null,
+      { 'from.is': 'google', stop: 'google' },
+    )
+    expect(gmail.conditions).toEqual(['settings.filters.notOn.google'])
+    expect(gmail.actions).toEqual(['settings.filters.notOn.google'])
+    const outlook = validateRule(rule({ match: 'any', conditions: [condition, condition] }), null, { any: 'microsoft' })
+    expect(outlook.conditionList).toBe('settings.filters.notOn.microsoft')
+  })
+
   it('takes 1 to 10 conditions', () => {
     expect(validateRule(rule({ conditions: [] })).conditionList).toBe('settings.filters.error.noConditions')
     expect(validateRule(rule({ conditions: repeat(condition, 10) })).conditionList).toBeUndefined()

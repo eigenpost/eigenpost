@@ -44,7 +44,7 @@ function Providers({ children }: { children: ReactNode }) {
   return (
     <NotifyProvider>
       <TrustedSendersProvider>
-        <FilterLikeThisContext value={{ unavailableReason: undefined, open: vi.fn() }}>{children}</FilterLikeThisContext>
+        <FilterLikeThisContext value={{ unavailableReason: undefined, open: vi.fn(), block: vi.fn() }}>{children}</FilterLikeThisContext>
       </TrustedSendersProvider>
     </NotifyProvider>
   )
@@ -92,6 +92,7 @@ const HEADER_MENU = [
   'Forward as attachment',
   'Copy to',
   'Filter mail like this',
+  'Block sender',
   'Download',
   'Print',
   'View source',
