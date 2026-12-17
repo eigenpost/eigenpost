@@ -214,6 +214,20 @@ describe('MessageListBody (scroll component)', () => {
     // The whole row is brought into the list's viewport by its own scrollTop.
     expect(scrollIntoView).not.toHaveBeenCalled()
   })
+
+  it('names attachments on the row without opening or saving them there', async () => {
+    const withFile: MessageSummary = {
+      ...row(200),
+      hasAttachments: true,
+      attachments: [{ path: '2', type: 'application/x-msdownload', size: 10, filename: 'setup.exe', role: 'attachment' }],
+    }
+    mockedListMessages.mockResolvedValueOnce({ messages: [withFile], uidValidity: 7 })
+    renderList()
+
+    expect(await screen.findByText('setup.exe')).toBeInTheDocument()
+    // Only the row's own button: a click on the name opens the message.
+    expect(screen.queryByRole('button', { name: /setup\.exe/ })).toBeNull()
+  })
 })
 
 describe.each([

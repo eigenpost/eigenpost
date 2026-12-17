@@ -25,7 +25,7 @@ import { usePreference } from '@/hooks/use-preference'
 import { formatSendTime } from '@eigenpost/i18n/format-date'
 import { formatRowDate } from '@/lib/row-date'
 import { formatAddressName, formatInitials } from '@/lib/format-address'
-import type { EnvelopeAddress, MessagePart, MessageSummary, ScheduledItem } from '@eigenpost/api/types'
+import type { EnvelopeAddress, MessageSummary, ScheduledItem } from '@eigenpost/api/types'
 import { attachmentName } from '@/lib/message-parts'
 import { decodeEncodedWords } from '@/lib/mime'
 import type { SwipeAction } from '@/lib/preferences'
@@ -108,8 +108,6 @@ export interface MessageRowProps {
   motion?: RowMotion
   /** A sideways swipe of this row started (`true`) or ended. */
   onSwipeActive?: (active: boolean) => void
-  /** One of the attachments named on the row was clicked: open or save it as the message would. */
-  onOpenAttachment?: (part: MessagePart) => void
 }
 
 /** Attachments named on a row; the rest are counted. */
@@ -149,7 +147,6 @@ export function MessageRow({
   showsRecipients = false,
   motion = null,
   onSwipeActive,
-  onOpenAttachment,
 }: MessageRowProps) {
   const t = useT()
   const [hovered, setHovered] = useState(false)
@@ -704,31 +701,24 @@ export function MessageRow({
             )}
           </span>
         </button>
-        {onOpenAttachment && message.attachments && message.attachments.length > 0 && (
-          // Its own line under the text, above the row's open button so each name takes its click;
-          // the gaps between them still open the message.
+        {message.attachments && message.attachments.length > 0 && (
+          // Its own line under the text. Only names: a click opens the message, so the sender and
+          // any warning are seen before a file is opened or saved.
           <div
             className={cn(
               'pointer-events-none relative z-10 flex basis-full items-center gap-1.5 compact:hidden',
               senderPictures ? 'ps-10' : 'ps-8',
             )}
           >
-            {message.attachments.slice(0, ROW_ATTACHMENTS).map((part) => {
-              const name = attachmentName(part)
-              return (
-                <button
-                  key={part.path}
-                  type="button"
-                  tabIndex={-1}
-                  title={name}
-                  onClick={() => onOpenAttachment(part)}
-                  className="pointer-events-auto flex min-w-0 max-w-40 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <PaperclipIcon className="size-3 shrink-0" aria-hidden="true" />
-                  <span dir="auto" className="truncate">{name}</span>
-                </button>
-              )
-            })}
+            {message.attachments.slice(0, ROW_ATTACHMENTS).map((part) => (
+              <span
+                key={part.path}
+                className="flex min-w-0 max-w-40 items-center gap-1 rounded-md border bg-background/60 px-1.5 py-0.5 text-xs text-muted-foreground"
+              >
+                <PaperclipIcon className="size-3 shrink-0" aria-hidden="true" />
+                <span dir="auto" className="truncate">{attachmentName(part)}</span>
+              </span>
+            ))}
             {message.attachments.length > ROW_ATTACHMENTS && (
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 +{message.attachments.length - ROW_ATTACHMENTS}
