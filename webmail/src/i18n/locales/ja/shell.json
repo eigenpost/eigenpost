@@ -22,7 +22,7 @@
   "shell.sidebar.collapseSidebar": "サイドバーを折りたたむ",
   "shell.sidebar.expandSidebar": "サイドバーを展開",
   "shell.sidebar.collapse": "折りたたむ",
-  "shell.navUser.switchAccount": "アカウントを切り替え",
+  "shell.navUser.accountSettings": "アカウント設定",
   "shell.navUser.needsUpdate": "更新が必要",
   "shell.navUser.unreadElsewhere": "{{name}}、他のアカウントに未読メールがあります",
   "shell.navUser.addAccount": "別のアカウントを追加…",

@@ -27,7 +27,7 @@
   "shell.sidebar.collapseSidebar": "طيّ الشريط الجانبي",
   "shell.sidebar.expandSidebar": "توسيع الشريط الجانبي",
   "shell.sidebar.collapse": "طيّ",
-  "shell.navUser.switchAccount": "تبديل الحساب",
+  "shell.navUser.accountSettings": "إعدادات الحساب",
   "shell.navUser.needsUpdate": "يحتاج إلى تحديث",
   "shell.navUser.unreadElsewhere": "{{name}}، بريد غير مقروء في حسابات أخرى",
   "shell.navUser.addAccount": "إضافة حساب آخر…",

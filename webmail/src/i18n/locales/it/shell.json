@@ -24,7 +24,7 @@
   "shell.sidebar.collapseSidebar": "Comprimi barra laterale",
   "shell.sidebar.expandSidebar": "Espandi barra laterale",
   "shell.sidebar.collapse": "Comprimi",
-  "shell.navUser.switchAccount": "Cambia account",
+  "shell.navUser.accountSettings": "Impostazioni account",
   "shell.navUser.needsUpdate": "da aggiornare",
   "shell.navUser.unreadElsewhere": "{{name}}, posta non letta in altri account",
   "shell.navUser.addAccount": "Aggiungi un altro account…",

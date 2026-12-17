@@ -23,7 +23,7 @@
   "shell.sidebar.collapseSidebar": "Kenar çubuğunu daralt",
   "shell.sidebar.expandSidebar": "Kenar çubuğunu genişlet",
   "shell.sidebar.collapse": "Daralt",
-  "shell.navUser.switchAccount": "Hesap değiştir",
+  "shell.navUser.accountSettings": "Hesap ayarları",
   "shell.navUser.needsUpdate": "güncelleme gerekli",
   "shell.navUser.unreadElsewhere": "{{name}}, diğer hesaplarda okunmamış posta",
   "shell.navUser.addAccount": "Başka hesap ekle…",

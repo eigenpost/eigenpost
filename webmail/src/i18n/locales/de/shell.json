@@ -23,7 +23,7 @@
   "shell.sidebar.collapseSidebar": "Seitenleiste einklappen",
   "shell.sidebar.expandSidebar": "Seitenleiste ausklappen",
   "shell.sidebar.collapse": "Einklappen",
-  "shell.navUser.switchAccount": "Konto wechseln",
+  "shell.navUser.accountSettings": "Kontoeinstellungen",
   "shell.navUser.needsUpdate": "Aktualisierung nötig",
   "shell.navUser.unreadElsewhere": "{{name}}, ungelesene E-Mails in anderen Konten",
   "shell.navUser.addAccount": "Weiteres Konto hinzufügen…",

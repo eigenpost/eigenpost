@@ -22,7 +22,7 @@
   "shell.sidebar.collapseSidebar": "사이드바 접기",
   "shell.sidebar.expandSidebar": "사이드바 펼치기",
   "shell.sidebar.collapse": "접기",
-  "shell.navUser.switchAccount": "계정 전환",
+  "shell.navUser.accountSettings": "계정 설정",
   "shell.navUser.needsUpdate": "업데이트 필요",
   "shell.navUser.unreadElsewhere": "{{name}}, 다른 계정에 읽지 않은 메일",
   "shell.navUser.addAccount": "다른 계정 추가…",

@@ -25,7 +25,7 @@
   "shell.sidebar.collapseSidebar": "Свернуть боковую панель",
   "shell.sidebar.expandSidebar": "Развернуть боковую панель",
   "shell.sidebar.collapse": "Свернуть",
-  "shell.navUser.switchAccount": "Сменить учётную запись",
+  "shell.navUser.accountSettings": "Настройки аккаунта",
   "shell.navUser.needsUpdate": "требуется обновление",
   "shell.navUser.unreadElsewhere": "{{name}}, непрочитанные письма в других аккаунтах",
   "shell.navUser.addAccount": "Добавить учётную запись…",

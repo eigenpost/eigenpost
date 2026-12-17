@@ -24,7 +24,7 @@
   "shell.sidebar.collapseSidebar": "Recolher barra lateral",
   "shell.sidebar.expandSidebar": "Expandir barra lateral",
   "shell.sidebar.collapse": "Recolher",
-  "shell.navUser.switchAccount": "Trocar de conta",
+  "shell.navUser.accountSettings": "Configurações da conta",
   "shell.navUser.needsUpdate": "precisa de atualização",
   "shell.navUser.unreadElsewhere": "{{name}}, e-mails não lidos em outras contas",
   "shell.navUser.addAccount": "Adicionar outra conta…",

@@ -24,7 +24,7 @@
   "shell.sidebar.collapseSidebar": "Contraer barra lateral",
   "shell.sidebar.expandSidebar": "Expandir barra lateral",
   "shell.sidebar.collapse": "Contraer",
-  "shell.navUser.switchAccount": "Cambiar de cuenta",
+  "shell.navUser.accountSettings": "Configuración de la cuenta",
   "shell.navUser.needsUpdate": "requiere actualización",
   "shell.navUser.unreadElsewhere": "{{name}}, correo no leído en otras cuentas",
   "shell.navUser.addAccount": "Añadir otra cuenta…",

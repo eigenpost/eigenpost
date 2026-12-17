@@ -23,7 +23,7 @@
   "shell.sidebar.collapseSidebar": "Réduire la barre latérale",
   "shell.sidebar.expandSidebar": "Développer la barre latérale",
   "shell.sidebar.collapse": "Réduire",
-  "shell.navUser.switchAccount": "Changer de compte",
+  "shell.navUser.accountSettings": "Paramètres du compte",
   "shell.navUser.needsUpdate": "mise à jour requise",
   "shell.navUser.unreadElsewhere": "{{name}}, e-mails non lus dans d’autres comptes",
   "shell.navUser.addAccount": "Ajouter un autre compte…",

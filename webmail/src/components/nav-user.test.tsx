@@ -82,12 +82,6 @@ function openMenu() {
   fireEvent.click(screen.getByRole('button', { name: /alice/i }))
 }
 
-async function openSwitchAccountSubmenu() {
-  const trigger = screen.getByRole('menuitem', { name: /switch account/i })
-  fireEvent.click(trigger)
-  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
-}
-
 describe('NavUser', () => {
   beforeEach(() => {
     vi.mocked(logout).mockReset()
@@ -118,7 +112,7 @@ describe('NavUser', () => {
     expect(screen.getAllByText('alice@example.com').length).toBeGreaterThan(0)
   })
 
-  it('navigates to the account detail page when the current-account card is clicked', () => {
+  it('opens the open account\'s settings from its gear', () => {
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
         data: [{ id: 'acct-1', imapUsername: 'alice@example.com', isPrimary: true, credentialStatus: 'ok' }],
@@ -128,12 +122,12 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /Alice/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Account settings' }))
 
     expect(screen.getByText('Account detail screen')).toBeInTheDocument()
   })
 
-  it('lists other accounts (derived name + email) inside the Switch account submenu and switches on click', async () => {
+  it('lists other accounts (derived name + email) in the menu and switches on click', () => {
     const setActiveAccountId = vi.fn()
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
@@ -147,7 +141,6 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    await openSwitchAccountSubmenu()
 
     expect(screen.getByText('Bob Jones')).toBeInTheDocument()
     fireEvent.click(screen.getByText('bob.jones@example.org'))
@@ -155,7 +148,7 @@ describe('NavUser', () => {
     expect(setActiveAccountId).toHaveBeenCalledWith('acct-2')
   })
 
-  it('inside a mailbox, switching goes through its requestAccountSwitch', async () => {
+  it('inside a mailbox, switching goes through its requestAccountSwitch', () => {
     const setActiveAccountId = vi.fn()
     const requestAccountSwitch = vi.fn()
     mockedUseAccounts.mockReturnValue(
@@ -178,14 +171,13 @@ describe('NavUser', () => {
       </SidebarProvider>,
     )
     openMenu()
-    await openSwitchAccountSubmenu()
     fireEvent.click(screen.getByText('bob@example.com'))
 
     expect(requestAccountSwitch).toHaveBeenCalledWith('acct-2')
     expect(setActiveAccountId).not.toHaveBeenCalled()
   })
 
-  it('flags an other account with credentialStatus needs_update in the submenu', async () => {
+  it('flags an other account with credentialStatus needs_update', () => {
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
         data: [
@@ -198,12 +190,11 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    await openSwitchAccountSubmenu()
 
     expect(screen.getByText('needs update')).toBeInTheDocument()
   })
 
-  it('opens the add-account dialog from the submenu', async () => {
+  it('opens the add-account dialog from the menu', () => {
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
         data: [{ id: 'acct-1', imapUsername: 'alice@example.com', isPrimary: true, credentialStatus: 'ok' }],
@@ -213,7 +204,6 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    await openSwitchAccountSubmenu()
     fireEvent.click(screen.getByRole('menuitem', { name: /add another account/i }))
 
     expect(screen.getByRole('heading', { name: 'Add account' })).toBeInTheDocument()
@@ -229,7 +219,7 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /settings/i }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
 
     expect(screen.getByText('Settings screen')).toBeInTheDocument()
   })

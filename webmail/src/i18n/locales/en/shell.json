@@ -23,7 +23,7 @@
   "shell.sidebar.collapseSidebar": "Collapse sidebar",
   "shell.sidebar.expandSidebar": "Expand sidebar",
   "shell.sidebar.collapse": "Collapse",
-  "shell.navUser.switchAccount": "Switch account",
+  "shell.navUser.accountSettings": "Account settings",
   "shell.navUser.needsUpdate": "needs update",
   "shell.navUser.unreadElsewhere": "{{name}}, unread mail in other accounts",
   "shell.navUser.addAccount": "Add another account…",
