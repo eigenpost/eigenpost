@@ -224,13 +224,16 @@ function WebAddressForm({
       }}
     >
       <LeaveGuard dirty={dirty && !busy} />
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className="text-muted-foreground">{t('admin.webAddress.inForce')}</span>
-        <span dir="ltr" className="font-medium break-all">
-          {domain.webmail || t('admin.source.none')}
-        </span>
-        <StatusBadge tone="neutral">{t(WEBMAIL_SOURCE[domain.webmailSource])}</StatusBadge>
-      </p>
+      {/* Only the operator's starting value needs saying: the choice below shows the other two. */}
+      {domain.webmailSource === 'file' && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className="text-muted-foreground">{t('admin.webAddress.inForce')}</span>
+          <span dir="ltr" className="font-medium break-all">
+            {domain.webmail || t('admin.source.none')}
+          </span>
+          <StatusBadge tone="neutral">{t(WEBMAIL_SOURCE[domain.webmailSource])}</StatusBadge>
+        </p>
+      )}
       <div className="flex flex-col gap-3">
         <ServerDefault to="/web-address">{serverUrl || t('admin.source.none')}</ServerDefault>
         <AnswerGroup<string>

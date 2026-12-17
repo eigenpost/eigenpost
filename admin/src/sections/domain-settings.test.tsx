@@ -145,7 +145,7 @@ describe('A domain’s web address: the page', () => {
     vi.mocked(listDomains).mockResolvedValue([domain('example.com', { webmail: 'https://mail.example.com', webmailSource: 'domain' })])
     vi.mocked(getSettings).mockResolvedValue(settings([entry('example.com', { webmail: 'https://mail.example.com', add: [] })]))
     webAddressPage()
-    expect(await screen.findByText('Own')).toBeInTheDocument()
+    expect(await screen.findByRole('radio', { name: 'Set for example.com' })).toBeChecked()
     await user.click(screen.getByRole('radio', { name: 'Use the server default' }))
     await user.click(screen.getByRole('checkbox', { name: 'Sign in only there' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
