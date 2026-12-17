@@ -325,14 +325,10 @@ type Service interface {
 
 	// AdminDisableTwoFactor is an administrator-only recovery action:
 	// adminUserID disables targetUserID's two-factor
-	// authentication. Returns ErrNotAdministrator if adminUserID doesn't
-	// have the administrator role. Records a Recovery Action
-	// Record on success.
+	// authentication and signs them out everywhere. Returns
+	// ErrNotAdministrator if adminUserID doesn't have the administrator role.
+	// The admin side records the action.
 	AdminDisableTwoFactor(ctx context.Context, adminUserID string, targetUserID string) error
-
-	// ListRecoveryActions returns the audit trail, restricted to
-	// administrators (ErrNotAdministrator otherwise).
-	ListRecoveryActions(ctx context.Context, adminUserID string) ([]RecoveryActionRecord, error)
 
 	// RequireAdministrator returns ErrNotAdministrator unless userID has the
 	// administrator role now, read from the store rather than the token.

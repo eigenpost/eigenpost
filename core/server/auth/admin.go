@@ -10,11 +10,8 @@ import (
 )
 
 // requireAdministrator resolves adminUserID and confirms it currently has
-// the administrator role, per the Recovery Action Record's
-// rule ("AdministratorUserID MUST reference a User with
-// IsAdministrator = true at the time of the action, enforced in the service
-// layer, not just the schema") -- re-verified here rather than trusted from
-// the caller. Any lookup failure is
+// the administrator role -- re-verified here rather than trusted from the
+// caller. Any lookup failure is
 // treated the same as "not an administrator", since a caller this package
 // cannot resolve to a real, currently-privileged User has no business
 // performing an administrator-only action.
@@ -33,9 +30,7 @@ func (s *service) requireAdministrator(ctx context.Context, adminUserID string) 
 // targetUserID rather than duplicating it (no parallel credential-clearing
 // path). On success, also invalidates every Session currently held by
 // targetUserID (a recovery action should invalidate sessions that might have
-// been established under compromised circumstances) and records a Recovery
-// Action Record as the last step, so the audit trail is only ever
-// written once the action has actually taken effect.
+// been established under compromised circumstances).
 func (s *service) AdminDisableTwoFactor(ctx context.Context, adminUserID string, targetUserID string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -58,34 +53,7 @@ func (s *service) AdminDisableTwoFactor(ctx context.Context, adminUserID string,
 		return fmt.Errorf("auth: admin disable two-factor: invalidate sessions: %w", err)
 	}
 
-	if _, err := s.store.InsertRecoveryActionRecord(ctx, RecoveryActionRecord{
-		AdministratorUserID: adminUserID,
-		AffectedUserID:      targetUserID,
-		Action:              RecoveryActionDisableTwoFactor,
-	}); err != nil {
-		return fmt.Errorf("auth: admin disable two-factor: record recovery action: %w", err)
-	}
-
 	return nil
-}
-
-// ListRecoveryActions implements Service.ListRecoveryActions:
-// restricted to administrators (requireAdministrator), same
-// re-verification rule as AdminDisableTwoFactor.
-func (s *service) ListRecoveryActions(ctx context.Context, adminUserID string) ([]RecoveryActionRecord, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	if _, err := s.requireAdministrator(ctx, adminUserID); err != nil {
-		return nil, err
-	}
-
-	records, err := s.store.ListRecoveryActionRecords(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("auth: list recovery actions: %w", err)
-	}
-	return records, nil
 }
 
 // WithBootstrapAdmin makes address an administrator when it signs in, so a

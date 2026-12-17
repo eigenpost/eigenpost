@@ -1099,7 +1099,7 @@ func TestServiceAdminDisableTwoFactor_NotAdministratorRejected(t *testing.T) {
 	}
 }
 
-func TestServiceAdminDisableTwoFactor_SuccessClearsCredentialAndRecordsAction(t *testing.T) {
+func TestServiceAdminDisableTwoFactor_SuccessClearsCredentialAndSessions(t *testing.T) {
 	svc, fs := newTestService(t, func(ctx context.Context, cfg imap.SessionConfig) error { return nil })
 
 	adminLogin, err := svc.Login(context.Background(), sampleLoginRequest())
@@ -1129,59 +1129,6 @@ func TestServiceAdminDisableTwoFactor_SuccessClearsCredentialAndRecordsAction(t 
 
 	if _, err := fs.GetSession(context.Background(), targetSession.Token); err == nil {
 		t.Fatalf("expected the target's existing session to be invalidated by AdminDisableTwoFactor")
-	}
-
-	records, err := fs.ListRecoveryActionRecords(context.Background())
-	if err != nil {
-		t.Fatalf("ListRecoveryActionRecords: %v", err)
-	}
-	if len(records) != 1 {
-		t.Fatalf("len(records) = %d, want 1", len(records))
-	}
-	r := records[0]
-	if r.AdministratorUserID != adminLogin.Session.UserID {
-		t.Errorf("AdministratorUserID = %q, want %q", r.AdministratorUserID, adminLogin.Session.UserID)
-	}
-	if r.AffectedUserID != targetUserID {
-		t.Errorf("AffectedUserID = %q, want %q", r.AffectedUserID, targetUserID)
-	}
-	if r.Action != RecoveryActionDisableTwoFactor {
-		t.Errorf("Action = %q, want %q", r.Action, RecoveryActionDisableTwoFactor)
-	}
-}
-
-func TestServiceListRecoveryActions_RestrictedToAdministrators(t *testing.T) {
-	svc, fs := newTestService(t, func(ctx context.Context, cfg imap.SessionConfig) error { return nil })
-
-	adminLogin, err := svc.Login(context.Background(), sampleLoginRequest())
-	if err != nil {
-		t.Fatalf("Login (admin): %v", err)
-	}
-	promoteToAdministrator(fs, adminLogin.Session.UserID)
-
-	nonAdminLogin, err := svc.Login(context.Background(), LoginRequest{Email: "bob@example.com", Password: "hunter2"})
-	if err != nil {
-		t.Fatalf("Login (non-admin): %v", err)
-	}
-
-	if _, err := svc.ListRecoveryActions(context.Background(), nonAdminLogin.Session.UserID); !errors.Is(err, ErrNotAdministrator) {
-		t.Fatalf("ListRecoveryActions by a non-administrator: err = %v, want ErrNotAdministrator", err)
-	}
-
-	targetUserID, secret := loginAndEnrollTwoFactor(t, svc)
-	if _, err := svc.VerifyTwoFactor(context.Background(), targetUserID, currentTOTPCode(t, secret)); err != nil {
-		t.Fatalf("VerifyTwoFactor: %v", err)
-	}
-	if err := svc.AdminDisableTwoFactor(context.Background(), adminLogin.Session.UserID, targetUserID); err != nil {
-		t.Fatalf("AdminDisableTwoFactor: %v", err)
-	}
-
-	records, err := svc.ListRecoveryActions(context.Background(), adminLogin.Session.UserID)
-	if err != nil {
-		t.Fatalf("ListRecoveryActions by an administrator: %v", err)
-	}
-	if len(records) != 1 {
-		t.Fatalf("len(records) = %d, want 1", len(records))
 	}
 }
 

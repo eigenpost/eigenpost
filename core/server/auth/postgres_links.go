@@ -187,44 +187,6 @@ func (s *PostgresStore) CancelPendingRecoveryAddress(ctx context.Context, userID
 	return nil
 }
 
-func (s *PostgresStore) InsertRecoveryActionRecord(ctx context.Context, record RecoveryActionRecord) (RecoveryActionRecord, error) {
-	row := s.pool.QueryRow(ctx,
-		`INSERT INTO recovery_action_records (administrator_user_id, affected_user_id, action)
-		 VALUES ($1, $2, $3)
-		 RETURNING id, administrator_user_id, affected_user_id, action, created_at`,
-		record.AdministratorUserID, record.AffectedUserID, record.Action,
-	)
-	var r RecoveryActionRecord
-	if err := row.Scan(&r.ID, &r.AdministratorUserID, &r.AffectedUserID, &r.Action, &r.CreatedAt); err != nil {
-		return RecoveryActionRecord{}, fmt.Errorf("auth: postgres: insert recovery action record: %w", err)
-	}
-	return r, nil
-}
-
-func (s *PostgresStore) ListRecoveryActionRecords(ctx context.Context) ([]RecoveryActionRecord, error) {
-	rows, err := s.pool.Query(ctx,
-		`SELECT id, administrator_user_id, affected_user_id, action, created_at
-		 FROM recovery_action_records ORDER BY created_at`,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("auth: postgres: list recovery action records: %w", err)
-	}
-	defer rows.Close()
-
-	var records []RecoveryActionRecord
-	for rows.Next() {
-		var r RecoveryActionRecord
-		if err := rows.Scan(&r.ID, &r.AdministratorUserID, &r.AffectedUserID, &r.Action, &r.CreatedAt); err != nil {
-			return nil, fmt.Errorf("auth: postgres: list recovery action records: scan: %w", err)
-		}
-		records = append(records, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("auth: postgres: list recovery action records: %w", err)
-	}
-	return records, nil
-}
-
 func (s *PostgresStore) CountAdministrators(ctx context.Context) (int, error) {
 	var n int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE is_administrator`).Scan(&n); err != nil {
@@ -271,7 +233,7 @@ const setAdministratorSQL = `
 	RETURNING id`
 
 func (s *PostgresStore) SetAdministrator(ctx context.Context, userID string, administrator bool) error {
-	if !isRowID(userID) {
+	if !IsRowID(userID) {
 		return fmt.Errorf("auth: postgres: set administrator: %w", ErrUserNotFound)
 	}
 	var id string

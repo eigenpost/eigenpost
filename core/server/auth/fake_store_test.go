@@ -26,11 +26,10 @@ type fakeStore struct {
 	mu sync.Mutex
 
 	users         map[string]User
-	mailAccounts  map[string]MailAccount         // by account ID
-	twoFactor     map[string]TwoFactorCredential // by user ID
-	recoveryCodes map[string][]RecoveryCode      // by user ID
-	sessions      map[string]Session             // by token
-	recoveryLog   []RecoveryActionRecord
+	mailAccounts  map[string]MailAccount          // by account ID
+	twoFactor     map[string]TwoFactorCredential  // by user ID
+	recoveryCodes map[string][]RecoveryCode       // by user ID
+	sessions      map[string]Session              // by token
 	trusted       map[string]map[string]time.Time // user ID -> address -> created
 	prefs         map[string]fakePreferences      // by user ID
 	signatures    []fakeSignature                 // oldest first
@@ -1019,28 +1018,6 @@ func (f *fakeStore) DeleteSessionsForUser(ctx context.Context, userID string) er
 		}
 	}
 	return nil
-}
-
-func (f *fakeStore) InsertRecoveryActionRecord(ctx context.Context, record RecoveryActionRecord) (RecoveryActionRecord, error) {
-	if err := ctx.Err(); err != nil {
-		return RecoveryActionRecord{}, err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	record.ID = fakeID()
-	f.recoveryLog = append(f.recoveryLog, record)
-	return record, nil
-}
-
-func (f *fakeStore) ListRecoveryActionRecords(ctx context.Context) ([]RecoveryActionRecord, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	return append([]RecoveryActionRecord(nil), f.recoveryLog...), nil
 }
 
 func (f *fakeStore) CountAdministrators(ctx context.Context) (int, error) {

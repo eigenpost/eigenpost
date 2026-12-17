@@ -12,9 +12,9 @@ import (
 
 var _ AssistantStore = (*PostgresStore)(nil)
 
-// isRowID reports whether s has the form of a row ID. An ID from a request
+// IsRowID reports whether s has the form of a row ID. An ID from a request
 // that doesn't is no row at all; asking Postgres would be an error instead.
-func isRowID(s string) bool {
+func IsRowID(s string) bool {
 	if len(s) != 36 {
 		return false
 	}
@@ -35,7 +35,7 @@ func isRowID(s string) bool {
 
 func allRowIDs(ids []string) bool {
 	for _, id := range ids {
-		if !isRowID(id) {
+		if !IsRowID(id) {
 			return false
 		}
 	}
@@ -85,7 +85,7 @@ func grantAssistantAccounts(ctx context.Context, tx pgx.Tx, userID, id string, a
 }
 
 func (s *PostgresStore) CreateAssistantConnection(ctx context.Context, c AssistantConnection, secretHash []byte) (_ AssistantConnection, err error) {
-	if !isRowID(c.UserID) {
+	if !IsRowID(c.UserID) {
 		return AssistantConnection{}, fmt.Errorf("auth: postgres: create assistant: %w", ErrUserNotFound)
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -116,7 +116,7 @@ func (s *PostgresStore) CreateAssistantConnection(ctx context.Context, c Assista
 }
 
 func (s *PostgresStore) ListAssistantConnections(ctx context.Context, userID string) ([]AssistantConnection, error) {
-	if !isRowID(userID) {
+	if !IsRowID(userID) {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx,
@@ -152,7 +152,7 @@ type querier interface {
 // getAssistantConnection reads userID's connection id; lock is "" or a
 // locking clause such as FOR UPDATE.
 func getAssistantConnection(ctx context.Context, q querier, userID, id, lock string) (AssistantConnection, error) {
-	if !isRowID(userID) || !isRowID(id) {
+	if !IsRowID(userID) || !IsRowID(id) {
 		return AssistantConnection{}, ErrAssistantNotFound
 	}
 	c, err := scanAssistantConnection(q.QueryRow(ctx,
@@ -222,7 +222,7 @@ func (s *PostgresStore) UpdateAssistantConnection(ctx context.Context, userID, i
 }
 
 func (s *PostgresStore) RevokeAssistantConnection(ctx context.Context, userID, id string, at time.Time) (AssistantConnection, error) {
-	if !isRowID(userID) || !isRowID(id) {
+	if !IsRowID(userID) || !IsRowID(id) {
 		return AssistantConnection{}, ErrAssistantNotFound
 	}
 	tag, err := s.pool.Exec(ctx,
@@ -238,7 +238,7 @@ func (s *PostgresStore) RevokeAssistantConnection(ctx context.Context, userID, i
 }
 
 func (s *PostgresStore) RevokeAllAssistantConnections(ctx context.Context, userID string, at time.Time) error {
-	if !isRowID(userID) {
+	if !IsRowID(userID) {
 		return nil
 	}
 	if _, err := s.pool.Exec(ctx,
@@ -250,7 +250,7 @@ func (s *PostgresStore) RevokeAllAssistantConnections(ctx context.Context, userI
 }
 
 func (s *PostgresStore) DeleteAssistantConnection(ctx context.Context, userID, id string) error {
-	if !isRowID(userID) || !isRowID(id) {
+	if !IsRowID(userID) || !IsRowID(id) {
 		return ErrAssistantNotFound
 	}
 	tag, err := s.pool.Exec(ctx, `DELETE FROM assistant_connections WHERE user_id = $1 AND id = $2`, userID, id)
@@ -264,7 +264,7 @@ func (s *PostgresStore) DeleteAssistantConnection(ctx context.Context, userID, i
 }
 
 func (s *PostgresStore) TouchAssistantConnection(ctx context.Context, userID, id string, at time.Time) error {
-	if !isRowID(userID) || !isRowID(id) {
+	if !IsRowID(userID) || !IsRowID(id) {
 		return ErrAssistantNotFound
 	}
 	if _, err := s.pool.Exec(ctx,
@@ -287,13 +287,13 @@ func optionalUID(uid *uint32) *int64 {
 }
 
 func (s *PostgresStore) AppendAssistantActivity(ctx context.Context, e AssistantActivity) error {
-	if !isRowID(e.ConnectionID) {
+	if !IsRowID(e.ConnectionID) {
 		return ErrAssistantNotFound
 	}
 	// The account comes from the assistant's call, which may name anything;
 	// one that can't be an account is recorded as none.
 	account := e.AccountID
-	if !isRowID(account) {
+	if !IsRowID(account) {
 		account = ""
 	}
 	if _, err := s.pool.Exec(ctx,
@@ -307,7 +307,7 @@ func (s *PostgresStore) AppendAssistantActivity(ctx context.Context, e Assistant
 }
 
 func (s *PostgresStore) ListAssistantActivity(ctx context.Context, userID, id string, before int64, limit int) ([]AssistantActivity, error) {
-	if !isRowID(userID) || !isRowID(id) {
+	if !IsRowID(userID) || !IsRowID(id) {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx,
@@ -350,7 +350,7 @@ func (s *PostgresStore) PruneAssistantActivity(ctx context.Context, cutoff time.
 }
 
 func (s *PostgresStore) InsertAssistantDraft(ctx context.Context, userID string, d AssistantDraft) error {
-	if !isRowID(userID) || !isRowID(d.ConnectionID) || !isRowID(d.AccountID) {
+	if !IsRowID(userID) || !IsRowID(d.ConnectionID) || !IsRowID(d.AccountID) {
 		return ErrAssistantNotFound
 	}
 	// Both the connection and the account must be userID's. A row already at
@@ -386,7 +386,7 @@ func scanAssistantDraft(row pgx.Row) (AssistantDraft, error) {
 }
 
 func (s *PostgresStore) FindAssistantDraft(ctx context.Context, userID, accountID, folder string, uidValidity, uid uint32) (AssistantDraft, error) {
-	if !isRowID(userID) || !isRowID(accountID) {
+	if !IsRowID(userID) || !IsRowID(accountID) {
 		return AssistantDraft{}, ErrAssistantDraftNotFound
 	}
 	d, err := scanAssistantDraft(s.pool.QueryRow(ctx,
@@ -404,7 +404,7 @@ func (s *PostgresStore) FindAssistantDraft(ctx context.Context, userID, accountI
 }
 
 func (s *PostgresStore) MoveAssistantDraft(ctx context.Context, userID, accountID, folder string, uidValidity, oldUID, newUID uint32, messageID string) error {
-	if !isRowID(userID) || !isRowID(accountID) {
+	if !IsRowID(userID) || !IsRowID(accountID) {
 		return ErrAssistantDraftNotFound
 	}
 	tag, err := s.pool.Exec(ctx,
@@ -423,7 +423,7 @@ func (s *PostgresStore) MoveAssistantDraft(ctx context.Context, userID, accountI
 }
 
 func (s *PostgresStore) DeleteAssistantDraft(ctx context.Context, userID, accountID, folder string, uidValidity, uid uint32) error {
-	if !isRowID(userID) || !isRowID(accountID) {
+	if !IsRowID(userID) || !IsRowID(accountID) {
 		return nil
 	}
 	if _, err := s.pool.Exec(ctx,
@@ -437,7 +437,7 @@ func (s *PostgresStore) DeleteAssistantDraft(ctx context.Context, userID, accoun
 }
 
 func (s *PostgresStore) ListAssistantDrafts(ctx context.Context, userID, accountID string) ([]AssistantDraft, error) {
-	if !isRowID(userID) || !isRowID(accountID) {
+	if !IsRowID(userID) || !IsRowID(accountID) {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx,

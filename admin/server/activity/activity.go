@@ -1,4 +1,6 @@
-package auth
+// Package activity keeps the admin app's activity log: what administrators
+// changed, kept for Keep.
+package activity
 
 import (
 	"context"
@@ -6,13 +8,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// AdminActivity is one change an administrator made in the admin app: who,
+// Entry is one change an administrator made in the admin app: who,
 // what, to what and when. Target is an address, domain, provider, queue id
 // or person's address; never a password, secret or message content.
-type AdminActivity struct {
+type Entry struct {
 	ID          int64
 	At          time.Time
 	UserID      string
@@ -21,37 +24,37 @@ type AdminActivity struct {
 	Target      string
 }
 
-// AdminActivityKeep is how long the activity log keeps an entry.
-const AdminActivityKeep = 90 * 24 * time.Hour
+// Keep is how long the activity log keeps an entry.
+const Keep = 90 * 24 * time.Hour
 
-// AdminActivityLog keeps the admin app's activity log in PostgreSQL.
-type AdminActivityLog struct {
+// Log keeps the admin app's activity log in PostgreSQL.
+type Log struct {
 	pool *pgxpool.Pool
 }
 
-// NewAdminActivityLog keeps the activity log in the database pool reaches.
-func NewAdminActivityLog(pool *pgxpool.Pool) *AdminActivityLog {
-	return &AdminActivityLog{pool: pool}
+// NewLog keeps the activity log in the database pool reaches.
+func NewLog(pool *pgxpool.Pool) *Log {
+	return &Log{pool: pool}
 }
 
-// ErrBadActivity means an entry was refused before it reached the database.
-var ErrBadActivity = errors.New("auth: activity entry needs a user and an action")
+// ErrBadEntry means an entry was refused before it reached the database.
+var ErrBadEntry = errors.New("activity: entry needs a user and an action")
 
 // RecordAdminActivity adds an entry for userID.
-func (l *AdminActivityLog) RecordAdminActivity(ctx context.Context, userID, action, target string) error {
-	if !isRowID(userID) || action == "" {
-		return ErrBadActivity
+func (l *Log) RecordAdminActivity(ctx context.Context, userID, action, target string) error {
+	if !auth.IsRowID(userID) || action == "" {
+		return ErrBadEntry
 	}
 	if _, err := l.pool.Exec(ctx,
 		`INSERT INTO admin_activity (user_id, action, target) VALUES ($1, $2, $3)`, userID, action, target,
 	); err != nil {
-		return fmt.Errorf("auth: postgres: record admin activity: %w", err)
+		return fmt.Errorf("activity: postgres: record admin activity: %w", err)
 	}
 	return nil
 }
 
-// ActivityFilter narrows the activity log; empty fields match every entry.
-type ActivityFilter struct {
+// Filter narrows the activity log; empty fields match every entry.
+type Filter struct {
 	// UserID is the person who made the change.
 	UserID string
 	// Domain, lower case, matches entries whose target is the domain or an
@@ -62,9 +65,9 @@ type ActivityFilter struct {
 // ListAdminActivity returns up to limit entries newest first: those before
 // the entry before (0 for the newest) that filter matches. The filter is
 // applied in the query, so a page is always full while entries remain.
-func (l *AdminActivityLog) ListAdminActivity(ctx context.Context, filter ActivityFilter, before int64, limit int) ([]AdminActivity, error) {
-	if filter.UserID != "" && !isRowID(filter.UserID) {
-		return []AdminActivity{}, nil
+func (l *Log) ListAdminActivity(ctx context.Context, filter Filter, before int64, limit int) ([]Entry, error) {
+	if filter.UserID != "" && !auth.IsRowID(filter.UserID) {
+		return []Entry{}, nil
 	}
 	var who *string
 	if filter.UserID != "" {
@@ -84,28 +87,28 @@ func (l *AdminActivityLog) ListAdminActivity(ctx context.Context, filter Activit
 		ORDER BY a.id DESC
 		LIMIT $3`, who, until, limit, filter.Domain)
 	if err != nil {
-		return nil, fmt.Errorf("auth: postgres: list admin activity: %w", err)
+		return nil, fmt.Errorf("activity: postgres: list admin activity: %w", err)
 	}
 	defer rows.Close()
-	out := []AdminActivity{}
+	out := []Entry{}
 	for rows.Next() {
-		var a AdminActivity
+		var a Entry
 		if err := rows.Scan(&a.ID, &a.At, &a.UserID, &a.UserAddress, &a.Action, &a.Target); err != nil {
-			return nil, fmt.Errorf("auth: postgres: list admin activity: scan: %w", err)
+			return nil, fmt.Errorf("activity: postgres: list admin activity: scan: %w", err)
 		}
 		out = append(out, a)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("auth: postgres: list admin activity: %w", err)
+		return nil, fmt.Errorf("activity: postgres: list admin activity: %w", err)
 	}
 	return out, nil
 }
 
 // PruneActivity deletes the entries older than keep and returns how many.
-func (l *AdminActivityLog) PruneActivity(ctx context.Context, keep time.Duration) (int64, error) {
+func (l *Log) PruneActivity(ctx context.Context, keep time.Duration) (int64, error) {
 	tag, err := l.pool.Exec(ctx, `DELETE FROM admin_activity WHERE at < $1`, time.Now().Add(-keep))
 	if err != nil {
-		return 0, fmt.Errorf("auth: postgres: prune admin activity: %w", err)
+		return 0, fmt.Errorf("activity: postgres: prune admin activity: %w", err)
 	}
 	return tag.RowsAffected(), nil
 }
