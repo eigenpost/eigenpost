@@ -1073,6 +1073,7 @@
   "admin.providers.isSetUp": "Gotowe",
   "admin.providers.change": "Zmień",
   "admin.providers.copyNote": "Kopiuj notatkę",
+  "admin.providers.autoReplyScope": "Do automatycznej odpowiedzi dodaj też ten. Użytkownicy zezwalają na niego przy pierwszym użyciu.",
   "admin.providers.testFirst": "Najpierw przetestuj",
   "admin.providers.fixAndRetest": "Napraw problem powyżej i przetestuj ponownie",
   "admin.providers.noteNeedsId": "Najpierw wpisz identyfikator klienta",

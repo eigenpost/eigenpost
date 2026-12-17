@@ -14,7 +14,7 @@ import {
   deleteCalendar,
   downloadAuthorizedFile,
   importCalendar,
-  requestCalendarAccess,
+  requestProviderAccess,
   requestPhoneLink,
   updateCalendar,
 } from '@/lib/api'
@@ -28,7 +28,7 @@ vi.mock('@/lib/api', async () => {
     updateCalendar: vi.fn(),
     deleteCalendar: vi.fn(),
     requestPhoneLink: vi.fn(),
-    requestCalendarAccess: vi.fn(),
+    requestProviderAccess: vi.fn(),
     importCalendar: vi.fn(),
     downloadAuthorizedFile: vi.fn(),
     // A mailbox without app passwords of its own: a phone syncs through the setup link.
@@ -166,7 +166,7 @@ beforeEach(() => {
   vi.mocked(updateCalendar).mockReset()
   vi.mocked(deleteCalendar).mockReset()
   vi.mocked(requestPhoneLink).mockReset()
-  vi.mocked(requestCalendarAccess).mockReset()
+  vi.mocked(requestProviderAccess).mockReset()
   vi.mocked(importCalendar).mockReset()
   vi.mocked(downloadAuthorizedFile).mockReset()
   vi.mocked(requestPhoneLink).mockResolvedValue({ url: SETUP, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() })
@@ -407,7 +407,7 @@ describe('CalendarSettingsSection', () => {
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
     const consent = 'https://accounts.example.com/consent?state=s1'
-    vi.mocked(requestCalendarAccess).mockResolvedValue(consent)
+    vi.mocked(requestProviderAccess).mockResolvedValue(consent)
     renderSection([GOOGLE_NO_ACCESS])
 
     const block = account('bob@gmail.example.com')
@@ -415,7 +415,7 @@ describe('CalendarSettingsSection', () => {
     fireEvent.click(block.getByRole('button', { name: 'Allow calendar access' }))
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith(consent))
-    expect(requestCalendarAccess).toHaveBeenCalledWith('acct-5')
+    expect(requestProviderAccess).toHaveBeenCalledWith('acct-5', 'calendar')
   })
 
   it('shows a Microsoft account’s calendars disabled with the reason', () => {

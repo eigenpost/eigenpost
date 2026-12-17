@@ -33,6 +33,7 @@ code where it has one, else `message`.
 | `draft_gone` | 409 | The draft being replaced, or a draft named by `draftUid` with `keepAttachments`, no longer exists |
 | `conflict` | 409 | The mail server refused a folder name (already exists, naming policy) |
 | `protected_folder` | 409 | Rename or delete of a special-use folder |
+| `provider_access_needed` | 403 | A Google or Microsoft account's auto-reply before its person allowed access at the provider, or after they took it back: offer `POST .../provider-access` ([accounts.md](accounts.md#provider-access)) |
 | `reauth_required` | 409 | The mail server refused the stored credentials; the account needs a new password. **Not** an Eigenpost session problem: clients must not refresh their token on it |
 | `uid_validity_changed` | 409 | The request's `uidValidity` differs from the folder's current one; nothing changed |
 | `smtp_not_configured` | 409 | The account has no outgoing server |
@@ -115,7 +116,7 @@ The sign-in routes outside `/api/v1` answer in OAuth's own `{error, error_descri
 | `last_calendar` | 409 | Deleting an account's last writable calendar |
 | `calendar_kept` | 409 | The mail server refuses to delete this calendar |
 | `calendar_managed_elsewhere` | 409 | Creating, renaming, recolouring or deleting a Google account's calendar |
-| `not_a_google_account` | 409 | Asking for calendar access on an account that isn't Google's |
+| `provider_unsupported` | 409 | `POST .../provider-access` for a feature the account's provider doesn't offer here (calendar on Microsoft), or on a password account |
 | `link_needs_password` | 409 | A linked calendar account's stored password stopped working |
 | `link_exists` | 409 | Linking the same calendar server and user name twice |
 | `too_many_links` | 409 | Linking an eleventh calendar account |
@@ -168,7 +169,8 @@ The fixed messages, by code:
 | `last_calendar` | `An account keeps at least one calendar` |
 | `calendar_kept` | `The mail server keeps this calendar` |
 | `calendar_managed_elsewhere` | `Managed at Google` |
-| `not_a_google_account` | `Not a Google account` |
+| `provider_unsupported` | `Not available for this account` |
+| `provider_access_needed` | `Access was not allowed` |
 | `link_needs_password` | `Enter the password again` |
 | `link_exists` | `Already linked` |
 | `too_many_links` | `At most 10 linked calendars` |

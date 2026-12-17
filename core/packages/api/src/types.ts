@@ -280,7 +280,7 @@ export type ApiErrorCode =
   | 'invitation_outdated'
   | 'invalid_invitation'
   | 'calendar_managed_elsewhere'
-  | 'not_a_google_account'
+  | 'provider_unsupported'
   | 'link_needs_password'
   | 'link_exists'
   | 'too_many_links'
@@ -303,6 +303,7 @@ export type ApiErrorCode =
   | 'delete_all_running'
   | 'protected_folder'
   | 'reauth_required'
+  | 'provider_access_needed'
   | 'batch_too_large'
   | 'payload_too_large'
   | 'send_rejected'
@@ -715,9 +716,17 @@ export type AccountSignIn = 'password' | SignInProvider
 export interface AccountFeatures {
   filters: boolean
   autoReply: boolean
-  /** `server`: the account's mail server doesn't offer what's off. Absent otherwise. */
-  reason?: 'server'
+  /** `server`: the account's mail server doesn't offer what's off. `access`: a Google or Microsoft
+   * account's person hasn't allowed it yet (`POST …/provider-access`). Absent otherwise. */
+  reason?: 'server' | 'access'
 }
+
+/** What `POST …/provider-access` asks a Google or Microsoft account's person to allow. */
+export type ProviderFeature = 'calendar' | 'autoReply'
+
+/** Who decides an auto-reply field the account's provider doesn't keep. */
+export type FieldOwner = 'google' | 'microsoft'
+
 
 /** `GET /api/v1/auth/options`: what the sign-in screen offers. */
 export interface AuthOptions {
@@ -1044,6 +1053,8 @@ export type AutoReply =
       ended: boolean
       /** On, but its first day is still ahead. */
       scheduled: boolean
+      /** Fields the account's provider doesn't keep, with who decides them instead. */
+      unavailable?: Partial<Record<'subject' | 'days', FieldOwner>>
     })
 
 /** One contact. */

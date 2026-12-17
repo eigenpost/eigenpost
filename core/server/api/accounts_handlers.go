@@ -8,6 +8,7 @@ import (
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/provider"
 )
 
 // NewAccountsHandlers builds an http.Handler serving the account-management
@@ -94,17 +95,18 @@ type accountSummaryResponse struct {
 	// SignIn is how the account signs in: "password", "google" or
 	// "microsoft".
 	SignIn string `json:"signIn"`
-	// Features says which Sieve features the account can have; a provider
-	// account has neither, since Google and Microsoft offer no ManageSieve,
-	// and nor does an account whose server has none, which says why.
+	// Features says which of filters and auto-reply the account can have: a
+	// password account through its server's Sieve, a provider account through
+	// the provider's API once the person allowed it.
 	Features accountFeatures `json:"features"`
 }
 
 type accountFeatures struct {
 	Filters   bool `json:"filters"`
 	AutoReply bool `json:"autoReply"`
-	// Reason is "server" when the account's mail server offers neither, so
-	// the screens show them disabled with that reason; omitted otherwise.
+	// Reason is "server" when the account's mail server offers neither, and
+	// "access" when a provider account's person hasn't allowed what is off yet,
+	// so the screens show it disabled with that reason; omitted otherwise.
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -118,6 +120,12 @@ func toAccountSummaryResponse(a auth.AccountSummary) accountSummaryResponse {
 	features := accountFeatures{Filters: sieve, AutoReply: sieve}
 	if a.NoServerSieve {
 		features.Reason = "server"
+	}
+	if signIn == auth.SignInGoogle || signIn == auth.SignInMicrosoft {
+		features.AutoReply = provider.HasScope(a.ProviderScopes, provider.FeatureScope(signIn, provider.FeatureAutoReply))
+		if !features.AutoReply {
+			features.Reason = "access"
+		}
 	}
 	return accountSummaryResponse{
 		SignIn:           signIn,

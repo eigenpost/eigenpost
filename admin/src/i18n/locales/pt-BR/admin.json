@@ -1046,6 +1046,7 @@
   "admin.providers.isSetUp": "Pronto",
   "admin.providers.change": "Alterar",
   "admin.providers.copyNote": "Copiar nota",
+  "admin.providers.autoReplyScope": "Para a resposta automática, adicione também este. Cada pessoa permite no primeiro uso.",
   "admin.providers.testFirst": "Teste primeiro",
   "admin.providers.fixAndRetest": "Corrija o problema acima e teste de novo",
   "admin.providers.noteNeedsId": "Informe primeiro o ID do cliente",

@@ -3,7 +3,7 @@
  * its mail server doesn't offer it.
  */
 import { t } from '@/i18n'
-import type { SignInProvider } from '@eigenpost/api/types'
+import type { AccountFeatures, FieldOwner, SignInProvider } from '@eigenpost/api/types'
 
 /** The provider an account signs in through, or null for a password account. */
 export function accountProvider(account: { signIn?: string }): SignInProvider | null {
@@ -13,6 +13,16 @@ export function accountProvider(account: { signIn?: string }): SignInProvider | 
 /** "Managed at Google": why a provider account can't change something here. */
 export function managedAtText(provider: SignInProvider, translate: typeof t = t): string {
   return provider === 'google' ? translate('settings.managedAt.google') : translate('settings.managedAt.microsoft')
+}
+
+/** Whether a Google or Microsoft account's person still has to allow `feature` at the provider. */
+export function needsAccess(account: { signIn?: string; features?: AccountFeatures }, feature: 'autoReply'): boolean {
+  return accountProvider(account) !== null && account.features?.[feature] === false && account.features.reason === 'access'
+}
+
+/** "Set by Google": a field the account's provider decides itself. */
+export function setByText(owner: FieldOwner, translate: typeof t = t): string {
+  return owner === 'google' ? translate('settings.setBy.google') : translate('settings.setBy.microsoft')
 }
 
 /**

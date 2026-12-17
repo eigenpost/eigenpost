@@ -236,15 +236,6 @@ export async function requestPhoneLink(accountId: string, baseUrl: string = DEFA
   return (await response.json()) as CalendarPhoneLink
 }
 
-/** POST …/calendar/access: where to send the browser for a Google account to allow calendar
- * access. Any other account is `ApiError` 409 `not_a_google_account`. */
-export async function requestCalendarAccess(accountId: string, baseUrl: string = DEFAULT_BASE_URL): Promise<string> {
-  const response = await authorizedFetch(`${accountUrl(accountId, baseUrl)}/calendar/access`, { method: 'POST' }, baseUrl)
-  if (!response.ok) await throwApiError(response)
-  const { url } = (await response.json()) as { url: string }
-  return url
-}
-
 /** GET /api/v1/calendar-links: the calendar accounts linked without mail, in the order linked. */
 export async function listCalendarLinks(baseUrl: string = DEFAULT_BASE_URL): Promise<CalendarLink[]> {
   const response = await authorizedFetch(linksUrl(baseUrl), {}, baseUrl)

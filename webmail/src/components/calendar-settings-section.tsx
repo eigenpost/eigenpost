@@ -83,7 +83,7 @@ import {
   deleteCalendarSubscription,
   downloadAuthorizedFile,
   importCalendar,
-  requestCalendarAccess,
+  requestProviderAccess,
   requestPhoneLink,
 } from '@/lib/api'
 import { calendarErrorMessage } from '@/lib/calendar-errors'
@@ -516,7 +516,7 @@ function AllowAccess({ accountId }: { accountId: string }) {
   async function allow() {
     setPending(true)
     try {
-      window.location.assign(await requestCalendarAccess(accountId))
+      window.location.assign(await requestProviderAccess(accountId, 'calendar'))
     } catch (err) {
       notify({ tone: 'danger', text: calendarErrorMessage(err) })
       setPending(false)

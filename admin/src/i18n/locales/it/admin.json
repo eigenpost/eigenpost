@@ -969,6 +969,7 @@
   "admin.brands.domainCount_other": "{{count}} domini",
   "admin.providers.change": "Modifica",
   "admin.providers.copyNote": "Copia nota",
+  "admin.providers.autoReplyScope": "Per la risposta automatica, aggiungi anche questo. Ognuno lo consente al primo utilizzo.",
   "admin.providers.testFirst": "Prova prima",
   "admin.providers.fixAndRetest": "Risolvi il problema sopra e prova di nuovo",
   "admin.providers.noteNeedsId": "Inserisci prima l'ID client",

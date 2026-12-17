@@ -1027,6 +1027,7 @@
   "admin.providers.isSetUp": "Bereit",
   "admin.providers.change": "Ändern",
   "admin.providers.copyNote": "Hinweis kopieren",
+  "admin.providers.autoReplyScope": "Für die automatische Antwort auch diesen hinzufügen. Nutzer erlauben ihn bei der ersten Verwendung.",
   "admin.providers.testFirst": "Zuerst testen",
   "admin.providers.fixAndRetest": "Das Problem oben beheben und erneut testen",
   "admin.providers.noteNeedsId": "Zuerst die Client-ID eingeben",

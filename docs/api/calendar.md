@@ -145,9 +145,9 @@ shown once for the person to type when the phone asks. The profile still carries
 
 ## Google calendars
 
-- `POST /api/v1/accounts/{accountID}/calendar/access` → `200 {"url": "https://accounts.google.com/…"}`: where to
-  send the browser to allow calendar access. It returns through the usual provider callback to
-  `/settings/calendar`. `409 not_a_google_account` for any other account.
+- `POST /api/v1/accounts/{accountID}/provider-access`, body `{"feature": "calendar"}`
+  ([accounts.md](accounts.md#provider-access)): where to send the browser to allow calendar access. It returns
+  through the usual provider callback to `/settings/calendar`. `409 provider_unsupported` for any account but Google's.
 - Declining at Google changes nothing; mail keeps working.
 - Google keeps its calendars itself: creating, renaming, recolouring and deleting answer
   `409 calendar_managed_elsewhere`.

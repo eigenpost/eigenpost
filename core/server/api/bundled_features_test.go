@@ -5,10 +5,12 @@ import (
 	"testing"
 
 	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/provider"
 )
 
 // An account on a bundled server without ManageSieve has no filters or
-// auto-reply, and says the server is why; others carry no reason.
+// auto-reply, and says the server is why; a provider account's auto-reply
+// waits for the person to allow it.
 func TestAccountFeaturesReason(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -17,7 +19,8 @@ func TestAccountFeaturesReason(t *testing.T) {
 		want    string
 	}{
 		{"password account", auth.AccountSummary{SignIn: auth.SignInPassword}, `{"filters":true,"autoReply":true}`},
-		{"provider account", auth.AccountSummary{SignIn: auth.SignInGoogle}, `{"filters":false,"autoReply":false}`},
+		{"provider account", auth.AccountSummary{SignIn: auth.SignInGoogle}, `{"filters":false,"autoReply":false,"reason":"access"}`},
+		{"provider account allowed", auth.AccountSummary{SignIn: auth.SignInMicrosoft, ProviderScopes: "openid " + provider.GraphMailboxSettingsScope}, `{"filters":false,"autoReply":true}`},
 		{"bundled account", auth.AccountSummary{SignIn: auth.SignInPassword, NoServerSieve: true}, `{"filters":false,"autoReply":false,"reason":"server"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

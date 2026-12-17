@@ -157,6 +157,7 @@ export {
   createAppPassword,
   createAppleDeviceLink,
   removeAppPassword,
+  requestProviderAccess,
 } from './accounts'
 export {
   listSignatures,
@@ -193,7 +194,6 @@ export {
   importCalendar,
   calendarExportUrl,
   requestPhoneLink,
-  requestCalendarAccess,
   listCalendarLinks,
   createCalendarLink,
   updateCalendarLinkPassword,

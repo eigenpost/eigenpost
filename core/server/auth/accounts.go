@@ -84,6 +84,7 @@ func (s *service) toAccountSummary(a MailAccount) AccountSummary {
 		CredentialStatus: a.CredentialStatus,
 		SignIn:           signInKindOrDefault(a.SignInKind),
 		NoServerSieve:    s.noServerSieve(a),
+		ProviderScopes:   a.ProviderScopes,
 		NewSignatureID:   a.NewSignatureID,
 		ReplySignatureID: a.ReplySignatureID,
 	}

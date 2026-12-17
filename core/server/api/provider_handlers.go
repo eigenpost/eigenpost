@@ -36,9 +36,9 @@ const (
 	intentAdd    = "add"
 	intentReauth = "reauth"
 	intentSwitch = "switch"
-	// intentCalendar asks a Google account's person for calendar access as
-	// well, replacing the stored grant.
-	intentCalendar = "calendar"
+	// intentAccess asks a provider account's person for a feature's access
+	// (the flow's Feature) beside mail, replacing the stored grant.
+	intentAccess = "access"
 )
 
 // Sealer seals and opens the flow cookie. *secrets.Keyring implements it.
@@ -101,12 +101,14 @@ type providerFlow struct {
 	User string `json:"u,omitempty"`
 	// Person is the address User signed in with: their domain's own add
 	// list, when it has one, decides what they may add.
-	Person   string    `json:"w,omitempty"`
-	Email    string    `json:"e,omitempty"`
-	Host     string    `json:"h"`
-	Redirect string    `json:"r"`
-	Consent  bool      `json:"c,omitempty"`
-	Expires  time.Time `json:"x"`
+	Person   string `json:"w,omitempty"`
+	Email    string `json:"e,omitempty"`
+	Host     string `json:"h"`
+	Redirect string `json:"r"`
+	Consent  bool   `json:"c,omitempty"`
+	// Feature is what an access flow asks for: provider.FeatureCalendar or FeatureAutoReply.
+	Feature string    `json:"f,omitempty"`
+	Expires time.Time `json:"x"`
 }
 
 // Handler routes the provider endpoints.
@@ -298,47 +300,86 @@ func (h *ProviderHandlers) beginFlow(w http.ResponseWriter, r *http.Request, p *
 		return "", err
 	}
 	http.SetCookie(w, h.flowCookie(value, int(providerFlowTTL/time.Second)))
-	var opts []provider.AuthOption
+	// Every flow keeps what was granted before, so signing in again never drops a feature's access.
+	opts := []provider.AuthOption{provider.IncludeGrantedScopes()}
 	if flow.Consent {
 		opts = append(opts, provider.ForceConsent())
 	}
-	if flow.Intent == intentCalendar {
-		// Calendar access is added to the mail access already granted.
-		opts = append(opts, provider.IncludeGrantedScopes())
+	if flow.Intent == intentAccess {
+		opts = append(opts, provider.AskAlso(provider.FeatureScope(flow.Provider, flow.Feature)))
 	}
 	return p.AuthCodeURL(flow.State, flow.Verifier, flow.Nonce, flow.Email, flow.Redirect, opts...), nil
 }
 
-// CalendarAccess implements POST /api/v1/accounts/{accountID}/calendar/access:
-// the Google address that asks the person for calendar access, beside the mail
-// access their account has. The flow returns through the usual callback to the
-// calendar settings. Mount it behind RequireAccessToken and
-// RequireAccountOwnership.
-func (h *ProviderHandlers) CalendarAccess(w http.ResponseWriter, r *http.Request) {
+// ProviderAccess implements POST /api/v1/accounts/{accountID}/provider-access,
+// body {"feature": "calendar" | "autoReply"}: the provider's address that asks
+// the person for that feature's access, beside the mail access their account
+// has. Asked at first use, never at sign-in, so declining costs no mail. The
+// flow returns through the usual callback to the feature's settings. Mount it
+// behind RequireAccessToken and RequireAccountOwnership.
+func (h *ProviderHandlers) ProviderAccess(w http.ResponseWriter, r *http.Request) {
 	user, ok := UserFromContext(r.Context())
 	account, owned := AccountFromContext(r.Context())
 	if !ok || !owned {
 		writeAccountNotFound(w)
 		return
 	}
-	if account.SignInKind != auth.SignInGoogle {
-		WriteJSON(w, http.StatusConflict, map[string]any{"error": "not_a_google_account", "message": "Not a Google account"})
+	var body struct {
+		Feature string `json:"feature"`
+	}
+	if !DecodeJSON(w, r, &body, InvalidRequestBody) {
 		return
 	}
-	p := h.Providers.Get(provider.Google)
+	if body.Feature != provider.FeatureCalendar && body.Feature != provider.FeatureAutoReply {
+		WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_request", "message": "feature must be calendar or autoReply"})
+		return
+	}
+	if !account.IsProvider() || provider.FeatureScope(account.SignInKind, body.Feature) == "" {
+		WriteJSON(w, http.StatusConflict, map[string]any{"error": "provider_unsupported", "message": "Not available for this account"})
+		return
+	}
+	p := h.Providers.Get(account.SignInKind)
 	if p == nil || h.onAdminHost(r) {
 		WriteJSON(w, http.StatusNotFound, map[string]any{"error": "not_found", "message": "no such provider"})
 		return
 	}
 	// Google gives a refresh token only with consent, and the grant is replaced.
-	flow := providerFlow{Provider: provider.Google, Intent: intentCalendar, Account: account.ID, User: user.ID, Person: user.SignInSubject(),
-		Email: account.IMAPUsername, Host: r.Host, Consent: true}
+	flow := providerFlow{Provider: account.SignInKind, Intent: intentAccess, Feature: body.Feature, Account: account.ID, User: user.ID,
+		Person: user.SignInSubject(), Email: account.IMAPUsername, Host: r.Host, Consent: true}
 	target, err := h.beginFlow(w, r, p, flow)
 	if err != nil {
 		WriteInternalError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"url": target})
+}
+
+// accessPage is the settings page an access flow started from and returns to.
+func accessPage(flow providerFlow) string {
+	if flow.Feature == provider.FeatureCalendar {
+		return "/settings/calendar"
+	}
+	return "/settings/accounts/" + url.PathEscape(flow.Account) + "/auto-reply"
+}
+
+// confirmGraph adds Graph's scope to a Microsoft access flow's login once the
+// grant proves it can get a Graph token. Microsoft's answer names only the mail
+// resource's scopes, and a tenant may refuse Graph alone: then the login stays
+// as it was, mail keeps working, and the page offers access again.
+func confirmGraph(ctx context.Context, p *provider.Provider, flow providerFlow, login *auth.ProviderLogin) {
+	scope := provider.FeatureScope(flow.Provider, flow.Feature)
+	if flow.Provider != provider.Microsoft || !strings.HasPrefix(scope, "https://graph.microsoft.com/") {
+		return
+	}
+	tok, err := p.RenewFor(ctx, login.RefreshToken, provider.ResourceGraph)
+	if err != nil {
+		slog.Default().InfoContext(ctx, "api: provider access: no Graph token after consent", "feature", flow.Feature, "error", err)
+		return
+	}
+	login.Scopes = strings.TrimSpace(login.Scopes + " " + scope)
+	if tok.RefreshToken != "" {
+		login.RefreshToken = tok.RefreshToken
+	}
 }
 
 // redirectURI is the callback registered with the provider for the webmail
@@ -523,10 +564,13 @@ func (h *ProviderHandlers) callback(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, auth.NewSessionCookie(result.Session.Token, result.Session.ExpiresAt, h.SecureCookies))
 			http.Redirect(w, r, "/", http.StatusFound)
 		}
-	case intentAdd, intentReauth, intentSwitch, intentCalendar:
+	case intentAdd, intentReauth, intentSwitch, intentAccess:
 		if flow.User == "" {
 			h.fail(w, r, flow, "expired")
 			return
+		}
+		if flow.Intent == intentAccess {
+			confirmGraph(r.Context(), p, flow, &login)
 		}
 		var summary auth.AccountSummary
 		if flow.Intent == intentAdd {
@@ -541,8 +585,8 @@ func (h *ProviderHandlers) callback(w http.ResponseWriter, r *http.Request) {
 		if h.Tokens != nil {
 			h.Tokens.Put(summary.ID, grant.AccessToken, grant.Expiry)
 		}
-		if flow.Intent == intentCalendar {
-			http.Redirect(w, r, "/settings/calendar?done="+flow.Intent, http.StatusFound)
+		if flow.Intent == intentAccess {
+			http.Redirect(w, r, accessPage(flow)+"?done="+flow.Intent, http.StatusFound)
 			return
 		}
 		http.Redirect(w, r, "/settings/accounts?done="+flow.Intent, http.StatusFound)
@@ -597,8 +641,8 @@ func (h *ProviderHandlers) failWith(w http.ResponseWriter, r *http.Request, flow
 	page := "/login"
 	switch flow.Intent {
 	case "", intentSignIn:
-	case intentCalendar:
-		page = "/settings/calendar"
+	case intentAccess:
+		page = accessPage(flow)
 	default:
 		page = "/settings/accounts"
 	}

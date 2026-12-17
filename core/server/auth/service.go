@@ -62,7 +62,10 @@ type AccountSummary struct {
 	SignIn string
 	// NoServerSieve means the account's mail server offers no filters or
 	// auto-reply: it has no ManageSieve, none configured and none found.
-	NoServerSieve    bool
+	NoServerSieve bool
+	// ProviderScopes are the scopes a provider account's grant holds,
+	// space-separated; "" for other accounts.
+	ProviderScopes   string
 	NewSignatureID   *string
 	ReplySignatureID *string
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -34,6 +35,10 @@ type fakeProvider struct {
 	// status, when set, answers every request with it and errorCode.
 	status    int
 	errorCode string
+	// noConsent refuses renewals asking for this scope, as Microsoft refuses
+	// a resource nobody consented to; asked records each renewal's scope.
+	noConsent string
+	asked     []string
 	renewals  int
 	issued    int
 }
@@ -111,7 +116,8 @@ func (f *fakeProvider) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		answer["id_token"] = f.idToken()
 	case "refresh_token":
-		if r.PostForm.Get("refresh_token") != f.refresh {
+		f.asked = append(f.asked, r.PostForm.Get("scope"))
+		if r.PostForm.Get("refresh_token") != f.refresh || f.noConsent != "" && strings.Contains(r.PostForm.Get("scope"), f.noConsent) {
 			refuse(http.StatusBadRequest, "invalid_grant")
 			return
 		}
