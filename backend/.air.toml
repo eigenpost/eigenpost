@@ -4,7 +4,8 @@ root = "."
 tmp_dir = "backend/tmp"
 
 [build]
-cmd = "go build -o ./backend/tmp/main ./backend/cmd/server"
+# The mounted repository's .git isn't readable by the container's user, and dev builds need no VCS stamp.
+cmd = "go build -buildvcs=false -o ./backend/tmp/main ./backend/cmd/server"
 bin = "./backend/tmp/main"
 include_ext = ["go"]
 exclude_dir = ["backend/tmp", "core/server/migrations", "node_modules", "webmail/node_modules", "webmail/src", "webmail/public", "admin/node_modules", "admin/src", "core/packages", "docs", ".dev", ".git"]
