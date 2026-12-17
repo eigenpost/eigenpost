@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/i18n"
-	"github.com/eigenpost/webmail/backend/internal/push"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/i18n"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/webmail/server/push"
 )
 
 // pushKeys reads the install's VAPID key pair, making it on the first start

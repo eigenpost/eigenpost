@@ -1,4 +1,4 @@
-# --- Go (backend/) ---
+# --- Go (core/, webmail/server/, admin/server/, backend/) ---
 backend/eigenpost
 backend/seed
 backend/*.exe
@@ -12,12 +12,12 @@ go.work.sum
 # Mount point of air's build volume (backend/compose.yaml); stays empty.
 backend/tmp/
 
-# --- Node / frontend (frontend/) ---
+# --- Node / the webmail's frontend (webmail/) ---
 node_modules/
-frontend/dist/
-frontend/dist-ssr/
-frontend/*.tsbuildinfo
-frontend/.vite/
+webmail/dist/
+webmail/dist-ssr/
+webmail/*.tsbuildinfo
+webmail/.vite/
 .pnpm-store
 
 # --- Env / secrets ---

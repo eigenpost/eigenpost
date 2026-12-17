@@ -24,7 +24,7 @@ services:
     # The name CI caches the built image under.
     image: eigenpost-test-dovecot
     # More users, since go test runs packages at once: the auto-reply tests'
-    # active script must not collide with internal/sieve's, which uses `test`,
+    # active script must not collide with core/server/sieve's, which uses `test`,
     # and the import counts a mailbox the auto-reply tests deliver into, so it
     # copies from bob, whom nothing else touches.
     command:
@@ -144,7 +144,7 @@ services:
       interval: 2s
       retries: 30
 
-  # A real BIND for the rfc2136 provider (internal/dnscert): primary for
+  # A real BIND for the rfc2136 provider (admin/server/dnscert): primary for
   # example.test, its zone copied in so dynamic updates can write it.
   bind:
     image: internetsystemsconsortium/bind9:9.20
@@ -155,7 +155,7 @@ services:
         chown bind /var/lib/bind/example.test.zone &&
         exec named -g -u bind -c /bind-test/named.conf
     volumes:
-      - ./internal/dnscert/testdata/bind:/bind-test:ro
+      - ../admin/server/dnscert/testdata/bind:/bind-test:ro
 
   # A second Pebble that reads the proofs from BIND. It shares the first's
   # network, so it answers as pebble (the name its TLS certificate holds) on
@@ -175,7 +175,7 @@ services:
       - bind
 
   # Let's Encrypt's test CA, for the certificates ordered by DNS proof
-  # (internal/dnscert). It looks names up in challtestsrv, where the tests'
+  # (admin/server/dnscert). It looks names up in challtestsrv, where the tests'
   # fake Cloudflare writes, and checks mox-acme's own certificates on its port
   # 443 as the real one does. Its certificates live 31 days: a day more than
   # mox's own renewal margin, which would otherwise order again without end,
@@ -200,7 +200,7 @@ services:
     command: ["-defaultIPv4", "", "-defaultIPv6", "", "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", ""]
 
   # mox as installed, at mail.example.test with its own certificates from
-  # Pebble, so one handed in can be told from them (internal/dnscert).
+  # Pebble, so one handed in can be told from them (admin/server/dnscert).
   mox-acme:
     image: ${EIGENPOST_MOX_IMAGE:-eigenpost-mox:sieve}
     entrypoint: ["sh", "/mox-acme.sh"]
@@ -208,7 +208,7 @@ services:
       MOX_DOCKER: "yes"
     tmpfs: [/mox]
     volumes:
-      - ./internal/dnscert/testdata/mox-acme.sh:/mox-acme.sh:ro
+      - ../admin/server/dnscert/testdata/mox-acme.sh:/mox-acme.sh:ro
       - pebble-ca:/pebble-ca:ro
     depends_on:
       - pebble
@@ -225,46 +225,46 @@ services:
       POSTGRES_USER: eigenpost
       POSTGRES_PASSWORD: eigenpost
     volumes:
-      - ./migrations/0001_account_management.up.sql:/docker-entrypoint-initdb.d/0001.sql:ro
-      - ./migrations/0002_sign_in_address.up.sql:/docker-entrypoint-initdb.d/0002.sql:ro
-      - ./migrations/0003_trusted_senders.up.sql:/docker-entrypoint-initdb.d/0003.sql:ro
-      - ./migrations/0004_user_preferences.up.sql:/docker-entrypoint-initdb.d/0004.sql:ro
-      - ./migrations/0005_signatures.up.sql:/docker-entrypoint-initdb.d/0005.sql:ro
-      - ./migrations/0006_session_token_hash.up.sql:/docker-entrypoint-initdb.d/0006.sql:ro
-      - ./migrations/0007_account_access.up.sql:/docker-entrypoint-initdb.d/0007.sql:ro
-      - ./migrations/0008_password_changed_at.up.sql:/docker-entrypoint-initdb.d/0008.sql:ro
-      - ./migrations/0009_contacts.up.sql:/docker-entrypoint-initdb.d/0009.sql:ro
-      - ./migrations/0010_push.up.sql:/docker-entrypoint-initdb.d/0010.sql:ro
-      - ./migrations/0011_scheduled_sends.up.sql:/docker-entrypoint-initdb.d/0011.sql:ro
-      - ./migrations/0012_assistants.up.sql:/docker-entrypoint-initdb.d/0012.sql:ro
-      - ./migrations/0013_oauth_clients.up.sql:/docker-entrypoint-initdb.d/0013.sql:ro
-      - ./migrations/0014_provider_accounts.up.sql:/docker-entrypoint-initdb.d/0014.sql:ro
-      - ./migrations/0015_domain_brands.up.sql:/docker-entrypoint-initdb.d/0015.sql:ro
-      - ./migrations/0016_admin_activity.up.sql:/docker-entrypoint-initdb.d/0016.sql:ro
-      - ./migrations/0017_operator_settings.up.sql:/docker-entrypoint-initdb.d/0017.sql:ro
-      - ./migrations/0018_imports.up.sql:/docker-entrypoint-initdb.d/0018.sql:ro
-      - ./migrations/0019_named_brands.up.sql:/docker-entrypoint-initdb.d/0019.sql:ro
-      - ./migrations/0020_domain_checks.up.sql:/docker-entrypoint-initdb.d/0020.sql:ro
-      - ./migrations/0021_brand_variants.up.sql:/docker-entrypoint-initdb.d/0021.sql:ro
-      - ./migrations/0022_session_handoffs.up.sql:/docker-entrypoint-initdb.d/0022.sql:ro
-      - ./migrations/0023_settings_access_keys.up.sql:/docker-entrypoint-initdb.d/0023.sql:ro
-      - ./migrations/0024_assistants_on_or_off.up.sql:/docker-entrypoint-initdb.d/0024.sql:ro
-      - ./migrations/0025_sign_ins.up.sql:/docker-entrypoint-initdb.d/0025.sql:ro
-      - ./migrations/0026_dkim_keys.up.sql:/docker-entrypoint-initdb.d/0026.sql:ro
-      - ./migrations/0027_activity_action_dots.up.sql:/docker-entrypoint-initdb.d/0027.sql:ro
-      - ./migrations/0028_calendar_links.up.sql:/docker-entrypoint-initdb.d/0028.sql:ro
-      - ./migrations/0029_calendar_subscriptions.up.sql:/docker-entrypoint-initdb.d/0029.sql:ro
-      - ./migrations/0030_provider_scopes.up.sql:/docker-entrypoint-initdb.d/0030.sql:ro
-      - ./migrations/0031_set_password_links.up.sql:/docker-entrypoint-initdb.d/0031.sql:ro
-      - ./migrations/0032_session_activity.up.sql:/docker-entrypoint-initdb.d/0032.sql:ro
-      - ./migrations/0033_invitation_sender.up.sql:/docker-entrypoint-initdb.d/0033.sql:ro
-      - ./migrations/0034_identity_sign_in.up.sql:/docker-entrypoint-initdb.d/0034.sql:ro
-      - ./migrations/0035_device_setup_links.up.sql:/docker-entrypoint-initdb.d/0035.sql:ro
-      - ./migrations/0036_data_on_mail_server.up.sql:/docker-entrypoint-initdb.d/0036.sql:ro
-      - ./migrations/0037_brand_mark.up.sql:/docker-entrypoint-initdb.d/0037.sql:ro
-      - ./migrations/0038_acme_accounts.up.sql:/docker-entrypoint-initdb.d/0038.sql:ro
-      - ./migrations/0039_settings_dns_human_check.up.sql:/docker-entrypoint-initdb.d/0039.sql:ro
-      - ./migrations/0040_version_check.up.sql:/docker-entrypoint-initdb.d/0040.sql:ro
+      - ../core/server/migrations/0001_account_management.up.sql:/docker-entrypoint-initdb.d/0001.sql:ro
+      - ../core/server/migrations/0002_sign_in_address.up.sql:/docker-entrypoint-initdb.d/0002.sql:ro
+      - ../core/server/migrations/0003_trusted_senders.up.sql:/docker-entrypoint-initdb.d/0003.sql:ro
+      - ../core/server/migrations/0004_user_preferences.up.sql:/docker-entrypoint-initdb.d/0004.sql:ro
+      - ../core/server/migrations/0005_signatures.up.sql:/docker-entrypoint-initdb.d/0005.sql:ro
+      - ../core/server/migrations/0006_session_token_hash.up.sql:/docker-entrypoint-initdb.d/0006.sql:ro
+      - ../core/server/migrations/0007_account_access.up.sql:/docker-entrypoint-initdb.d/0007.sql:ro
+      - ../core/server/migrations/0008_password_changed_at.up.sql:/docker-entrypoint-initdb.d/0008.sql:ro
+      - ../core/server/migrations/0009_contacts.up.sql:/docker-entrypoint-initdb.d/0009.sql:ro
+      - ../core/server/migrations/0010_push.up.sql:/docker-entrypoint-initdb.d/0010.sql:ro
+      - ../core/server/migrations/0011_scheduled_sends.up.sql:/docker-entrypoint-initdb.d/0011.sql:ro
+      - ../core/server/migrations/0012_assistants.up.sql:/docker-entrypoint-initdb.d/0012.sql:ro
+      - ../core/server/migrations/0013_oauth_clients.up.sql:/docker-entrypoint-initdb.d/0013.sql:ro
+      - ../core/server/migrations/0014_provider_accounts.up.sql:/docker-entrypoint-initdb.d/0014.sql:ro
+      - ../core/server/migrations/0015_domain_brands.up.sql:/docker-entrypoint-initdb.d/0015.sql:ro
+      - ../core/server/migrations/0016_admin_activity.up.sql:/docker-entrypoint-initdb.d/0016.sql:ro
+      - ../core/server/migrations/0017_operator_settings.up.sql:/docker-entrypoint-initdb.d/0017.sql:ro
+      - ../core/server/migrations/0018_imports.up.sql:/docker-entrypoint-initdb.d/0018.sql:ro
+      - ../core/server/migrations/0019_named_brands.up.sql:/docker-entrypoint-initdb.d/0019.sql:ro
+      - ../core/server/migrations/0020_domain_checks.up.sql:/docker-entrypoint-initdb.d/0020.sql:ro
+      - ../core/server/migrations/0021_brand_variants.up.sql:/docker-entrypoint-initdb.d/0021.sql:ro
+      - ../core/server/migrations/0022_session_handoffs.up.sql:/docker-entrypoint-initdb.d/0022.sql:ro
+      - ../core/server/migrations/0023_settings_access_keys.up.sql:/docker-entrypoint-initdb.d/0023.sql:ro
+      - ../core/server/migrations/0024_assistants_on_or_off.up.sql:/docker-entrypoint-initdb.d/0024.sql:ro
+      - ../core/server/migrations/0025_sign_ins.up.sql:/docker-entrypoint-initdb.d/0025.sql:ro
+      - ../core/server/migrations/0026_dkim_keys.up.sql:/docker-entrypoint-initdb.d/0026.sql:ro
+      - ../core/server/migrations/0027_activity_action_dots.up.sql:/docker-entrypoint-initdb.d/0027.sql:ro
+      - ../core/server/migrations/0028_calendar_links.up.sql:/docker-entrypoint-initdb.d/0028.sql:ro
+      - ../core/server/migrations/0029_calendar_subscriptions.up.sql:/docker-entrypoint-initdb.d/0029.sql:ro
+      - ../core/server/migrations/0030_provider_scopes.up.sql:/docker-entrypoint-initdb.d/0030.sql:ro
+      - ../core/server/migrations/0031_set_password_links.up.sql:/docker-entrypoint-initdb.d/0031.sql:ro
+      - ../core/server/migrations/0032_session_activity.up.sql:/docker-entrypoint-initdb.d/0032.sql:ro
+      - ../core/server/migrations/0033_invitation_sender.up.sql:/docker-entrypoint-initdb.d/0033.sql:ro
+      - ../core/server/migrations/0034_identity_sign_in.up.sql:/docker-entrypoint-initdb.d/0034.sql:ro
+      - ../core/server/migrations/0035_device_setup_links.up.sql:/docker-entrypoint-initdb.d/0035.sql:ro
+      - ../core/server/migrations/0036_data_on_mail_server.up.sql:/docker-entrypoint-initdb.d/0036.sql:ro
+      - ../core/server/migrations/0037_brand_mark.up.sql:/docker-entrypoint-initdb.d/0037.sql:ro
+      - ../core/server/migrations/0038_acme_accounts.up.sql:/docker-entrypoint-initdb.d/0038.sql:ro
+      - ../core/server/migrations/0039_settings_dns_human_check.up.sql:/docker-entrypoint-initdb.d/0039.sql:ro
+      - ../core/server/migrations/0040_version_check.up.sql:/docker-entrypoint-initdb.d/0040.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "eigenpost", "-d", "eigenpost"]
       interval: 2s
@@ -277,7 +277,8 @@ services:
     image: golang:1.27
     working_dir: /src
     volumes:
-      - .:/src
+      # The repository: the Go module is at its root.
+      - ..:/src
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
       - stalwart-shared:/stalwart-shared:ro
@@ -328,7 +329,7 @@ services:
       EIGENPOST_TEST_BIND_SERVER: bind:53
       EIGENPOST_TEST_BIND_KEY: oxYb6MiFco7aXBNAMcqGlFRIDo/al2qE4Vz/v0/q7fc=
       EIGENPOST_TEST_BIND_ACME_DIRECTORY: https://pebble:14001/dir
-    command: ["sh", "integration-tests.sh"]
+    command: ["sh", "backend/integration-tests.sh"]
     depends_on:
       greenmail:
         condition: service_healthy

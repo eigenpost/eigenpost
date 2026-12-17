@@ -1,4 +1,4 @@
 packages:
-  - "frontend"
+  - "webmail"
   - "admin"
-  - "packages/*"
+  - "core/packages/*"

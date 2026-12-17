@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/secrets"
 )
 
 // errSetupPending answers a login for a mailbox whose person must set up a

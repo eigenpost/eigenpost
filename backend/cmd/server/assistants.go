@@ -7,11 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/mcp"
-	"github.com/eigenpost/webmail/backend/internal/oauth"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/webmail/server/mcp"
+	"github.com/eigenpost/webmail/webmail/server/oauth"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -31,7 +32,7 @@ type assistantDeps struct {
 	resolve      mcp.Resolver
 	// draftLocks are the app's draft endpoints' locks, so an assistant's
 	// update and an autosave of the same draft don't interleave.
-	draftLocks *api.AccountLocks
+	draftLocks *webmailapi.AccountLocks
 	jobs       context.Context
 	logger     *slog.Logger
 }
@@ -48,7 +49,7 @@ func mountAssistants(d assistantDeps) error {
 	}
 	assistants := auth.NewAssistants(assistantStore)
 
-	settings := d.requireUser(api.NewAssistantHandlers(assistants, d.service, d.operator.AssistantsAllowed, webmailForRequest(d.operator)))
+	settings := d.requireUser(webmailapi.NewAssistantHandlers(assistants, d.service, d.operator.AssistantsAllowed, webmailForRequest(d.operator)))
 	d.mux.Handle("GET /api/v1/assistants", settings)
 	d.mux.Handle("POST /api/v1/assistants", settings)
 	d.mux.Handle("PATCH /api/v1/assistants/{id}", settings)

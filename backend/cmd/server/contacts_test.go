@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/secrets/secretstest"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // untouchedMoves fails the test when anything asks whether contacts moved: only mailboxes on the
@@ -57,7 +57,7 @@ servers:
 				t.Errorf("MoveContacts = %d, %v, %v; want nothing", n, moved, err)
 			}
 			_, where, err := contactsSource(operator, store, secretstest.Keyring(t), nil, mox)(context.Background(), auth.User{ID: "user-a"})
-			if err != nil || where != api.ContactsInEigenpost {
+			if err != nil || where != webmailapi.ContactsInEigenpost {
 				t.Errorf("contacts: %q, %v; want Eigenpost's own", where, err)
 			}
 		})

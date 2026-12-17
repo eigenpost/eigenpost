@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/secrets/secretstest"
-	"github.com/eigenpost/webmail/backend/internal/sieve"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // testTokens is an access-token signer with a fresh test-only key.
@@ -79,7 +80,7 @@ func TestSieveResolver_ConcurrentRequests(t *testing.T) {
 	}
 
 	manager := &listOnlyManager{}
-	h := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(lookup)(api.NewSieveHandlers(manager, sieveConfigResolver(mailCredentials{keyring: keyring}, directDial, sieveSources{}))))
+	h := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(lookup)(webmailapi.NewSieveHandlers(manager, sieveConfigResolver(mailCredentials{keyring: keyring}, directDial, sieveSources{}))))
 	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)

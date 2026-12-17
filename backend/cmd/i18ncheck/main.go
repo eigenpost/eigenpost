@@ -4,7 +4,7 @@
 // lists missing phrases without failing, since a language may ship before
 // it's complete and English fills the gaps.
 //
-// Run it from backend/; by default it reads the locale files in the working
+// Run it from the repository root; by default it reads the locale files in the working
 // tree rather than the ones built into the binary, so it checks edits before
 // they're compiled.
 package main
@@ -16,13 +16,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eigenpost/webmail/backend/internal/i18n"
+	"github.com/eigenpost/webmail/core/server/i18n"
 )
 
 const source = "en"
 
 func main() {
-	dir := flag.String("dir", "internal/i18n/locales", "directory of <code>.json locale files")
+	dir := flag.String("dir", "core/server/i18n/locales", "directory of <code>.json locale files")
 	flag.Parse()
 
 	catalog, err := i18n.Load(os.DirFS(*dir))

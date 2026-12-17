@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/contacts"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/imap/imaptest"
-	"github.com/eigenpost/webmail/backend/internal/importer"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin/moxtest"
+	"github.com/eigenpost/webmail/admin/server/importer"
+	"github.com/eigenpost/webmail/core/server/contacts"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
 )
 
 func TestParseImportArgs(t *testing.T) {

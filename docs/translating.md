@@ -7,8 +7,8 @@ any number of languages can be worked on at once.
 
 | Where | What |
 |---|---|
-| `frontend/src/i18n/locales/<code>/<area>.json` | The app. One file per area: `auth`, `shell`, `list`, `reading`, `compose`, `settings`, `notices`, `common`. |
-| `backend/internal/i18n/locales/<code>.json` | Eigenpost's own emails: password reset, confirmation, invitation, acceptance. |
+| `webmail/src/i18n/locales/<code>/<area>.json` | The app. One file per area: `auth`, `shell`, `list`, `reading`, `compose`, `settings`, `notices`, `common`. |
+| `core/server/i18n/locales/<code>.json` | Eigenpost's own emails: password reset, confirmation, invitation, acceptance. |
 
 English (`en`) is the source. A new language copies English's file names and keys and changes only the
 text. The app finds a language from its files: there is no list to edit.
@@ -42,8 +42,8 @@ A phrase you haven't translated yet shows in English, so a partly done language 
 ## Checking
 
 ```sh
-cd frontend && pnpm i18n:check
-cd backend && go run ./cmd/i18ncheck
+pnpm --filter webmail i18n:check
+go run ./backend/cmd/i18ncheck
 ```
 
 Both fail on keys English doesn't have, placeholders that don't match English, and plural forms your
@@ -99,7 +99,7 @@ different well-known word, use that one and note it in your pull request.
 
 ## Adding or correcting a language
 
-1. Copy `frontend/src/i18n/locales/en/` to `locales/<code>/`, and `backend/internal/i18n/locales/en.json` to
+1. Copy `webmail/src/i18n/locales/en/` to `locales/<code>/`, and `core/server/i18n/locales/en.json` to
    `<code>.json`.
 2. Translate the text, keeping the keys.
 3. Run both checks.

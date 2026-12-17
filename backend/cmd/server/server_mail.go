@@ -12,10 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/i18n"
-	"github.com/eigenpost/webmail/backend/internal/identity"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/i18n"
+	"github.com/eigenpost/webmail/core/server/identity"
 )
 
 // serverMail has the bundled server make and send Eigenpost's own mail: it

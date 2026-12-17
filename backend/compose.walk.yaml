@@ -14,11 +14,11 @@ services:
       EIGENPOST_MASTER_KEY: n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=
       EIGENPOST_KEYSET_FILE: /data/keyset.json
       EIGENPOST_COOKIE_SECURE: "false"
-      EIGENPOST_CONFIG: /src/eigenpost.walk.yaml
+      EIGENPOST_CONFIG: /src/backend/eigenpost.walk.yaml
       EIGENPOST_DEV_FRONTEND: http://frontend:5173
       EIGENPOST_DEV_ADMIN_FRONTEND: http://admin:5174
     volumes:
-      - .:/src:ro
+      - ..:/src:ro
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
     tmpfs:
@@ -30,7 +30,7 @@ services:
       - sh
       - -c
       - |
-        go run ./cmd/server migrate && exec go run ./cmd/server
+        go run ./backend/cmd/server migrate && exec go run ./backend/cmd/server
 
 networks:
   eigenpost:

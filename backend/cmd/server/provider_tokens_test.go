@@ -16,16 +16,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/access"
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/imap/imaptest"
-	"github.com/eigenpost/webmail/backend/internal/provider"
-	"github.com/eigenpost/webmail/backend/internal/secrets/secretstest"
-	"github.com/eigenpost/webmail/backend/internal/sieve"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/core/server/access"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // grantAccountStore keeps one provider account in memory: the parts of
@@ -272,8 +273,8 @@ servers:
 
 	mux := http.NewServeMux()
 	// No manager and no user reader: either being used fails the test.
-	mux.Handle("GET /api/v1/accounts/{accountID}/auto-reply", api.NewAutoReplyHandlers(nil, resolve, nil))
-	mux.Handle("GET /api/v1/accounts/{accountID}/filters", api.NewFiltersHandlers(nil, resolve, nil))
+	mux.Handle("GET /api/v1/accounts/{accountID}/auto-reply", webmailapi.NewAutoReplyHandlers(nil, resolve, nil))
+	mux.Handle("GET /api/v1/accounts/{accountID}/filters", webmailapi.NewFiltersHandlers(nil, resolve, nil))
 	handler := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(func(context.Context, string, string) (auth.MailAccount, error) {
 		return account, nil
 	})(mux))
@@ -330,7 +331,7 @@ servers:
 		account: auth.MailAccount{ID: "acct-1", SignInKind: auth.SignInGoogle, ProviderGrantEncrypted: []byte{1}},
 	}
 	_, where, err := contactsSource(operator, store, secretstest.Keyring(t), nil, moxContacts{})(context.Background(), auth.User{ID: "user-a"})
-	if err != nil || where != api.ContactsInEigenpost {
+	if err != nil || where != webmailapi.ContactsInEigenpost {
 		t.Fatalf("contacts: %q, %v; want Eigenpost's own", where, err)
 	}
 }

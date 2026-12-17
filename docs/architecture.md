@@ -3,9 +3,26 @@
 How each area works and the traps in it, one section per area. Read the section for an area before changing
 it. The REST API the backend and frontend share is described in [api/](api/README.md).
 
+## Layout
+
+The repository is split by what will become separate services: the webmail, the admin app, and the core both
+use. One Go module at the root holds all the Go code.
+
+| Folder | Holds |
+|---|---|
+| `core/` | Go shared by both halves under `core/server/` (sign-in and sessions, config, settings, secrets, identity, mail protocols, mail-server administration, migrations, the shared REST handlers in `api`), and the npm packages under `core/packages/` (`@eigenpost/ui`, `api`, `i18n`, `session`) |
+| `webmail/` | The webmail's React app at its root, its Go under `webmail/server/` (`webmailapi` and the mail, calendar, push and assistant packages) |
+| `admin/` | The admin app's React app at its root, its Go under `admin/server/` (`adminapi`, DNS, certificates, imports, setup) |
+| `backend/` | `cmd/server`, which runs both halves in one process (the image runs it), the seed and translation tools, and the dev and test stacks |
+
+`admin/` and `webmail/` never import each other, in Go or TypeScript; both may import `core/`, which imports
+neither. `scripts/check-boundaries.sh` checks it, in `make lint` and CI. `webmail/server/cmd/webmail-api` and
+`admin/server/cmd/admin-api` are the halves' own commands; until each half keeps its own keys and hears the
+other's changes through the database, they only say so, and `backend/cmd/server` runs both.
+
 ## Message list
 
-The list (`frontend/src/components/message-list/`) runs on one reducer (`list-state.ts`) and loads more
+The list (`webmail/src/components/message-list/`) runs on one reducer (`list-state.ts`) and loads more
 through an IntersectionObserver as it scrolls. Keep state changes going through the reducer; don't write
 back a list read before an `await`. Each folder keeps its place (first visible row) and, on desktop, its open
 message for the tab's visit, in component memory: coming back scrolls there, loading on as needed
@@ -58,7 +75,7 @@ People sign in with email and password only. The operator's YAML file (`EIGENPOS
 restart, and an invalid file stops start-up. It holds mail servers per domain plus a default, `limits`
 (0 = off, warned) and `trustProxy`. Who may sign in and be added is the access rules stored from the
 admin app's Access page; the sign-in and add-account lists of earlier files are logged as ignored. Servers come from a matching `servers` entry, then `default`,
-then discovery (`internal/discovery`); a `servers` entry overrides an account's stored settings, so moving
+then discovery (`core/server/discovery`); a `servers` entry overrides an account's stored settings, so moving
 a domain to another mail server is a config edit. The rules are checked before any lookup or connection and on
 every authenticated request. Session tokens are stored only as SHA-256 hashes, and changing 2FA needs a
 code (or the password to turn it on), not just a session.
@@ -68,10 +85,10 @@ private/loopback addresses); keep it that way for any new protocol code. 5xx bod
 details go to the log only.
 
 Production runs `compose.prod.yaml` and the images from `docker/`; the [hosting guide](hosting/) covers
-setting it up. The backend image carries the built frontend and serves it itself (`internal/web`,
+setting it up. The backend image carries the built frontend and serves it itself (`core/server/web`,
 `EIGENPOST_WEB_DIR`) on one loopback port behind the server's own proxy; the bundled Caddy
 (`COMPOSE_PROFILES=caddy`) only adds HTTPS on a bare server. All screens use the dashboard's shadcn look
-([`frontend/DESIGN.md`](../frontend/DESIGN.md)).
+([`webmail/DESIGN.md`](../webmail/DESIGN.md)).
 
 ## Reading mail
 
@@ -93,7 +110,7 @@ the frame is scaled down with CSS `zoom` as a last resort.
 Attachments open in a tab only for safe types; HTML, SVG and anything unknown are downloaded, never shown
 under Eigenpost's origin (`lib/attachment-actions.ts`, shared with the list row's attachment names, which
 come from the list's own BODYSTRUCTURE, never an extra request). "Download all" is a zip the backend
-writes part by part straight from IMAP (`internal/api/attachments_zip.go`). An attached `.eml` opens in
+writes part by part straight from IMAP (`webmail/server/webmailapi/attachments_zip.go`). An attached `.eml` opens in
 place of its message (`MessageItem`), read-only, through `structure?part=`: IMAP numbers an attached
 message's parts inside the outer one (`2.1`), so `parts/{path}` serves them unchanged; its structure isn't
 cached, its parts are. Text parts decode through `decodePartText` (`lib/mime.ts`), never a bare
@@ -116,7 +133,7 @@ The only brand inputs are the `--brand`/`--brand-foreground` pair in `index.css`
 ≥ 4.5:1) and `lib/brand.ts` (`name`, optional `logoUrl`, shown through `BrandLogo` and used as the tab
 icon); the default stays black and white. Contrast minimums: muted text 4.5:1 on every surface, focus rings
 3:1 using the full `ring` colour, never `ring/50`; the measurements are in
-[`frontend/DESIGN.md`](../frontend/DESIGN.md). Folder names on screen go through `folderDisplayName` (the
+[`webmail/DESIGN.md`](../webmail/DESIGN.md). Folder names on screen go through `folderDisplayName` (the
 server name stays the key). Every displayed time goes through `lib/format-date.ts`, which takes an optional
 `Clock` for a 12/24-hour setting; don't format times elsewhere.
 
@@ -201,7 +218,7 @@ destroys the first), so keep editor commands on that ref.
 With Settings → Reading → Conversations on (the default), the list shows one row per conversation and the
 pane its messages, newest first; Drafts, Trash and Spam always stay per message, and off is the plain list.
 The backend links messages by `Message-ID`, `In-Reply-To` and `References` only (never subjects) in
-`internal/conversation/`, over an in-memory index per account and folder (`api/conversations_handlers.go`:
+`core/server/conversation/`, over an in-memory index per account and folder (`webmail/server/webmailapi/conversations_handlers.go`:
 the newest 2,000 of the folder and of Sent, grown by 500 as the list pages, updated incrementally, dropped
 after 10 minutes). Servers whose `HEADER.FIELDS` fetch returns nothing (Greenmail) are detected once per
 server with a one-message probe (`imap.ServerQuirks`, shared by the pool's sessions) and read whole
@@ -231,7 +248,7 @@ Outlook and Gmail message that sets a single colour.
 ## Auto-reply, spam and bulk actions
 
 The auto-reply is a Sieve vacation rule the mail server runs, so it answers while Eigenpost is closed; Eigenpost
-only writes it. It's one marked block (`# eigenpost:auto-reply`, `internal/sieve/autoreply.go`) in the
+only writes it. It's one marked block (`# eigenpost:auto-reply`, `core/server/sieve/autoreply.go`) in the
 account's active script: the script routes hide it from the editor, re-insert it on save and move it on
 activate, and off keeps the text under `if false`. Markers count only outside quoted strings. The mail
 screen's line (`auto-reply-notice.tsx`) only reminds: Settings opens the section, Dismiss hides it until a
@@ -270,7 +287,7 @@ Background work gives way to the person: requests through `authorizedFetch` coun
 time (`warm-folders.ts`); only GETs and Peek, so nothing is marked read. Measure with a production build:
 dev is 3–4 times slower.
 
-**The page's CSP.** Production's page has a CSP (`internal/web`, set by the backend): scripts and requests
+**The page's CSP.** Production's page has a CSP (`core/server/web`, set by the backend): scripts and requests
 only to Eigenpost, so no inline script (the pre-paint script is `public/theme-init.js`). It allows a worker and
 a manifest from Eigenpost only. The dev server sends none, so check new third-party scripts, workers or
 request hosts against it. Mail frames inherit it, which is why `img-src`, `style-src` and `font-src` stay
@@ -281,25 +298,25 @@ open for "Load images"; the frame's own CSP blocks them until then. Playwright's
 
 Without this the mail server sees every Eigenpost user as the backend, so one ban locks out everyone. A
 `servers[]`/`default` entry with `proxyProtocol: true` makes every connection to its hosts start with a
-PROXY protocol v2 header (`internal/proxyproto`, added in `dialPolicy`, the one place dialers are chosen).
+PROXY protocol v2 header (`core/server/proxyproto`, added in `dialPolicy`, the one place dialers are chosen).
 The address comes from `ClientIP` through the request context (`api.WithClientAddress`); a context with no
 client, such as the pool's background work and live watches, sends LOCAL. A host named both with and
 without it stops start-up. The mail server trusts `EIGENPOST_SUBNET` and then refuses connections without the
 header, so both sides switch together (see the [hosting guide](hosting/)). On Stalwart, bans show in its
 `BlockedIp` list, since its default log level shows no auth events. CalDAV gets no PROXY header (its
 connections are shared across users): to the same hosts it sends `X-Forwarded-For` with the visitor's address,
-and none without a visitor (`internal/calendar/client_name.go`). Every CalDAV request says
-`User-Agent: Eigenpost webmail/<version>`; the version is baked in at build (`internal/version`).
+and none without a visitor (`webmail/server/calendar/client_name.go`). Every CalDAV request says
+`User-Agent: Eigenpost webmail/<version>`; the version is baked in at build (`core/server/version`).
 
 ## Account access
 
 Three layers, so other mail servers and other ways of starting things can be added without touching the
 rest:
 
-- **Core** (`internal/auth`): recovery addresses, one-use links, reset and invitation rules. Knows nothing
+- **Core** (`core/server/auth`): recovery addresses, one-use links, reset and invitation rules. Knows nothing
   about any particular mail server.
-- **Adapters** (`internal/mailadmin`, chosen per domain by `manage` in the operator file): what one kind of
-  mail server can do. A new kind is a new adapter and one case in `cmd/server/account_access.go`. Stalwart
+- **Adapters** (`core/server/mailadmin`, chosen per domain by `manage` in the operator file): what one kind of
+  mail server can do. A new kind is a new adapter and one case in `backend/cmd/server/account_access.go`. Stalwart
   is the only one so far.
 - **Triggers**: how an invitation starts. `eigenpost invite` and Settings today, each a thin caller of the
   same service; an operator API for a server dashboard would be a third.
@@ -352,7 +369,7 @@ often goes to a recovery address on another domain.
 
 ## Contacts
 
-An address book per person behind one interface (`internal/contacts`): the mail server's over CardDAV when
+An address book per person behind one interface (`core/server/contacts`): the mail server's over CardDAV when
 the servers entry names one, else a `contacts` table. Each contact is its whole vCard, so fields Eigenpost
 doesn't show survive an edit. Requests carry only the user's id, so the source loads the user before
 choosing. Compose lists contacts before recent correspondents. A contact's remote images load only when
@@ -440,7 +457,7 @@ The folder API is in [api/folders-and-search.md](api/folders-and-search.md); mes
 ## New-mail notifications
 
 One stream per browser, `GET /api/v1/notifications/events`, across every account. The server's notifier
-(`internal/live/notifier.go`, one per user with an open stream) rides each account's Inbox watch, shared
+(`webmail/server/live/notifier.go`, one per user with an open stream) rides each account's Inbox watch, shared
 with the screen and evicted last, and checks other chosen folders with a STATUS round every 30 s; it decides
 what notifies (new, unread, not from any of the person's addresses, never Spam, Trash, Sent or Drafts) and
 sends `arrived` and `counts`. With notifications off the page's stream still gets `counts` (no `arrived`),
@@ -468,13 +485,13 @@ Traps:
 ## Languages and direction
 
 - **Text lives in catalogs, not code.** The app's words are in
-  `frontend/src/i18n/locales/<code>/<area>.json` (areas: auth, shell, list, reading, compose, settings,
-  notices, common); system mail's in `backend/internal/i18n/locales/<code>.json`. Same format on both sides
+  `webmail/src/i18n/locales/<code>/<area>.json` (areas: auth, shell, list, reading, compose, settings,
+  notices, common); system mail's in `core/server/i18n/locales/<code>.json`. Same format on both sides
   (i18next JSON v4: `{{placeholders}}`, `key_<plural form>`), no shared files. `t()` keys are typed from the
   English files listed in `i18n/keys.ts`: a new English area file needs its line there. A phrase missing in
   a language falls back to English.
 - **A language is only its files.** Both sides discover languages from the folders; there is no list.
-  `pnpm i18n:check` and `go run ./cmd/i18ncheck` fail on unknown keys, placeholder drift and unused plural
+  `pnpm i18n:check` and `go run ./backend/cmd/i18ncheck` fail on unknown keys, placeholder drift and unused plural
   forms, and list what's missing. How to add one: [translating.md](translating.md).
 - **Choosing.** The person's `language` preference, else the address's brand `language`, else the browser,
   else English; the test vectors are in [api/preferences.md](api/preferences.md). `/brand.js` sets
@@ -535,7 +552,7 @@ The app installs from the browser and opens offline.
   then lets it take over and reloads. Old stores go when it takes over, and until then an old tab still
   loads its lazy chunks from them.
 - **Per-address manifest and icons.** The manifest, `/brand/icon/{hash}` and `/apple-touch-icon.png` come
-  from `internal/brand`, chosen by host like `/brand.js`. A brand's optional `icon` is a square PNG; without
+  from `core/server/brand`, chosen by host like `/brand.js`. A brand's optional `icon` is a square PNG; without
   one, the icons are Eigenpost's from `public/icons/`.
 - **Opening offline.** A successful session check writes `eigenpost-offline-session` (ids and flags, only
   while "Keep mail on this device" is on). When the check gets no answer, that record opens the app
@@ -555,7 +572,7 @@ Traps:
 New-mail notifications with Eigenpost closed. The API is in
 [api/live-and-notifications.md](api/live-and-notifications.md).
 
-- **Watching.** The push manager (`internal/push/manager.go`) holds a notification stream of its own from
+- **Watching.** The push manager (`webmail/server/push/manager.go`) holds a notification stream of its own from
   `Hub.Notifications` for every user with a push device. That keeps the new-mail notifier, and so its
   watching, running with every tab closed. Its `arrived` events become pushes and its `counts` give the
   badge. The folders, own addresses, `\Seen` and burst rules are the notifier's, unchanged.
@@ -595,7 +612,7 @@ A message can be scheduled to go out later. The API is in
   `checkSendFields`, the same extras and checks). It stores it, Bcc included, in the `Scheduled` folder on
   the mail server, which is found by name and made on first use. `scheduled_sends` holds only when and
   where: no subject, body or address.
-- **Sending.** `internal/schedule/scheduler.go` claims due rows with `FOR UPDATE SKIP LOCKED` every 15 s (at
+- **Sending.** `webmail/server/schedule/scheduler.go` claims due rows with `FOR UPDATE SKIP LOCKED` every 15 s (at
   most 10 sends at a time), then:
   1. fetches the stored bytes;
   2. sets `Date` and removes Bcc (`PrepareForSending`, on raw bytes);
@@ -629,7 +646,7 @@ Settings → Filters edits rules, not Sieve. The API and the generation vectors 
   block: `# eigenpost:rules {"v":1,"rules":[…]}`, then the generated Sieve, then `# eigenpost:rules end`.
 - **Reading back.** Rules are read only from that header's JSON, so they round-trip exactly and
   hand-written Sieve is never parsed.
-- **Splicing** (`internal/sieve/script.go`) keeps every byte outside the rules block and the marked first
+- **Splicing** (`core/server/sieve/script.go`) keeps every byte outside the rules block and the marked first
   line, `require […]; # eigenpost:require`, which holds only what the rules need. The auto-reply's own
   `require` stays inside its block, unchanged. Markers count only outside strings, bracket comments and
   `text:` literals.
@@ -646,7 +663,7 @@ Settings → Filters edits rules, not Sieve. The API and the generation vectors 
 Trap: the raw `PUT …/sieve/scripts/eigenpost` would still replace the whole script, rules and auto-reply
 included. The UI doesn't call it for any script.
 
-**Connections.** ManageSieve goes through `sieve.Pool` (`internal/sieve/pool.go`): one connection per account,
+**Connections.** ManageSieve goes through `sieve.Pool` (`core/server/sieve/pool.go`): one connection per account,
 used by one call at a time, closed after a minute unused, after anything but success or a plain NO, and when
 the credentials change. A kept connection the server dropped is reopened once and the call retried. A filters
 page used to sign in three times; now it signs in once.
@@ -693,17 +710,17 @@ web assistant. The routes and tools are in [api/assistants.md](api/assistants.md
 - **Its own credential.** A connection secret is `eigenpost_ac_` plus 32 random bytes; only its SHA-256 is stored,
   looked up by hash on every call, so a revoke stops the next call. `/mcp` accepts nothing else, and the app's
   API never accepts a secret. Password change and reset revoke them where they end sessions.
-- **Narrow by type.** `internal/mcp` holds a `MailReader`, the read methods of the engine plus `SaveDraft` and
+- **Narrow by type.** `webmail/server/mcp` holds a `MailReader`, the read methods of the engine plus `SaveDraft` and
   `ReplaceDraft`. No tool can move, flag or delete, because nothing it holds can. Sessions come from the same
   pool as the app's, opened for the connection's user.
-- **Same results as the app.** Search builds its query through `internal/searchfilter`, shared with the REST
-  search, and drafts through `internal/compose`, shared with the drafts handlers, so an assistant finds and
+- **Same results as the app.** Search builds its query through `core/server/searchfilter`, shared with the REST
+  search, and drafts through `webmail/server/compose`, shared with the drafts handlers, so an assistant finds and
   writes what the app would.
 - **Stateless.** The official Go SDK runs in stateless Streamable HTTP, so any instance answers any call. The
   rate limiter is per instance and in memory: a guard against loops, not an exact quota.
 - **Own drafts by UID.** `assistant_drafts` records the UID each connection wrote. An edit in the app saves a new
   UID, so the draft stops being the assistant's, and the `madeBy` marker goes with it.
-- **Sign-in.** `internal/oauth` is the authorization server for `/mcp`. The issuer is the webmail address
+- **Sign-in.** `webmail/server/oauth` is the authorization server for `/mcp`. The issuer is the webmail address
   configured for the request's host; pending requests and codes are in memory, registered clients in
   `oauth_clients`. The token is an ordinary connection secret.
 
@@ -720,7 +737,7 @@ Traps:
 
 Accounts at Google and Microsoft hold a provider grant (a refresh token, sealed in
 `mail_accounts.provider_grant_encrypted`) instead of passwords; `sign_in_kind` says which. The backend runs the
-OAuth code flow (`internal/provider`, routes in `internal/api/provider_handlers.go`): PKCE, state and nonce in a
+OAuth code flow (`core/server/provider`, routes in `core/server/api/provider_handlers.go`): PKCE, state and nonce in a
 sealed, 10-minute `eigenpost_provider_flow` cookie, which also carries the user id since the session cookie is
 SameSite=Strict and doesn't come back on the provider's redirect. The address comes from the ID token and is
 **proved by an IMAP XOAUTH2 login before anything is stored**, so an unverified claim can't take over a user.
@@ -741,7 +758,7 @@ Traps:
 ## Bundled mailboxes sign in with tokens
 
 With `bundled.identity` and `EIGENPOST_IDENTITY_CLIENT_SECRET` set, a mailbox on the bundled server signs in
-through mox's identity service (`internal/identity`) instead of a stored password: `sign_in_kind` `eigenpost`,
+through mox's identity service (`core/server/identity`) instead of a stored password: `sign_in_kind` `eigenpost`,
 holding only the sealed refresh token (`identity_refresh_encrypted`) and the session id. IMAP, SMTP and ManageSieve
 use XOAUTH2 and CalDAV `Bearer`, all from one `identity.Tokens` source, as for Google and Microsoft accounts.
 
@@ -763,14 +780,14 @@ use XOAUTH2 and CalDAV `Bearer`, all from one `identity.Tokens` source, as for G
 An iPhone, iPad or Mac is set up by a configuration profile the mail server builds and signs around a new app
 password (`app-passwords/profile`): only mox holds the certificates and knows each domain's client settings host.
 The webmail keeps the profile, sealed, in `device_setup_links` under the SHA-256 of the link's token, and hands it
-out at `/device-setup/{token}` for 10 minutes (2 after the first download). `internal/devicesetup.Closer` runs
+out at `/device-setup/{token}` for 10 minutes (2 after the first download). `webmail/server/devicesetup.Closer` runs
 every minute with the other background jobs: a closed link's row goes, and its app password too when it was never
 used. The profile's sender name is empty: nothing stores one yet.
 
 ## Stored secrets
 
 Mailbox passwords (IMAP, SMTP, Sieve), provider grants, two-factor secrets and the push key are sealed by
-`internal/secrets`, a Tink AEAD keyset read from `EIGENPOST_KEYSET_FILE`.
+`core/server/secrets`, a Tink AEAD keyset read from `EIGENPOST_KEYSET_FILE`.
 
 - **Bound to their place.** Associated data is `<table>.<column>:<row id>`, so a value copied to another
   row or column doesn't open. The password a verification grant holds uses `grant:<user id>`. Account ids
@@ -790,7 +807,7 @@ Traps:
 
 ## New version notice
 
-`internal/release.Checker` asks GitHub for the latest webmail release (`releases/latest`, `User-Agent: Eigenpost`,
+`admin/server/release.Checker` asks GitHub for the latest webmail release (`releases/latest`, `User-Agent: Eigenpost`,
 nothing else about the install) a minute after start and then daily, through the repeat transport. Only a build
 with a release version (`version.Release()`, set by `-ldflags`) checks; a dev build never does. The admin setting
 `versionCheck` (on by default, kept beside the operator configuration like `humanCheck`) is read before each

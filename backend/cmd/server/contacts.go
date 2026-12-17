@@ -10,12 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/contacts"
-	"github.com/eigenpost/webmail/backend/internal/datamove"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/contacts"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/webmail/server/datamove"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // accountReader is the part of the store contacts need: the person and their primary mailbox.
@@ -27,49 +28,49 @@ type accountReader interface {
 // contactsSource opens a person's address book: on the bundled mox for a mailbox there signing in
 // with tokens, else their primary mailbox's server's, when the operator named one for its domain,
 // else the one Eigenpost keeps.
-func contactsSource(cfg *config.Config, accounts accountReader, keyring *secrets.Keyring, pool *pgxpool.Pool, mox moxContacts) api.ContactsSource {
+func contactsSource(cfg *config.Config, accounts accountReader, keyring *secrets.Keyring, pool *pgxpool.Pool, mox moxContacts) webmailapi.ContactsSource {
 	return func(ctx context.Context, caller auth.User) (contacts.Book, string, error) {
 		// A request carries only the person's id; their addresses are in the store.
 		user, err := accounts.GetUserByID(ctx, caller.ID)
 		if err != nil {
-			return nil, api.ContactsInEigenpost, fmt.Errorf("contacts: user: %w", err)
+			return nil, webmailapi.ContactsInEigenpost, fmt.Errorf("contacts: user: %w", err)
 		}
 		if book, onMox, err := mox.open(ctx, user); onMox {
 			if err == nil {
-				return book, api.ContactsOnServer, nil
+				return book, webmailapi.ContactsOnServer, nil
 			}
 			moved, movedErr := mox.moves.Moved(ctx, user.ID, datamove.Contacts)
 			if movedErr != nil || moved {
-				return nil, api.ContactsOnServer, errors.Join(err, movedErr)
+				return nil, webmailapi.ContactsOnServer, errors.Join(err, movedErr)
 			}
 			// Not moved yet, and mox can't take them now: the contacts kept here, until it can.
 			slog.Default().WarnContext(ctx, "contacts: not moved to the mail server yet; reading the ones kept here", "userID", user.ID, "error", err)
-			return eigenpostBook(ctx, pool, user), api.ContactsInEigenpost, nil
+			return eigenpostBook(ctx, pool, user), webmailapi.ContactsInEigenpost, nil
 		}
 		domain := domainOf(user.SignInSubject())
 		server, ok := cfg.ServerFor(domain)
 		if !ok || server.Contacts == nil || user.PrimaryAccountID == "" {
-			return eigenpostBook(ctx, pool, user), api.ContactsInEigenpost, nil
+			return eigenpostBook(ctx, pool, user), webmailapi.ContactsInEigenpost, nil
 		}
 		account, err := accounts.GetMailAccount(ctx, user.ID, user.PrimaryAccountID)
 		if err != nil {
-			return nil, api.ContactsOnServer, fmt.Errorf("contacts: primary account: %w", err)
+			return nil, webmailapi.ContactsOnServer, fmt.Errorf("contacts: primary account: %w", err)
 		}
 		// An account signed in through Google or Microsoft, or with tokens from
 		// a bundled server whose address book isn't used here, has no password
 		// for the server's address book, so Eigenpost keeps it.
 		if account.IsProvider() || account.SignsInWithTokens() {
-			return eigenpostBook(ctx, pool, user), api.ContactsInEigenpost, nil
+			return eigenpostBook(ctx, pool, user), webmailapi.ContactsInEigenpost, nil
 		}
 		secret, err := keyring.Open(account.IMAPSecretEncrypted, auth.IMAPSecretColumn.AD(account.ID))
 		if err != nil {
-			return nil, api.ContactsOnServer, fmt.Errorf("contacts: credentials: %w", err)
+			return nil, webmailapi.ContactsOnServer, fmt.Errorf("contacts: credentials: %w", err)
 		}
 		book, err := contacts.NewCardDAVBook(ctx, server.Contacts.URL, account.IMAPUsername, string(secret))
 		if err != nil {
-			return nil, api.ContactsOnServer, err
+			return nil, webmailapi.ContactsOnServer, err
 		}
-		return book, api.ContactsOnServer, nil
+		return book, webmailapi.ContactsOnServer, nil
 	}
 }
 
@@ -82,10 +83,10 @@ type moxContacts struct {
 	creds    mailCredentials
 	url      string // the bundled server's CardDAV address
 	pool     *pgxpool.Pool
-	moves    api.DataMoves
+	moves    webmailapi.DataMoves
 }
 
-func newMoxContacts(cfg *config.Config, accounts accountReader, creds mailCredentials, pool *pgxpool.Pool, moves api.DataMoves) moxContacts {
+func newMoxContacts(cfg *config.Config, accounts accountReader, creds mailCredentials, pool *pgxpool.Pool, moves webmailapi.DataMoves) moxContacts {
 	b, ok := cfg.Bundled()
 	if !ok || creds.identity == nil || pool == nil {
 		return moxContacts{}

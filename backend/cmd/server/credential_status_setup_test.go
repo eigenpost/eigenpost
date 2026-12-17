@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/imap"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/imap"
 )
 
 // countingPush records what credentialStatuses tells push.
