@@ -1,7 +1,6 @@
 /**
- * The command menu, on Ctrl+K (⌘K on a Mac) or the search button in the top bar: go to any page, any
- * page of Settings, any domain or one of its pages, or any mailbox by its address. Mailboxes are fetched when the menu first opens, one request
- * per domain, and kept until the page reloads.
+ * The command menu, on Ctrl+K (⌘K on a Mac) or the search button in the top bar: go to any page, any domain or
+ * one of its pages, or any mailbox by its address. Mailboxes are fetched when the menu first opens, one request per domain, and kept until the page reloads.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -21,7 +20,7 @@ import {
   CommandShortcut,
 } from '@eigenpost/ui/components/command'
 import type { LucideIcon } from 'lucide-react'
-import { DOMAIN_PAGES, SECTION_GROUPS } from '@/section-list'
+import { DOMAIN_PAGES, SECTIONS } from '@/section-list'
 import { DOMAIN_HOME, domainPath, mailboxPath, useDomains } from '@/domains-state'
 import { useT } from '@/i18n'
 import { useBundled } from '@/app-info-state'
@@ -104,16 +103,13 @@ export function CommandMenu() {
     {
       value: 'pages',
       label: t('admin.command.pages'),
-      items: SECTION_GROUPS.flatMap((group) =>
-        group.sections.map((section) => ({
-          id: `page:${section.path}`,
-          // A page of Settings is named with it: "Settings: Mail", not "Mail" twice.
-          label: group.label === 'admin.section.settings' ? t('admin.command.settingsGroup', { group: t(section.label) }) : t(section.label),
-          to: `/${section.path}`,
-          icon: section.icon,
-          unavailable: section.bundledOnly && bundled === false ? t('admin.bundledOnly') : undefined,
-        })),
-      ),
+      items: SECTIONS.map((section) => ({
+        id: `page:${section.path}`,
+        label: t(section.label),
+        to: `/${section.path}`,
+        icon: section.icon,
+        unavailable: section.bundledOnly && bundled === false ? t('admin.bundledOnly') : undefined,
+      })),
     },
     {
       value: 'domains',

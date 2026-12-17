@@ -477,7 +477,6 @@
   "admin.providers.setUp": "Configurer",
   "admin.providers.unavailable": "Non proposé par ce serveur",
   "admin.outgoing.removedWord": "Retiré",
-  "admin.section.settings": "Réglages",
   "admin.bundledOnly": "Non disponible sur ce serveur",
   "admin.bundledOnly.item": "{{section}} : non disponible sur ce serveur",
   "admin.patterns.add": "Ajouter",
@@ -612,7 +611,6 @@
   "admin.hosts.reachable": "Joignable",
   "admin.hosts.notReachable": "Pas encore joignable",
   "admin.hosts.checking": "Vérification…",
-  "admin.settings.group.mail": "Messagerie",
   "admin.settings.group.adminApp": "Application d’administration",
   "admin.settings.systemMail.signIn": "Connexion",
   "admin.settings.mailServers.otherTitle": "Serveurs de messagerie des autres domaines",
@@ -622,7 +620,6 @@
   "admin.setup.ready.title": "Prêt",
   "admin.setup.ready.open": "Ouvrir l’application d’administration",
   "admin.keys.rotateBody": "Les secrets stockés sont rechiffrés avec la nouvelle clé ; l’ancienne reste en place jusque-là.",
-  "admin.command.settingsGroup": "Réglages : {{group}}",
   "admin.attention.noTwoFactor": "{{address}} : double authentification désactivée",
   "admin.section.import": "Importer du courrier",
   "admin.activity.import.start": "Import démarré",
@@ -1561,5 +1558,13 @@
   "admin.dns.result.noZone": "Aucune zone pour {{domain}} · reste manuel",
   "admin.dns.result.canWrite": "Peut écrire des enregistrements",
   "admin.dns.result.cantWrite": "Impossible d’écrire des enregistrements",
-  "admin.dns.result.cantWriteBecause": "Impossible d’écrire des enregistrements : {{problem}}"
+  "admin.dns.result.cantWriteBecause": "Impossible d’écrire des enregistrements : {{problem}}",
+  "admin.group.people": "Utilisateurs et accès",
+  "admin.group.connections": "Connexions",
+  "admin.section.webmail": "Webmail",
+  "admin.nav.allDomains": "Tous les domaines",
+  "admin.nav.switchDomain": "Changer de domaine : {{domain}}",
+  "admin.nav.findDomain": "Rechercher un domaine",
+  "admin.nav.mailSettings": "Réglages de la messagerie",
+  "admin.nav.serverSettings": "Réglages du serveur"
 }

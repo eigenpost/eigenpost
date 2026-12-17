@@ -29,6 +29,33 @@ describe('Admin shell: the sidebar', () => {
     await screen.findByRole('navigation', { name: 'Administration' })
     await waitFor(() => expect(document.title).toMatch(/^Users · .* admin$/))
   })
+
+  it('opens a fold by itself while one of its pages shows', async () => {
+    renderApp('/keys')
+    const nav = await screen.findByRole('navigation', { name: 'Administration' })
+    expect(within(nav).getByRole('button', { name: 'Server settings' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav).getByRole('link', { name: 'Keys' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('button', { name: 'Mail settings' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('shows a domain’s own menu while it is open, and its switcher keeps the page', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    renderApp('/domains/example.org/checks')
+    const nav = await screen.findByRole('navigation', { name: 'Administration' })
+    expect(within(nav).getByRole('link', { name: 'All domains' })).toHaveAttribute('href', '/domains')
+    expect(within(nav).getByRole('link', { name: 'Signing keys' })).toHaveAttribute('href', '/domains/example.org/signing-keys')
+    expect(within(nav).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    await user.click(within(nav).getByRole('button', { name: 'Switch domain: example.org' }))
+    await user.click(await screen.findByRole('option', { name: 'example.net' }))
+    await waitFor(() => expect(currentUrl().pathname).toBe('/domains/example.net/checks'))
+  })
+
+  it('sends an old Settings address to the page’s own, keeping the query and the # part', async () => {
+    renderApp('/settings/keys?from=mail#rotate')
+    await waitFor(() => expect(currentUrl().pathname).toBe('/keys'))
+    expect(currentUrl().search).toBe('?from=mail')
+    expect(currentUrl().hash).toBe('#rotate')
+  })
 })
 
 describe('Admin shell: the user menu', () => {
@@ -135,7 +162,7 @@ describe('Admin shell: a server Eigenpost did not install', () => {
       expect(item).toHaveAttribute('aria-disabled', 'true')
       expect(item).toHaveAccessibleDescription('Not available on this server')
     }
-    for (const name of ['Users', 'Access', 'Activity', 'Brands', 'Assistants', 'Keys']) {
+    for (const name of ['Users', 'Access', 'Activity', 'Brands', 'Assistants', 'Sign-in providers']) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
   })

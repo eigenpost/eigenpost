@@ -556,7 +556,6 @@
   "admin.providers.setUp": "Set up",
   "admin.providers.unavailable": "Not offered by this server",
   "admin.outgoing.removedWord": "Removed",
-  "admin.section.settings": "Settings",
   "admin.bundledOnly": "Not available on this server",
   "admin.bundledOnly.item": "{{section}}: not available on this server",
   "admin.patterns.add": "Add",
@@ -810,7 +809,6 @@
   "admin.brand.logoBackgroundPickerDark": "Pick logo background, dark",
   "admin.brand.resetLogoBackground": "Reset logo background",
   "admin.brand.resetLogoBackgroundDark": "Reset dark logo background",
-  "admin.settings.group.mail": "Mail",
   "admin.settings.group.adminApp": "Admin app",
   "admin.settings.systemMail.signIn": "Sign-in",
   "admin.settings.mailServers.otherTitle": "Mail servers for other domains",
@@ -840,7 +838,6 @@
   "admin.setup.ready.title": "Ready",
   "admin.setup.ready.open": "Open admin app",
   "admin.keys.rotateBody": "Stored secrets are resealed with the new key; the old key stays until then.",
-  "admin.command.settingsGroup": "Settings: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: two-factor off",
   "admin.section.import": "Import mail",
   "admin.activity.import.start": "Started import",
@@ -1528,5 +1525,13 @@
   "admin.dns.result.noZone": "No zone for {{domain}} · stays manual",
   "admin.dns.result.canWrite": "Can write records",
   "admin.dns.result.cantWrite": "Can't write records",
-  "admin.dns.result.cantWriteBecause": "Can't write records: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "Can't write records: {{problem}}",
+  "admin.group.people": "Users and access",
+  "admin.group.connections": "Connections",
+  "admin.section.webmail": "Webmail",
+  "admin.nav.allDomains": "All domains",
+  "admin.nav.switchDomain": "Switch domain: {{domain}}",
+  "admin.nav.findDomain": "Find a domain",
+  "admin.nav.mailSettings": "Mail settings",
+  "admin.nav.serverSettings": "Server settings"
 }

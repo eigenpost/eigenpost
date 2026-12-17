@@ -3,7 +3,7 @@
  * pages of one domain, under `/domains/:domain/`. The top bar's trail is worked out here too.
  */
 import type { ComponentType } from 'react'
-import { ActivityIcon, AtSignIcon, BanIcon, BotIcon, FingerprintIcon, GlobeIcon, ImportIcon, InboxIcon, KeyRoundIcon, KeySquareIcon, LayoutDashboardIcon, ListChecksIcon, LogInIcon, MailCheckIcon, MailIcon, MailsIcon, NetworkIcon, PaletteIcon, SendHorizontalIcon, ShieldCheckIcon, UserCheckIcon, UsersIcon, type LucideIcon } from 'lucide-react'
+import { ActivityIcon, AtSignIcon, BanIcon, BotIcon, FingerprintIcon, GlobeIcon, ImportIcon, InboxIcon, KeyRoundIcon, KeySquareIcon, LayoutDashboardIcon, ListChecksIcon, LogInIcon, MailCheckIcon, MailIcon, MailsIcon, NetworkIcon, PaletteIcon, SendHorizontalIcon, SettingsIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserCheckIcon, UsersIcon, type LucideIcon } from 'lucide-react'
 import type { TranslationKey } from '@/i18n'
 import { DOMAIN_HOME } from '@/domains-state'
 import { ActivitySection } from '@/sections/activity-section'
@@ -39,69 +39,124 @@ export interface Section {
   bundledOnly?: boolean
 }
 
-export interface SectionGroup {
-  /** `null` for the group that needs no heading (Overview and Users). */
-  label: TranslationKey | null
+/** Pages folded under one sidebar button of their own, which opens to show them. */
+export interface SectionFold {
+  label: TranslationKey
+  icon: LucideIcon
   sections: readonly Section[]
 }
 
+export interface SectionGroup {
+  /** `null` for the group that needs no heading (Overview). */
+  label: TranslationKey | null
+  items: readonly (Section | SectionFold)[]
+}
+
+/**
+ * The server's sidebar, grouped by what an administrator comes to do; pages set once and seldom opened
+ * again fold under a named button. A page's address names the page, not its group or fold, so regrouping
+ * never moves an address.
+ */
 export const SECTION_GROUPS: readonly SectionGroup[] = [
   {
     label: null,
-    sections: [
-      { path: '', label: 'admin.section.overview', icon: LayoutDashboardIcon, Component: OverviewSection },
+    items: [{ path: '', label: 'admin.section.overview', icon: LayoutDashboardIcon, Component: OverviewSection }],
+  },
+  {
+    label: 'admin.group.people',
+    items: [
       { path: 'users', label: 'admin.section.users', icon: UsersIcon, Component: UsersSection },
+      { path: 'access', label: 'admin.section.access', icon: KeyRoundIcon, Component: AccessSection },
+      { path: 'blocklist', label: 'admin.section.blocklist', icon: BanIcon, Component: BlocklistSection },
+      { path: 'sign-ins', label: 'admin.section.signIns', icon: LogInIcon, Component: SignInsSection, bundledOnly: true },
     ],
   },
   {
     label: 'admin.group.mail',
-    sections: [
+    items: [
       { path: 'domains', label: 'admin.section.domains', icon: GlobeIcon, Component: DomainsSection, bundledOnly: true },
       { path: 'outgoing', label: 'admin.section.outgoing', icon: SendHorizontalIcon, Component: OutgoingSection, bundledOnly: true },
+      { path: 'deliverability', label: 'admin.section.deliverability', icon: MailCheckIcon, Component: DeliverabilitySection, bundledOnly: true },
+      {
+        label: 'admin.nav.mailSettings',
+        icon: SlidersHorizontalIcon,
+        sections: [
+          { path: 'webmail', label: 'admin.section.webmail', icon: MailIcon, Component: MailSettingsSection },
+          { path: 'system-emails', label: 'admin.settings.systemEmails.title', icon: MailsIcon, Component: SystemEmailsSection },
+        ],
+      },
     ],
   },
   {
     label: 'admin.group.server',
-    sections: [
-      { path: 'deliverability', label: 'admin.section.deliverability', icon: MailCheckIcon, Component: DeliverabilitySection, bundledOnly: true },
-      { path: 'sign-ins', label: 'admin.section.signIns', icon: LogInIcon, Component: SignInsSection, bundledOnly: true },
+    items: [
       { path: 'activity', label: 'admin.section.activity', icon: ActivityIcon, Component: ActivitySection },
+      {
+        label: 'admin.nav.serverSettings',
+        icon: SettingsIcon,
+        sections: [
+          { path: 'admin-app', label: 'admin.settings.group.adminApp', icon: ShieldCheckIcon, Component: AdminAppSettingsSection },
+          { path: 'keys', label: 'admin.keys.title', icon: KeySquareIcon, Component: KeysSection },
+        ],
+      },
     ],
   },
   {
     label: 'admin.group.appearance',
-    sections: [{ path: 'brands', label: 'admin.section.brands', icon: PaletteIcon, Component: BrandsSection }],
+    items: [{ path: 'brands', label: 'admin.section.brands', icon: PaletteIcon, Component: BrandsSection }],
   },
   {
-    label: 'admin.section.settings',
-    sections: [
-      { path: 'settings/access', label: 'admin.section.access', icon: KeyRoundIcon, Component: AccessSection },
-      { path: 'settings/blocklist', label: 'admin.section.blocklist', icon: BanIcon, Component: BlocklistSection },
-      { path: 'settings/sign-in-providers', label: 'admin.section.signInProviders', icon: FingerprintIcon, Component: SignInProvidersSection },
-      { path: 'settings/assistants', label: 'admin.settings.assistants.title', icon: BotIcon, Component: AssistantsSettingsSection },
-      { path: 'settings/mail', label: 'admin.settings.group.mail', icon: MailIcon, Component: MailSettingsSection },
-      { path: 'settings/system-emails', label: 'admin.settings.systemEmails.title', icon: MailsIcon, Component: SystemEmailsSection },
-      { path: 'settings/dns', label: 'admin.dns.page', icon: NetworkIcon, Component: DnsSettingsSection, bundledOnly: true },
-      { path: 'settings/admin-app', label: 'admin.settings.group.adminApp', icon: ShieldCheckIcon, Component: AdminAppSettingsSection },
-      { path: 'settings/keys', label: 'admin.keys.title', icon: KeySquareIcon, Component: KeysSection },
+    label: 'admin.group.connections',
+    items: [
+      { path: 'sign-in-providers', label: 'admin.section.signInProviders', icon: FingerprintIcon, Component: SignInProvidersSection },
+      { path: 'assistants', label: 'admin.settings.assistants.title', icon: BotIcon, Component: AssistantsSettingsSection },
+      { path: 'dns', label: 'admin.dns.page', icon: NetworkIcon, Component: DnsSettingsSection, bundledOnly: true },
     ],
   },
 ]
 
-export const SECTIONS: readonly Section[] = SECTION_GROUPS.flatMap((group) => group.sections)
+export const isFold = (item: Section | SectionFold): item is SectionFold => 'sections' in item
 
-/** The pages of one domain, under `/domains/:domain/`, in the order its tabs show them. */
+export const SECTIONS: readonly Section[] = SECTION_GROUPS.flatMap((group) => group.items.flatMap((item) => (isFold(item) ? item.sections : [item])))
+
+/**
+ * Where each page that moved now lives: old address (no leading slash) → new one. The one table of
+ * moves; the router turns each into a redirect that keeps the query and the `#` part.
+ */
+export const MOVED_PAGES: Readonly<Record<string, string>> = {
+  'settings/access': '/access',
+  'settings/blocklist': '/blocklist',
+  'settings/sign-in-providers': '/sign-in-providers',
+  'settings/assistants': '/assistants',
+  'settings/mail': '/webmail',
+  'settings/system-emails': '/system-emails',
+  'settings/dns': '/dns',
+  'settings/admin-app': '/admin-app',
+  'settings/keys': '/keys',
+}
+
+/** The pages of one domain, under `/domains/:domain/`, in the order the domain's sidebar shows them. */
 export const DOMAIN_PAGES: readonly Section[] = [
   { path: 'mailboxes', label: 'admin.section.mailboxes', icon: InboxIcon, Component: MailboxesSection, bundledOnly: true },
   { path: 'addresses', label: 'admin.section.addresses', icon: AtSignIcon, Component: AddressesSection, bundledOnly: true },
-  { path: 'system-addresses', label: 'admin.systemAddresses.title', icon: MailsIcon, Component: SystemAddressesSection, bundledOnly: true },
-  { path: 'import', label: 'admin.section.import', icon: ImportIcon, Component: ImportSection, bundledOnly: true },
-  { path: 'access', label: 'admin.section.domainAccess', icon: UserCheckIcon, Component: DomainAccessSection, bundledOnly: true },
-  { path: 'checks', label: 'admin.section.checks', icon: ListChecksIcon, Component: DomainChecksSection, bundledOnly: true },
   { path: 'dns', label: 'admin.dns.page', icon: NetworkIcon, Component: DomainDnsSection, bundledOnly: true },
+  { path: 'checks', label: 'admin.section.checks', icon: ListChecksIcon, Component: DomainChecksSection, bundledOnly: true },
+  { path: 'access', label: 'admin.section.domainAccess', icon: UserCheckIcon, Component: DomainAccessSection, bundledOnly: true },
+  { path: 'system-addresses', label: 'admin.systemAddresses.title', icon: MailsIcon, Component: SystemAddressesSection, bundledOnly: true },
   { path: 'signing-keys', label: 'admin.section.dkim', icon: KeyRoundIcon, Component: DkimSection, bundledOnly: true },
+  { path: 'import', label: 'admin.section.import', icon: ImportIcon, Component: ImportSection, bundledOnly: true },
 ]
 
+/**
+ * The domain open at `pathname` and which of its pages shows (`''` for none of them), or null outside
+ * `/domains/:domain/`.
+ */
+export function domainAt(pathname: string): { domain: string; page: string } | null {
+  const parts = pathname.replace(/^\/+|\/+$/g, '').split('/').map(decodeURIComponent)
+  if (parts[0] !== 'domains' || !parts[1]) return null
+  const page = DOMAIN_PAGES.find((item) => item.path === parts[2])?.path ?? ''
+  return { domain: parts[1].toLowerCase(), page }
+}
 
 /** The sidebar page showing at `pathname` (a domain's pages count as Domains), or undefined for none. */
 export function sectionAt(pathname: string): Section | undefined {

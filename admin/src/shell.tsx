@@ -1,13 +1,17 @@
 /**
- * The admin app's frame, in the webmail's look: a sidebar with the sections in groups, collapsing to
- * icons on a desktop and a sheet on a phone, ending in the signed-in person's menu; beside it a top bar
- * with the trail to the page (each part but the last a link) and the command menu, then the open page.
+ * The admin app's frame, in the webmail's look: a sidebar with the server's pages in groups, or, while a
+ * domain is open, that domain's own pages, collapsing to icons on a desktop and a sheet on a phone, ending
+ * in the signed-in person's menu; beside it a top bar with the trail to the page (each part but the last
+ * a link) and the command menu, then the open page.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
+  ArrowLeftIcon,
+  CheckIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
+  GlobeIcon,
   LanguagesIcon,
   LogOutIcon,
   MonitorIcon,
@@ -55,13 +59,17 @@ import {
 } from '@eigenpost/ui/components/sidebar'
 import { getLanguage, languages, setLanguage, subscribeLanguage, useT } from '@/i18n'
 import { keepLanguage, setTheme, useTheme, type ThemeChoice } from '@/device-prefs'
-import { SECTION_GROUPS, sectionAt, trailAt } from '@/section-list'
+import { DOMAIN_PAGES, SECTION_GROUPS, domainAt, isFold, sectionAt, trailAt, type Section, type SectionFold } from '@/section-list'
 import { DomainsProvider } from '@/domains-provider'
 import { useTrailTail } from '@/trail'
 import { CommandMenu } from '@/command-menu'
 import { AppInfoProvider } from '@/app-info'
 import { useAppInfo, useBundled } from '@/app-info-state'
 import { Unavailable } from '@eigenpost/ui/components/unavailable'
+import { Popover, PopoverContent, PopoverTrigger } from '@eigenpost/ui/components/popover'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@eigenpost/ui/components/collapsible'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@eigenpost/ui/components/command'
+import { DOMAIN_HOME, domainPath, useDomains } from '@/domains-state'
 import { cn } from '@eigenpost/ui/lib/utils'
 
 /** Ends the session here, even when the request fails: the screen must not stay signed in. */
@@ -232,12 +240,176 @@ function isActive(pathname: string, path: string): boolean {
   return path === '' ? pathname === '/' : sectionAt(pathname)?.path === path
 }
 
+/** One page in the sidebar: a link, or, where this install can't have it, shown disabled with why. */
+function NavItem({ section, to, active, iconOnly }: { section: Section; to: string; active: boolean; iconOnly: boolean }) {
+  const t = useT()
+  const bundled = useBundled()
+  const label = t(section.label)
+  if (section.bundledOnly && bundled === false) {
+    // Shown, not hidden, so it's plain what this install can't do.
+    return (
+      <SidebarMenuItem>
+        <Unavailable reason={iconOnly ? t('admin.bundledOnly.item', { section: label }) : t('admin.bundledOnly')}>
+          <SidebarMenuButton aria-label={label} isActive={active}>
+            <section.icon />
+            <span>{label}</span>
+          </SidebarMenuButton>
+        </Unavailable>
+      </SidebarMenuItem>
+    )
+  }
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton isActive={active} tooltip={label} render={<NavLink to={to} end={section.path === ''} />}>
+        <section.icon />
+        <span>{label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+/**
+ * Pages under one full sidebar button of their own, which opens them beneath it; it opens by itself
+ * while one of them is showing.
+ */
+function NavFold({ fold, pathname }: { fold: SectionFold; pathname: string }) {
+  const t = useT()
+  const holdsActive = fold.sections.some((section) => isActive(pathname, section.path))
+  const [open, setOpen] = useState(holdsActive)
+  const [wasActive, setWasActive] = useState(holdsActive)
+  if (holdsActive !== wasActive) {
+    setWasActive(holdsActive)
+    if (holdsActive) setOpen(true)
+  }
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} render={<SidebarMenuItem />}>
+      <CollapsibleTrigger render={<SidebarMenuButton />} className="[&[data-panel-open]>svg:last-child]:rotate-90 rtl:[&[data-panel-open]>svg:last-child]:-rotate-90">
+        <fold.icon />
+        <span>{t(fold.label)}</span>
+        <ChevronRightIcon aria-hidden="true" className="ms-auto text-muted-foreground transition-transform duration-(--motion-fast) ease-motion rtl:-scale-x-100" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <SidebarMenu className="ms-3.5 w-auto border-s border-sidebar-border py-0.5 ps-2.5">
+          {fold.sections.map((section) => (
+            <NavItem key={section.path} section={section} to={`/${section.path}`} active={isActive(pathname, section.path)} iconOnly={false} />
+          ))}
+        </SidebarMenu>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/** The server's pages, in their groups. As icons there is no room to fold, so every page is its own icon. */
+function ServerMenu({ pathname, iconOnly }: { pathname: string; iconOnly: boolean }) {
+  const t = useT()
+  const item = (section: Section) => (
+    <NavItem key={section.path} section={section} to={`/${section.path}`} active={isActive(pathname, section.path)} iconOnly={iconOnly} />
+  )
+  return SECTION_GROUPS.map((group, index) => (
+    <SidebarGroup key={group.label ?? index}>
+      {group.label !== null && <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>}
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {group.items.map((entry) =>
+            !isFold(entry) ? item(entry) : iconOnly ? entry.sections.map(item) : <NavFold key={entry.label} fold={entry} pathname={pathname} />,
+          )}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  ))
+}
+
+/**
+ * The open domain's name, which opens a search of every domain; picking one opens the same page of it
+ * (its first page from a page only one domain has, such as a mailbox's).
+ */
+function DomainSwitcher({ domain, page, iconOnly }: { domain: string; page: string; iconOnly: boolean }) {
+  const t = useT()
+  const navigate = useNavigate()
+  const { isMobile } = useSidebar()
+  const { data } = useDomains()
+  const [open, setOpen] = useState(false)
+  const domains = (data ?? []).map((item) => item.domain)
+
+  function pick(next: string) {
+    setOpen(false)
+    if (next !== domain) void navigate(domainPath(next, page || DOMAIN_HOME))
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <SidebarMenuButton
+            size="lg"
+            aria-label={t('admin.nav.switchDomain', { domain })}
+            tooltip={{ children: domain, hidden: !iconOnly }}
+            className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
+          />
+        }
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background text-foreground">
+          <GlobeIcon className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-start font-medium">{domain}</span>
+        <ChevronsUpDownIcon className="ms-auto text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent side={iconOnly && !isMobile ? 'inline-end' : 'bottom'} align="start" className={cn('flex max-h-80 flex-col p-0', iconOnly && !isMobile ? 'w-64' : 'w-(--anchor-width)')}>
+        <Command open inline autoHighlight="always" items={domains}>
+          <CommandInput aria-label={t('admin.nav.findDomain')} placeholder={t('admin.nav.findDomain')} />
+          <CommandEmpty>{t('admin.command.noMatch')}</CommandEmpty>
+          <CommandList>
+            {(item: string) => (
+              <CommandItem key={item} value={item} onClick={() => pick(item)}>
+                <GlobeIcon aria-hidden="true" />
+                <span className="min-w-0 truncate">{item}</span>
+                {item === domain && <CheckIcon aria-hidden="true" className="ms-auto" />}
+              </CommandItem>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** A domain's own sidebar, as it replaces the server's: back to every domain, the switcher, its pages. */
+function DomainMenu({ domain, page, iconOnly }: { domain: string; page: string; iconOnly: boolean }) {
+  const t = useT()
+  return (
+    <>
+      <SidebarGroup>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip={t('admin.nav.allDomains')} render={<Link to="/domains" />} className="text-muted-foreground">
+              <ArrowLeftIcon className="rtl:-scale-x-100" />
+              <span>{t('admin.nav.allDomains')}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <DomainSwitcher domain={domain} page={page} iconOnly={iconOnly} />
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup>
+        <SidebarGroupContent>
+          <SidebarMenu aria-label={t('admin.domains.pagesOf', { domain })}>
+            {DOMAIN_PAGES.map((item) => (
+              <NavItem key={item.path} section={item} to={domainPath(domain, item.path)} active={item.path === page} iconOnly={iconOnly} />
+            ))}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    </>
+  )
+}
+
 function Navigation() {
   const t = useT()
   const { pathname } = useLocation()
-  const bundled = useBundled()
   const { isMobile, state } = useSidebar()
   const iconOnly = state === 'collapsed' && !isMobile
+  const open = domainAt(pathname)
   return (
     // One landmark for the whole sidebar, the brand and the account menu included.
     <nav aria-label={t('admin.title')} className="flex min-h-0 flex-1 flex-col">
@@ -247,43 +419,7 @@ function Navigation() {
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        {SECTION_GROUPS.map((group, index) => (
-          <SidebarGroup key={group.label ?? index}>
-            {group.label !== null && <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>}
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {group.sections.map((section) => {
-                  const label = t(section.label)
-                  if (section.bundledOnly && bundled === false) {
-                    // Shown, not hidden, so it's plain what this install can't do.
-                    return (
-                      <SidebarMenuItem key={section.path}>
-                        <Unavailable reason={iconOnly ? t('admin.bundledOnly.item', { section: label }) : t('admin.bundledOnly')}>
-                          <SidebarMenuButton aria-label={label} isActive={isActive(pathname, section.path)}>
-                            <section.icon />
-                            <span>{label}</span>
-                          </SidebarMenuButton>
-                        </Unavailable>
-                      </SidebarMenuItem>
-                    )
-                  }
-                  return (
-                    <SidebarMenuItem key={section.path}>
-                      <SidebarMenuButton
-                        isActive={isActive(pathname, section.path)}
-                        tooltip={label}
-                        render={<NavLink to={`/${section.path}`} end={section.path === ''} />}
-                      >
-                        <section.icon />
-                        <span>{label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  )
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+        {open === null ? <ServerMenu pathname={pathname} iconOnly={iconOnly} /> : <DomainMenu domain={open.domain} page={open.page} iconOnly={iconOnly} />}
       </SidebarContent>
       <SidebarFooter className="border-t">
         <NavUser />

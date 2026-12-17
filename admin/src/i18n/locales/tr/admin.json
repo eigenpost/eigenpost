@@ -477,7 +477,6 @@
   "admin.providers.setUp": "Kur",
   "admin.providers.unavailable": "Bu sunucu tarafından sunulmuyor",
   "admin.outgoing.removedWord": "Kaldırıldı",
-  "admin.section.settings": "Ayarlar",
   "admin.bundledOnly": "Bu sunucuda kullanılamıyor",
   "admin.bundledOnly.item": "{{section}}: bu sunucuda kullanılamıyor",
   "admin.patterns.add": "Ekle",
@@ -612,7 +611,6 @@
   "admin.hosts.reachable": "Ulaşılabilir",
   "admin.hosts.notReachable": "Henüz ulaşılamıyor",
   "admin.hosts.checking": "Denetleniyor…",
-  "admin.settings.group.mail": "Posta",
   "admin.settings.group.adminApp": "Yönetim uygulaması",
   "admin.settings.systemMail.signIn": "Oturum açma",
   "admin.settings.mailServers.otherTitle": "Diğer alan adları için posta sunucuları",
@@ -622,7 +620,6 @@
   "admin.setup.ready.title": "Hazır",
   "admin.setup.ready.open": "Yönetim uygulamasını aç",
   "admin.keys.rotateBody": "Saklanan gizli bilgiler yeni anahtarla yeniden mühürlenir; o zamana kadar eski anahtar kalır.",
-  "admin.command.settingsGroup": "Ayarlar: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: iki adımlı doğrulama kapalı",
   "admin.section.import": "Posta içe aktar",
   "admin.activity.import.start": "İçe aktarma başlatıldı",
@@ -1528,5 +1525,13 @@
   "admin.dns.result.noZone": "{{domain}} için bölge yok · elle kalır",
   "admin.dns.result.canWrite": "Kayıt yazabilir",
   "admin.dns.result.cantWrite": "Kayıt yazamaz",
-  "admin.dns.result.cantWriteBecause": "Kayıt yazamaz: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "Kayıt yazamaz: {{problem}}",
+  "admin.group.people": "Kullanıcılar ve erişim",
+  "admin.group.connections": "Bağlantılar",
+  "admin.section.webmail": "Web posta",
+  "admin.nav.allDomains": "Tüm alan adları",
+  "admin.nav.switchDomain": "Alan adını değiştir: {{domain}}",
+  "admin.nav.findDomain": "Alan adı bul",
+  "admin.nav.mailSettings": "Posta ayarları",
+  "admin.nav.serverSettings": "Sunucu ayarları"
 }

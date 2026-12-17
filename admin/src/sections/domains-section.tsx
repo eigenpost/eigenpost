@@ -50,13 +50,11 @@ import { ReportAddressesCard } from '@/sections/report-addresses'
 import { domainStatus, useDomainCheck } from '@/sections/domain-checks'
 import { adminErrorText, isNoServer, mailChangeErrorText, useAdminLoad } from '@/use-admin'
 import { DOMAIN_HOME, domainPath, useDomains, useRouteDomain } from '@/domains-state'
-import type { Section } from '@/section-list'
 import { useBundled } from '@/app-info-state'
 import { useOfflineReason } from '@/offline'
 import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
 import { FRAME } from '@/frame'
-import { PageTabs } from '@/sections/page-parts'
 
 type Pending = { kind: 'turnOff' | 'delete'; domain: AdminDomain } | null
 
@@ -357,8 +355,8 @@ function AddDomainDialog({ open, onClose, onAdded }: { open: boolean; onClose: (
   )
 }
 
-/** A domain's pages: tabs between them above the open one; a domain the server doesn't have says so. */
-export function DomainLayout({ pages }: { pages: readonly Section[] }) {
+/** The open page of a domain (its sidebar picks between them); a domain the server doesn't have says so. */
+export function DomainLayout() {
   const t = useT()
   const bundled = useBundled()
   const name = useRouteDomain() ?? ''
@@ -375,10 +373,6 @@ export function DomainLayout({ pages }: { pages: readonly Section[] }) {
   }
   return (
     <div className="flex flex-col gap-6">
-      <PageTabs
-        label={t('admin.domains.pagesOf', { domain: name })}
-        tabs={pages.map((page) => ({ to: domainPath(name, page.path), label: t(page.label), icon: page.icon }))}
-      />
       {error !== null && <AdminLoadError error={error} fallback="admin.domains.loadFailed" onRetry={reload} />}
       {known === false ? (
         <EmptyLine>

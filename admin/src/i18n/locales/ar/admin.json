@@ -616,7 +616,6 @@
   "admin.providers.setUp": "إعداد",
   "admin.providers.unavailable": "غير متاح في هذا الخادم",
   "admin.outgoing.removedWord": "أُزيلت",
-  "admin.section.settings": "الإعدادات",
   "admin.bundledOnly": "غير متاح على هذا الخادم",
   "admin.bundledOnly.item": "{{section}}: غير متاح على هذا الخادم",
   "admin.patterns.add": "إضافة",
@@ -878,7 +877,6 @@
   "admin.brand.logoBackgroundPickerDark": "اختيار خلفية الشعار، داكن",
   "admin.brand.resetLogoBackground": "إعادة ضبط خلفية الشعار",
   "admin.brand.resetLogoBackgroundDark": "إعادة ضبط خلفية الشعار الداكن",
-  "admin.settings.group.mail": "البريد",
   "admin.settings.group.adminApp": "تطبيق الإدارة",
   "admin.settings.systemMail.signIn": "تسجيل الدخول",
   "admin.settings.mailServers.otherTitle": "خوادم البريد للنطاقات الأخرى",
@@ -912,7 +910,6 @@
   "admin.setup.ready.title": "جاهز",
   "admin.setup.ready.open": "فتح تطبيق الإدارة",
   "admin.keys.rotateBody": "تُعاد حماية الأسرار المخزّنة بالمفتاح الجديد، ويبقى المفتاح القديم حتى ذلك الحين.",
-  "admin.command.settingsGroup": "الإعدادات: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: المصادقة الثنائية متوقفة",
   "admin.section.import": "استيراد البريد",
   "admin.activity.import.start": "بدأ استيرادًا",
@@ -1660,5 +1657,13 @@
   "admin.dns.result.noZone": "لا منطقة لـ {{domain}} · تبقى يدوية",
   "admin.dns.result.canWrite": "يستطيع كتابة السجلات",
   "admin.dns.result.cantWrite": "لا يستطيع كتابة السجلات",
-  "admin.dns.result.cantWriteBecause": "لا يستطيع كتابة السجلات: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "لا يستطيع كتابة السجلات: {{problem}}",
+  "admin.group.people": "المستخدمون والوصول",
+  "admin.group.connections": "الاتصالات",
+  "admin.section.webmail": "بريد الويب",
+  "admin.nav.allDomains": "كل النطاقات",
+  "admin.nav.switchDomain": "تبديل النطاق: {{domain}}",
+  "admin.nav.findDomain": "ابحث عن نطاق",
+  "admin.nav.mailSettings": "إعدادات البريد",
+  "admin.nav.serverSettings": "إعدادات الخادم"
 }

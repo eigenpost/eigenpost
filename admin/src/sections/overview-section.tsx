@@ -653,7 +653,7 @@ function useNextSteps({
       label: t('admin.overview.step.webmail'),
       why: t('admin.overview.step.webmailWhy'),
       action: t('admin.overview.step.webmailAction'),
-      to: '/settings/mail#webmail',
+      to: '/webmail#webmail',
     })
   }
   if (ownDomain !== null) {
@@ -692,7 +692,7 @@ function useNextSteps({
       label: t('admin.overview.step.providers'),
       why: t('admin.overview.step.providersWhy'),
       action: t('admin.overview.step.providersAction'),
-      to: '/settings/sign-in-providers',
+      to: '/sign-in-providers',
     })
   }
   return steps

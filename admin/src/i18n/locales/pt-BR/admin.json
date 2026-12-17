@@ -565,7 +565,6 @@
   "admin.providers.setUp": "Configurar",
   "admin.providers.unavailable": "Não oferecido por este servidor",
   "admin.outgoing.removedWord": "Removida",
-  "admin.section.settings": "Configurações",
   "admin.bundledOnly": "Não disponível neste servidor",
   "admin.bundledOnly.item": "{{section}}: não disponível neste servidor",
   "admin.patterns.add": "Adicionar",
@@ -821,7 +820,6 @@
   "admin.brand.logoBackgroundPickerDark": "Escolher fundo do logotipo, escuro",
   "admin.brand.resetLogoBackground": "Redefinir fundo do logotipo",
   "admin.brand.resetLogoBackgroundDark": "Redefinir fundo escuro do logotipo",
-  "admin.settings.group.mail": "E-mail",
   "admin.settings.group.adminApp": "App de administração",
   "admin.settings.systemMail.signIn": "Login",
   "admin.settings.mailServers.otherTitle": "Servidores de e-mail de outros domínios",
@@ -852,7 +850,6 @@
   "admin.setup.ready.title": "Pronto",
   "admin.setup.ready.open": "Abrir app de administração",
   "admin.keys.rotateBody": "Os segredos armazenados são relacrados com a nova chave; a chave antiga permanece até lá.",
-  "admin.command.settingsGroup": "Configurações: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: verificação em duas etapas desativada",
   "admin.section.import": "Importar e-mails",
   "admin.activity.import.start": "Importação iniciada",
@@ -1561,5 +1558,13 @@
   "admin.dns.result.noZone": "Nenhuma zona para {{domain}} · continua manual",
   "admin.dns.result.canWrite": "Pode gravar registros",
   "admin.dns.result.cantWrite": "Não pode gravar registros",
-  "admin.dns.result.cantWriteBecause": "Não pode gravar registros: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "Não pode gravar registros: {{problem}}",
+  "admin.group.people": "Usuários e acesso",
+  "admin.group.connections": "Conexões",
+  "admin.section.webmail": "Webmail",
+  "admin.nav.allDomains": "Todos os domínios",
+  "admin.nav.switchDomain": "Trocar de domínio: {{domain}}",
+  "admin.nav.findDomain": "Encontrar um domínio",
+  "admin.nav.mailSettings": "Configurações de e-mail",
+  "admin.nav.serverSettings": "Configurações do servidor"
 }

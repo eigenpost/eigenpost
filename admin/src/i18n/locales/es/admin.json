@@ -494,7 +494,6 @@
   "admin.providers.setUp": "Configurar",
   "admin.providers.unavailable": "Este servidor no lo ofrece",
   "admin.outgoing.removedWord": "Quitado",
-  "admin.section.settings": "Ajustes",
   "admin.bundledOnly": "No disponible en este servidor",
   "admin.bundledOnly.item": "{{section}}: no disponible en este servidor",
   "admin.patterns.add": "Añadir",
@@ -631,7 +630,6 @@
   "admin.hosts.reachable": "Accesible",
   "admin.hosts.notReachable": "Aún no es accesible",
   "admin.hosts.checking": "Comprobando…",
-  "admin.settings.group.mail": "Correo",
   "admin.settings.group.adminApp": "App de administración",
   "admin.settings.systemMail.signIn": "Inicio de sesión",
   "admin.settings.mailServers.otherTitle": "Servidores de correo de otros dominios",
@@ -641,7 +639,6 @@
   "admin.setup.ready.title": "Listo",
   "admin.setup.ready.open": "Abrir la app de administración",
   "admin.keys.rotateBody": "Los secretos almacenados se vuelven a sellar con la clave nueva; la clave anterior se conserva hasta entonces.",
-  "admin.command.settingsGroup": "Ajustes: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: verificación en dos pasos desactivada",
   "admin.section.import": "Importar correo",
   "admin.activity.import.start": "Importación iniciada",
@@ -1561,5 +1558,13 @@
   "admin.dns.result.noZone": "Sin zona para {{domain}} · sigue manual",
   "admin.dns.result.canWrite": "Puede escribir registros",
   "admin.dns.result.cantWrite": "No puede escribir registros",
-  "admin.dns.result.cantWriteBecause": "No puede escribir registros: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "No puede escribir registros: {{problem}}",
+  "admin.group.people": "Usuarios y acceso",
+  "admin.group.connections": "Conexiones",
+  "admin.section.webmail": "Webmail",
+  "admin.nav.allDomains": "Todos los dominios",
+  "admin.nav.switchDomain": "Cambiar de dominio: {{domain}}",
+  "admin.nav.findDomain": "Buscar un dominio",
+  "admin.nav.mailSettings": "Ajustes de correo",
+  "admin.nav.serverSettings": "Ajustes del servidor"
 }

@@ -70,7 +70,7 @@ beforeEach(() => {
 })
 
 async function renderDns() {
-  renderPage(<DnsSettingsSection />, '/settings/dns')
+  renderPage(<DnsSettingsSection />, '/dns')
   const heading = await screen.findByRole('heading', { level: 1, name: 'DNS' })
   await screen.findByRole('button', { name: 'Download zone file for example.org' })
   return heading.closest('header') as HTMLElement

@@ -539,7 +539,6 @@
   "admin.providers.setUp": "설정",
   "admin.providers.unavailable": "이 서버에서 제공하지 않음",
   "admin.outgoing.removedWord": "제거됨",
-  "admin.section.settings": "설정",
   "admin.bundledOnly": "이 서버에서는 사용할 수 없습니다",
   "admin.bundledOnly.item": "{{section}}: 이 서버에서는 사용할 수 없습니다",
   "admin.patterns.add": "추가",
@@ -791,7 +790,6 @@
   "admin.brand.logoBackgroundPickerDark": "로고 배경 선택, 다크",
   "admin.brand.resetLogoBackground": "로고 배경 초기화",
   "admin.brand.resetLogoBackgroundDark": "다크 로고 배경 초기화",
-  "admin.settings.group.mail": "메일",
   "admin.settings.group.adminApp": "관리 앱",
   "admin.settings.systemMail.signIn": "로그인",
   "admin.settings.mailServers.otherTitle": "다른 도메인의 메일 서버",
@@ -820,7 +818,6 @@
   "admin.setup.ready.title": "준비 완료",
   "admin.setup.ready.open": "관리 앱 열기",
   "admin.keys.rotateBody": "저장된 비밀 값은 새 키로 다시 암호화되며, 그때까지 이전 키가 유지됩니다.",
-  "admin.command.settingsGroup": "설정: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: 2단계 인증 꺼짐",
   "admin.section.import": "메일 가져오기",
   "admin.activity.import.start": "가져오기 시작",
@@ -1495,5 +1492,13 @@
   "admin.dns.result.noZone": "{{domain}}의 영역 없음 · 수동 유지",
   "admin.dns.result.canWrite": "레코드를 쓸 수 있음",
   "admin.dns.result.cantWrite": "레코드를 쓸 수 없음",
-  "admin.dns.result.cantWriteBecause": "레코드를 쓸 수 없음: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "레코드를 쓸 수 없음: {{problem}}",
+  "admin.group.people": "사용자 및 액세스",
+  "admin.group.connections": "연결",
+  "admin.section.webmail": "웹메일",
+  "admin.nav.allDomains": "모든 도메인",
+  "admin.nav.switchDomain": "도메인 전환: {{domain}}",
+  "admin.nav.findDomain": "도메인 찾기",
+  "admin.nav.mailSettings": "메일 설정",
+  "admin.nav.serverSettings": "서버 설정"
 }

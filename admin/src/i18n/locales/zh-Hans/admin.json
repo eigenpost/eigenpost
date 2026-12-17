@@ -539,7 +539,6 @@
   "admin.providers.setUp": "设置",
   "admin.providers.unavailable": "此服务器不提供",
   "admin.outgoing.removedWord": "已移除",
-  "admin.section.settings": "设置",
   "admin.bundledOnly": "此服务器不支持",
   "admin.bundledOnly.item": "{{section}}：此服务器不支持",
   "admin.patterns.add": "添加",
@@ -791,7 +790,6 @@
   "admin.brand.logoBackgroundPickerDark": "选取徽标背景，深色",
   "admin.brand.resetLogoBackground": "重置徽标背景",
   "admin.brand.resetLogoBackgroundDark": "重置深色徽标背景",
-  "admin.settings.group.mail": "邮件",
   "admin.settings.group.adminApp": "管理应用",
   "admin.settings.systemMail.signIn": "登录",
   "admin.settings.mailServers.otherTitle": "其他域名的邮件服务器",
@@ -820,7 +818,6 @@
   "admin.setup.ready.title": "就绪",
   "admin.setup.ready.open": "打开管理应用",
   "admin.keys.rotateBody": "已存储的密钥将用新密钥重新加密；在此之前旧密钥会保留。",
-  "admin.command.settingsGroup": "设置：{{group}}",
   "admin.attention.noTwoFactor": "{{address}}：双重验证已关闭",
   "admin.section.import": "导入邮件",
   "admin.activity.import.start": "开始了迁入",
@@ -1495,5 +1492,13 @@
   "admin.dns.result.noZone": "没有 {{domain}} 的区域 · 保持手动",
   "admin.dns.result.canWrite": "可以写入记录",
   "admin.dns.result.cantWrite": "无法写入记录",
-  "admin.dns.result.cantWriteBecause": "无法写入记录：{{problem}}"
+  "admin.dns.result.cantWriteBecause": "无法写入记录：{{problem}}",
+  "admin.group.people": "用户和访问",
+  "admin.group.connections": "连接",
+  "admin.section.webmail": "网页邮箱",
+  "admin.nav.allDomains": "所有域名",
+  "admin.nav.switchDomain": "切换域名：{{domain}}",
+  "admin.nav.findDomain": "查找域名",
+  "admin.nav.mailSettings": "邮件设置",
+  "admin.nav.serverSettings": "服务器设置"
 }

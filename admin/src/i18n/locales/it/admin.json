@@ -494,7 +494,6 @@
   "admin.providers.setUp": "Configura",
   "admin.providers.unavailable": "Non offerto da questo server",
   "admin.outgoing.removedWord": "Rimosso",
-  "admin.section.settings": "Impostazioni",
   "admin.bundledOnly": "Non disponibile su questo server",
   "admin.bundledOnly.item": "{{section}}: non disponibile su questo server",
   "admin.patterns.add": "Aggiungi",
@@ -631,7 +630,6 @@
   "admin.hosts.reachable": "Raggiungibile",
   "admin.hosts.notReachable": "Non ancora raggiungibile",
   "admin.hosts.checking": "Controllo…",
-  "admin.settings.group.mail": "Posta",
   "admin.settings.group.adminApp": "App di amministrazione",
   "admin.settings.systemMail.signIn": "Accesso",
   "admin.settings.mailServers.otherTitle": "Server di posta per altri domini",
@@ -641,7 +639,6 @@
   "admin.setup.ready.title": "Pronto",
   "admin.setup.ready.open": "Apri l'app di amministrazione",
   "admin.keys.rotateBody": "I segreti memorizzati vengono cifrati di nuovo con la nuova chiave; la vecchia resta fino ad allora.",
-  "admin.command.settingsGroup": "Impostazioni: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: verifica in due passaggi disattivata",
   "admin.section.import": "Importa posta",
   "admin.activity.import.start": "Importazione avviata",
@@ -1561,5 +1558,13 @@
   "admin.dns.result.noZone": "Nessuna zona per {{domain}} · resta manuale",
   "admin.dns.result.canWrite": "Può scrivere i record",
   "admin.dns.result.cantWrite": "Non può scrivere i record",
-  "admin.dns.result.cantWriteBecause": "Non può scrivere i record: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "Non può scrivere i record: {{problem}}",
+  "admin.group.people": "Utenti e accesso",
+  "admin.group.connections": "Connessioni",
+  "admin.section.webmail": "Webmail",
+  "admin.nav.allDomains": "Tutti i domini",
+  "admin.nav.switchDomain": "Cambia dominio: {{domain}}",
+  "admin.nav.findDomain": "Cerca un dominio",
+  "admin.nav.mailSettings": "Impostazioni posta",
+  "admin.nav.serverSettings": "Impostazioni server"
 }

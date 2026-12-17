@@ -27,7 +27,7 @@ type SettingsGroup = 'assistants' | 'mail' | 'adminApp'
 
 const TITLES: Record<SettingsGroup, TranslationKey> = {
   assistants: 'admin.settings.assistants.title',
-  mail: 'admin.settings.group.mail',
+  mail: 'admin.section.webmail',
   adminApp: 'admin.settings.group.adminApp',
 }
 

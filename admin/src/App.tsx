@@ -4,7 +4,7 @@
  * in to the webmail, or the other way round.
  */
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { DirectionProvider } from '@base-ui/react/direction-provider'
 import { applyDocumentLanguage, directionOf } from '@eigenpost/i18n/document-language'
 import { LoginScreen } from '@eigenpost/session/login-screen'
@@ -16,7 +16,7 @@ import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { TooltipProvider } from '@eigenpost/ui/components/tooltip'
 import { getLanguage, subscribeLanguage } from '@/i18n'
 import { AdminShell, NotAdministrator } from '@/shell'
-import { DOMAIN_PAGES, SECTIONS } from '@/section-list'
+import { DOMAIN_PAGES, MOVED_PAGES, SECTIONS } from '@/section-list'
 import { BrandEditor } from '@/sections/brands-section'
 import { DomainLayout } from '@/sections/domains-section'
 import { MailboxPage } from '@/sections/mailbox-page'
@@ -58,6 +58,12 @@ function LoginRoute() {
   return <LoginScreen forgotPassword={false} providers={false} />
 }
 
+/** An old address: on to the page's new one, keeping the query and the `#` part a link may carry. */
+function Moved({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={`${to}${search}${hash}`} replace />
+}
+
 /** Signed in, and an administrator: the shell. Anyone else is told so. */
 function AdminGate() {
   const { session } = useSession()
@@ -94,8 +100,11 @@ export function App() {
                         />
                       ),
                     )}
+                    {Object.entries(MOVED_PAGES).map(([from, to]) => (
+                      <Route key={from} path={from} element={<Moved to={to} />} />
+                    ))}
                     <Route path="domains/:domain/mailboxes/:address/:tab?" element={<MailboxPage />} />
-                    <Route path="domains/:domain" element={<DomainLayout pages={DOMAIN_PAGES} />}>
+                    <Route path="domains/:domain" element={<DomainLayout />}>
                       <Route index element={<Navigate to={DOMAIN_HOME} replace />} />
                       {DOMAIN_PAGES.map((page) => (
                         <Route key={page.path} path={page.path} element={<page.Component />} />

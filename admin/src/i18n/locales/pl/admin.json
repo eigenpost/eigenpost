@@ -582,7 +582,6 @@
   "admin.providers.setUp": "Skonfiguruj",
   "admin.providers.unavailable": "Nieobsługiwane przez ten serwer",
   "admin.outgoing.removedWord": "Usunięto",
-  "admin.section.settings": "Ustawienia",
   "admin.bundledOnly": "Niedostępne na tym serwerze",
   "admin.bundledOnly.item": "{{section}}: niedostępne na tym serwerze",
   "admin.patterns.add": "Dodaj",
@@ -840,7 +839,6 @@
   "admin.brand.logoBackgroundPickerDark": "Wybierz tło logo, ciemne",
   "admin.brand.resetLogoBackground": "Przywróć tło logo",
   "admin.brand.resetLogoBackgroundDark": "Przywróć ciemne tło logo",
-  "admin.settings.group.mail": "Poczta",
   "admin.settings.group.adminApp": "Aplikacja administracyjna",
   "admin.settings.systemMail.signIn": "Logowanie",
   "admin.settings.mailServers.otherTitle": "Serwery poczty dla innych domen",
@@ -872,7 +870,6 @@
   "admin.setup.ready.title": "Gotowe",
   "admin.setup.ready.open": "Otwórz aplikację administracyjną",
   "admin.keys.rotateBody": "Zapisane sekrety są szyfrowane ponownie nowym kluczem; stary klucz zostaje do tego czasu.",
-  "admin.command.settingsGroup": "Ustawienia: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: weryfikacja dwuetapowa wyłączona",
   "admin.section.import": "Importuj pocztę",
   "admin.activity.import.start": "Rozpoczęto import",
@@ -1594,5 +1591,13 @@
   "admin.dns.result.noZone": "Brak strefy dla {{domain}} · pozostaje ręcznie",
   "admin.dns.result.canWrite": "Może zapisywać rekordy",
   "admin.dns.result.cantWrite": "Nie może zapisywać rekordów",
-  "admin.dns.result.cantWriteBecause": "Nie może zapisywać rekordów: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "Nie może zapisywać rekordów: {{problem}}",
+  "admin.group.people": "Użytkownicy i dostęp",
+  "admin.group.connections": "Połączenia",
+  "admin.section.webmail": "Poczta webowa",
+  "admin.nav.allDomains": "Wszystkie domeny",
+  "admin.nav.switchDomain": "Przełącz domenę: {{domain}}",
+  "admin.nav.findDomain": "Znajdź domenę",
+  "admin.nav.mailSettings": "Ustawienia poczty",
+  "admin.nav.serverSettings": "Ustawienia serwera"
 }

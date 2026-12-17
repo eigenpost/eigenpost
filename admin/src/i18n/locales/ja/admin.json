@@ -539,7 +539,6 @@
   "admin.providers.setUp": "設定",
   "admin.providers.unavailable": "このサーバーでは提供されていません",
   "admin.outgoing.removedWord": "削除済み",
-  "admin.section.settings": "設定",
   "admin.bundledOnly": "このサーバーでは利用できません",
   "admin.bundledOnly.item": "{{section}}: このサーバーでは利用できません",
   "admin.patterns.add": "追加",
@@ -791,7 +790,6 @@
   "admin.brand.logoBackgroundPickerDark": "ロゴの背景を選択(ダーク)",
   "admin.brand.resetLogoBackground": "ロゴの背景をリセット",
   "admin.brand.resetLogoBackgroundDark": "ダークのロゴの背景をリセット",
-  "admin.settings.group.mail": "メール",
   "admin.settings.group.adminApp": "管理アプリ",
   "admin.settings.systemMail.signIn": "サインイン",
   "admin.settings.mailServers.otherTitle": "その他のドメインのメールサーバー",
@@ -820,7 +818,6 @@
   "admin.setup.ready.title": "準備完了",
   "admin.setup.ready.open": "管理アプリを開く",
   "admin.keys.rotateBody": "保存されたシークレットは新しい鍵で再暗号化されます。それまで古い鍵は残ります。",
-  "admin.command.settingsGroup": "設定: {{group}}",
   "admin.attention.noTwoFactor": "{{address}}: 二要素認証がオフ",
   "admin.section.import": "メールのインポート",
   "admin.activity.import.start": "インポートを開始",
@@ -1495,5 +1492,13 @@
   "admin.dns.result.noZone": "{{domain}}のゾーンなし · 手動のまま",
   "admin.dns.result.canWrite": "レコードを書き込めます",
   "admin.dns.result.cantWrite": "レコードを書き込めません",
-  "admin.dns.result.cantWriteBecause": "レコードを書き込めません: {{problem}}"
+  "admin.dns.result.cantWriteBecause": "レコードを書き込めません: {{problem}}",
+  "admin.group.people": "ユーザーとアクセス",
+  "admin.group.connections": "接続",
+  "admin.section.webmail": "Webメール",
+  "admin.nav.allDomains": "すべてのドメイン",
+  "admin.nav.switchDomain": "ドメインを切り替え: {{domain}}",
+  "admin.nav.findDomain": "ドメインを検索",
+  "admin.nav.mailSettings": "メール設定",
+  "admin.nav.serverSettings": "サーバー設定"
 }
