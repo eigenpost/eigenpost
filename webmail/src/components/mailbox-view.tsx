@@ -782,6 +782,8 @@ function MailboxView({
       return
     }
     guardDraft(() => {
+      // Opening it again is reading it: a "mark unread" kept it unread only until then.
+      unprotectUnread(rowKey(row.folder, row.message.uid))
       showMessage(row, replace)
       leavePaneCompose()
     })
