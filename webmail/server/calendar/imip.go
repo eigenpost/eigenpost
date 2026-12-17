@@ -442,6 +442,50 @@ func (c *Client) Answer(ctx context.Context, m *IMIP, answer, calendarID string)
 	return m.reply(c.me, partstat, answer, now)
 }
 
+// AnswerEvent records the account's answer to a stored event it is a guest of, on every
+// occurrence, and returns the event with the REPLY to mail its organiser. The stored event
+// stands in for the organiser's REQUEST, so it is answered as an invitation from mail is.
+func (c *Client) AnswerEvent(ctx context.Context, id, answer string) (Event, Notice, error) {
+	if _, ok := partstats[answer]; !ok {
+		return Event{}, Notice{}, &FieldError{Field: "answer", Reason: "must be accepted, tentative or declined"}
+	}
+	list, err := c.list(ctx)
+	if err != nil {
+		return Event{}, Notice{}, err
+	}
+	st, err := c.object(ctx, list, id)
+	if err != nil {
+		return Event{}, Notice{}, err
+	}
+	if !invited(st.series, c.me) {
+		return Event{}, Notice{}, ErrNotInvited
+	}
+	first := st.series.first()
+	m := &IMIP{Method: MethodRequest, From: organizerOf(first), cal: st.series.cal, s: st.series, uid: text(first, ical.PropUID)}
+	reply, err := c.Answer(ctx, m, answer, st.cal.ID)
+	if err != nil {
+		return Event{}, Notice{}, err
+	}
+	e, err := c.readBack(ctx, st.cal, st.path, nil)
+	return e, reply, err
+}
+
+// invited reports whether me can answer s: someone else organises it and me is a guest.
+func invited(s *series, me string) bool {
+	org := organizerOf(s.first())
+	if me == "" || org == "" || strings.EqualFold(org, me) {
+		return false
+	}
+	for _, comp := range eventsOf(s.cal) {
+		for _, p := range comp.Props.Values(ical.PropAttendee) {
+			if strings.EqualFold(address(p.Value), me) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Apply brings the calendar up to date with a message: a REPLY records the sender's answer on
 // its attendee, a CANCEL removes the event or the occurrence it names, a REQUEST writes the
 // new version keeping the account's answer. The event must already be in a calendar.

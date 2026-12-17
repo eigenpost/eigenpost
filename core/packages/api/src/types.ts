@@ -2333,6 +2333,9 @@ export interface CalendarEvent {
   organizer: CalendarPerson | null
   /** The account's own answer when someone else organises the event. */
   myStatus: AttendeeStatus | null
+  /** Set when the account can answer the event from the calendar: it is a guest of someone
+   * else's event, on a mail account. */
+  invited: { answer: AttendeeStatus } | null
 }
 
 /** The body of event create and change. */

@@ -20,6 +20,8 @@ var (
 	ErrNotFound = errors.New("calendar: not found")
 	// ErrReadOnly reports a write to a calendar the server keeps read-only.
 	ErrReadOnly = errors.New("calendar: read-only calendar")
+	// ErrNotInvited reports an answer to an event the account isn't a guest of, or organises.
+	ErrNotInvited = errors.New("calendar: the account isn't invited to this event")
 	// ErrSignInRefused reports a server that refused the sign-in. It comes wrapped with
 	// ErrUnavailable, which is what it means for a mail account.
 	ErrSignInRefused = errors.New("calendar: the server refused the sign-in")
@@ -100,6 +102,14 @@ type Event struct {
 	Attendees       []Attendee `json:"attendees"`
 	Organizer       *Person    `json:"organizer"`
 	MyStatus        *string    `json:"myStatus"`
+	// Invited is set when the account can answer the event from the calendar: it is a guest
+	// and someone else organises it.
+	Invited *Invited `json:"invited"`
+}
+
+// Invited is the account's answer to an event it is a guest of.
+type Invited struct {
+	Answer string `json:"answer"`
 }
 
 // Repeat is how an event repeats: a frequency and interval with at most one of Until and

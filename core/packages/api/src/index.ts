@@ -189,6 +189,7 @@ export {
   createEvent,
   updateEvent,
   deleteEvent,
+  answerEvent,
   answerInvitation,
   applyInvitation,
   importCalendar,

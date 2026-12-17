@@ -11,6 +11,7 @@
   "calendar.month.previous": "Mês anterior",
   "calendar.month.next": "Próximo mês",
   "calendar.month.dayWithEvents": "{{day}}, eventos",
+  "calendar.week.newAt": "Novo evento às {{time}}, {{day}}",
   "calendar.agenda.none": "Nenhum evento",
   "calendar.agenda.now": "Agora",
   "calendar.agenda.unavailableFor": "Agenda indisponível para {{address}}",

@@ -281,7 +281,8 @@ too big). An uploaded file has the import's limits (`413 too_large` over 5 MB).
   "repeat": {"freq": "weekly", "interval": 1},
   "attendees": [{"address": "bob@example.org", "name": "Bob", "status": "accepted"}],
   "organizer": {"address": "alice@example.com", "name": "Alice"},
-  "myStatus": null
+  "myStatus": null,
+  "invited": null
 }
 ```
 
@@ -301,6 +302,9 @@ too big). An uploaded file has the import's limits (`413 too_large` over 5 MB).
 - `attendees` is `[]` without any. `status` is `needs_action`, `accepted`, `tentative` or `declined`.
 - `organizer` is `null` for an event without attendees. `myStatus` is the account's own answer when someone else
   organises the event, `null` otherwise.
+- `invited` is `{"answer": "needs_action|accepted|tentative|declined"}` when the account can
+  [answer the event](#answer-an-event): it is one of the attendees and someone else organises it. `null` otherwise,
+  and always on a linked calendar account, which has no mail to answer from.
 - `notes` and `location` are `""` when absent.
 - `color` is one of `blue`, `green`, `red`, `orange`, `yellow`, `purple`, `pink`, `teal` (iCalendar's `COLOR`, a CSS
   colour name, so other apps show it too), or `null` for none, drawn in the default blue. A `COLOR` another app wrote
@@ -345,6 +349,20 @@ with the Event.
 
 - `scope=this` with `occurrence` removes that occurrence only (an `EXDATE`).
 - When the account organises it, attendees are mailed a `CANCEL`.
+
+### Answer an event
+
+`PUT /api/v1/accounts/{accountID}/calendar/events/{eventID}/answer` with `{"answer": "accepted|tentative|declined"}`
+→ `200` with the Event (its first occurrence for a repeating one).
+
+Sets the account's `PARTSTAT` on every occurrence of an event it is `invited` to and mails the organiser a `REPLY`,
+as [answering the invitation's mail](messages.md#answer) does: the same write and the same `REPLY`. Answering again
+changes the answer and mails a new `REPLY`. Mail accounts only.
+
+**Errors**: `404 not_found`; `409 not_invited` when no attendee is the account, or the account organises the event;
+`400 invalid_request` with `field: "answer"`; `409 calendar_read_only`; `502 calendar_unavailable`. When the `REPLY`
+can't be sent, it fails with the [send](compose-and-drafts.md#send) route's codes (`smtp_not_configured`,
+`send_rejected` and so on) after the event is written; answering again is safe.
 
 **Errors** (create, change, delete):
 

@@ -11,6 +11,7 @@
   "calendar.month.previous": "الشهر السابق",
   "calendar.month.next": "الشهر التالي",
   "calendar.month.dayWithEvents": "{{day}}، توجد أحداث",
+  "calendar.week.newAt": "حدث جديد في {{time}}، {{day}}",
   "calendar.agenda.none": "لا توجد أحداث",
   "calendar.agenda.now": "الآن",
   "calendar.agenda.unavailableFor": "التقويم غير متاح لـ {{address}}",

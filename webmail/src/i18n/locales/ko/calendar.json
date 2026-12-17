@@ -11,6 +11,7 @@
   "calendar.month.previous": "이전 달",
   "calendar.month.next": "다음 달",
   "calendar.month.dayWithEvents": "{{day}}, 일정 있음",
+  "calendar.week.newAt": "{{day}} {{time}}에 새 일정",
   "calendar.agenda.none": "일정 없음",
   "calendar.agenda.now": "지금",
   "calendar.agenda.unavailableFor": "{{address}}의 캘린더를 사용할 수 없음",

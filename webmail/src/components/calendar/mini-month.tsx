@@ -1,14 +1,18 @@
 /**
  * The small month: six weeks of days, today ringed, the chosen day filled, a dot under each day with
- * events. One day takes the tab stop; arrow keys move the choice, Page Up and Page Down a month.
+ * events. One day takes the tab stop; arrow keys move the choice, Page Up and Page Down a month. A day's
+ * right-click menu makes a new event on it.
  */
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { Button } from '@eigenpost/ui/components/button'
 import { cn } from '@eigenpost/ui/lib/utils'
+import { ActionMenu } from '@/components/action-menu'
 import { useT } from '@/i18n'
 import { addDays, addMonths, dayKey, monthGrid, sameDay, startOfMonth, type DayKey } from '@/lib/calendar-dates'
 import { formatDayNumber, formatFullDay, formatMonthTitle, formatWeekdayLong, formatWeekdayNarrow } from '@/lib/calendar-format'
+import { NEW_EVENT_MINUTES, newEventTimes } from './calendar-hooks'
+import { useSlotMenu } from './event-actions'
 
 export function MiniMonth({
   month,
@@ -33,6 +37,7 @@ export function MiniMonth({
 }) {
   const t = useT()
   const gridRef = useRef<HTMLDivElement>(null)
+  const slotGroups = useSlotMenu()
   const today = new Date()
   const days = monthGrid(month, firstDay)
   const shownMonth = month.getMonth()
@@ -119,37 +124,38 @@ export function MiniMonth({
           const shades = eventDays.get(key) ?? []
           const hasEvents = shades.length > 0
           return (
-            <button
-              key={key}
-              type="button"
-              data-day={key}
-              tabIndex={isSelected ? 0 : -1}
-              aria-pressed={isSelected}
-              aria-current={isToday ? 'date' : undefined}
-              aria-label={hasEvents ? t('calendar.month.dayWithEvents', { day: formatFullDay(day) }) : formatFullDay(day)}
-              onClick={() => choose(day, false)}
-              className={cn(
-                'relative mx-auto flex size-8 flex-col items-center justify-center rounded-lg text-sm tabular-nums outline-none transition-colors pointer-coarse:size-10',
-                'hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
-                outside && 'text-muted-foreground',
-                isToday && !isSelected && 'ring-1 ring-ring ring-inset',
-                isSelected && 'bg-primary text-primary-foreground hover:bg-primary/90',
-              )}
-            >
-              <span>{formatDayNumber(day)}</span>
-              {hasEvents && (
-                <span aria-hidden="true" className="absolute bottom-1 flex gap-0.5">
-                  {shades.map((shade) => (
-                    <span
-                      key={shade}
-                      className={cn('size-1 rounded-full', isSelected && 'bg-primary-foreground')}
-                      // On the chosen day the dots take its text colour: a hue wouldn't show on the fill.
-                      style={isSelected ? undefined : { backgroundColor: shade }}
-                    />
-                  ))}
-                </span>
-              )}
-            </button>
+            <ActionMenu key={key} groups={slotGroups(day, newEventTimes(day, today, NEW_EVENT_MINUTES))}>
+              <button
+                type="button"
+                data-day={key}
+                tabIndex={isSelected ? 0 : -1}
+                aria-pressed={isSelected}
+                aria-current={isToday ? 'date' : undefined}
+                aria-label={hasEvents ? t('calendar.month.dayWithEvents', { day: formatFullDay(day) }) : formatFullDay(day)}
+                onClick={() => choose(day, false)}
+                className={cn(
+                  'relative mx-auto flex size-8 flex-col items-center justify-center rounded-lg text-sm tabular-nums outline-none transition-colors pointer-coarse:size-10',
+                  'hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+                  outside && 'text-muted-foreground',
+                  isToday && !isSelected && 'ring-1 ring-ring ring-inset',
+                  isSelected && 'bg-primary text-primary-foreground hover:bg-primary/90',
+                )}
+              >
+                <span>{formatDayNumber(day)}</span>
+                {hasEvents && (
+                  <span aria-hidden="true" className="absolute bottom-1 flex gap-0.5">
+                    {shades.map((shade) => (
+                      <span
+                        key={shade}
+                        className={cn('size-1 rounded-full', isSelected && 'bg-primary-foreground')}
+                        // On the chosen day the dots take its text colour: a hue wouldn't show on the fill.
+                        style={isSelected ? undefined : { backgroundColor: shade }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </button>
+            </ActionMenu>
           )
         })}
       </div>

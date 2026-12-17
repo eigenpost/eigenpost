@@ -549,7 +549,12 @@ func (c *Client) Events(ctx context.Context, ids []string, from, to time.Time) (
 				continue
 			}
 			for _, o := range occurrences {
-				all = append(all, dated{at: o.start.t, event: toEvent(cal.ID, encodeID(object.Path), quote(object.ETag), s, o, c.me)})
+				e := toEvent(cal.ID, encodeID(object.Path), quote(object.ETag), s, o, c.me)
+				if c.noMail {
+					// No mail to send the answer from: it is answered where the mail is.
+					e.Invited = nil
+				}
+				all = append(all, dated{at: o.start.t, event: e})
 			}
 		}
 	}

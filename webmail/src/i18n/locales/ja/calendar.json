@@ -11,6 +11,7 @@
   "calendar.month.previous": "前の月",
   "calendar.month.next": "次の月",
   "calendar.month.dayWithEvents": "{{day}}、予定あり",
+  "calendar.week.newAt": "{{day}} {{time}} に新しい予定",
   "calendar.agenda.none": "予定なし",
   "calendar.agenda.now": "現在",
   "calendar.agenda.unavailableFor": "{{address}} のカレンダーは利用できません",

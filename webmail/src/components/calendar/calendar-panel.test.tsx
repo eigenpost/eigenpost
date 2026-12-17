@@ -79,6 +79,7 @@ function event(overrides: Partial<CalendarEvent>): CalendarEvent {
     attendees: [],
     organizer: null,
     myStatus: null,
+    invited: null,
     ...overrides,
   }
 }

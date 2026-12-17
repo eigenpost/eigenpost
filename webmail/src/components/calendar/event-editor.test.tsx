@@ -61,6 +61,7 @@ function event(overrides: Partial<SourceEvent> = {}): SourceEvent {
     attendees: [],
     organizer: null,
     myStatus: null,
+    invited: null,
     ...overrides,
   }
 }

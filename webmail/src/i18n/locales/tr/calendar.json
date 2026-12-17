@@ -11,6 +11,7 @@
   "calendar.month.previous": "Önceki ay",
   "calendar.month.next": "Sonraki ay",
   "calendar.month.dayWithEvents": "{{day}}, etkinlikler var",
+  "calendar.week.newAt": "{{day}}, {{time}} için yeni etkinlik",
   "calendar.agenda.none": "Etkinlik yok",
   "calendar.agenda.now": "Şimdi",
   "calendar.agenda.unavailableFor": "{{address}} için takvim kullanılamıyor",

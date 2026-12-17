@@ -4,13 +4,24 @@
  * shown disabled with the editor's reason where the event can't be changed.
  */
 import { useState, type ReactNode } from 'react'
-import { CalendarPlusIcon, CopyIcon, EyeIcon, FolderInputIcon, PaletteIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import type { Calendar, CalendarEventInput, EventColor, EventScope } from '@eigenpost/api/types'
+import {
+  CalendarCheckIcon,
+  CalendarPlusIcon,
+  CalendarXIcon,
+  CircleHelpIcon,
+  CopyIcon,
+  EyeIcon,
+  FolderInputIcon,
+  PaletteIcon,
+  PlusIcon,
+  Trash2Icon,
+} from 'lucide-react'
+import type { AttendeeStatus, Calendar, CalendarEventInput, EventColor, EventScope } from '@eigenpost/api/types'
 import { useNotify } from '@eigenpost/ui/lib/notify'
 import type { MenuAction } from '@/components/action-menu'
 import { ownerOf, useCalendar, type EditorRequest } from '@/context/calendar-context'
 import { t, useT } from '@/i18n'
-import { ApiError, createEvent, deleteEvent, updateEvent } from '@/lib/api'
+import { ApiError, answerEvent, createEvent, deleteEvent, updateEvent } from '@/lib/api'
 import { addDays, startOfDay, type SourceEvent } from '@/lib/calendar-dates'
 import { lastTarget, useCreateReason, useNewEventTargets } from './calendar-hooks'
 import { SWATCHES } from './colours'
@@ -74,8 +85,18 @@ export interface EventMenuHandlers {
   duplicate: () => void
   recolour: (color: EventColor) => void
   move: (calendarId: string) => void
+  /** The account's answer to an event it is invited to, for the whole series. */
+  answer: (answer: Answer) => void
   remove: () => void
 }
+
+type Answer = Exclude<AttendeeStatus, 'needs_action'>
+
+const ANSWERS = [
+  { value: 'accepted', label: 'calendar.invitation.accept', icon: <CalendarCheckIcon /> },
+  { value: 'tentative', label: 'calendar.invitation.maybe', icon: <CircleHelpIcon /> },
+  { value: 'declined', label: 'calendar.invitation.decline', icon: <CalendarXIcon /> },
+] as const
 
 function unavailable(reason: string | undefined): Pick<MenuAction, 'disabled' | 'unavailableReason'> {
   return reason === undefined ? {} : { disabled: true, unavailableReason: reason }
@@ -122,6 +143,20 @@ export function eventMenuGroups(event: SourceEvent, state: EventMenuState, on: E
         })),
       },
     ],
+    // Only on an event the account is a guest of: there is nothing to answer on any other.
+    ...(event.invited === null
+      ? []
+      : [
+          ANSWERS.map(({ value, label, icon }) => ({
+            id: `answer:${value}`,
+            label: t(label),
+            icon,
+            checked: event.invited?.answer === value,
+            // The answer already given is not sent again.
+            run: event.invited?.answer === value ? () => {} : () => on.answer(value),
+            ...unavailable(state.readOnly),
+          })),
+        ]),
     [
       {
         id: 'delete',
@@ -219,6 +254,8 @@ export function useEventMenu(): { groupsFor: (event: SourceEvent) => MenuAction[
         },
         recolour: (color) => change(event, { color }),
         move: (calendarId) => save(event, { calendarId }, 'all'),
+        // Only a mail account's events are invited ones: answering is its mail.
+        answer: (answer) => void write(() => answerEvent(event.sourceId, event.eventId, answer)),
         remove: () => {
           if (event.occurrence !== null) setAsking({ op: 'delete', event })
           else setDeleting(event)

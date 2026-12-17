@@ -230,6 +230,7 @@ func toEvent(calendarID, eventID, etag string, s *series, o occurrence, me strin
 				if strings.EqualFold(a.Address, me) {
 					answer := a.Status
 					e.MyStatus = &answer
+					e.Invited = &Invited{Answer: answer}
 					break
 				}
 			}

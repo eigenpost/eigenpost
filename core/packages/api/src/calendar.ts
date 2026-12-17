@@ -172,6 +172,23 @@ function invitationUrl(accountId: string, folder: string, uid: number, baseUrl: 
   return `${accountUrl(accountId, baseUrl)}/folders/${encodeURIComponent(folder)}/messages/${uid}/invitation`
 }
 
+/** PUT …/calendar/events/{id}/answer: the account's answer to an event it is `invited` to, on every
+ * occurrence, mailed to the organiser. Not answerable: `ApiError` 409 `not_invited`. */
+export async function answerEvent(
+  accountId: string,
+  eventId: string,
+  answer: 'accepted' | 'tentative' | 'declined',
+  baseUrl: string = DEFAULT_BASE_URL,
+): Promise<CalendarEvent> {
+  const response = await authorizedFetch(
+    `${accountUrl(accountId, baseUrl)}/calendar/events/${encodeURIComponent(eventId)}/answer`,
+    { method: 'PUT', headers: jsonHeaders, body: JSON.stringify({ answer }) },
+    baseUrl,
+  )
+  if (!response.ok) await throwApiError(response)
+  return (await response.json()) as CalendarEvent
+}
+
 /** POST …/messages/{uid}/invitation: answer, writing the event and mailing the organiser. A new
  * event goes to `calendarId` when given, else the account's first writable calendar. */
 export async function answerInvitation(
