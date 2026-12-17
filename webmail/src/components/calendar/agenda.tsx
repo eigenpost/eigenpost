@@ -1,7 +1,7 @@
 /**
  * One day's events from every account: all-day first, then by start. Each row opens the event in
- * the editor, and has a right-click menu; one under way says so. A failing account says so in one
- * line and the others still show.
+ * the editor, and has a right-click menu; the empty space's makes a new event on the day. One under
+ * way says so. A failing account says so in one line and the others still show.
  */
 import type { ReactNode } from 'react'
 import { PlusIcon } from 'lucide-react'
@@ -15,8 +15,8 @@ import { useClock } from '@/hooks/use-clock'
 import { useT } from '@/i18n'
 import { eventEnd, eventStart, occurrenceKey, occursOn, type SourceEvent } from '@/lib/calendar-dates'
 import { formatDayHeading, formatTime } from '@/lib/calendar-format'
-import { useEventColour } from './calendar-hooks'
-import { useEventMenu } from './event-actions'
+import { NEW_EVENT_MINUTES, newEventTimes, useEventColour } from './calendar-hooks'
+import { useEventMenu, useSlotMenu } from './event-actions'
 import type { CalendarEvents } from '@/hooks/use-calendar-events'
 
 export function Agenda({
@@ -38,55 +38,61 @@ export function Agenda({
   const clock = useClock()
   const colourOf = useEventColour()
   const menu = useEventMenu()
+  const slotGroups = useSlotMenu()
   const events = data.events.filter((event) => occursOn(event, day))
 
   return (
-    <section aria-labelledby="agenda-day" className="flex min-h-0 flex-col gap-1">
-      <div className="flex items-center gap-1">
-        <h3 id="agenda-day" className="min-w-0 flex-1 truncate ps-1 text-sm font-medium">
-          {formatDayHeading(day, now)}
-        </h3>
-        {canCreate === undefined ? (
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('calendar.newEvent')} onClick={onNew}>
-            <PlusIcon />
-          </Button>
-        ) : (
-          <NewEventUnavailable reason={canCreate} />
-        )}
-      </div>
-      {data.failed.map((failure) => (
-        <p key={failure.sourceId} className="flex flex-wrap items-center gap-x-2 px-1 py-1 text-sm text-muted-foreground">
-          <span className="min-w-0 wrap-break-word">{t('calendar.agenda.unavailableFor', { address: failure.name })}</span>
-          <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => data.retry(failure.sourceId)}>
-            {t('calendar.agenda.tryAgain')}
-          </Button>
-        </p>
-      ))}
-      {data.loading ? (
-        <div className="flex flex-col gap-2 px-1 py-1" aria-busy="true">
-          {[0, 1, 2].map((row) => (
-            <Skeleton key={row} className="h-9 w-full" />
+    <>
+      {/* Down to the panel's foot, so its empty space has the day's menu too. */}
+      <ActionMenu groups={slotGroups(day, newEventTimes(day, now, NEW_EVENT_MINUTES))}>
+        <section aria-labelledby="agenda-day" className="flex min-h-full flex-col gap-1">
+          <div className="flex items-center gap-1">
+            <h3 id="agenda-day" className="min-w-0 flex-1 truncate ps-1 text-sm font-medium">
+              {formatDayHeading(day, now)}
+            </h3>
+            {canCreate === undefined ? (
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('calendar.newEvent')} onClick={onNew}>
+                <PlusIcon />
+              </Button>
+            ) : (
+              <NewEventUnavailable reason={canCreate} />
+            )}
+          </div>
+          {data.failed.map((failure) => (
+            <p key={failure.sourceId} className="flex flex-wrap items-center gap-x-2 px-1 py-1 text-sm text-muted-foreground">
+              <span className="min-w-0 wrap-break-word">{t('calendar.agenda.unavailableFor', { address: failure.name })}</span>
+              <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => data.retry(failure.sourceId)}>
+                {t('calendar.agenda.tryAgain')}
+              </Button>
+            </p>
           ))}
-        </div>
-      ) : events.length === 0 ? (
-        data.failed.length === 0 && <p className="px-1 py-2 text-sm text-muted-foreground">{t('calendar.agenda.none')}</p>
-      ) : (
-        <ul className="flex flex-col">
-          {events.map((event) => (
-            <AgendaRow
-              key={occurrenceKey(event)}
-              event={event}
-              now={now}
-              colour={colourOf(event)}
-              time={event.allDay ? null : formatTime(eventStart(event), clock)}
-              onOpen={() => openEditor({ kind: 'edit', event })}
-              menu={menu.groupsFor(event)}
-            />
-          ))}
-        </ul>
-      )}
+          {data.loading ? (
+            <div className="flex flex-col gap-2 px-1 py-1" aria-busy="true">
+              {[0, 1, 2].map((row) => (
+                <Skeleton key={row} className="h-9 w-full" />
+              ))}
+            </div>
+          ) : events.length === 0 ? (
+            data.failed.length === 0 && <p className="px-1 py-2 text-sm text-muted-foreground">{t('calendar.agenda.none')}</p>
+          ) : (
+            <ul className="flex flex-col">
+              {events.map((event) => (
+                <AgendaRow
+                  key={occurrenceKey(event)}
+                  event={event}
+                  now={now}
+                  colour={colourOf(event)}
+                  time={event.allDay ? null : formatTime(eventStart(event), clock)}
+                  onOpen={() => openEditor({ kind: 'edit', event })}
+                  menu={menu.groupsFor(event)}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </ActionMenu>
       {menu.dialogs}
-    </section>
+    </>
   )
 }
 

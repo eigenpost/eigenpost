@@ -11,6 +11,7 @@
   "calendar.month.previous": "上个月",
   "calendar.month.next": "下个月",
   "calendar.month.dayWithEvents": "{{day}}，有日程",
+  "calendar.week.newAt": "在 {{day}} {{time}} 新建日程",
   "calendar.agenda.none": "没有日程",
   "calendar.agenda.now": "现在",
   "calendar.agenda.unavailableFor": "{{address}} 的日历不可用",

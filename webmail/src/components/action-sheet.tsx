@@ -5,7 +5,7 @@
  */
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { ArrowLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { ArrowLeftIcon, CheckIcon, ChevronRightIcon } from 'lucide-react'
 import type { MenuAction } from '@/components/action-menu'
 import { Button } from '@eigenpost/ui/components/button'
 import { Input } from '@eigenpost/ui/components/input'
@@ -202,12 +202,14 @@ function ActionRow({ action, onRun, onOpenSubmenu }: { action: MenuAction; onRun
       data-sheet-row={action.id}
       disabled={action.disabled}
       aria-haspopup={opensPage ? 'true' : undefined}
+      aria-pressed={action.checked}
       className={cn(ROW, action.destructive && 'text-destructive hover:bg-destructive/10 active:bg-destructive/10 focus-visible:bg-destructive/10')}
       onClick={opensPage ? onOpenSubmenu : onRun}
     >
       {action.icon}
       <span className="min-w-0 flex-1 truncate">{action.label}</span>
       {opensPage && <ChevronRightIcon className="text-muted-foreground rtl:-scale-x-100" />}
+      {action.checked && <CheckIcon aria-hidden="true" />}
     </button>
   )
 }

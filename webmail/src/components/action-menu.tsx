@@ -14,7 +14,13 @@ import {
 } from '@eigenpost/ui/components/context-menu'
 import { UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
 import { ActionSheet } from '@/components/action-sheet'
-import { DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@eigenpost/ui/components/dropdown-menu'
+import {
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from '@eigenpost/ui/components/dropdown-menu'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 
 export interface MenuAction {
@@ -26,6 +32,8 @@ export interface MenuAction {
   /** Shown disabled with this reason, for an action the account can't do here. */
   unavailableReason?: string
   destructive?: boolean
+  /** One of a group of choices (an answer): the group shows which is chosen. */
+  checked?: boolean
   /** A list to pick from instead (Move): `run` is unused. */
   submenu?: { id: string; label: string; icon?: ReactNode; run: () => void }[]
 }
@@ -74,41 +82,54 @@ export function ActionMenu({
         {shown.map((group, index) => (
           <Fragment key={group[0].id}>
             {index > 0 && <ContextMenuSeparator />}
-            {group.map((action) =>
-              action.unavailableReason !== undefined ? (
-                <UnavailableMenuItem key={action.id} reason={action.unavailableReason} icon={action.icon}>
-                  {action.label}
-                </UnavailableMenuItem>
-              ) : action.submenu ? (
-                <DropdownMenuSub key={action.id}>
-                  <DropdownMenuSubTrigger disabled={action.disabled}>
+            <ChoiceGroup group={group}>
+              {group.map((action) =>
+                action.unavailableReason !== undefined ? (
+                  <UnavailableMenuItem key={action.id} reason={action.unavailableReason} icon={action.icon}>
+                    {action.label}
+                  </UnavailableMenuItem>
+                ) : action.submenu ? (
+                  <DropdownMenuSub key={action.id}>
+                    <DropdownMenuSubTrigger disabled={action.disabled}>
+                      {action.icon}
+                      {action.label}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="max-h-80">
+                      {action.submenu.map((entry) => (
+                        <ContextMenuItem key={entry.id} onClick={entry.run}>
+                          {entry.icon}
+                          {entry.label}
+                        </ContextMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                ) : action.checked !== undefined ? (
+                  <DropdownMenuRadioItem key={action.id} value={action.id} disabled={action.disabled} closeOnClick onClick={action.run}>
                     {action.icon}
                     {action.label}
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="max-h-80">
-                    {action.submenu.map((entry) => (
-                      <ContextMenuItem key={entry.id} onClick={entry.run}>
-                        {entry.icon}
-                        {entry.label}
-                      </ContextMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ) : (
-              <ContextMenuItem
-                key={action.id}
-                disabled={action.disabled}
-                variant={action.destructive ? 'destructive' : 'default'}
-                onClick={action.run}
-              >
-                {action.icon}
-                {action.label}
-              </ContextMenuItem>
-              ),
-            )}
+                  </DropdownMenuRadioItem>
+                ) : (
+                  <ContextMenuItem
+                    key={action.id}
+                    disabled={action.disabled}
+                    variant={action.destructive ? 'destructive' : 'default'}
+                    onClick={action.run}
+                  >
+                    {action.icon}
+                    {action.label}
+                  </ContextMenuItem>
+                ),
+              )}
+            </ChoiceGroup>
           </Fragment>
         ))}
       </ContextMenuContent>
     </ContextMenu>
   )
+}
+
+/** A group of choices as one radio group, the chosen one checked; any other group as it is. */
+function ChoiceGroup({ group, children }: { group: MenuAction[]; children: ReactNode }) {
+  if (group.every((action) => action.checked === undefined)) return children
+  return <DropdownMenuRadioGroup value={group.find((action) => action.checked)?.id ?? null}>{children}</DropdownMenuRadioGroup>
 }

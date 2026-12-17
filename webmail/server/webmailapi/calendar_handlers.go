@@ -38,6 +38,8 @@ type CalendarMail struct {
 const (
 	invitationRoute = "POST /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/invitation"
 	applyRoute      = "POST /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/invitation/apply"
+	// eventAnswerRoute answers an event from the calendar; only a mail account has mail to send it.
+	eventAnswerRoute = "PUT /api/v1/accounts/{accountID}/calendar/events/{eventID}/answer"
 )
 
 // Where each kind of calendar source's routes start.
@@ -66,7 +68,7 @@ func withPrefix(prefix string, routes []string) []string {
 
 // CalendarRoutes are the routes NewCalendarHandlers serves, for mounting behind the access
 // token.
-var CalendarRoutes = append(withPrefix(accountSourcePrefix, sourceRoutes), invitationRoute, applyRoute)
+var CalendarRoutes = append(withPrefix(accountSourcePrefix, sourceRoutes), invitationRoute, applyRoute, eventAnswerRoute)
 
 // NewCalendarHandlers serves an account's calendars and events, and answering the
 // invitations its mail carries. Invitations and cancellations for the events it organises
@@ -77,6 +79,7 @@ func NewCalendarHandlers(open CalendarOpener, mailer CalendarMail) http.Handler 
 	h.mount(mux, accountSourcePrefix)
 	mux.HandleFunc(invitationRoute, h.answerInvitation)
 	mux.HandleFunc(applyRoute, h.applyInvitation)
+	mux.HandleFunc(eventAnswerRoute, h.answerEvent)
 	return mux
 }
 
@@ -150,6 +153,8 @@ func writeCalendarError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, calendar.ErrNoServer), errors.Is(err, calendar.ErrAccessNeeded), errors.Is(err, calendar.ErrProviderUnsupported):
 		// The calendars answer says which; any other route only that there's none to use.
 		api.WriteJSON(w, http.StatusConflict, map[string]any{"error": "no_calendar_server", "message": "No calendar server for this account"})
+	case errors.Is(err, calendar.ErrNotInvited):
+		api.WriteJSON(w, http.StatusConflict, map[string]any{"error": "not_invited", "message": "You aren't a guest of this event"})
 	case errors.Is(err, calendar.ErrOutdated):
 		api.WriteJSON(w, http.StatusConflict, map[string]any{"error": "invitation_outdated", "message": "The calendar holds a newer version"})
 	case errors.Is(err, calendar.ErrInvalidInvitation):
@@ -570,6 +575,30 @@ func (h calendarHandlers) answerInvitation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	h.writeInvitation(w, r, m, c)
+}
+
+// answerEvent implements PUT .../calendar/events/{eventID}/answer.
+func (h calendarHandlers) answerEvent(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Answer string `json:"answer"`
+	}
+	if !api.DecodeJSON(w, r, &body, api.InvalidRequestBody) {
+		return
+	}
+	c, ok := h.client(w, r)
+	if !ok {
+		return
+	}
+	e, reply, err := c.AnswerEvent(r.Context(), r.PathValue("eventID"), body.Answer)
+	if err != nil {
+		writeCalendarError(w, r, err)
+		return
+	}
+	if err := h.mail.send(r.Context(), r.PathValue("accountID"), nil, c.Address(), reply); err != nil {
+		writeCalendarSendError(w, r, err)
+		return
+	}
+	api.WriteJSON(w, http.StatusOK, e)
 }
 
 // applyInvitation implements POST .../messages/{uid}/invitation/apply.

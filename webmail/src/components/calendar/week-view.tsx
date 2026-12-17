@@ -3,9 +3,10 @@
  * their calendar's tint, side by side where they overlap. A block drags to move (in quarter hours,
  * to another day too) and its bottom edge to resize; a drag on empty space makes a new event there.
  * Clicking a block opens it in the editor, which is also the keyboard's way to move it. A block, a
- * free time and an all-day cell each have a right-click menu.
+ * free time and an all-day cell each have a right-click menu. The keyboard reaches free times through
+ * one slot that arrow keys move: Enter makes an event there, the menu key opens the free time's menu.
  */
-import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { ActionMenu, type MenuAction } from '@/components/action-menu'
 import { useCalendar } from '@/context/calendar-context'
@@ -34,6 +35,8 @@ const SNAP = 15
 const DAY_MINUTES = 24 * 60
 /** How far the pointer moves before a press becomes a drag, px. */
 const DRAG_FROM = 4
+/** The keyboard's slot moves by half hours, as the lines are drawn. */
+const KEY_STEP = 30
 
 type Drag =
   | { kind: 'move'; event: SourceEvent; grab: number; length: number; day: number; start: number; x: number; y: number; moved: boolean }
@@ -59,6 +62,7 @@ export function WeekView({
   const clock = useClock()
   const { calendarOf, openEditor } = useCalendar()
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const slotRef = useRef<HTMLButtonElement>(null)
   const columnsRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   // The free time last pressed, which the hours' menu offers a new event at.
@@ -160,8 +164,27 @@ export function WeekView({
     }
   }
 
-  const slotDay = days[slot?.day ?? 0] ?? days[0]
-  const slotStart = atMinutes(slotDay, slot?.minutes ?? 9 * 60)
+  // Keep the keyboard's slot in sight as it moves.
+  useLayoutEffect(() => {
+    if (slotRef.current !== null && document.activeElement === slotRef.current) slotRef.current.scrollIntoView({ block: 'nearest' })
+  }, [slot])
+
+  // Before any press: today's column when the week holds it, at 09:00.
+  const slotIndex = slot?.day ?? Math.max(todayIndex, 0)
+  const slotMinutes = slot?.minutes ?? 9 * 60
+  const slotDay = days[slotIndex] ?? days[0]
+  const slotStart = atMinutes(slotDay, slotMinutes)
+
+  function onSlotKey(key: KeyboardEvent<HTMLButtonElement>) {
+    const rtl = getComputedStyle(key.currentTarget).direction === 'rtl'
+    const across: Record<string, number> = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }
+    const down: Record<string, number> = { ArrowUp: -KEY_STEP, ArrowDown: KEY_STEP }
+    if (key.key in across) setSlot({ day: Math.max(0, Math.min(6, slotIndex + across[key.key])), minutes: slotMinutes })
+    else if (key.key in down) setSlot({ day: slotIndex, minutes: Math.max(0, Math.min(DAY_MINUTES - KEY_STEP, slotMinutes + down[key.key])) })
+    else return
+    key.preventDefault()
+  }
+
   const hoursMenu = slotGroups(slotDay, { start: slotStart, end: new Date(slotStart.getTime() + eventMinutes * 60_000) })
   // A press that opened a menu (a long touch) is not also a drag or a click.
   const dropDrag = () => setDrag(null)
@@ -236,6 +259,21 @@ export function WeekView({
               onPointerUp={onPointerUp}
               onPointerCancel={() => setDrag(null)}
             >
+              <button
+                ref={slotRef}
+                type="button"
+                aria-label={t('calendar.week.newAt', { day: formatFullDay(slotDay), time: formatTime(slotStart, clock) })}
+                onKeyDown={onSlotKey}
+                onClick={() => onCreate(slotStart, new Date(slotStart.getTime() + eventMinutes * 60_000))}
+                // Only the keyboard's: the pointer presses the free time beneath it.
+                className="pointer-events-none absolute z-20 rounded-md border-2 border-ring bg-muted/60 opacity-0 outline-none focus-visible:opacity-100"
+                style={{
+                  top: (slotMinutes / 60) * HOUR,
+                  height: (KEY_STEP / 60) * HOUR,
+                  insetInlineStart: `${(slotIndex / 7) * 100}%`,
+                  width: `${100 / 7}%`,
+                }}
+              />
               {/* Hour lines, and dotted half hours. */}
               <div aria-hidden="true" className="pointer-events-none absolute inset-0">
                 {Array.from({ length: 24 }, (_, hour) => (

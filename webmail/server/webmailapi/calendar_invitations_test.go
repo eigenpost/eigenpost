@@ -2,10 +2,12 @@ package webmailapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/imap/imaptest"
 	"github.com/eigenpost/webmail/core/server/imap/pool"
 	"github.com/eigenpost/webmail/core/server/smtp"
@@ -255,5 +257,114 @@ func TestSavedEventMailsGuests(t *testing.T) {
 	}
 	if copies := rig.mail.MessagesIn("Sent"); len(copies) != 2 {
 		t.Errorf("Sent holds %d copies", len(copies))
+	}
+}
+
+// storedEvent is an event as a calendar holds it, organised by organizer with attendees,
+// repeating weekly three times.
+func storedEvent(uid, title, organizer string, attendees ...string) string {
+	text := "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//Test//EN\nBEGIN:VEVENT\nUID:" + uid +
+		"\nDTSTAMP:20260501T000000Z\nDTSTART:20260512T130000Z\nDTEND:20260512T140000Z\nRRULE:FREQ=WEEKLY;COUNT=3\nSUMMARY:" + title + "\n"
+	if organizer != "" {
+		text += "ORGANIZER:mailto:" + organizer + "\n"
+	}
+	for _, a := range attendees {
+		text += "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:" + a + "\n"
+	}
+	return strings.ReplaceAll(text+"END:VEVENT\nEND:VCALENDAR\n", "\n", "\r\n")
+}
+
+const eventsRange = eventsURL + "?from=2026-05-01T00:00:00Z&to=2026-06-01T00:00:00Z"
+
+// eventIDs lists the range's events: each title's id and its occurrences' invited values.
+func eventIDs(t *testing.T, h http.Handler) (map[string]string, map[string][]any) {
+	t.Helper()
+	code, body := calendarCall(t, h, http.MethodGet, eventsRange, nil)
+	if code != http.StatusOK {
+		t.Fatalf("events: %d %v", code, body)
+	}
+	ids, invited := map[string]string{}, map[string][]any{}
+	for _, e := range body["events"].([]any) {
+		ev := e.(map[string]any)
+		title := ev["title"].(string)
+		ids[title] = ev["eventId"].(string)
+		invited[title] = append(invited[title], ev["invited"])
+	}
+	return ids, invited
+}
+
+// Answering an event from the calendar marks the whole series and mails the organiser the
+// REPLY an invitation's answer sends; only a guest of someone else's event can answer.
+func TestAnswerEvent(t *testing.T) {
+	t.Parallel()
+	rig := newInvitationRig(t, false)
+	home := rig.dav.AddCalendar("home", "Home", "", false)
+	rig.dav.Put(t, home, "weekly.ics", storedEvent("weekly@example.org", "Weekly", "bob@example.org", caldavtest.User, "carol@example.org"))
+	rig.dav.Put(t, home, "mine.ics", storedEvent("mine@example.org", "Mine", caldavtest.User, "bob@example.org"))
+	rig.dav.Put(t, home, "solo.ics", storedEvent("solo@example.org", "Solo", ""))
+	rig.dav.Put(t, home, "others.ics", storedEvent("others@example.org", "Others", "bob@example.org", "carol@example.org"))
+
+	ids, invited := eventIDs(t, rig.calendar)
+	for title, want := range map[string]any{"Weekly": map[string]any{"answer": "needs_action"}, "Mine": nil, "Solo": nil, "Others": nil} {
+		if len(invited[title]) != 3 || fmt.Sprint(invited[title][0]) != fmt.Sprint(want) {
+			t.Errorf("%s invited = %v, want %v", title, invited[title], want)
+		}
+	}
+
+	answerURL := func(id string) string { return eventsURL + "/" + id + "/answer" }
+	for _, tc := range []struct {
+		name  string
+		id    string
+		body  any
+		code  int
+		error string
+	}{
+		{"organised here", ids["Mine"], map[string]any{"answer": "accepted"}, http.StatusConflict, "not_invited"},
+		{"no guests", ids["Solo"], map[string]any{"answer": "accepted"}, http.StatusConflict, "not_invited"},
+		{"not a guest", ids["Others"], map[string]any{"answer": "declined"}, http.StatusConflict, "not_invited"},
+		{"unknown answer", ids["Weekly"], map[string]any{"answer": "maybe"}, http.StatusBadRequest, "invalid_request"},
+		{"no answer", ids["Weekly"], map[string]any{}, http.StatusBadRequest, "invalid_request"},
+		{"no event", "nope", map[string]any{"answer": "accepted"}, http.StatusNotFound, "not_found"},
+	} {
+		code, body := calendarCall(t, rig.calendar, http.MethodPut, answerURL(tc.id), tc.body)
+		if code != tc.code || body["error"] != tc.error {
+			t.Errorf("%s: %d %v", tc.name, code, body)
+		}
+		if tc.code == http.StatusBadRequest && body["field"] != "answer" {
+			t.Errorf("%s: field %v", tc.name, body["field"])
+		}
+	}
+	if len(rig.sent) != 0 {
+		t.Fatalf("sent %d messages for refused answers", len(rig.sent))
+	}
+
+	code, body := calendarCall(t, rig.calendar, http.MethodPut, answerURL(ids["Weekly"]), map[string]any{"answer": "tentative"})
+	if inv, _ := body["invited"].(map[string]any); code != http.StatusOK || body["title"] != "Weekly" || inv["answer"] != "tentative" {
+		t.Fatalf("answer: %d %v", code, body)
+	}
+	if _, invited = eventIDs(t, rig.calendar); fmt.Sprint(invited["Weekly"]) != "[map[answer:tentative] map[answer:tentative] map[answer:tentative]]" {
+		t.Errorf("occurrences after answering = %v", invited["Weekly"])
+	}
+	if len(rig.sent) != 1 {
+		t.Fatalf("sent %d messages", len(rig.sent))
+	}
+	reply := rig.sent[0]
+	if reply.From != caldavtest.User || len(reply.To) != 1 || !strings.Contains(reply.To[0], "bob@example.org") || reply.Calendar == nil ||
+		reply.Calendar.Method != "REPLY" || !strings.Contains(string(reply.Calendar.Body), "PARTSTAT=TENTATIVE") ||
+		strings.Contains(string(reply.Calendar.Body), "carol@example.org") {
+		t.Errorf("reply = %+v", reply)
+	}
+	if copies := rig.mail.MessagesIn("Sent"); len(copies) != 1 || !strings.Contains(copies[0].Body, "method=REPLY") {
+		t.Errorf("Sent = %+v", copies)
+	}
+
+	// Without an outgoing server the answer is refused as the invitation's is.
+	noSMTP := NewCalendarHandlers(func(ctx context.Context, accountID string) (*calendar.Client, error) {
+		return calendar.NewService(nil).Open(ctx, calendar.Account{ID: accountID, URL: rig.dav.Endpoint(), Username: caldavtest.User, Password: caldavtest.Password, Address: caldavtest.User})
+	}, CalendarMail{Sender: &fakeSender{}, SMTP: func(context.Context, string) (smtp.SMTPConfig, error) {
+		return smtp.SMTPConfig{}, config.ErrSMTPNotConfigured
+	}})
+	if code, body := calendarCall(t, noSMTP, http.MethodPut, answerURL(ids["Weekly"]), map[string]any{"answer": "accepted"}); code != http.StatusConflict || body["error"] != "smtp_not_configured" {
+		t.Errorf("no outgoing server: %d %v", code, body)
 	}
 }
