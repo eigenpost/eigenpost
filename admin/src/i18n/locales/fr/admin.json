@@ -1547,7 +1547,6 @@
   "admin.page.deliveryLog": "Journal des distributions",
   "admin.page.deliveryLogLead": "Distributions terminées ces derniers jours.",
   "admin.page.webAddress": "Adresse web",
-  "admin.page.webAddressLead": "Où les utilisateurs ouvrent leur courrier.",
   "admin.page.mailboxesLead": "Les boîtes mail de ce domaine.",
   "admin.page.mailServersLead": "Le choix par défaut pour les domaines qui n’ont pas les leurs.",
   "admin.page.systemMail": "Courrier système",

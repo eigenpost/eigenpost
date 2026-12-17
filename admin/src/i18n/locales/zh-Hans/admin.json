@@ -1483,7 +1483,6 @@
   "admin.page.deliveryLog": "投递日志",
   "admin.page.deliveryLogLead": "最近几天完成的投递。",
   "admin.page.webAddress": "网址",
-  "admin.page.webAddressLead": "用户打开邮件的位置。",
   "admin.page.mailboxesLead": "此域名的邮箱。",
   "admin.page.mailServersLead": "没有自有邮件服务器的域名所用的默认设置。",
   "admin.page.systemMail": "系统邮件",

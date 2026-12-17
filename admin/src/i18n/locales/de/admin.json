@@ -1515,7 +1515,6 @@
   "admin.page.deliveryLog": "Zustellprotokoll",
   "admin.page.deliveryLogLead": "In den letzten Tagen abgeschlossene Zustellungen.",
   "admin.page.webAddress": "Webadresse",
-  "admin.page.webAddressLead": "Wo Benutzer ihre E-Mails öffnen.",
   "admin.page.mailboxesLead": "Die Postfächer dieser Domain.",
   "admin.page.mailServersLead": "Der Standard für Domains ohne eigene.",
   "admin.page.systemMail": "System-E-Mails",

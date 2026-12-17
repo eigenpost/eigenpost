@@ -1643,7 +1643,6 @@
   "admin.page.deliveryLog": "سجل التسليم",
   "admin.page.deliveryLogLead": "عمليات التسليم المنتهية في الأيام الأخيرة.",
   "admin.page.webAddress": "عنوان الويب",
-  "admin.page.webAddressLead": "حيث يفتح المستخدمون بريدهم.",
   "admin.page.mailboxesLead": "صناديق بريد هذا النطاق.",
   "admin.page.mailServersLead": "الافتراضي للنطاقات التي ليس لها خوادم خاصة بها.",
   "admin.page.systemMail": "بريد النظام",

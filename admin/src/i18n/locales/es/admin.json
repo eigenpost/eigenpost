@@ -1547,7 +1547,6 @@
   "admin.page.deliveryLog": "Registro de entregas",
   "admin.page.deliveryLogLead": "Entregas terminadas en los últimos días.",
   "admin.page.webAddress": "Dirección web",
-  "admin.page.webAddressLead": "Donde los usuarios abren su correo.",
   "admin.page.mailboxesLead": "Los buzones de este dominio.",
   "admin.page.mailServersLead": "El predeterminado para los dominios sin uno propio.",
   "admin.page.systemMail": "Correo del sistema",

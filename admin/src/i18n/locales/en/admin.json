@@ -1515,7 +1515,6 @@
   "admin.page.deliveryLog": "Delivery log",
   "admin.page.deliveryLogLead": "Deliveries finished in the last days.",
   "admin.page.webAddress": "Web address",
-  "admin.page.webAddressLead": "Where users open their mail.",
   "admin.page.mailboxesLead": "This domain's mailboxes.",
   "admin.page.mailServersLead": "The default for domains without their own.",
   "admin.page.systemMail": "System mail",

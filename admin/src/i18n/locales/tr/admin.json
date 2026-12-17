@@ -1515,7 +1515,6 @@
   "admin.page.deliveryLog": "Teslim günlüğü",
   "admin.page.deliveryLogLead": "Son günlerde tamamlanan teslimler.",
   "admin.page.webAddress": "Web adresi",
-  "admin.page.webAddressLead": "Kullanıcıların postalarını açtığı yer.",
   "admin.page.mailboxesLead": "Bu alan adının posta kutuları.",
   "admin.page.mailServersLead": "Kendi sunucusu olmayan alan adları için varsayılan.",
   "admin.page.systemMail": "Sistem postası",

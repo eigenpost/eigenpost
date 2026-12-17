@@ -1579,7 +1579,6 @@
   "admin.page.deliveryLog": "Журнал доставки",
   "admin.page.deliveryLogLead": "Доставки, завершённые за последние дни.",
   "admin.page.webAddress": "Веб-адрес",
-  "admin.page.webAddressLead": "Где пользователи открывают свою почту.",
   "admin.page.mailboxesLead": "Почтовые ящики этого домена.",
   "admin.page.mailServersLead": "По умолчанию для доменов без собственного.",
   "admin.page.systemMail": "Системные письма",

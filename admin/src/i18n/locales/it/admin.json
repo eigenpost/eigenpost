@@ -1547,7 +1547,6 @@
   "admin.page.deliveryLog": "Registro recapiti",
   "admin.page.deliveryLogLead": "Recapiti completati negli ultimi giorni.",
   "admin.page.webAddress": "Indirizzo web",
-  "admin.page.webAddressLead": "Dove gli utenti aprono la posta.",
   "admin.page.mailboxesLead": "Le caselle di questo dominio.",
   "admin.page.mailServersLead": "Il predefinito per i domini che non ne hanno uno proprio.",
   "admin.page.systemMail": "Posta di sistema",

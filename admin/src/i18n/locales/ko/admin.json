@@ -1483,7 +1483,6 @@
   "admin.page.deliveryLog": "전달 기록",
   "admin.page.deliveryLogLead": "최근 며칠 동안 완료된 전달입니다.",
   "admin.page.webAddress": "웹 주소",
-  "admin.page.webAddressLead": "사용자가 메일을 여는 곳입니다.",
   "admin.page.mailboxesLead": "이 도메인의 메일함입니다.",
   "admin.page.mailServersLead": "자체 메일 서버가 없는 도메인의 기본값입니다.",
   "admin.page.systemMail": "시스템 메일",

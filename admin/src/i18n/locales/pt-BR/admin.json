@@ -1547,7 +1547,6 @@
   "admin.page.deliveryLog": "Registro de entregas",
   "admin.page.deliveryLogLead": "Entregas concluídas nos últimos dias.",
   "admin.page.webAddress": "Endereço do webmail",
-  "admin.page.webAddressLead": "Onde os usuários abrem seus e-mails.",
   "admin.page.mailboxesLead": "As caixas de correio deste domínio.",
   "admin.page.mailServersLead": "O padrão para domínios sem servidor próprio.",
   "admin.page.systemMail": "E-mail do sistema",

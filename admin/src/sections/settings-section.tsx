@@ -36,7 +36,7 @@ const TITLES: Record<SettingsGroup, TranslationKey> = {
 
 const LEADS = {
   assistants: 'admin.settings.assistants.lead',
-  webAddress: 'admin.page.webAddressLead',
+  webAddress: 'admin.settings.webmail.description',
   mailServers: 'admin.page.mailServersLead',
   adminAddresses: 'admin.settings.adminHosts.description',
   updates: 'admin.page.updatesLead',
@@ -258,7 +258,6 @@ function WebmailCard({ setting, onSaved }: { setting: Setting<{ url: string }>; 
         id={id}
         anchor="webmail"
         title={title}
-        description={t('admin.settings.webmail.description')}
         unset={stored === ''}
         effect={t('admin.settings.webmail.effect')}
         warnUnset

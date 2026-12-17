@@ -1483,7 +1483,6 @@
   "admin.page.deliveryLog": "配信ログ",
   "admin.page.deliveryLogLead": "最近数日間に完了した配信です。",
   "admin.page.webAddress": "ウェブアドレス",
-  "admin.page.webAddressLead": "ユーザーがメールを開く場所です。",
   "admin.page.mailboxesLead": "このドメインのメールボックスです。",
   "admin.page.mailServersLead": "独自の設定がないドメインの既定です。",
   "admin.page.systemMail": "システムメール",

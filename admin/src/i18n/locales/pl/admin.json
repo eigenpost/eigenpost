@@ -1579,7 +1579,6 @@
   "admin.page.deliveryLog": "Dziennik dostarczeń",
   "admin.page.deliveryLogLead": "Dostarczenia zakończone w ostatnich dniach.",
   "admin.page.webAddress": "Adres internetowy",
-  "admin.page.webAddressLead": "Gdzie użytkownicy otwierają pocztę.",
   "admin.page.mailboxesLead": "Skrzynki tej domeny.",
   "admin.page.mailServersLead": "Domyślne dla domen bez własnych.",
   "admin.page.systemMail": "E-maile systemowe",
