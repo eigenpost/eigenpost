@@ -142,5 +142,15 @@
   "calendar.menu.moveRepeating": "Не для повторяющихся событий",
   "calendar.menu.noOtherCalendar": "Нет другого календаря",
   "calendar.menu.newHere": "Новое событие здесь",
-  "calendar.menu.newAllDay": "Новое событие на весь день"
+  "calendar.menu.newAllDay": "Новое событие на весь день",
+  "calendar.add.title": "Добавить в календарь",
+  "calendar.add.named": "Добавить {{name}} в календарь",
+  "calendar.add.add": "Добавить",
+  "calendar.add.openLink": "Открыть ссылку",
+  "calendar.add.loading": "Загрузка",
+  "calendar.add.notCalendar": "Это не файл календаря",
+  "calendar.add.unreachable": "Не удалось открыть ссылку",
+  "calendar.add.repeats": "Повторяется",
+  "calendar.add.added": "Добавлено в календарь",
+  "calendar.add.none": "Ничего не добавлено"
 }

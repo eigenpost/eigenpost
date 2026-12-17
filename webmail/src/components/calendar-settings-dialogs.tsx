@@ -461,16 +461,19 @@ type SubscriptionField = 'url' | 'name' | 'color'
 /** Subscribe to a calendar link, or rename and recolour a subscription (its link stays). */
 export function SubscriptionDialog({
   subscription,
+  url: givenUrl = '',
   onClose,
   onSaved,
 }: {
   subscription: CalendarSubscription | null
+  /** A new subscription's link, filled in (a `webcal:` link clicked in a message). */
+  url?: string
   onClose: () => void
   onSaved: (subscription: CalendarSubscription) => void
 }) {
   const t = useT()
   const formId = useId()
-  const [url, setUrl] = useState(subscription?.url ?? '')
+  const [url, setUrl] = useState(subscription?.url ?? givenUrl)
   const [name, setName] = useState(subscription?.name ?? '')
   const [color, setColor] = useState<EventColor>(subscription?.color ?? 'blue')
   const [pending, setPending] = useState(false)
@@ -540,7 +543,7 @@ export function SubscriptionDialog({
               type="url"
               dir="ltr"
               inputMode="url"
-              autoFocus={!editing}
+              autoFocus={!editing && givenUrl === ''}
               required
               maxLength={2048}
               value={url}
@@ -555,7 +558,7 @@ export function SubscriptionDialog({
               dir="auto"
               required
               maxLength={NAME_MAX}
-              autoFocus={editing}
+              autoFocus={editing || givenUrl !== ''}
               value={name}
               readOnly={pending}
               {...invalid(nameId, fieldErrors.name)}

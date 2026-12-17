@@ -69,7 +69,8 @@ const RESOURCE_ATTRS = ['src', 'poster', 'background']
 /** The frame's width less the body's 8 px padding on each side. */
 const FRAME_WIDTH = 'calc(100vw - 16px)'
 
-const LINK_SCHEMES = /^(?:https?:|mailto:|tel:)/i
+// `webcal:` links open the subscribe dialog.
+const LINK_SCHEMES = /^(?:https?:|webcals?:|mailto:|tel:)/i
 
 const REMOTE = /^(?:https?:)?\/\//i
 

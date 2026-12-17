@@ -124,5 +124,15 @@
   "calendar.menu.moveRepeating": "Nicht für Terminserien",
   "calendar.menu.noOtherCalendar": "Kein anderer Kalender",
   "calendar.menu.newHere": "Neuer Termin hier",
-  "calendar.menu.newAllDay": "Neuer ganztägiger Termin"
+  "calendar.menu.newAllDay": "Neuer ganztägiger Termin",
+  "calendar.add.title": "Zum Kalender hinzufügen",
+  "calendar.add.named": "{{name}} zum Kalender hinzufügen",
+  "calendar.add.add": "Hinzufügen",
+  "calendar.add.openLink": "Link öffnen",
+  "calendar.add.loading": "Wird geladen",
+  "calendar.add.notCalendar": "Keine Kalenderdatei",
+  "calendar.add.unreachable": "Link konnte nicht geöffnet werden",
+  "calendar.add.repeats": "Wiederholt sich",
+  "calendar.add.added": "Zum Kalender hinzugefügt",
+  "calendar.add.none": "Nichts hinzugefügt"
 }

@@ -951,13 +951,16 @@ func main() {
 		}
 		// Calendar links subscribed to, fetched only through the guarded dialer: a link is
 		// typed in by anyone, so it may never reach the private network, even after a redirect.
+		feeds := calendar.NewFeeds(discovery.NewSafeDialer(nil).DialContext, calendar.WithFeedLogger(logger))
 		calendarSubscriptionHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewCalendarSubscriptionHandlers(webmailapi.CalendarSubscriptions{
 			Store: calendarStore,
-			Feeds: calendar.NewFeeds(discovery.NewSafeDialer(nil).DialContext, calendar.WithFeedLogger(logger)),
+			Feeds: feeds,
 		}))
 		for _, route := range webmailapi.CalendarSubscriptionRoutes {
 			mux.Handle(route, calendarSubscriptionHandler)
 		}
+		// Calendar files linked from mail are read once through the same dialer, kept nowhere.
+		mux.Handle(webmailapi.CalendarFileReadRoute, api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewCalendarFileHandler(feeds)))
 
 		// An assistant's call carries no signed-in request, so its mail session is opened for the
 		// connection's user named outright, as for trusted senders.

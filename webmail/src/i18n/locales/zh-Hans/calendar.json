@@ -115,5 +115,15 @@
   "calendar.menu.moveRepeating": "不适用于重复日程",
   "calendar.menu.noOtherCalendar": "没有其他日历",
   "calendar.menu.newHere": "在此新建日程",
-  "calendar.menu.newAllDay": "新建全天日程"
+  "calendar.menu.newAllDay": "新建全天日程",
+  "calendar.add.title": "添加到日历",
+  "calendar.add.named": "将 {{name}} 添加到日历",
+  "calendar.add.add": "添加",
+  "calendar.add.openLink": "打开链接",
+  "calendar.add.loading": "正在加载",
+  "calendar.add.notCalendar": "不是日历文件",
+  "calendar.add.unreachable": "无法打开链接",
+  "calendar.add.repeats": "重复",
+  "calendar.add.added": "已添加到日历",
+  "calendar.add.none": "未添加任何内容"
 }

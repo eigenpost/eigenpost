@@ -115,5 +115,15 @@
   "calendar.menu.moveRepeating": "繰り返しの予定には使えません",
   "calendar.menu.noOtherCalendar": "ほかのカレンダーがありません",
   "calendar.menu.newHere": "ここに新規予定",
-  "calendar.menu.newAllDay": "新規終日予定"
+  "calendar.menu.newAllDay": "新規終日予定",
+  "calendar.add.title": "カレンダーに追加",
+  "calendar.add.named": "{{name}} をカレンダーに追加",
+  "calendar.add.add": "追加",
+  "calendar.add.openLink": "リンクを開く",
+  "calendar.add.loading": "読み込み中",
+  "calendar.add.notCalendar": "カレンダーファイルではありません",
+  "calendar.add.unreachable": "リンクを開けませんでした",
+  "calendar.add.repeats": "繰り返し",
+  "calendar.add.added": "カレンダーに追加しました",
+  "calendar.add.none": "追加されませんでした"
 }

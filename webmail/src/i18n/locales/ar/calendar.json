@@ -160,5 +160,15 @@
   "calendar.menu.moveRepeating": "غير متاح للأحداث المتكررة",
   "calendar.menu.noOtherCalendar": "لا يوجد تقويم آخر",
   "calendar.menu.newHere": "حدث جديد هنا",
-  "calendar.menu.newAllDay": "حدث جديد طوال اليوم"
+  "calendar.menu.newAllDay": "حدث جديد طوال اليوم",
+  "calendar.add.title": "إضافة إلى التقويم",
+  "calendar.add.named": "إضافة {{name}} إلى التقويم",
+  "calendar.add.add": "إضافة",
+  "calendar.add.openLink": "فتح الرابط",
+  "calendar.add.loading": "جارٍ التحميل",
+  "calendar.add.notCalendar": "ليس ملف تقويم",
+  "calendar.add.unreachable": "تعذّر فتح الرابط",
+  "calendar.add.repeats": "يتكرر",
+  "calendar.add.added": "أُضيف إلى التقويم",
+  "calendar.add.none": "لم تُضف أي أحداث"
 }

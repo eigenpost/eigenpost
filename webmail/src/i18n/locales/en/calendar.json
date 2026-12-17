@@ -124,5 +124,15 @@
   "calendar.menu.moveRepeating": "Not for repeating events",
   "calendar.menu.noOtherCalendar": "No other calendar",
   "calendar.menu.newHere": "New event here",
-  "calendar.menu.newAllDay": "New all-day event"
+  "calendar.menu.newAllDay": "New all-day event",
+  "calendar.add.title": "Add to calendar",
+  "calendar.add.named": "Add {{name}} to calendar",
+  "calendar.add.add": "Add",
+  "calendar.add.openLink": "Open link",
+  "calendar.add.loading": "Loading",
+  "calendar.add.notCalendar": "Not a calendar file",
+  "calendar.add.unreachable": "Couldn't open the link",
+  "calendar.add.repeats": "Repeats",
+  "calendar.add.added": "Added to calendar",
+  "calendar.add.none": "Nothing added"
 }

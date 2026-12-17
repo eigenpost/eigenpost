@@ -124,5 +124,15 @@
   "calendar.menu.moveRepeating": "Yinelenen etkinlikler için değil",
   "calendar.menu.noOtherCalendar": "Başka takvim yok",
   "calendar.menu.newHere": "Buraya yeni etkinlik",
-  "calendar.menu.newAllDay": "Yeni tüm gün etkinliği"
+  "calendar.menu.newAllDay": "Yeni tüm gün etkinliği",
+  "calendar.add.title": "Takvime ekle",
+  "calendar.add.named": "{{name}} dosyasını takvime ekle",
+  "calendar.add.add": "Ekle",
+  "calendar.add.openLink": "Bağlantıyı aç",
+  "calendar.add.loading": "Yükleniyor",
+  "calendar.add.notCalendar": "Takvim dosyası değil",
+  "calendar.add.unreachable": "Bağlantı açılamadı",
+  "calendar.add.repeats": "Tekrarlanır",
+  "calendar.add.added": "Takvime eklendi",
+  "calendar.add.none": "Hiçbir şey eklenmedi"
 }
