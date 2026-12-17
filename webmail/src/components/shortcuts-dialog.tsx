@@ -4,6 +4,7 @@
  * "Keyboard shortcuts" in the user menu open it.
  */
 import { Fragment, useCallback, useState, type ReactNode } from 'react'
+import { IS_MAC } from '@/hooks/use-global-shortcuts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { ShortcutsContext } from '@/context/shortcuts-context'
 import { useT, type TranslationKey } from '@/i18n'
@@ -25,7 +26,7 @@ interface Shortcut {
   action: TranslationKey
 }
 
-const MOD_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl'
 
 // One small set, plus compose's own keys. Arrow keys, Delete and the compose dock's keys work but
 // are not listed.
@@ -37,6 +38,7 @@ const GROUPS: { id: string; title: TranslationKey; shortcuts: Shortcut[] }[] = [
       { keys: [{ legend: 'J' }, { legend: 'K' }], separate: true, action: 'shell.shortcuts.nextPrevious' },
       { keys: [{ legend: 'N' }, { legend: 'P' }], separate: true, action: 'shell.shortcuts.nextPreviousInConversation' },
       { keys: [{ legend: 'O' }], action: 'shell.shortcuts.openFold' },
+      { keys: [{ legend: MOD_KEY }, { legend: '1–9' }], separate: true, action: 'shell.shortcuts.switchAccount' },
       { keys: [{ legend: 'Esc', name: 'Escape' }], action: 'shell.shortcuts.close' },
     ],
   },

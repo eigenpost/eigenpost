@@ -1,8 +1,9 @@
 /**
  * `NavUser` is Eigenpost's account switcher: the trigger shows the open mailbox, and the menu
- * lists every account in one panel, the open one first with a gear to its row in Settings →
- * Accounts (`/settings/accounts/:id`), the others one click from switching, then "Add another
- * account". Switching is the menu's most common use, so it is never behind a submenu. A link to
+ * shows the open account first with a gear to its row in Settings → Accounts
+ * (`/settings/accounts/:id`), then the three others opened last on this device, one click from
+ * switching, then "More accounts" (to Settings, which lists them all) and "Add another account".
+ * Switching is the menu's most common use, so it is never behind a submenu. A link to
  * `/settings` covers the rest (global two-factor authentication and — for administrators —
  * recovery).
  *
@@ -25,7 +26,7 @@
  * and each other account carries its Inbox unread (a dot with unread counts off). The counts come
  * from the new-mail stream (`lib/account-unread.ts`); the open account's are in the sidebar.
  */
-import { useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
   CalendarIcon,
@@ -36,6 +37,7 @@ import {
   LogOutIcon,
   SettingsIcon,
   UserPlusIcon,
+  UsersIcon,
 } from 'lucide-react'
 import { AddAccountDialog } from '@/components/add-account-dialog'
 import { Avatar, AvatarFallback } from '@eigenpost/ui/components/avatar'
@@ -63,7 +65,9 @@ import { RAIL_BUTTON, useIconRail } from '@/hooks/use-icon-rail'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useAccounts } from '@/hooks/use-accounts'
 import { usePreference } from '@/hooks/use-preference'
+import { IS_MAC } from '@/hooks/use-global-shortcuts'
 import { readAccountUnread, subscribeAccountUnread } from '@/lib/account-unread'
+import { byRecentUse, markAccountUsed } from '@/lib/recent-accounts'
 import { useSession } from '@/hooks/use-session'
 import { useT } from '@/i18n'
 import { accountName, formatInitials } from '@/lib/format-address'
@@ -73,6 +77,9 @@ import { cn } from '@eigenpost/ui/lib/utils'
 import { logout } from '@/lib/api'
 import { signOutDevice } from '@/lib/push'
 import type { AccountListItem } from '@eigenpost/api/types'
+
+/** How many other accounts the menu keeps one click away. */
+const RECENT_ACCOUNTS = 3
 
 export function NavUser() {
   const t = useT()
@@ -102,7 +109,28 @@ export function NavUser() {
   const otherAccounts = accounts?.filter((account) => account.id !== activeAccountId) ?? []
   const unread = useSyncExternalStore(subscribeAccountUnread, readAccountUnread)
   const showCounts = usePreference('unreadCounts')
+  const shortcutsOn = usePreference('shortcuts')
+  /** Its Ctrl/⌘ + digit, from its place in the accounts list; none past the ninth. */
+  const keyFor = (id: string) => {
+    const place = (accounts?.findIndex((account) => account.id === id) ?? -1) + 1
+    return shortcutsOn && place >= 1 && place <= 9 ? `${IS_MAC ? '⌘' : 'Ctrl+'}${place}` : null
+  }
   const unreadElsewhere = otherAccounts.some((account) => (unread[account.id] ?? 0) > 0)
+  useEffect(() => {
+    if (activeAccountId) markAccountUsed(activeAccountId)
+  }, [activeAccountId])
+  const byUse = byRecentUse(otherAccounts)
+  const recentAccounts = byUse.slice(0, RECENT_ACCOUNTS)
+  const moreAccounts = byUse.slice(RECENT_ACCOUNTS)
+  const moreLabel = (
+    <>
+      <span className="flex-1 truncate">{t('shell.navUser.moreAccounts')}</span>
+      {moreAccounts.some((account) => (unread[account.id] ?? 0) > 0) && (
+        <span role="img" aria-label={t('reading.conversationView.unread')} className="size-2 shrink-0 rounded-full bg-primary" />
+      )}
+      <span className="text-xs text-muted-foreground tabular-nums">{moreAccounts.length}</span>
+    </>
+  )
   // Falls back to the session's userId only for the brief window before the accounts
   // list resolves — every real render past that has a matching AccountListItem.
   const activeEmail = activeAccount
@@ -178,9 +206,9 @@ export function NavUser() {
             <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-(--motion-base) ease-motion data-ending-style:h-0 data-starting-style:h-0">
               <div className="flex max-h-[50dvh] flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
                 {/* The other accounts only: the row below already names the one this is. */}
-                {otherAccounts.length > 0 && (
+                {recentAccounts.length > 0 && (
                   <ul className="flex flex-col gap-1">
-                    {otherAccounts.map((account) => (
+                    {recentAccounts.map((account) => (
                       <TouchAccountRow
                         key={account.id}
                         account={account}
@@ -191,6 +219,12 @@ export function NavUser() {
                       />
                     ))}
                   </ul>
+                )}
+                {moreAccounts.length > 0 && (
+                  <SidebarMenuButton className="h-11" onClick={leave(() => navigate('/settings/accounts'))}>
+                    <UsersIcon />
+                    {moreLabel}
+                  </SidebarMenuButton>
                 )}
                 {/* The dialog lives in the sidebar, so on a phone the sheet must stay open under
                     it: closing the sheet would unmount the dialog the moment it opens. */}
@@ -309,10 +343,10 @@ export function NavUser() {
               </DropdownMenuItem>
             </div>
 
-            {/* The other accounts, one click from switching; a long list scrolls in place. */}
-            {otherAccounts.length > 0 && (
-              <div className="mt-1 max-h-[min(50dvh,18rem)] overflow-y-auto overscroll-contain">
-                {otherAccounts.map((account) => (
+            {/* The others opened last, one click from switching; Settings lists the rest. */}
+            {recentAccounts.length > 0 && (
+              <div className="mt-1">
+                {recentAccounts.map((account) => (
                   <DropdownMenuItem
                     key={account.id}
                     onClick={() => requestAccountSwitch(account.id)}
@@ -323,9 +357,18 @@ export function NavUser() {
                       unread={<UnreadMark count={unread[account.id] ?? 0} showCount={showCounts} />}
                       needsUpdateLabel={t('shell.navUser.needsUpdate')}
                     />
+                    {keyFor(account.id) !== null && (
+                      <kbd className="shrink-0 font-sans text-xs text-muted-foreground tabular-nums">{keyFor(account.id)}</kbd>
+                    )}
                   </DropdownMenuItem>
                 ))}
               </div>
+            )}
+            {moreAccounts.length > 0 && (
+              <DropdownMenuItem onClick={() => navigate('/settings/accounts')} className="mt-1">
+                <UsersIcon />
+                {moreLabel}
+              </DropdownMenuItem>
             )}
             <DropdownMenuItem onClick={() => setAddOpen(true)} className="mt-1">
               <UserPlusIcon />

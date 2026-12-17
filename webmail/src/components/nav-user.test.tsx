@@ -72,6 +72,7 @@ function renderNavUser() {
           <Route path="/" element={<NavUser />} />
           <Route path="/settings" element={<div>Settings screen</div>} />
           <Route path="/settings/accounts/:accountId" element={<div>Account detail screen</div>} />
+          <Route path="/settings/accounts" element={<div>Accounts screen</div>} />
         </Routes>
       </MemoryRouter>
     </SidebarProvider>,
@@ -270,4 +271,32 @@ describe('NavUser', () => {
     await waitFor(() => expect(setUnauthenticated).toHaveBeenCalled())
     expect(logout).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps the three accounts opened last one click away, the rest under More accounts', () => {
+    const at = (minutes: number) => Date.now() - minutes * 60_000
+    localStorage.setItem('eigenpost.recentAccounts', JSON.stringify({ 'acct-5': at(1), 'acct-3': at(2), 'acct-4': at(3) }))
+    mockedUseAccounts.mockReturnValue(
+      makeAccountsResult({
+        data: ['alice', 'bob', 'carol', 'dave', 'erin'].map((name, i) => ({
+          id: `acct-${i + 1}`,
+          imapUsername: `${name}@example.com`,
+          isPrimary: i === 0,
+          credentialStatus: 'ok' as const,
+        })),
+      }),
+    )
+    mockedUseSession.mockReturnValue(makeSessionResult({ activeAccountId: 'acct-1' }))
+
+    renderNavUser()
+    openMenu()
+
+    const shown = screen.getAllByText(/@example\.com$/).map((node) => node.textContent)
+    expect(shown).toEqual(['alice@example.com', 'erin@example.com', 'carol@example.com', 'dave@example.com'])
+    // Each one's Ctrl + digit is its place in the accounts list.
+    expect(screen.getByText('Ctrl+5')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: /More accounts/ }))
+    expect(screen.getByText('Accounts screen')).toBeInTheDocument()
+    localStorage.removeItem('eigenpost.recentAccounts')
+  })
 })
+

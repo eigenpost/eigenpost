@@ -30,6 +30,7 @@ function handlers(): Handlers {
     onPreviousInConversation: vi.fn(),
     onToggleMessage: vi.fn(),
     onToggleSheet: vi.fn(),
+    onSwitchAccount: vi.fn(),
     onEscape: vi.fn(),
   }
 }
@@ -356,5 +357,20 @@ describe('useGlobalShortcuts', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' })
 
     expect(called(h)).toEqual([])
+  })
+
+  it('Ctrl + a digit switches to the account at that place, by physical key, instead of the browser', () => {
+    const h = handlers()
+    mount(h)
+
+    const press = new KeyboardEvent('keydown', { key: '&', code: 'Digit1', ctrlKey: true, bubbles: true, cancelable: true })
+    element('<input />').dispatchEvent(press)
+    fireEvent.keyDown(document.body, { key: '0', code: 'Digit0', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: '3', code: 'Digit3' })
+    fireEvent.keyDown(document.body, { key: '3', code: 'Digit3', ctrlKey: true, shiftKey: true })
+
+    expect(press.defaultPrevented).toBe(true)
+    expect(h.onSwitchAccount.mock.calls).toEqual([[1]])
+    expect(called(h)).toEqual(['onSwitchAccount'])
   })
 })

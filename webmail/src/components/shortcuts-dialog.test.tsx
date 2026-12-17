@@ -45,6 +45,7 @@ describe('ShortcutsDialog', () => {
       'J K → Next, previous message',
       'N P → Next, previous in conversation',
       'O → Open or fold message',
+      'Ctrl 1–9 → Switch account',
       'EscEscape → Close',
     ])
     expect(rows(group('Write'))).toEqual([

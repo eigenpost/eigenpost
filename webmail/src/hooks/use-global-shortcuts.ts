@@ -46,10 +46,15 @@ export interface GlobalShortcutHandlers {
   onToggleMessage?: () => void
   /** `]`: shows or hides the right sheet */
   onToggleSheet?: () => void
+  /** Ctrl (⌘ on a Mac) + `1`–`9`: the account at that place in the accounts list. Works while
+   * typing too: it types nothing. */
+  onSwitchAccount?: (place: number) => void
   /** Escape: close the topmost thing (compose, then the open message). Works with the
    * shortcuts preference off, and inside compose's fields. */
   onEscape?: () => void
 }
+
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 const TEXT_FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]'
 // Only overlays that are open: one animating closed (`data-closed`, `data-ending-style`)
@@ -101,7 +106,17 @@ export function useGlobalShortcuts(handlers: GlobalShortcutHandlers) {
       handlers.onEscape()
       return
     }
-    if (!enabled || ignored(event, overlayOpen)) return
+    if (!enabled) return
+    // By physical key: on some layouts the digits need Shift.
+    const digit = /^Digit([1-9])$/.exec(event.code)
+    if (digit && (IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) && !event.altKey && !event.shiftKey) {
+      if (event.defaultPrevented || event.isComposing || overlayOpen || !handlers.onSwitchAccount) return
+      // The browser would switch tabs instead.
+      event.preventDefault()
+      if (!event.repeat) handlers.onSwitchAccount(Number(digit[1]))
+      return
+    }
+    if (ignored(event, overlayOpen)) return
     // J and K move while held; every other key acts once per press.
     if (event.key === 'j' || event.key === 'k') {
       const step = event.key === 'j' ? handlers.onNextMessage : handlers.onPreviousMessage
