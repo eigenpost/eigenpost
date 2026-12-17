@@ -549,6 +549,9 @@ function Navigation() {
           <SidebarBrand collapsed={iconOnly} />
         </Link>
       </SidebarHeader>
+      <div className="px-2 pt-2 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
+        <CommandMenu iconOnly={iconOnly} />
+      </div>
       <SidebarContent>
         {domain !== null ? (
           <DomainMenu domain={domain.domain} page={domain.page} iconOnly={iconOnly} />
@@ -610,9 +613,6 @@ function TopBar() {
           })}
         </ol>
       </nav>
-      <span className="ms-auto flex shrink-0 items-center">
-        <CommandMenu />
-      </span>
     </header>
   )
 }

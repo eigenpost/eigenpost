@@ -78,7 +78,8 @@ function useAllMailboxes(wanted: boolean, domains: string[]): Entry[] {
   return entries
 }
 
-export function CommandMenu() {
+/** The search button, at the top of the sidebar: full width, or an icon when the sidebar shows icons only. */
+export function CommandMenu({ iconOnly = false }: { iconOnly?: boolean }) {
   const t = useT()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -157,15 +158,15 @@ export function CommandMenu() {
         size="sm"
         aria-label={t('admin.command.open')}
         aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
-        className="gap-2 text-muted-foreground max-sm:size-7 max-sm:border-transparent max-sm:p-0 max-sm:pointer-coarse:size-11 sm:w-48 sm:justify-start"
+        className={iconOnly ? 'size-8 justify-center p-0 text-muted-foreground' : 'w-full justify-start gap-2 text-muted-foreground pointer-coarse:h-11'}
         onClick={() => {
           setOpened(true)
           setOpen(true)
         }}
       >
         <SearchIcon data-icon="inline-start" />
-        <span className="max-sm:hidden">{t('admin.command.search')}</span>
-        <CommandShortcut className="ms-auto max-sm:hidden">{IS_MAC ? '⌘K' : 'Ctrl K'}</CommandShortcut>
+        {!iconOnly && <span>{t('admin.command.search')}</span>}
+        {!iconOnly && <CommandShortcut className="ms-auto">{IS_MAC ? '⌘K' : 'Ctrl K'}</CommandShortcut>}
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} label={t('admin.command.label')}>
         <Command open inline autoHighlight="always" keepHighlight items={groups} itemToStringValue={(item: Entry) => item.label}>
