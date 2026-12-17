@@ -199,6 +199,7 @@ export function FakeMessageView({
   onMessageMoved,
   onMessageRestored,
   onBackToList,
+  onMarkedUnread,
   onLoaded,
   onNotFound,
   onPrevious,
@@ -256,6 +257,9 @@ export function FakeMessageView({
         }}
       >
         Delete
+      </button>
+      <button type="button" onClick={() => onMarkedUnread?.(folder, uid)}>
+        Mark unread
       </button>
       <button type="button" onClick={onPrevious}>
         Previous

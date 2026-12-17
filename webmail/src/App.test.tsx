@@ -422,6 +422,22 @@ describe('App auto-mark-read on open', () => {
   )
 
   it(
+    'marks a message read again when it is opened again after "mark unread"',
+    withUnreadMessage2(async () => {
+      render(<App />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Open message 2' }))
+      await waitFor(() => expect(setMessageFlags).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: 'Mark unread' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Open message 1' }))
+      await screen.findByRole('article', { name: 'Message 1' })
+      fireEvent.click(screen.getByRole('button', { name: 'Open message 2' }))
+
+      await waitFor(() => expect(setMessageFlags).toHaveBeenCalledTimes(2))
+      expect(setMessageFlags).toHaveBeenLastCalledWith('acct-1', 'INBOX', 2, ['\\Seen'], [], 7)
+    }),
+  )
+
+  it(
     'sends no flag request when an unread message is opened in Sent',
     withUnreadMessage2(async () => {
       render(<App />)
