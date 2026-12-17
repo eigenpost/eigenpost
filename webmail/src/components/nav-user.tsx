@@ -26,7 +26,7 @@
  * and each other account carries its Inbox unread (a dot with unread counts off). The counts come
  * from the new-mail stream (`lib/account-unread.ts`); the open account's are in the sidebar.
  */
-import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
   CalendarIcon,
@@ -71,7 +71,7 @@ import { byRecentUse, markAccountUsed } from '@/lib/recent-accounts'
 import { useSession } from '@/hooks/use-session'
 import { useT } from '@/i18n'
 import { accountName, formatInitials } from '@/lib/format-address'
-import { useInstallPrompt } from '@/lib/install-prompt'
+import { runningStandalone, useInstallPrompt } from '@/lib/install-prompt'
 import { accountAddress } from '@/lib/account-address'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { logout } from '@/lib/api'
@@ -113,15 +113,16 @@ export function NavUser() {
   /** Its Ctrl/⌘ + digit, from its place in the accounts list; none past the ninth. */
   const keyFor = (id: string) => {
     const place = (accounts?.findIndex((account) => account.id === id) ?? -1) + 1
-    return shortcutsOn && place >= 1 && place <= 9 ? `${IS_MAC ? '⌘' : 'Ctrl+'}${place}` : null
+    return shortcutsOn && runningStandalone() && place >= 1 && place <= 9 ? `${IS_MAC ? '⌘' : 'Ctrl+'}${place}` : null
   }
   const unreadElsewhere = otherAccounts.some((account) => (unread[account.id] ?? 0) > 0)
   useEffect(() => {
     if (activeAccountId) markAccountUsed(activeAccountId)
   }, [activeAccountId])
-  const byUse = byRecentUse(otherAccounts)
-  const recentAccounts = byUse.slice(0, RECENT_ACCOUNTS)
-  const moreAccounts = byUse.slice(RECENT_ACCOUNTS)
+  // Chosen by use, shown in the accounts list's order: rows (and their keys) don't move on each switch.
+  const recentIds = new Set(byRecentUse(otherAccounts).slice(0, RECENT_ACCOUNTS).map((account) => account.id))
+  const recentAccounts = otherAccounts.filter((account) => recentIds.has(account.id))
+  const moreAccounts = otherAccounts.filter((account) => !recentIds.has(account.id))
   const moreLabel = (
     <>
       <span className="flex-1 truncate">{t('shell.navUser.moreAccounts')}</span>
@@ -144,7 +145,7 @@ export function NavUser() {
     // The menu button truncates its last span, which the avatar is in the collapsed rail; the round
     // clip would cut the unread dot on its corner down to a sliver.
     <Avatar className="overflow-visible!">
-      <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
+      <AccountFallback address={activeEmail} name={activeName} />
       {/* On the avatar's top-right corner, cut out from it by a ring in the rail's colour. */}
       {unreadElsewhere && (
         <span aria-hidden="true" className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-sidebar" />
@@ -324,14 +325,17 @@ export function NavUser() {
             sideOffset={4}
           >
             {/* The open account, marked, with its settings one click away. */}
-            <div aria-current="true" className="flex items-center gap-1 rounded-md bg-accent/50 p-1 ps-2">
+            <div aria-current="true" className="flex items-center gap-1 p-1 ps-2">
               <Avatar>
-                <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
+                <AccountFallback address={activeEmail} name={activeName} />
               </Avatar>
               <div className="grid min-w-0 flex-1 gap-0.5 ps-1.5 text-start">
                 <span className="truncate text-sm font-semibold">{activeName}</span>
                 <span className="truncate text-xs text-muted-foreground">{activeEmail}</span>
               </div>
+              {activeAccountId && keyFor(activeAccountId) !== null && (
+                <kbd className="shrink-0 font-sans text-xs text-muted-foreground tabular-nums">{keyFor(activeAccountId)}</kbd>
+              )}
               <DropdownMenuItem
                 aria-label={t('shell.navUser.accountSettings')}
                 title={t('shell.navUser.accountSettings')}
@@ -344,8 +348,9 @@ export function NavUser() {
             </div>
 
             {/* The others opened last, one click from switching; Settings lists the rest. */}
+            {recentAccounts.length > 0 && <DropdownMenuSeparator />}
             {recentAccounts.length > 0 && (
-              <div className="mt-1">
+              <div>
                 {recentAccounts.map((account) => (
                   <DropdownMenuItem
                     key={account.id}
@@ -467,7 +472,7 @@ function AccountIdentity({
   return (
     <>
       <Avatar>
-        <AvatarFallback>{formatInitials(name)}</AvatarFallback>
+        <AccountFallback address={email} name={name} />
       </Avatar>
       <div className="grid min-w-0 flex-1 gap-0.5 text-start">
         <span className="truncate text-sm font-semibold">{name}</span>
@@ -492,8 +497,24 @@ function UnreadMark({ count, showCount }: { count: number; showCount: boolean })
     return <span role="img" aria-label={t('reading.conversationView.unread')} className="size-2 shrink-0 rounded-full bg-primary" />
   }
   return (
-    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">
+    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums text-foreground">
       {count > 99 ? '99+' : count}
     </span>
+  )
+}
+
+/** An account's initials on a tint of its own, the same on every device, so accounts tell apart at a
+ * glance. The hue comes from the address; lightness and chroma are fixed, so the initials keep their
+ * contrast in both themes. */
+function AccountFallback({ address, name }: { address: string; name: string }) {
+  let hue = 0
+  for (const char of address.toLowerCase()) hue = (hue * 31 + char.charCodeAt(0)) % 360
+  return (
+    <AvatarFallback
+      style={{ '--account-hue': hue } as CSSProperties}
+      className="bg-[oklch(0.9_0.05_var(--account-hue))] text-[oklch(0.3_0.06_var(--account-hue))] dark:bg-[oklch(0.38_0.07_var(--account-hue))] dark:text-[oklch(0.95_0.03_var(--account-hue))]"
+    >
+      {formatInitials(name)}
+    </AvatarFallback>
   )
 }

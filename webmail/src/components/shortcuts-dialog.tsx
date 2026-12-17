@@ -5,6 +5,7 @@
  */
 import { Fragment, useCallback, useState, type ReactNode } from 'react'
 import { IS_MAC } from '@/hooks/use-global-shortcuts'
+import { runningStandalone } from '@/lib/install-prompt'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { ShortcutsContext } from '@/context/shortcuts-context'
 import { useT, type TranslationKey } from '@/i18n'
@@ -24,6 +25,8 @@ interface Shortcut {
    * ("J K": next, previous) or together ("Shift /"). */
   separate?: boolean
   action: TranslationKey
+  /** Only in the installed app: in a browser tab the keys stay the browser's. */
+  installedOnly?: boolean
 }
 
 const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl'
@@ -38,7 +41,7 @@ const GROUPS: { id: string; title: TranslationKey; shortcuts: Shortcut[] }[] = [
       { keys: [{ legend: 'J' }, { legend: 'K' }], separate: true, action: 'shell.shortcuts.nextPrevious' },
       { keys: [{ legend: 'N' }, { legend: 'P' }], separate: true, action: 'shell.shortcuts.nextPreviousInConversation' },
       { keys: [{ legend: 'O' }], action: 'shell.shortcuts.openFold' },
-      { keys: [{ legend: MOD_KEY }, { legend: '1–9' }], separate: true, action: 'shell.shortcuts.switchAccount' },
+      { keys: [{ legend: MOD_KEY }, { legend: '1–9' }], separate: true, action: 'shell.shortcuts.switchAccount', installedOnly: true },
       { keys: [{ legend: 'Esc', name: 'Escape' }], action: 'shell.shortcuts.close' },
     ],
   },
@@ -149,7 +152,7 @@ export function ShortcutsDialog({
                 {t(group.title)}
               </h3>
               <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2">
-                {group.shortcuts.map((shortcut) => (
+                {group.shortcuts.filter((shortcut) => !shortcut.installedOnly || runningStandalone()).map((shortcut) => (
                   <Fragment key={shortcut.action + shortcut.keys[0]!.legend}>
                     <dt className="flex flex-wrap items-center gap-1">
                       <Keys shortcut={shortcut} />

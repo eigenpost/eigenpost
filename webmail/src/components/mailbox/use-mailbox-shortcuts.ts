@@ -8,6 +8,7 @@ import { useShowShortcuts } from '@/context/shortcuts-context'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { useAccountSwitch } from '@/context/account-switch-context'
 import { useAccounts } from '@/hooks/use-accounts'
+import { runningStandalone } from '@/lib/install-prompt'
 
 /** The mail screen's keyboard shortcuts. */
 export function useMailboxShortcuts({
@@ -117,10 +118,13 @@ export function useMailboxShortcuts({
     onPreviousInConversation: messageShown ? () => messageViewRef.current?.previousMessage() : undefined,
     onToggleMessage: messageShown ? () => messageViewRef.current?.toggleMessage() : undefined,
     onToggleSheet,
-    onSwitchAccount: (place) => {
-      const account = accounts?.[place - 1]
-      if (account) requestAccountSwitch(account.id)
-    },
+    // In a browser tab Ctrl/⌘ + digit stays the browser's tab switching.
+    onSwitchAccount: runningStandalone()
+      ? (place) => {
+          const account = accounts?.[place - 1]
+          if (account) requestAccountSwitch(account.id)
+        }
+      : undefined,
     onEscape,
   })
 }

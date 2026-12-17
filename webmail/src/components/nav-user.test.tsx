@@ -272,7 +272,9 @@ describe('NavUser', () => {
     expect(logout).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the three accounts opened last one click away, the rest under More accounts', () => {
+  it('keeps the three accounts opened last one click away, in list order, the rest under More accounts', () => {
+    // The installed app: in a browser tab Ctrl + digit stays the browser's.
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
     const at = (minutes: number) => Date.now() - minutes * 60_000
     localStorage.setItem('eigenpost.recentAccounts', JSON.stringify({ 'acct-5': at(1), 'acct-3': at(2), 'acct-4': at(3) }))
     mockedUseAccounts.mockReturnValue(
@@ -291,12 +293,31 @@ describe('NavUser', () => {
     openMenu()
 
     const shown = screen.getAllByText(/@example\.com$/).map((node) => node.textContent)
-    expect(shown).toEqual(['alice@example.com', 'erin@example.com', 'carol@example.com', 'dave@example.com'])
-    // Each one's Ctrl + digit is its place in the accounts list.
-    expect(screen.getByText('Ctrl+5')).toBeInTheDocument()
+    expect(shown).toEqual(['alice@example.com', 'carol@example.com', 'dave@example.com', 'erin@example.com'])
+    // Each one's Ctrl + digit is its place in the accounts list, the open one's too.
+    expect(screen.getAllByText(/^Ctrl\+\d$/).map((node) => node.textContent)).toEqual(['Ctrl+1', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5'])
     fireEvent.click(screen.getByRole('menuitem', { name: /More accounts/ }))
     expect(screen.getByText('Accounts screen')).toBeInTheDocument()
     localStorage.removeItem('eigenpost.recentAccounts')
+    Reflect.deleteProperty(navigator, 'standalone')
+  })
+
+  it('shows no account keys in a browser tab', () => {
+    mockedUseAccounts.mockReturnValue(
+      makeAccountsResult({
+        data: [
+          { id: 'acct-1', imapUsername: 'alice@example.com', isPrimary: true, credentialStatus: 'ok' },
+          { id: 'acct-2', imapUsername: 'bob@example.com', isPrimary: false, credentialStatus: 'ok' },
+        ],
+      }),
+    )
+    mockedUseSession.mockReturnValue(makeSessionResult({ activeAccountId: 'acct-1' }))
+
+    renderNavUser()
+    openMenu()
+
+    expect(screen.getByText('bob@example.com')).toBeInTheDocument()
+    expect(screen.queryByText(/^Ctrl\+\d$/)).toBeNull()
   })
 })
 
