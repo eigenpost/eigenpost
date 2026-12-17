@@ -1,14 +1,11 @@
 /**
- * `NavUser` is Eigenpost's account switcher, modeled on GitHub's account menu: the
- * trigger shows the currently active mailbox; the menu opens on a card for that
- * account (which opens that account's row in Settings → Accounts,
- * `/settings/accounts/:id`) plus a nested "Switch account" submenu — GitHub's own pattern for this
- * exact case — listing every other configured account for one-click switching and
- * "Add another account," rather than flattening all of that into the main menu. A
- * link to `/settings` covers the rest (global two-factor authentication and — for
- * administrators — recovery). This replaces the former split where account switching
- * lived in its own rail icon/`Sheet` (`account-switcher.tsx`, now deleted) separate
- * from this menu.
+ * `NavUser` is Eigenpost's account switcher: the trigger shows the open mailbox, and the menu
+ * shows the open account first with a gear to its row in Settings → Accounts
+ * (`/settings/accounts/:id`), then the three others opened last on this device, one click from
+ * switching, then "More accounts" (to Settings, which lists them all) and "Add another account".
+ * Switching is the menu's most common use, so it is never behind a submenu. A link to
+ * `/settings` covers the rest (global two-factor authentication and — for administrators —
+ * recovery).
  *
  * Eigenpost's `User` identity has no display name (data-model.md: `User.ID` is an
  * opaque UUID, "never derived from mailbox address") — there is no backend field to
@@ -29,19 +26,18 @@
  * and each other account carries its Inbox unread (a dot with unread counts off). The counts come
  * from the new-mail stream (`lib/account-unread.ts`); the open account's are in the sidebar.
  */
-import { useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
-  ArrowLeftRightIcon,
   CalendarIcon,
   CheckIcon,
-  ChevronRightIcon,
   ChevronsUpDownIcon,
   DownloadIcon,
   KeyboardIcon,
   LogOutIcon,
   SettingsIcon,
   UserPlusIcon,
+  UsersIcon,
 } from 'lucide-react'
 import { AddAccountDialog } from '@/components/add-account-dialog'
 import { Avatar, AvatarFallback } from '@eigenpost/ui/components/avatar'
@@ -51,9 +47,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@eigenpost/ui/components/dropdown-menu'
 import { Separator } from '@eigenpost/ui/components/separator'
@@ -72,16 +65,21 @@ import { RAIL_BUTTON, useIconRail } from '@/hooks/use-icon-rail'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useAccounts } from '@/hooks/use-accounts'
 import { usePreference } from '@/hooks/use-preference'
+import { IS_MAC } from '@/hooks/use-global-shortcuts'
 import { readAccountUnread, subscribeAccountUnread } from '@/lib/account-unread'
+import { byRecentUse, markAccountUsed } from '@/lib/recent-accounts'
 import { useSession } from '@/hooks/use-session'
 import { useT } from '@/i18n'
 import { accountName, formatInitials } from '@/lib/format-address'
-import { useInstallPrompt } from '@/lib/install-prompt'
+import { runningStandalone, useInstallPrompt } from '@/lib/install-prompt'
 import { accountAddress } from '@/lib/account-address'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { logout } from '@/lib/api'
 import { signOutDevice } from '@/lib/push'
 import type { AccountListItem } from '@eigenpost/api/types'
+
+/** How many other accounts the menu keeps one click away. */
+const RECENT_ACCOUNTS = 3
 
 export function NavUser() {
   const t = useT()
@@ -111,7 +109,29 @@ export function NavUser() {
   const otherAccounts = accounts?.filter((account) => account.id !== activeAccountId) ?? []
   const unread = useSyncExternalStore(subscribeAccountUnread, readAccountUnread)
   const showCounts = usePreference('unreadCounts')
+  const shortcutsOn = usePreference('shortcuts')
+  /** Its Ctrl/⌘ + digit, from its place in the accounts list; none past the ninth. */
+  const keyFor = (id: string) => {
+    const place = (accounts?.findIndex((account) => account.id === id) ?? -1) + 1
+    return shortcutsOn && runningStandalone() && place >= 1 && place <= 9 ? `${IS_MAC ? '⌘' : 'Ctrl+'}${place}` : null
+  }
   const unreadElsewhere = otherAccounts.some((account) => (unread[account.id] ?? 0) > 0)
+  useEffect(() => {
+    if (activeAccountId) markAccountUsed(activeAccountId)
+  }, [activeAccountId])
+  // Chosen by use, shown in the accounts list's order: rows (and their keys) don't move on each switch.
+  const recentIds = new Set(byRecentUse(otherAccounts).slice(0, RECENT_ACCOUNTS).map((account) => account.id))
+  const recentAccounts = otherAccounts.filter((account) => recentIds.has(account.id))
+  const moreAccounts = otherAccounts.filter((account) => !recentIds.has(account.id))
+  const moreLabel = (
+    <>
+      <span className="flex-1 truncate">{t('shell.navUser.moreAccounts')}</span>
+      {moreAccounts.some((account) => (unread[account.id] ?? 0) > 0) && (
+        <span role="img" aria-label={t('reading.conversationView.unread')} className="size-2 shrink-0 rounded-full bg-primary" />
+      )}
+      <span className="text-xs text-muted-foreground tabular-nums">{moreAccounts.length}</span>
+    </>
+  )
   // Falls back to the session's userId only for the brief window before the accounts
   // list resolves — every real render past that has a matching AccountListItem.
   const activeEmail = activeAccount
@@ -125,7 +145,7 @@ export function NavUser() {
     // The menu button truncates its last span, which the avatar is in the collapsed rail; the round
     // clip would cut the unread dot on its corner down to a sliver.
     <Avatar className="overflow-visible!">
-      <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
+      <AccountFallback address={activeEmail} name={activeName} />
       {/* On the avatar's top-right corner, cut out from it by a ring in the rail's colour. */}
       {unreadElsewhere && (
         <span aria-hidden="true" className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-sidebar" />
@@ -187,9 +207,9 @@ export function NavUser() {
             <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-(--motion-base) ease-motion data-ending-style:h-0 data-starting-style:h-0">
               <div className="flex max-h-[50dvh] flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
                 {/* The other accounts only: the row below already names the one this is. */}
-                {otherAccounts.length > 0 && (
+                {recentAccounts.length > 0 && (
                   <ul className="flex flex-col gap-1">
-                    {otherAccounts.map((account) => (
+                    {recentAccounts.map((account) => (
                       <TouchAccountRow
                         key={account.id}
                         account={account}
@@ -200,6 +220,12 @@ export function NavUser() {
                       />
                     ))}
                   </ul>
+                )}
+                {moreAccounts.length > 0 && (
+                  <SidebarMenuButton className="h-11" onClick={leave(() => navigate('/settings/accounts'))}>
+                    <UsersIcon />
+                    {moreLabel}
+                  </SidebarMenuButton>
                 )}
                 {/* The dialog lives in the sidebar, so on a phone the sheet must stay open under
                     it: closing the sheet would unmount the dialog the moment it opens. */}
@@ -298,67 +324,61 @@ export function NavUser() {
             align="end"
             sideOffset={4}
           >
-            {/* Current account: a GitHub-style card that opens its row in
-                Settings → Accounts. */}
-            <DropdownMenuItem
-              onClick={() => activeAccountId && navigate(`/settings/accounts/${encodeURIComponent(activeAccountId)}`)}
-              disabled={!activeAccountId}
-              className="items-center gap-2.5 rounded-lg border p-2.5"
-            >
-              <Avatar size="lg">
-                <AvatarFallback>{formatInitials(activeName)}</AvatarFallback>
+            {/* The open account, marked, with its settings one click away. */}
+            <div aria-current="true" className="flex items-center gap-1 p-1 ps-2">
+              <Avatar>
+                <AccountFallback address={activeEmail} name={activeName} />
               </Avatar>
-              <div className="grid min-w-0 flex-1 gap-0.5 text-start">
+              <div className="grid min-w-0 flex-1 gap-0.5 ps-1.5 text-start">
                 <span className="truncate text-sm font-semibold">{activeName}</span>
                 <span className="truncate text-xs text-muted-foreground">{activeEmail}</span>
               </div>
-              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+              {activeAccountId && keyFor(activeAccountId) !== null && (
+                <kbd className="shrink-0 font-sans text-xs text-muted-foreground tabular-nums">{keyFor(activeAccountId)}</kbd>
+              )}
+              <DropdownMenuItem
+                aria-label={t('shell.navUser.accountSettings')}
+                title={t('shell.navUser.accountSettings')}
+                onClick={() => activeAccountId && navigate(`/settings/accounts/${encodeURIComponent(activeAccountId)}`)}
+                disabled={!activeAccountId}
+                className="size-8 shrink-0 justify-center p-0"
+              >
+                <SettingsIcon />
+              </DropdownMenuItem>
+            </div>
+
+            {/* The others opened last, one click from switching; Settings lists the rest. */}
+            {recentAccounts.length > 0 && <DropdownMenuSeparator />}
+            {recentAccounts.length > 0 && (
+              <div>
+                {recentAccounts.map((account) => (
+                  <DropdownMenuItem
+                    key={account.id}
+                    onClick={() => requestAccountSwitch(account.id)}
+                    className="gap-2.5 py-1.5"
+                  >
+                    <AccountIdentity
+                      account={account}
+                      unread={<UnreadMark count={unread[account.id] ?? 0} showCount={showCounts} />}
+                      needsUpdateLabel={t('shell.navUser.needsUpdate')}
+                    />
+                    {keyFor(account.id) !== null && (
+                      <kbd className="shrink-0 font-sans text-xs text-muted-foreground tabular-nums">{keyFor(account.id)}</kbd>
+                    )}
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            )}
+            {moreAccounts.length > 0 && (
+              <DropdownMenuItem onClick={() => navigate('/settings/accounts')} className="mt-1">
+                <UsersIcon />
+                {moreLabel}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => setAddOpen(true)} className="mt-1">
+              <UserPlusIcon />
+              {t('shell.navUser.addAccount')}
             </DropdownMenuItem>
-
-            <DropdownMenuSeparator />
-
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <ArrowLeftRightIcon />
-                {t('shell.navUser.switchAccount')}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-72 p-2">
-                {otherAccounts.length > 0 && (
-                  <div className="flex flex-col gap-1">
-                    {otherAccounts.map((account) => {
-                      const email = accountAddress(account)
-                      const name = accountName(email)
-                      return (
-                        <DropdownMenuItem
-                          key={account.id}
-                          onClick={() => requestAccountSwitch(account.id)}
-                          className="items-center gap-2.5 rounded-lg border p-2.5"
-                        >
-                          <Avatar>
-                            <AvatarFallback>{formatInitials(name)}</AvatarFallback>
-                          </Avatar>
-                          <div className="grid min-w-0 flex-1 gap-0.5 text-start">
-                            <span className="truncate text-sm font-semibold">{name}</span>
-                            <span className="truncate text-xs text-muted-foreground">{email}</span>
-                          </div>
-                          <UnreadMark count={unread[account.id] ?? 0} showCount={showCounts} />
-                          {account.credentialStatus === 'needs_update' && (
-                            <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs whitespace-nowrap text-amber-700 dark:text-amber-400">
-                              {t('shell.navUser.needsUpdate')}
-                            </span>
-                          )}
-                        </DropdownMenuItem>
-                      )
-                    })}
-                    <DropdownMenuSeparator />
-                  </div>
-                )}
-                <DropdownMenuItem onClick={() => setAddOpen(true)}>
-                  <UserPlusIcon />
-                  {t('shell.navUser.addAccount')}
-                </DropdownMenuItem>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
 
             <DropdownMenuSeparator />
             {sheetHere &&
@@ -422,8 +442,6 @@ function TouchAccountRow({
   needsUpdateLabel: string
   onSelect: () => void
 }) {
-  const email = accountAddress(account)
-  const name = accountName(email)
   return (
     <li>
       <SidebarMenuButton
@@ -431,22 +449,42 @@ function TouchAccountRow({
         onClick={onSelect}
         className="h-14 gap-2.5 px-2"
       >
-        <Avatar>
-          <AvatarFallback>{formatInitials(name)}</AvatarFallback>
-        </Avatar>
-        <div className="grid min-w-0 flex-1 gap-0.5 text-start">
-          <span className="truncate text-sm font-semibold">{name}</span>
-          <span className="truncate text-xs text-muted-foreground">{email}</span>
-        </div>
-        {unread}
-        {account.credentialStatus === 'needs_update' && (
-          <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs whitespace-nowrap text-amber-700 dark:text-amber-400">
-            {needsUpdateLabel}
-          </span>
-        )}
+        <AccountIdentity account={account} unread={unread} needsUpdateLabel={needsUpdateLabel} />
         {current && <CheckIcon className="text-foreground" />}
       </SidebarMenuButton>
     </li>
+  )
+}
+
+/** An account as both menus show it: avatar, name over address, its Inbox unread, and a note when
+ * its sign-in needs updating. */
+function AccountIdentity({
+  account,
+  unread,
+  needsUpdateLabel,
+}: {
+  account: AccountListItem
+  unread: ReactNode
+  needsUpdateLabel: string
+}) {
+  const email = accountAddress(account)
+  const name = accountName(email)
+  return (
+    <>
+      <Avatar>
+        <AccountFallback address={email} name={name} />
+      </Avatar>
+      <div className="grid min-w-0 flex-1 gap-0.5 text-start">
+        <span className="truncate text-sm font-semibold">{name}</span>
+        <span className="truncate text-xs text-muted-foreground">{email}</span>
+      </div>
+      {unread}
+      {account.credentialStatus === 'needs_update' && (
+        <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs whitespace-nowrap text-amber-700 dark:text-amber-400">
+          {needsUpdateLabel}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -459,8 +497,24 @@ function UnreadMark({ count, showCount }: { count: number; showCount: boolean })
     return <span role="img" aria-label={t('reading.conversationView.unread')} className="size-2 shrink-0 rounded-full bg-primary" />
   }
   return (
-    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">
+    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums text-foreground">
       {count > 99 ? '99+' : count}
     </span>
+  )
+}
+
+/** An account's initials on a tint of its own, the same on every device, so accounts tell apart at a
+ * glance. The hue comes from the address; lightness and chroma are fixed, so the initials keep their
+ * contrast in both themes. */
+function AccountFallback({ address, name }: { address: string; name: string }) {
+  let hue = 0
+  for (const char of address.toLowerCase()) hue = (hue * 31 + char.charCodeAt(0)) % 360
+  return (
+    <AvatarFallback
+      style={{ '--account-hue': hue } as CSSProperties}
+      className="bg-[oklch(0.9_0.05_var(--account-hue))] text-[oklch(0.3_0.06_var(--account-hue))] dark:bg-[oklch(0.38_0.07_var(--account-hue))] dark:text-[oklch(0.95_0.03_var(--account-hue))]"
+    >
+      {formatInitials(name)}
+    </AvatarFallback>
   )
 }

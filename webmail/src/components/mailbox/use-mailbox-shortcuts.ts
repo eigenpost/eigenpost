@@ -6,6 +6,9 @@ import type { MessageViewHandle } from '@/components/message-view'
 import { useUndoKey } from '@eigenpost/ui/lib/notify'
 import { useShowShortcuts } from '@/context/shortcuts-context'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
+import { useAccountSwitch } from '@/context/account-switch-context'
+import { useAccounts } from '@/hooks/use-accounts'
+import { runningStandalone } from '@/lib/install-prompt'
 
 /** The mail screen's keyboard shortcuts. */
 export function useMailboxShortcuts({
@@ -88,6 +91,8 @@ export function useMailboxShortcuts({
   const showShortcuts = useShowShortcuts()
   // Z runs the bottom message's Undo; registered so Undo buttons show the key.
   const undoKey = useUndoKey()
+  const { data: accounts } = useAccounts()
+  const { requestAccountSwitch } = useAccountSwitch()
   useEffect(() => undoKey?.registerUndoKey(), [undoKey])
   useGlobalShortcuts({
     onCompose: online ? () => onCompose() : undefined,
@@ -113,6 +118,13 @@ export function useMailboxShortcuts({
     onPreviousInConversation: messageShown ? () => messageViewRef.current?.previousMessage() : undefined,
     onToggleMessage: messageShown ? () => messageViewRef.current?.toggleMessage() : undefined,
     onToggleSheet,
+    // In a browser tab Ctrl/⌘ + digit stays the browser's tab switching.
+    onSwitchAccount: runningStandalone()
+      ? (place) => {
+          const account = accounts?.[place - 1]
+          if (account) requestAccountSwitch(account.id)
+        }
+      : undefined,
     onEscape,
   })
 }

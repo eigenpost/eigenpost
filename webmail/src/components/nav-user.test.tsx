@@ -72,6 +72,7 @@ function renderNavUser() {
           <Route path="/" element={<NavUser />} />
           <Route path="/settings" element={<div>Settings screen</div>} />
           <Route path="/settings/accounts/:accountId" element={<div>Account detail screen</div>} />
+          <Route path="/settings/accounts" element={<div>Accounts screen</div>} />
         </Routes>
       </MemoryRouter>
     </SidebarProvider>,
@@ -80,12 +81,6 @@ function renderNavUser() {
 
 function openMenu() {
   fireEvent.click(screen.getByRole('button', { name: /alice/i }))
-}
-
-async function openSwitchAccountSubmenu() {
-  const trigger = screen.getByRole('menuitem', { name: /switch account/i })
-  fireEvent.click(trigger)
-  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
 }
 
 describe('NavUser', () => {
@@ -118,7 +113,7 @@ describe('NavUser', () => {
     expect(screen.getAllByText('alice@example.com').length).toBeGreaterThan(0)
   })
 
-  it('navigates to the account detail page when the current-account card is clicked', () => {
+  it('opens the open account\'s settings from its gear', () => {
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
         data: [{ id: 'acct-1', imapUsername: 'alice@example.com', isPrimary: true, credentialStatus: 'ok' }],
@@ -128,12 +123,12 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /Alice/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Account settings' }))
 
     expect(screen.getByText('Account detail screen')).toBeInTheDocument()
   })
 
-  it('lists other accounts (derived name + email) inside the Switch account submenu and switches on click', async () => {
+  it('lists other accounts (derived name + email) in the menu and switches on click', () => {
     const setActiveAccountId = vi.fn()
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
@@ -147,7 +142,6 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    await openSwitchAccountSubmenu()
 
     expect(screen.getByText('Bob Jones')).toBeInTheDocument()
     fireEvent.click(screen.getByText('bob.jones@example.org'))
@@ -155,7 +149,7 @@ describe('NavUser', () => {
     expect(setActiveAccountId).toHaveBeenCalledWith('acct-2')
   })
 
-  it('inside a mailbox, switching goes through its requestAccountSwitch', async () => {
+  it('inside a mailbox, switching goes through its requestAccountSwitch', () => {
     const setActiveAccountId = vi.fn()
     const requestAccountSwitch = vi.fn()
     mockedUseAccounts.mockReturnValue(
@@ -178,14 +172,13 @@ describe('NavUser', () => {
       </SidebarProvider>,
     )
     openMenu()
-    await openSwitchAccountSubmenu()
     fireEvent.click(screen.getByText('bob@example.com'))
 
     expect(requestAccountSwitch).toHaveBeenCalledWith('acct-2')
     expect(setActiveAccountId).not.toHaveBeenCalled()
   })
 
-  it('flags an other account with credentialStatus needs_update in the submenu', async () => {
+  it('flags an other account with credentialStatus needs_update', () => {
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
         data: [
@@ -198,12 +191,11 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    await openSwitchAccountSubmenu()
 
     expect(screen.getByText('needs update')).toBeInTheDocument()
   })
 
-  it('opens the add-account dialog from the submenu', async () => {
+  it('opens the add-account dialog from the menu', () => {
     mockedUseAccounts.mockReturnValue(
       makeAccountsResult({
         data: [{ id: 'acct-1', imapUsername: 'alice@example.com', isPrimary: true, credentialStatus: 'ok' }],
@@ -213,7 +205,6 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    await openSwitchAccountSubmenu()
     fireEvent.click(screen.getByRole('menuitem', { name: /add another account/i }))
 
     expect(screen.getByRole('heading', { name: 'Add account' })).toBeInTheDocument()
@@ -229,7 +220,7 @@ describe('NavUser', () => {
 
     renderNavUser()
     openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /settings/i }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
 
     expect(screen.getByText('Settings screen')).toBeInTheDocument()
   })
@@ -280,4 +271,53 @@ describe('NavUser', () => {
     await waitFor(() => expect(setUnauthenticated).toHaveBeenCalled())
     expect(logout).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps the three accounts opened last one click away, in list order, the rest under More accounts', () => {
+    // The installed app: in a browser tab Ctrl + digit stays the browser's.
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+    const at = (minutes: number) => Date.now() - minutes * 60_000
+    localStorage.setItem('eigenpost.recentAccounts', JSON.stringify({ 'acct-5': at(1), 'acct-3': at(2), 'acct-4': at(3) }))
+    mockedUseAccounts.mockReturnValue(
+      makeAccountsResult({
+        data: ['alice', 'bob', 'carol', 'dave', 'erin'].map((name, i) => ({
+          id: `acct-${i + 1}`,
+          imapUsername: `${name}@example.com`,
+          isPrimary: i === 0,
+          credentialStatus: 'ok' as const,
+        })),
+      }),
+    )
+    mockedUseSession.mockReturnValue(makeSessionResult({ activeAccountId: 'acct-1' }))
+
+    renderNavUser()
+    openMenu()
+
+    const shown = screen.getAllByText(/@example\.com$/).map((node) => node.textContent)
+    expect(shown).toEqual(['alice@example.com', 'carol@example.com', 'dave@example.com', 'erin@example.com'])
+    // Each one's Ctrl + digit is its place in the accounts list, the open one's too.
+    expect(screen.getAllByText(/^Ctrl\+\d$/).map((node) => node.textContent)).toEqual(['Ctrl+1', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5'])
+    fireEvent.click(screen.getByRole('menuitem', { name: /More accounts/ }))
+    expect(screen.getByText('Accounts screen')).toBeInTheDocument()
+    localStorage.removeItem('eigenpost.recentAccounts')
+    Reflect.deleteProperty(navigator, 'standalone')
+  })
+
+  it('shows no account keys in a browser tab', () => {
+    mockedUseAccounts.mockReturnValue(
+      makeAccountsResult({
+        data: [
+          { id: 'acct-1', imapUsername: 'alice@example.com', isPrimary: true, credentialStatus: 'ok' },
+          { id: 'acct-2', imapUsername: 'bob@example.com', isPrimary: false, credentialStatus: 'ok' },
+        ],
+      }),
+    )
+    mockedUseSession.mockReturnValue(makeSessionResult({ activeAccountId: 'acct-1' }))
+
+    renderNavUser()
+    openMenu()
+
+    expect(screen.getByText('bob@example.com')).toBeInTheDocument()
+    expect(screen.queryByText(/^Ctrl\+\d$/)).toBeNull()
+  })
 })
+
