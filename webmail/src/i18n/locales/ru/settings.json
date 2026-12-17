@@ -375,6 +375,7 @@
   "settings.trustedSenders.remove": "Удалить",
   "settings.trustedSenders.removeNamed": "Удалить {{address}}",
   "settings.trustedSenders.noneYet": "Доверенных отправителей пока нет.",
+  "settings.trustedSenders.anyoneAt": "Любой из {{domain}}",
   "settings.security.verifyAgain": "Прошло слишком много времени. Подтвердите ещё раз.",
   "settings.security.passwordNeeded": "Введите текущий пароль, чтобы изменить его.",
   "settings.security.unavailable": "Сейчас недоступно.",

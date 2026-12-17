@@ -35,12 +35,13 @@ describe('TrustedSendersList', () => {
   })
 
   it('lists the trusted addresses', async () => {
-    mockedList.mockResolvedValue([alice, bob])
+    mockedList.mockResolvedValue([alice, bob, { address: '@example.net' }])
 
     renderSection()
 
     expect(await screen.findByText('alice@example.com')).toBeInTheDocument()
     expect(screen.getByText('bob@example.org')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove @example.net' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove alice@example.com' })).toBeInTheDocument()
     expect(mockedList).toHaveBeenCalledTimes(1)
   })

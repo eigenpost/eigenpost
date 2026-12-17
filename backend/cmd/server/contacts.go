@@ -14,6 +14,7 @@ import (
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/contacts"
+	"github.com/eigenpost/webmail/core/server/imap"
 	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/eigenpost/webmail/webmail/server/datamove"
 	"github.com/eigenpost/webmail/webmail/server/webmailapi"
@@ -184,7 +185,7 @@ func domainOf(address string) string {
 }
 
 // authservFor names the server whose sender verdicts count for an account: the servers entry's
-// authservId, else the account's IMAP host. "" when the account can't be read, so nothing counts.
+// authservId, else the one its IMAP host's provider uses (providerAuthservID). "" when the account can't be read, so nothing counts.
 func authservFor(cfg *config.Config, accounts accountReader) func(*http.Request, string) string {
 	return func(r *http.Request, accountID string) string {
 		caller, ok := api.UserFromContext(r.Context())
@@ -206,6 +207,20 @@ func authservFor(cfg *config.Config, accounts accountReader) func(*http.Request,
 		if server, ok := cfg.ServerFor(domain); ok && server.AuthservID != "" {
 			return server.AuthservID
 		}
-		return strings.ToLower(account.IMAPHost)
+		return providerAuthservID(account.IMAPHost)
 	}
+}
+
+// providerAuthservID is the name an account's IMAP host signs its verdicts with: Gmail's receiving
+// servers for Google, none for Microsoft (Exchange Online writes its own verdict on top, without one),
+// else the host itself.
+func providerAuthservID(imapHost string) string {
+	host := strings.TrimSuffix(strings.ToLower(imapHost), ".")
+	switch {
+	case host == "imap.gmail.com":
+		return webmailapi.GoogleAuthservID
+	case imap.MicrosoftHost(host):
+		return webmailapi.NoAuthservID
+	}
+	return host
 }

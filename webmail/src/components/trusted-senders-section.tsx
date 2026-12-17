@@ -18,6 +18,10 @@ export function TrustedSendersList() {
   const copyAddress = useCopyText()
   const [removeError, setRemoveError] = useState<string | null>(null)
 
+  /** An `@domain` entry as "Anyone at domain", an address as itself. */
+  const shownEntry = (address: string) =>
+    address.startsWith('@') ? t('settings.trustedSenders.anyoneAt', { domain: address.slice(1) }) : address
+
   async function handleRemove(address: string) {
     setRemoving(address)
     setRemoveError(null)
@@ -74,7 +78,7 @@ export function TrustedSendersList() {
               ]}
             >
               <li className="flex min-h-14 items-center gap-2 px-4 py-2.5 text-sm">
-                <span className="min-w-0 flex-1 wrap-anywhere">{sender.address}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere">{shownEntry(sender.address)}</span>
                 <Button
                   type="button"
                   variant="ghost"

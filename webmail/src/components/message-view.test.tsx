@@ -1,5 +1,6 @@
 /** MessageView: opening a message, its body, images, remote content, trusted senders and attachments. */
 import { screen, waitFor, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { act, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageView } from '@/components/message-view'
@@ -508,8 +509,46 @@ describe('MessageView', () => {
 
       render(<MessageView accountId="test" folder="INBOX" uid={42} />)
 
-      expect(await screen.findByRole('button', { name: 'Always from alice@example.com' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Always from…' })).toBeInTheDocument()
       expect(await srcDoc()).not.toMatch(/\ssrc="https:/)
+    })
+
+    it('loads a verified sender\'s mail under a trusted @domain, and not an unverified one\'s', async () => {
+      mockedListTrustedSenders.mockResolvedValue([{ address: '@example.com' }])
+      serve({
+        42: { ...htmlMessage(newsletter, [], { from: 'news@mail.example.com' }), sender: { senderVerified: true } },
+        43: htmlMessage(newsletter, [], fromAlice),
+      })
+
+      const { rerender } = render(<MessageView accountId="test" folder="INBOX" uid={42} />)
+      await waitFor(async () =>
+        expect((await frameDocument()).querySelector('img')?.getAttribute('src')).toBe('https://example.com/img/logo.png'),
+      )
+
+      rerender(<MessageView accountId="test" folder="INBOX" uid={43} />)
+      expect(await screen.findByText('Remote images hidden.')).toBeInTheDocument()
+    })
+
+    it('"Always from…" offers the address and the domain, which a free-mail domain can\'t be', async () => {
+      const user = userEvent.setup()
+      mockedTrustSender.mockResolvedValueOnce(undefined)
+      serve({
+        42: { ...htmlMessage(newsletter, [], fromAlice), sender: { senderDomain: 'example.com' } },
+        43: { ...htmlMessage(newsletter, [], { from: 'bob@gmail.com' }), sender: { senderDomain: 'gmail.com', senderFreeMail: true } },
+      })
+
+      const { rerender } = render(<MessageView accountId="test" folder="INBOX" uid={43} />)
+      await user.click(await screen.findByRole('button', { name: 'Always from…' }))
+      expect(await screen.findByRole('menuitem', { name: /Anyone at gmail\.com/ })).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByText('Anyone can have a gmail.com address')).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+
+      rerender(<MessageView accountId="test" folder="INBOX" uid={42} />)
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+      await user.click(await screen.findByRole('button', { name: 'Always from…' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Anyone at example.com' }))
+      await waitFor(() => expect(screen.queryByText('Remote images hidden.')).not.toBeInTheDocument())
+      expect(mockedTrustSender).toHaveBeenCalledWith('@example.com')
     })
 
     it('"Always from" posts the lower-cased address, then allows remote content', async () => {
@@ -518,7 +557,8 @@ describe('MessageView', () => {
 
       render(<MessageView accountId="test" folder="INBOX" uid={42} />)
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Always from alice@example.com' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Always from…' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'alice@example.com' }))
 
       await waitFor(() => expect(screen.queryByText('Remote images hidden.')).not.toBeInTheDocument())
       expect(mockedTrustSender).toHaveBeenCalledWith('alice@example.com')
@@ -533,7 +573,8 @@ describe('MessageView', () => {
 
       render(<MessageView accountId="test" folder="INBOX" uid={42} />)
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Always from alice@example.com' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Always from…' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'alice@example.com' }))
 
       expect(await findBottomMessage('alert')).toHaveTextContent("Couldn't save")
       expect(screen.getByText('Remote images hidden.')).toBeInTheDocument()

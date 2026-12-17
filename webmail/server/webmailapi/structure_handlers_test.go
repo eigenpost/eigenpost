@@ -76,6 +76,7 @@ func TestFetchStructure_OK_Shape(t *testing.T) {
 			{"path": "2.2", "type": "image/png", "size": 5120, "contentId": "logo@example.com", "disposition": "inline", "role": "inline"},
 			{"path": "3", "type": "application/pdf", "size": 20971520, "filename": "invoice.pdf", "disposition": "attachment", "role": "attachment"}
 		],
+		"senderDomain": "example.com",
 		"invitation": null
 	}`)
 	if got := structureJSON(t, rec); !reflect.DeepEqual(got, want) {

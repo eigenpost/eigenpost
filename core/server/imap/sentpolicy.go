@@ -13,24 +13,32 @@ import (
 // Mail" itself.
 const gmailCapability = "X-GM-EXT-1"
 
-// microsoftSentFilingHosts are IMAP hosts whose provider (Microsoft 365 /
-// Outlook.com) saves mail submitted over authenticated SMTP to Sent Items by
+// microsoftHosts are the IMAP hosts of Microsoft 365 / Outlook.com, whose
+// server saves mail submitted over authenticated SMTP to Sent Items by
 // itself. Microsoft advertises no capability for this, so a host list is the
-// only reliable signal; extend it here if another such
-// provider turns up. Matched case-insensitively against Session.Host.
-var microsoftSentFilingHosts = []string{
+// only reliable signal.
+var microsoftHosts = []string{
 	"outlook.office365.com",
 	"imap-mail.outlook.com",
 	"outlook.office.com",
 }
 
+// MicrosoftHost reports whether host is a Microsoft 365 / Outlook.com IMAP
+// host, case-insensitively.
+func MicrosoftHost(host string) bool {
+	for _, h := range microsoftHosts {
+		if strings.EqualFold(strings.TrimSuffix(host, "."), h) {
+			return true
+		}
+	}
+	return false
+}
+
 // ServerFilesSentMail reports whether the provider stores submitted mail in
 // Sent by itself. Implements Engine.ServerFilesSentMail.
 func (s *Session) ServerFilesSentMail(ctx context.Context) (bool, error) {
-	for _, h := range microsoftSentFilingHosts {
-		if strings.EqualFold(strings.TrimSuffix(s.Host, "."), h) {
-			return true, nil
-		}
+	if MicrosoftHost(s.Host) {
+		return true, nil
 	}
 
 	caps, err := s.Capabilities(ctx)

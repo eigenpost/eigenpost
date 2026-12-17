@@ -197,7 +197,7 @@ export function useMessageContent({
     verified &&
     sender !== null &&
     contacts.some((contact) => contact.addresses.includes(sender))
-  const senderTrusted = isTrusted(trustedSenders.state, sender) || confirmedContact
+  const senderTrusted = isTrusted(trustedSenders.state, sender, verified) || confirmedContact
   // Remote images "always" loads them for every sender, as "Load images" does.
   const remoteImages = usePreference('remoteImages')
   const allowRemote = remoteImages === 'always' || (remoteFor !== null && remoteFor === openKey) || senderTrusted
@@ -535,7 +535,7 @@ export function useMessageContent({
     }
   }
 
-  /** "Always from <sender>": saves the sender as trusted and loads this message's images. */
+  /** "Always from…": saves the sender's address or `@domain` as trusted and loads this message's images. */
   async function trustSender(address: string) {
     const key = openKey
     if (key === null) return

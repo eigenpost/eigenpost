@@ -383,6 +383,7 @@
   "settings.trustedSenders.remove": "إزالة",
   "settings.trustedSenders.removeNamed": "إزالة {{address}}",
   "settings.trustedSenders.noneYet": "لا يوجد مرسلون موثوقون بعد.",
+  "settings.trustedSenders.anyoneAt": "أي شخص في {{domain}}",
   "settings.security.verifyAgain": "استغرق ذلك وقتًا طويلًا. تحقّق مرة أخرى.",
   "settings.security.passwordNeeded": "أدخل كلمة المرور الحالية لتغييرها.",
   "settings.security.unavailable": "غير متاح حاليًا.",

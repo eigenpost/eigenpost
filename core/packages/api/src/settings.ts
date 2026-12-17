@@ -75,8 +75,8 @@ export async function listTrustedSenders(baseUrl: string = DEFAULT_BASE_URL): Pr
   return body.senders
 }
 
-/** POST /api/v1/trusted-senders: idempotent, `204`. The address is sent lower-cased; an
- * invalid one is `ApiError` 400 `invalid_request`. */
+/** POST /api/v1/trusted-senders: idempotent, `204`. The address or `@domain` is sent lower-cased; an
+ * invalid one is `ApiError` 400 `invalid_request`, a free-mail domain 400 `free_mail_domain`. */
 export async function trustSender(address: string, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
   const response = await authorizedFetch(
     trustedSendersUrl(baseUrl),

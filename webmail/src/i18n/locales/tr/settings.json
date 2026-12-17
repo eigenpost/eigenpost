@@ -367,6 +367,7 @@
   "settings.trustedSenders.remove": "Kaldır",
   "settings.trustedSenders.removeNamed": "Kaldır: {{address}}",
   "settings.trustedSenders.noneYet": "Henüz güvenilen gönderici yok.",
+  "settings.trustedSenders.anyoneAt": "{{domain}} adresinden herkes",
   "settings.security.verifyAgain": "Bu çok uzun sürdü. Lütfen yeniden doğrulayın.",
   "settings.security.passwordNeeded": "Değiştirmek için geçerli parolanızı girin.",
   "settings.security.unavailable": "Şu anda kullanılamıyor.",

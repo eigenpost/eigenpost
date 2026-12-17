@@ -371,6 +371,7 @@
   "settings.trustedSenders.remove": "Retirer",
   "settings.trustedSenders.removeNamed": "Retirer {{address}}",
   "settings.trustedSenders.noneYet": "Aucun expéditeur de confiance pour le moment.",
+  "settings.trustedSenders.anyoneAt": "Tout expéditeur de {{domain}}",
   "settings.security.verifyAgain": "Cela a pris trop de temps. Veuillez vérifier à nouveau.",
   "settings.security.passwordNeeded": "Saisissez votre mot de passe actuel pour le modifier.",
   "settings.security.unavailable": "Indisponible pour le moment.",

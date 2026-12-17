@@ -130,6 +130,11 @@ The message's headers and its parts, without the bodies. Never sets `\Seen`. `ui
 - **`filename`** is decoded (RFC 2047/2231); a missing name is omitted.
 - **`senderVerified`**: `true` when the account's own mail server confirmed the sender
   ([vectors](#test-vectors-sender-verification)); omitted otherwise.
+- **`senderDomain`**: the From address's organisation domain, one label below its public suffix
+  (`news@email.example.com` → `example.com`), which an `@domain` [trusted sender](#trusted-senders) names; omitted
+  when there is none.
+- **`senderFreeMail`**: `true` when `senderDomain` is a free-mail domain, which can't be trusted whole; omitted
+  otherwise.
 - **`invitation`**: when the message carries a calendar invitation, reply or cancellation (a `text/calendar` part
   with a `METHOD`), what it says and where it stands in the person's calendars; `null` otherwise. See
   [Invitations](#invitations).
@@ -427,8 +432,26 @@ install and app on that server sees the same list. There the list holds at most 
 | Route | Request | Answer |
 |---|---|---|
 | `GET /api/v1/trusted-senders` | | `200 {"senders": [{"address": "alice@example.com", "createdAt": "..."}]}`, sorted by address; `createdAt` absent for a list on the mail server |
-| `POST /api/v1/trusted-senders` | `{"address": "alice@example.com"}` | `204`; idempotent; the address is lower-cased; an invalid one is `400 invalid_request`; a new one beyond 1000 on the mail server is `400 too_many` |
-| `DELETE /api/v1/trusted-senders/{address}` | | `204`, also when it wasn't there |
+| `POST /api/v1/trusted-senders` | `{"address": "alice@example.com"}` or `{"address": "@example.com"}` | `204`; idempotent; lower-cased; an invalid address or domain is `400 invalid_request`; a free-mail domain is `400 free_mail_domain`; a new one beyond 1000 on the mail server is `400 too_many` |
+| `DELETE /api/v1/trusted-senders/{address}` | | `204`, also when it wasn't there; `{address}` is an address or `@domain` |
+
+An entry is an address, or `@` and a domain: anyone at that domain or below it, but only for mail whose sender the
+server confirmed (`senderVerified`), so a forged From line never loads images. The domain must sit below a public
+suffix (`@com` is `invalid_request`). Free-mail domains, where anyone can have an address, are refused whole:
+gmail.com, googlemail.com, outlook.com, hotmail.com, live.com, msn.com, yahoo.com and its country domains,
+ymail.com, icloud.com, me.com, mac.com, aol.com, gmx.com, gmx.net, gmx.de, web.de, proton.me, protonmail.com,
+mail.com, yandex.com, yandex.ru, mail.ru, zoho.com, fastmail.com, hey.com, qq.com, 163.com; a domain below one
+of them too. The structure's `senderFreeMail` says the same of a message's sender.
+
+### Test vectors: trusted domains
+
+| Entry | Sender, `senderVerified` | Images |
+|---|---|---|
+| `@example.test` | jobalerts-noreply@example.test, true | load |
+| `@example.test` | news@email.example.test, true | load |
+| `@example.test` | a@example.test, false | blocked |
+| `@example.test` | a@notexample.test, true | blocked |
+| `@gmail.com` (add) | — | `400 free_mail_domain` |
 
 ## Test vectors: message identity
 
@@ -451,6 +474,10 @@ install and app on that server sees the same list. There the list holds at most 
 That verdict must report `dmarc=pass` for the From domain, or `dkim=pass` with `header.d` equal to the From domain.
 A header with any other authserv-id proves nothing.
 
+The server's name is the servers entry's `authservId`, else the account's IMAP host; for a Google account
+(`imap.gmail.com`) it is `mx.google.com`. Microsoft accounts (`outlook.office365.com`, `imap-mail.outlook.com`)
+count the topmost verdict only when it has no authserv-id at all, as Exchange Online writes its own that way.
+
 For an account on `mail.example.org`, From `bob@example.net`. Each verdict below follows a `Received` header
 unless the row says otherwise.
 
@@ -463,3 +490,12 @@ unless the row says otherwise.
 | none | false |
 | a forged pass below the server's own `dmarc=fail` | false |
 | `mail.example.org; dmarc=pass header.from=example.net`, no `Received` above it | false |
+
+For provider accounts, From `jobalerts-noreply@example.test`:
+
+| Account | Topmost `Authentication-Results` | Result |
+|---|---|---|
+| Google | `mx.google.com; dmarc=pass header.from=example.test` | true |
+| Microsoft | `spf=pass smtp.mailfrom=bounce.example.test; dkim=pass header.d=example.test; dmarc=pass action=none header.from=example.test` | true |
+| Microsoft | the same with `dmarc=fail` and no `dkim=pass` for `example.test` | false |
+| Microsoft | `mail.example.org; dmarc=pass header.from=example.test` | false |

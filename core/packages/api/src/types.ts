@@ -965,6 +965,11 @@ export interface MessagePart {
 export interface MessageStructure {
   /** The receiving server confirmed the sender's domain; absent means no. */
   senderVerified?: boolean
+  /** The From address's organisation domain (`email.example.com` → `example.com`), which an `@domain`
+   * trusted sender names; absent when there is none. */
+  senderDomain?: string
+  /** `senderDomain` is a free-mail domain, which can't be trusted whole. */
+  senderFreeMail?: boolean
   /** A calendar invitation, reply or cancellation the message carries; `null` otherwise. */
   invitation?: Invitation | null
   headers: MessageStructureHeaders
@@ -981,7 +986,7 @@ export interface MessageStructure {
 /** One entry of `GET /api/v1/trusted-senders`: a
  * sender whose remote content the signed-in user always loads. */
 export interface TrustedSender {
-  /** Lower-cased. */
+  /** Lower-cased: an address, or `@` and a domain for anyone at it or below it. */
   address: string
   /** When it was added; absent where the list lives with the account on the mail server. */
   createdAt?: string
