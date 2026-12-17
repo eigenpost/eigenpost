@@ -4,7 +4,7 @@
  * before saving.
  */
 import { getLanguage, type Translate, type TranslationKey } from '@/i18n'
-import type { Action, ActionType, Condition, ConditionField, ConditionOp, FilterExtensions, Folder, Rule } from '@eigenpost/api/types'
+import type { Action, ActionType, Condition, ConditionField, ConditionOp, FilterExtensions, FiltersResponse, Folder, Rule } from '@eigenpost/api/types'
 import { folderDisplayName, folderRole } from '@/lib/folder-role'
 
 export const MAX_CONDITIONS = 10
@@ -108,9 +108,32 @@ export function newRule(): Rule {
   }
 }
 
-/** A new rule for mail from this message's sender. */
-export function ruleFromMessage(message: { from: { email: string } }): Rule {
-  return { ...newRule(), conditions: [{ field: 'from', op: 'is', value: message.from.email.trim() }] }
+/** What a Google or Microsoft account's filters can't do, with who decides it instead. */
+export type ProviderLimits = FiltersResponse['unavailable']
+
+/** A new rule for mail from this message's sender: the whole address, or containing it where the
+ * account's provider can't match a whole address (Gmail). */
+export function ruleFromMessage(message: { from: { email: string } }, limits?: ProviderLimits): Rule {
+  const op: ConditionOp = limits?.['from.is'] ? 'contains' : 'is'
+  return { ...newRule(), conditions: [{ field: 'from', op, value: message.from.email.trim() }] }
+}
+
+/** The rule Block sender adds: mail from the address goes to Trash. */
+export function blockRule(email: string, limits?: ProviderLimits): Rule {
+  return { ...ruleFromMessage({ from: { email } }, limits), actions: [{ type: 'delete' }] }
+}
+
+/** Whether `rule` already blocks mail from `email`: on, from it alone, and deleting it. */
+export function blocksSender(rule: Rule, email: string): boolean {
+  const [condition] = rule.conditions
+  return (
+    rule.on &&
+    rule.conditions.length === 1 &&
+    condition.field === 'from' &&
+    condition.op !== 'not_contains' &&
+    condition.value.trim().toLowerCase() === email.trim().toLowerCase() &&
+    rule.actions.some((action) => action.type === 'delete')
+  )
 }
 
 /** An empty action of the given type, for the form's type select. */
@@ -125,9 +148,16 @@ export function emptyAction(type: ActionType): Action {
   }
 }
 
-/** Actions the server can't do without an extension it lacks. */
-export function actionUnavailable(type: ActionType, extensions: FilterExtensions | null | undefined): boolean {
-  return (type === 'read' || type === 'flag') && extensions?.imap4flags === false
+/** Actions the server can't do without an extension it lacks, or the account's provider can't do. */
+export function actionUnavailable(type: ActionType, extensions: FilterExtensions | null | undefined, limits?: ProviderLimits): boolean {
+  return ((type === 'read' || type === 'flag') && extensions?.imap4flags === false) || limits?.[type] !== undefined
+}
+
+/** The message for a part of a rule the account's provider can't do; undefined when it can. */
+export function notOnKey(limits: ProviderLimits, key: keyof NonNullable<ProviderLimits>): TranslationKey | undefined {
+  const owner = limits?.[key]
+  if (owner === undefined) return undefined
+  return owner === 'google' ? 'settings.filters.notOn.google' : 'settings.filters.notOn.microsoft'
 }
 
 /** One address, as the server accepts it for a forward. */
@@ -163,15 +193,19 @@ export function ruleIsValid(errors: RuleErrors): boolean {
   )
 }
 
-/** The contract's limits, per field, so the form can show each next to its control. */
-export function validateRule(rule: Rule, extensions?: FilterExtensions | null): RuleErrors {
+/** The contract's limits, per field, so the form can show each next to its control; `limits`, what
+ * the account's provider can't do. */
+export function validateRule(rule: Rule, extensions?: FilterExtensions | null, limits?: ProviderLimits): RuleErrors {
   const errors: RuleErrors = { conditions: [], actions: [] }
 
   if (charCount(rule.name) > MAX_NAME) errors.name = 'settings.filters.error.nameTooLong'
 
   if (rule.conditions.length === 0) errors.conditionList = 'settings.filters.error.noConditions'
   else if (rule.conditions.length > MAX_CONDITIONS) errors.conditionList = 'settings.filters.error.tooManyConditions'
+  else if (rule.match === 'any' && rule.conditions.length > 1) errors.conditionList = notOnKey(limits, 'any')
   errors.conditions = rule.conditions.map((condition) => {
+    const notOn = notOnKey(limits, `${condition.field}.${condition.op}`)
+    if (notOn) return notOn
     if (condition.value.trim() === '') return 'settings.filters.error.valueRequired'
     if (charCount(condition.value) > MAX_VALUE) return 'settings.filters.error.valueTooLong'
     if (CONTROL.test(condition.value)) return 'settings.filters.error.valueCharacters'
@@ -182,6 +216,8 @@ export function validateRule(rule: Rule, extensions?: FilterExtensions | null): 
   else if (rule.actions.length > MAX_ACTIONS) errors.actionList = 'settings.filters.error.tooManyActions'
   let movesOrDeletes = 0
   errors.actions = rule.actions.map((action, index) => {
+    const notOn = notOnKey(limits, action.type)
+    if (notOn) return notOn
     if (actionUnavailable(action.type, extensions)) return 'settings.filters.unavailableAction'
     if (action.type === 'move' || action.type === 'delete') {
       movesOrDeletes += 1

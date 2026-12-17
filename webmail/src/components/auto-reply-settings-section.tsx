@@ -290,8 +290,8 @@ function AutoReplyForm({ accountId, initial, onSaved, managedReason, allowAccess
   )
 }
 
-/** Allow access: off to Google or Microsoft to allow the auto-reply, and back to this page. */
-function AllowAccess({ accountId }: { accountId: string }) {
+/** Allow access: off to Google or Microsoft to allow `feature`, and back to its page. */
+export function AllowAccess({ accountId, feature = 'autoReply' }: { accountId: string; feature?: 'autoReply' | 'filters' }) {
   const t = useT()
   const offlineReason = useOfflineReason()
   const notify = useNotify()
@@ -300,7 +300,7 @@ function AllowAccess({ accountId }: { accountId: string }) {
   async function allow() {
     setPending(true)
     try {
-      window.location.assign(await requestProviderAccess(accountId, 'autoReply'))
+      window.location.assign(await requestProviderAccess(accountId, feature))
     } catch (err) {
       notify({ tone: 'danger', text: err instanceof ApiError && err.message ? err.message : t('settings.shared.somethingWrong') })
       setPending(false)

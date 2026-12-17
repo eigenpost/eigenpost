@@ -16,8 +16,18 @@ export function managedAtText(provider: SignInProvider, translate: typeof t = t)
 }
 
 /** Whether a Google or Microsoft account's person still has to allow `feature` at the provider. */
-export function needsAccess(account: { signIn?: string; features?: AccountFeatures }, feature: 'autoReply'): boolean {
+export function needsAccess(account: { signIn?: string; features?: AccountFeatures }, feature: 'autoReply' | 'filters'): boolean {
   return accountProvider(account) !== null && account.features?.[feature] === false && account.features.reason === 'access'
+}
+
+/** "Not available on Gmail": a filter action or condition the account's provider can't do. */
+export function notOnText(owner: FieldOwner, translate: typeof t = t): string {
+  return owner === 'google' ? translate('settings.filters.notOn.google') : translate('settings.filters.notOn.microsoft')
+}
+
+/** "Made in Gmail": a filter made at the provider that the editor can't show. */
+export function madeInText(owner: FieldOwner, translate: typeof t = t): string {
+  return owner === 'google' ? translate('settings.filters.madeIn.google') : translate('settings.filters.madeIn.microsoft')
 }
 
 /** "Set by Google": a field the account's provider decides itself. */

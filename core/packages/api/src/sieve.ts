@@ -67,15 +67,17 @@ export async function getFilters(
   return (await response.json()) as FiltersResponse
 }
 
-/** PUT /api/v1/accounts/{accountID}/filters: replaces every rule, in order; answers as `getFilters`. */
+/** PUT /api/v1/accounts/{accountID}/filters: replaces every rule, in order; answers as `getFilters`. On a Google
+ * or Microsoft account, `foreign` names the provider's own rules to keep (the rest are deleted); absent keeps all. */
 export async function putFilters(
   accountId: string,
   rules: Rule[],
+  foreign?: string[],
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<FiltersResponse> {
   const response = await authorizedFetch(
     filtersUrl(accountId, baseUrl),
-    { method: 'PUT', repeatable: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules }) },
+    { method: 'PUT', repeatable: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules, foreign }) },
     baseUrl,
   )
   if (!response.ok) {

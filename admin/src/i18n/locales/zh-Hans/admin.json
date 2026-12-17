@@ -967,7 +967,7 @@
   "admin.providers.isSetUp": "已就绪",
   "admin.providers.change": "更改",
   "admin.providers.copyNote": "复制说明",
-  "admin.providers.autoReplyScope": "如需自动回复，也请添加此项。用户首次使用时会授权。",
+  "admin.providers.featureScopes": "如需自动回复和过滤器，请同时添加这些。用户会在首次使用时授权。",
   "admin.providers.contactsScope": "如需联系人，请在 API 库中启用 Google Contacts CardDAV API，并同时添加此范围。用户会在首次使用时授权。",
   "admin.providers.testFirst": "请先测试",
   "admin.providers.fixAndRetest": "请修正上面的问题后重新测试",

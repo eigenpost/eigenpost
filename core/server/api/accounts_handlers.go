@@ -123,7 +123,8 @@ func toAccountSummaryResponse(a auth.AccountSummary) accountSummaryResponse {
 	}
 	if signIn == auth.SignInGoogle || signIn == auth.SignInMicrosoft {
 		features.AutoReply = provider.HasScope(a.ProviderScopes, provider.FeatureScope(signIn, provider.FeatureAutoReply))
-		if !features.AutoReply {
+		features.Filters = provider.HasScope(a.ProviderScopes, provider.FeatureScope(signIn, provider.FeatureFilters))
+		if !features.AutoReply || !features.Filters {
 			features.Reason = "access"
 		}
 	}

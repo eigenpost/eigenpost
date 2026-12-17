@@ -1,6 +1,6 @@
 /**
  * "Filter mail like this" on the mail screen: a new filter rule for a message's sender, made
- * in a form over the screen itself. `FilterLikeThisProvider` (filter-like-this-provider.tsx)
+ * in a form over the screen itself; and "Block sender", a rule made at once. `FilterLikeThisProvider` (filter-like-this-provider.tsx)
  * holds the form for the shown account; menus read whether filters work there.
  */
 import { createContext, useContext } from 'react'
@@ -10,6 +10,8 @@ export interface FilterLikeThisValue {
   unavailableReason: string | undefined
   /** Opens a new rule for mail from `sender`. */
   open: (sender: { email: string }) => void
+  /** Adds a rule sending mail from `sender` to Trash, unless one already does. */
+  block: (sender: { email: string }) => void
 }
 
 export const FilterLikeThisContext = createContext<FilterLikeThisValue | null>(null)

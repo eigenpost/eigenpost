@@ -106,7 +106,7 @@ type providerFlow struct {
 	Host     string `json:"h"`
 	Redirect string `json:"r"`
 	Consent  bool   `json:"c,omitempty"`
-	// Feature is what an access flow asks for: provider.FeatureCalendar, FeatureAutoReply or FeatureContacts.
+	// Feature is what an access flow asks for: provider.FeatureCalendar, FeatureAutoReply, FeatureFilters or FeatureContacts.
 	Feature string    `json:"f,omitempty"`
 	Expires time.Time `json:"x"`
 }
@@ -312,7 +312,7 @@ func (h *ProviderHandlers) beginFlow(w http.ResponseWriter, r *http.Request, p *
 }
 
 // ProviderAccess implements POST /api/v1/accounts/{accountID}/provider-access,
-// body {"feature": "calendar" | "autoReply" | "contacts"}: the provider's address that asks
+// body {"feature": "calendar" | "autoReply" | "filters" | "contacts"}: the provider's address that asks
 // the person for that feature's access, beside the mail access their account
 // has. Asked at first use, never at sign-in, so declining costs no mail. The
 // flow returns through the usual callback to the feature's settings. Mount it
@@ -330,8 +330,9 @@ func (h *ProviderHandlers) ProviderAccess(w http.ResponseWriter, r *http.Request
 	if !DecodeJSON(w, r, &body, InvalidRequestBody) {
 		return
 	}
-	if body.Feature != provider.FeatureCalendar && body.Feature != provider.FeatureAutoReply && body.Feature != provider.FeatureContacts {
-		WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_request", "message": "feature must be calendar, autoReply or contacts"})
+	if body.Feature != provider.FeatureCalendar && body.Feature != provider.FeatureAutoReply && body.Feature != provider.FeatureFilters &&
+		body.Feature != provider.FeatureContacts {
+		WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_request", "message": "feature must be calendar, autoReply, filters or contacts"})
 		return
 	}
 	if !account.IsProvider() || provider.FeatureScope(account.SignInKind, body.Feature) == "" {
@@ -361,6 +362,8 @@ func accessPage(flow providerFlow) string {
 		return "/settings/calendar"
 	case provider.FeatureContacts:
 		return "/settings/contacts"
+	case provider.FeatureFilters:
+		return "/settings/accounts/" + url.PathEscape(flow.Account) + "/filters"
 	}
 	return "/settings/accounts/" + url.PathEscape(flow.Account) + "/auto-reply"
 }
@@ -374,12 +377,16 @@ func confirmGraph(ctx context.Context, p *provider.Provider, flow providerFlow, 
 	if flow.Provider != provider.Microsoft || !strings.HasPrefix(scope, "https://graph.microsoft.com/") {
 		return
 	}
-	tok, err := p.RenewFor(ctx, login.RefreshToken, provider.ResourceGraph)
+	tok, err := p.RenewFor(ctx, login.RefreshToken, provider.FeatureResource(flow.Provider, flow.Feature))
 	if err != nil {
 		slog.Default().InfoContext(ctx, "api: provider access: no Graph token after consent", "feature", flow.Feature, "error", err)
 		return
 	}
-	login.Scopes = strings.TrimSpace(login.Scopes + " " + scope)
+	for _, s := range strings.Fields(scope) {
+		if !provider.HasScope(login.Scopes, s) {
+			login.Scopes = strings.TrimSpace(login.Scopes + " " + s)
+		}
+	}
 	if tok.RefreshToken != "" {
 		login.RefreshToken = tok.RefreshToken
 	}

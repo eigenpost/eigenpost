@@ -3,11 +3,15 @@ package webmailapi
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/provider"
 	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/webmail/webmail/server/mailfeatures"
 )
 
 // FiltersManager is what the filters routes need from ManageSieve: the
@@ -19,14 +23,38 @@ type filtersHandlers struct {
 	manager FiltersManager
 	resolve SieveConfigResolver
 	imap    ImapResolver
+
+	tokens             ProviderTokens
+	gmailURL, graphURL string
+	client             *http.Client
+}
+
+// FiltersOption configures NewFiltersHandlers.
+type FiltersOption func(*filtersHandlers)
+
+// WithProviderFilters serves Google and Microsoft accounts' filters through
+// Gmail's and Microsoft Graph's APIs, with tokens. Without it they read as
+// having no filter server.
+func WithProviderFilters(tokens ProviderTokens) FiltersOption {
+	return func(h *filtersHandlers) { h.tokens = tokens }
+}
+
+// WithFiltersProviderAPIs points the Gmail and Graph calls elsewhere, for tests.
+func WithFiltersProviderAPIs(gmail, graph string, client *http.Client) FiltersOption {
+	return func(h *filtersHandlers) { h.gmailURL, h.graphURL, h.client = gmail, graph, client }
 }
 
 // NewFiltersHandlers serves the filter rules: GET and PUT
 // /api/v1/accounts/{accountID}/filters and POST .../filters/activate. The
 // rules are a block Eigenpost owns in its own script (sieve.ScriptName);
-// resolveIMAP finds the Trash folder a delete files into.
-func NewFiltersHandlers(manager FiltersManager, resolve SieveConfigResolver, resolveIMAP ImapResolver) http.Handler {
-	h := &filtersHandlers{manager: manager, resolve: resolve, imap: resolveIMAP}
+// resolveIMAP finds the Trash folder a delete files into. On a Google or
+// Microsoft account they are the provider's own filters (WithProviderFilters).
+func NewFiltersHandlers(manager FiltersManager, resolve SieveConfigResolver, resolveIMAP ImapResolver, opts ...FiltersOption) http.Handler {
+	h := &filtersHandlers{manager: manager, resolve: resolve, imap: resolveIMAP,
+		gmailURL: mailfeatures.GmailBaseURL, graphURL: mailfeatures.GraphBaseURL}
+	for _, o := range opts {
+		o(h)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/accounts/{accountID}/filters", h.get)
 	mux.HandleFunc("PUT /api/v1/accounts/{accountID}/filters", h.put)
@@ -45,10 +73,69 @@ type filtersResponse struct {
 	Extensions  filterExtensions `json:"extensions"`
 	Active      bool             `json:"active"`
 	OtherActive *string          `json:"otherActive"`
+	// Unavailable names what the account's provider can't do, each with who
+	// decides it ("google", "microsoft"); omitted on a Sieve server.
+	Unavailable map[string]string `json:"unavailable,omitempty"`
+	// Foreign are the provider's rules the editor can't express: read-only,
+	// deletable. Omitted on a Sieve server and when there are none.
+	Foreign []mailfeatures.ForeignRule `json:"foreign,omitempty"`
 }
 
 type filtersRequest struct {
 	Rules []sieve.Rule `json:"rules"`
+	// Foreign are the ids of the provider's foreign rules to keep; the rest are
+	// deleted. Absent keeps every one.
+	Foreign []string `json:"foreign"`
+}
+
+// providerRules is a Google or Microsoft account's filters at its provider; nil
+// for any other account, or when provider filters aren't served. A grant
+// without the scope is provider.ErrAccessNeeded, before the provider is asked.
+func (h *filtersHandlers) providerRules(r *http.Request) (mailfeatures.Rules, error) {
+	account, _ := api.AccountFromContext(r.Context())
+	if !account.IsProvider() || h.tokens == nil {
+		return nil, nil
+	}
+	if !provider.HasScope(account.ProviderScopes, provider.FeatureScope(account.SignInKind, provider.FeatureFilters)) {
+		return nil, provider.ErrAccessNeeded
+	}
+	user, _ := api.UserFromContext(r.Context())
+	token := func(ctx context.Context) (string, error) {
+		return h.tokens.TokenFor(ctx, account.SignInKind, user.ID, account.ID, provider.FeatureResource(account.SignInKind, provider.FeatureFilters))
+	}
+	if account.SignInKind == auth.SignInMicrosoft {
+		return mailfeatures.NewGraphRules(h.graphURL, token, h.client), nil
+	}
+	return mailfeatures.NewGmailRules(h.gmailURL, token, h.client), nil
+}
+
+// providerFiltersBody is the GET shape of a provider's rules: always running,
+// since a provider has no scripts to choose between.
+func providerFiltersBody(set mailfeatures.RuleSet, unavailable map[string]string) filtersResponse {
+	if set.Rules == nil {
+		set.Rules = []sieve.Rule{}
+	}
+	return filtersResponse{Rules: set.Rules, Extensions: filterExtensions{IMAP4Flags: true, Copy: true}, Active: true,
+		Unavailable: unavailable, Foreign: set.Foreign}
+}
+
+// writeProviderRulesError maps a provider's failure on the filters.
+func writeProviderRulesError(w http.ResponseWriter, r *http.Request, err error) {
+	var unavailable *mailfeatures.UnavailableError
+	switch {
+	case errors.As(err, &unavailable):
+		owner := map[string]string{"google": "Gmail", "microsoft": "Outlook"}[unavailable.Owner]
+		api.WriteJSON(w, http.StatusConflict, map[string]any{
+			"error":   "filter_action_unavailable",
+			"message": "Not available on " + owner + ": " + unavailable.What,
+		})
+	case errors.Is(err, mailfeatures.ErrRejected):
+		slog.Default().InfoContext(r.Context(), "api: filters: the provider refused a rule", "accountID", r.PathValue("accountID"), "error", err)
+		api.WriteJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "script_rejected", "message": "The mail server rejected the filters"})
+	case writeProviderError(w, r, "filters", err):
+	default:
+		api.WriteInternalError(w, r, err)
+	}
 }
 
 // filtersState is the account's scripts as the routes need them.
@@ -59,6 +146,18 @@ type filtersState struct {
 }
 
 func (h *filtersHandlers) get(w http.ResponseWriter, r *http.Request) {
+	if rules, err := h.providerRules(r); rules != nil || err != nil {
+		set := mailfeatures.RuleSet{}
+		if err == nil {
+			set, err = rules.List(r.Context())
+		}
+		if err != nil {
+			writeProviderRulesError(w, r, err)
+			return
+		}
+		api.WriteJSON(w, http.StatusOK, providerFiltersBody(set, rules.Capabilities()))
+		return
+	}
 	cfg, ext, ok := h.begin(w, r)
 	if !ok {
 		return
@@ -85,6 +184,18 @@ func (h *filtersHandlers) put(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := sieve.ValidateRules(req.Rules); err != nil {
 		api.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_request", "message": err.Error()})
+		return
+	}
+	if rules, err := h.providerRules(r); rules != nil || err != nil {
+		set := mailfeatures.RuleSet{}
+		if err == nil {
+			set, err = rules.Replace(r.Context(), req.Rules, req.Foreign)
+		}
+		if err != nil {
+			writeProviderRulesError(w, r, err)
+			return
+		}
+		api.WriteJSON(w, http.StatusOK, providerFiltersBody(set, rules.Capabilities()))
 		return
 	}
 

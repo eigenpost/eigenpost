@@ -31,7 +31,7 @@ import {
   type PaneAction,
 } from '@/components/pane-action'
 import { needingServer, useOfflineReason } from '@/context/connection-context'
-import { useFilterLikeThisAction } from '@/components/filter-like-this-action'
+import { useBlockSenderAction, useFilterLikeThisAction } from '@/components/filter-like-this-action'
 import { useCopyTo } from '@/hooks/use-copy-to'
 import type { ComposeMode } from '@/components/message-list/types'
 import { Button } from '@eigenpost/ui/components/button'
@@ -254,6 +254,7 @@ export function OpenMessage({
   const loaded = content.loaded
   const answerable = loaded && !isScheduled
   const filterLikeAction = useFilterLikeThisAction(content.headerFrom?.[0])
+  const blockSenderAction = useBlockSenderAction(content.headerFrom?.[0])
   const invitation = content.state.status === 'done' ? (content.state.structure.invitation ?? null) : null
 
   const subject = content.subject
@@ -311,7 +312,7 @@ export function OpenMessage({
     // Forward as attachment names the original by its folder's numbering.
     disabled: !loaded || member.uidValidity === undefined,
   })
-  const filing = [...(isScheduled ? [] : ownActions), ...(copyAction ? [copyAction] : []), ...(filterLikeAction ? [filterLikeAction] : [])]
+  const filing = [...(isScheduled ? [] : ownActions), ...(copyAction ? [copyAction] : []), ...(filterLikeAction ? [filterLikeAction] : []), ...(blockSenderAction ? [blockSenderAction] : [])]
   const menu: PaneAction[][] = ([
     // A phone gathers the replies first, then what files this one message.
     ...(compact

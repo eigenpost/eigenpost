@@ -569,6 +569,17 @@ export interface FilterExtensions {
   copy: boolean
 }
 
+/** A rule made at Google or Microsoft that the editor can't express: shown read-only, deletable. */
+export interface ForeignRule {
+  id: string
+  /** Outlook's name for it, or Gmail's search words. */
+  description: string
+}
+
+/** What a Google or Microsoft account's filters can't do: an action type, a `<field>.<op>` condition,
+ * `any` (match any of several conditions), `name`, `on` (turning a rule off) or `order`. */
+export type FilterFeature = ActionType | `${ConditionField}.${ConditionOp}` | 'any' | 'name' | 'on' | 'order'
+
 /** `GET`, `PUT` and `POST activate` on `.../filters`. */
 export interface FiltersResponse {
   rules: Rule[]
@@ -577,6 +588,10 @@ export interface FiltersResponse {
   active: boolean
   /** Another script is active instead, so Eigenpost's rules don't run. */
   otherActive: string | null
+  /** Google or Microsoft accounts: what the provider can't do, with who decides it instead. */
+  unavailable?: Partial<Record<FilterFeature, FieldOwner>>
+  /** Google or Microsoft accounts: the provider's rules the editor can't express. */
+  foreign?: ForeignRule[]
 }
 
 /**
@@ -724,7 +739,7 @@ export interface AccountFeatures {
 }
 
 /** What `POST …/provider-access` asks a Google or Microsoft account's person to allow. */
-export type ProviderFeature = 'calendar' | 'autoReply' | 'contacts'
+export type ProviderFeature = 'calendar' | 'autoReply' | 'filters' | 'contacts'
 
 /** Who decides an auto-reply field the account's provider doesn't keep. */
 export type FieldOwner = 'google' | 'microsoft'

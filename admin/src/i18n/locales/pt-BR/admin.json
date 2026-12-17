@@ -1019,7 +1019,7 @@
   "admin.providers.isSetUp": "Pronto",
   "admin.providers.change": "Alterar",
   "admin.providers.copyNote": "Copiar nota",
-  "admin.providers.autoReplyScope": "Para a resposta automática, adicione também este. Cada pessoa permite no primeiro uso.",
+  "admin.providers.featureScopes": "Para resposta automática e filtros, adicione estes também. As pessoas permitem no primeiro uso.",
   "admin.providers.contactsScope": "Para contatos, ative a Google Contacts CardDAV API na biblioteca e adicione também este escopo. As pessoas permitem no primeiro uso.",
   "admin.providers.testFirst": "Teste primeiro",
   "admin.providers.fixAndRetest": "Corrija o problema acima e teste de novo",

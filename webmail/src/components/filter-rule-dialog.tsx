@@ -22,6 +22,7 @@ import { useFolders } from '@/hooks/use-folders'
 import { useT, type TranslationKey } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { folderRole } from '@/lib/folder-role'
+import { notOnText } from '@/lib/provider-features'
 import type {
   Action,
   ActionType,
@@ -46,6 +47,7 @@ import {
   MAX_NAME,
   newRule,
   OP_LABELS,
+  type ProviderLimits,
   ruleIsValid,
   type RuleErrors,
   trimRule,
@@ -60,6 +62,8 @@ export interface FilterRuleDialogProps {
   isNew?: boolean
   /** What the account's server offers; `null` while unknown, when every action is offered. */
   extensions: FilterExtensions | null
+  /** What a Google or Microsoft account's filters can't do. */
+  limits?: ProviderLimits
   onSave: (rule: Rule) => Promise<void>
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -70,6 +74,7 @@ export function FilterRuleDialog({
   initial,
   isNew = initial === undefined,
   extensions,
+  limits,
   onSave,
   open,
   onOpenChange,
@@ -87,6 +92,7 @@ export function FilterRuleDialog({
           accountId={accountId}
           initial={initial}
           extensions={extensions}
+          limits={limits}
           onSave={onSave}
           onClose={() => onOpenChange(false)}
         />
@@ -109,12 +115,14 @@ function RuleForm({
   accountId,
   initial,
   extensions,
+  limits,
   onSave,
   onClose,
 }: {
   accountId: string
   initial: Rule | undefined
   extensions: FilterExtensions | null
+  limits: ProviderLimits
   onSave: (rule: Rule) => Promise<void>
   onClose: () => void
 }) {
@@ -129,7 +137,12 @@ function RuleForm({
   const [saveError, setSaveError] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
 
-  const errors = validateRule(rule, extensions)
+  const errors = validateRule(rule, extensions, limits)
+  /** Why a part of a rule can't be chosen here, or undefined when it can. */
+  const notOn = (key: keyof NonNullable<ProviderLimits>) => {
+    const owner = limits?.[key]
+    return owner === undefined ? undefined : notOnText(owner, t)
+  }
   const shown: RuleErrors = showErrors ? errors : { conditions: [], actions: [] }
 
   function setConditions(update: (conditions: Condition[]) => Condition[]) {
@@ -146,7 +159,7 @@ function RuleForm({
 
   /** Why `type` can't be chosen for the row at `index`, or `null` when it can. */
   function typeBlocked(type: ActionType, actions: Action[], index: number): 'server' | 'used' | null {
-    if (actionUnavailable(type, extensions)) return 'server'
+    if (actionUnavailable(type, extensions, limits)) return 'server'
     const others = actions.filter((_, i) => i !== index)
     if ((type === 'move' || type === 'delete') && others.some((a) => a.type === 'move' || a.type === 'delete')) {
       return 'used'
@@ -198,10 +211,16 @@ function RuleForm({
             value={rule.name}
             maxLength={MAX_NAME}
             autoComplete="off"
+            disabled={notOn('name') !== undefined}
             aria-invalid={shown.name !== undefined}
-            aria-describedby={shown.name ? `${id}-name-error` : undefined}
+            aria-describedby={shown.name ? `${id}-name-error` : notOn('name') ? `${id}-name-off` : undefined}
             onChange={(event) => setRule((prev) => ({ ...prev, name: event.target.value }))}
           />
+          {notOn('name') && (
+            <p id={`${id}-name-off`} className="text-xs text-muted-foreground">
+              {notOn('name')}
+            </p>
+          )}
           {shown.name && <FieldError id={`${id}-name-error`} text={t(shown.name)} />}
         </div>
 
@@ -217,6 +236,8 @@ function RuleForm({
                 ]}
                 value={rule.match}
                 onChange={(match) => setRule((prev) => ({ ...prev, match }))}
+                disabled={notOn('any') !== undefined && rule.match === 'all'}
+                description={notOn('any')}
               />
             </div>
           )}
@@ -226,6 +247,7 @@ function RuleForm({
               id={`${id}-c${index}`}
               condition={condition}
               error={shown.conditions[index] && t(shown.conditions[index])}
+              opBlocked={(op) => notOn(`${condition.field}.${op}`)}
               canRemove={rule.conditions.length > 1}
               onChange={(next) => setConditions((list) => list.map((c, i) => (i === index ? next : c)))}
               onRemove={() => setConditions((list) => list.filter((_, i) => i !== index))}
@@ -259,6 +281,7 @@ function RuleForm({
               folders={folders}
               folderData={folderData}
               blocked={(type) => typeBlocked(type, rule.actions, index)}
+              serverReason={(type) => notOn(type) ?? t('settings.filters.unavailableAction')}
               onChange={(next) => setActions((list) => list.map((a, i) => (i === index ? next : a)))}
               onRemove={() => setActions((list) => list.filter((_, i) => i !== index))}
             />
@@ -310,6 +333,7 @@ function ConditionRow({
   id,
   condition,
   error,
+  opBlocked,
   canRemove,
   onChange,
   onRemove,
@@ -317,6 +341,8 @@ function ConditionRow({
   id: string
   condition: Condition
   error: string | undefined
+  /** Why a comparison can't be chosen for this field here, or undefined when it can. */
+  opBlocked: (op: ConditionOp) => string | undefined
   canRemove: boolean
   onChange: (next: Condition) => void
   onRemove: () => void
@@ -354,11 +380,27 @@ function ConditionRow({
             <SelectValue>{(value: ConditionOp) => t(OP_LABELS[value])}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {CONDITION_OPS.map((op) => (
-              <SelectItem key={op} value={op}>
-                {t(OP_LABELS[op])}
-              </SelectItem>
-            ))}
+            {CONDITION_OPS.map((op) => {
+              const why = opBlocked(op)
+              return (
+                <SelectItem
+                  key={op}
+                  value={op}
+                  disabled={why !== undefined && op !== condition.op}
+                  aria-description={why}
+                  className={why ? 'items-start' : undefined}
+                >
+                  {why ? (
+                    <span className="flex min-w-0 flex-col">
+                      <span>{t(OP_LABELS[op])}</span>
+                      <span className="text-xs whitespace-normal text-muted-foreground">{why}</span>
+                    </span>
+                  ) : (
+                    t(OP_LABELS[op])
+                  )}
+                </SelectItem>
+              )
+            })}
           </SelectContent>
         </Select>
         <Input
@@ -385,6 +427,7 @@ function ActionRow({
   folders,
   folderData,
   blocked,
+  serverReason,
   onChange,
   onRemove,
 }: {
@@ -394,6 +437,8 @@ function ActionRow({
   folders: Folder[]
   folderData: Folder[] | null
   blocked: (type: ActionType) => 'server' | 'used' | null
+  /** Why the server or provider can't do an action type. */
+  serverReason: (type: ActionType) => string
   onChange: (next: Action) => void
   onRemove: () => void
 }) {
@@ -404,7 +449,6 @@ function ActionRow({
     action.folder !== '' &&
     folderData !== null &&
     !folders.some((folder) => folder.name === action.folder)
-  const unavailableReason = t('settings.filters.unavailableAction')
   const describedBy = error || missingFolder ? errorId : undefined
   const errorText = error ? t(error) : missingFolder ? t('settings.filters.folderMissing') : undefined
   // The folder or address is what's wrong for these; the type for everything else.
@@ -435,13 +479,13 @@ function ActionRow({
                   key={type}
                   value={type}
                   disabled={why !== null && type !== action.type}
-                  aria-description={why === 'server' ? unavailableReason : undefined}
+                  aria-description={why === 'server' ? serverReason(type) : undefined}
                   className={why === 'server' ? 'items-start' : undefined}
                 >
                   {why === 'server' ? (
                     <span className="flex min-w-0 flex-col">
                       <span>{t(ACTION_LABELS[type])}</span>
-                      <span className="text-xs whitespace-normal text-muted-foreground">{unavailableReason}</span>
+                      <span className="text-xs whitespace-normal text-muted-foreground">{serverReason(type)}</span>
                     </span>
                   ) : (
                     t(ACTION_LABELS[type])

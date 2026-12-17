@@ -129,6 +129,30 @@ describe('FiltersPanel', () => {
       await waitFor(() => expect(filters.save).toHaveBeenCalledWith([{ ...news, on: false }, gone]))
     })
 
+    it('on Gmail, shows its own filters read-only, deletes one, and disables what Gmail lacks', async () => {
+      const filters = filtersResult({
+        rules: [news],
+        unavailable: { on: 'google', order: 'google', stop: 'google' },
+        foreign: [
+          { id: 'g1', description: 'from:(boss@example.com) has:attachment' },
+          { id: 'g2', description: 'larger:1000000' },
+        ],
+      })
+      mockedUseFilters.mockReturnValue(filters)
+
+      render(<FiltersPanel accountId="test" />)
+
+      expect(screen.getAllByText('Made in Gmail')).toHaveLength(2)
+      expect(screen.getByRole('switch')).toHaveAttribute('aria-description', 'Not available on Gmail')
+      expect(screen.getByRole('button', { name: 'Move down' })).toHaveAttribute('aria-description', 'Not available on Gmail')
+      expect(screen.queryByText('No filters yet.')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Delete…' })[0])
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+      await waitFor(() => expect(filters.save).toHaveBeenCalledWith([news], ['g2']))
+    })
+
     it('Move down saves the new order', async () => {
       const filters = filtersResult({ rules: [news, gone] })
       mockedUseFilters.mockReturnValue(filters)

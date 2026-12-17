@@ -110,6 +110,10 @@ func TestProviderAccess(t *testing.T) {
 	if loc, _ := pt.callback("error=access_denied&state="+url.QueryEscape(stateOf(t, pt, flow)), flow); loc != "/settings/contacts?error=cancelled" {
 		t.Errorf("contacts declined: %q", loc)
 	}
+	_, flow = pt.access(auth.MailAccount{ID: "acct-1", SignInKind: auth.SignInGoogle, IMAPUsername: "alice@gmail.com"}, provider.FeatureFilters)
+	if loc, _ := pt.callback("error=access_denied&state="+url.QueryEscape(stateOf(t, pt, flow)), flow); loc != "/settings/accounts/acct-1/filters?error=cancelled" {
+		t.Errorf("filters declined: %q", loc)
+	}
 }
 
 // stateOf reads the state a flow cookie carries.

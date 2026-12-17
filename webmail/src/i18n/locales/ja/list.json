@@ -6,6 +6,7 @@
   "list.actions.openBeside": "横に開く",
   "list.actions.openBesideNarrow": "より広いウィンドウが必要です",
   "list.actions.filterLike": "このようなメールをフィルタ",
+  "list.actions.blockSender": "送信者をブロック",
   "list.actions.markRead": "既読にする",
   "list.actions.markUnread": "未読にする",
   "list.actions.flag": "フラグを付ける",

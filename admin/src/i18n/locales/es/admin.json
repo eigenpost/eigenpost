@@ -935,7 +935,7 @@
   "admin.brands.domainCount_other": "{{count}} dominios",
   "admin.providers.change": "Cambiar",
   "admin.providers.copyNote": "Copiar nota",
-  "admin.providers.autoReplyScope": "Para la respuesta automática, añade también este. Cada persona lo permite la primera vez que la usa.",
+  "admin.providers.featureScopes": "Para la respuesta automática y los filtros, añade también estos. Los usuarios los permiten la primera vez que los usan.",
   "admin.providers.contactsScope": "Para los contactos, activa la Google Contacts CardDAV API en la biblioteca y añade también este ámbito. Los usuarios lo permiten la primera vez que lo usan.",
   "admin.providers.testFirst": "Prueba primero",
   "admin.providers.fixAndRetest": "Corrige el problema de arriba y prueba de nuevo",

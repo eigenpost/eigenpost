@@ -883,8 +883,9 @@ func main() {
 		mux.Handle("PUT /api/v1/accounts/{accountID}/auto-reply", autoReplyHandler)
 
 		// Filter rules, a block Eigenpost owns in its own script, behind the
-		// same checks as the script routes; Trash comes from the IMAP roles.
-		filtersHandler := requireAuth(webmailapi.NewFiltersHandlers(manager, resolveSieveConfig, resolveIMAPEngine))
+		// same checks as the script routes; Trash comes from the IMAP roles. On a
+		// Google or Microsoft account, Gmail's filters or Outlook's inbox rules.
+		filtersHandler := requireAuth(webmailapi.NewFiltersHandlers(manager, resolveSieveConfig, resolveIMAPEngine, webmailapi.WithProviderFilters(grants)))
 		mux.Handle("GET /api/v1/accounts/{accountID}/filters", filtersHandler)
 		mux.Handle("PUT /api/v1/accounts/{accountID}/filters", filtersHandler)
 		mux.Handle("POST /api/v1/accounts/{accountID}/filters/activate", filtersHandler)

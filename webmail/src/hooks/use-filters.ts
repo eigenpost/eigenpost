@@ -22,8 +22,9 @@ export interface UseFiltersResult {
   status: FiltersStatus
   error: ApiError | null
   refetch: () => void
-  /** Saves every rule, in order. */
-  save: (rules: Rule[]) => Promise<void>
+  /** Saves every rule, in order; on a Google or Microsoft account, `foreign` names the provider's
+   * own rules to keep (absent keeps every one). */
+  save: (rules: Rule[], foreign?: string[]) => Promise<void>
   /** Makes Eigenpost's script the one the server runs. */
   activate: () => Promise<void>
 }
@@ -69,15 +70,17 @@ export function useFilters(accountId: string): UseFiltersResult {
   }, [accountId, version, offline])
 
   const save = useCallback(
-    async (rules: Rule[]) => {
+    async (rules: Rule[], foreign?: string[]) => {
       const confirmed = confirmedRef.current?.for === accountId ? confirmedRef.current.data : null
       if (!confirmed) throw new ApiError({ status: 0, code: undefined, message: t('settings.filters.loadFailed') })
       const seq = ++saveSeqRef.current
       setState((prev) =>
-        prev.for === accountId && prev.data ? { ...prev, data: { ...prev.data, rules } } : prev,
+        prev.for === accountId && prev.data
+          ? { ...prev, data: { ...prev.data, rules, foreign: foreign ? prev.data.foreign?.filter((rule) => foreign.includes(rule.id)) : prev.data.foreign } }
+          : prev,
       )
       try {
-        const value = await putFilters(accountId, rules)
+        const value = await putFilters(accountId, rules, foreign)
         if (confirmedRef.current?.for === accountId) confirmedRef.current = { for: accountId, data: value }
         if (seq === saveSeqRef.current) {
           setState((prev) => (prev.for === accountId ? { ...prev, data: value, status: 'ready', error: null } : prev))
