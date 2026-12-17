@@ -844,6 +844,12 @@ func (r rawConfig) build() (*Config, error) {
 	if c.adminHosts, err = buildAdmin(r.Admin); err != nil {
 		return nil, err
 	}
+	// One name can't serve both the admin app and a domain's webmail.
+	for i, e := range c.servers {
+		if u, perr := url.Parse(e.server.Webmail); perr == nil && u.Hostname() != "" && slices.ContainsFunc(c.adminHosts, func(h string) bool { return strings.EqualFold(h, u.Hostname()) }) {
+			return nil, fieldErr(fmt.Sprintf("servers[%d].webmail", i), 0, "%s is also an admin.hosts entry", u.Hostname())
+		}
+	}
 	if c.turnstileSiteKey, err = buildTurnstile(r.Turnstile); err != nil {
 		return nil, err
 	}
