@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -311,5 +313,72 @@ func TestInvitationDomainsFollowStoredRules(t *testing.T) {
 	// has one mailbox let in.
 	if got := c.InvitationDomains(); strings.Join(got, ",") != "example.edu,example.org" {
 		t.Errorf("InvitationDomains() = %q, want example.edu and example.org", got)
+	}
+}
+
+// A domain's web address in force: the admin app's entry, else the file's
+// servers entry, else the server's; signInOnlyThere replaces the file's
+// limit wherever an entry exists.
+func TestDomainWebmailInheritOrder(t *testing.T) {
+	cfg := mustParse(t, `webmail: "https://mail.example.net"
+servers:`+
+		entry(`"example.org"`, `webmail: "https://webmail.example.org"`)+
+		entry(`"example.com"`)+
+		entry(`"example.edu"`, `webmail: "https://webmail.example.edu"`))
+	rules := cfg.AccessRules()
+	webmail := "https://mail.example.com"
+	domains, err := NewAccessDomains([]AccessDomainInput{
+		{Domain: "example.com", Webmail: &webmail, SignInOnlyThere: true},
+		{Domain: "example.org"},
+		{Domain: "example.edu", SignInOnlyThere: false},
+	}, rules, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Apply(Overrides{Access: &rules, AccessDomains: domains}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		domain, webmail, source, signInAt string
+	}{
+		{"example.com", "https://mail.example.com", WebmailFromDomain, "https://mail.example.com"},
+		{"example.org", "https://webmail.example.org", WebmailFromFile, ""},
+		// The entry turns the file's limit off.
+		{"example.edu", "https://webmail.example.edu", WebmailFromFile, ""},
+		{"example.info", "https://mail.example.net", WebmailFromServer, ""},
+	} {
+		if got, source := cfg.WebmailOf(tc.domain); got != tc.webmail || source != tc.source {
+			t.Errorf("WebmailOf(%s) = %q, %q; want %q, %q", tc.domain, got, source, tc.webmail, tc.source)
+		}
+		if got := cfg.SignInAt(tc.domain); got != tc.signInAt {
+			t.Errorf("SignInAt(%s) = %q, want %q", tc.domain, got, tc.signInAt)
+		}
+	}
+	if got, ok := cfg.WebmailAtHost("mail.example.com"); !ok || got != webmail {
+		t.Errorf("WebmailAtHost = %q, %v", got, ok)
+	}
+	if got := cfg.WebmailAddresses(); !slices.Contains(got, webmail) {
+		t.Errorf("WebmailAddresses = %v", got)
+	}
+}
+
+func TestNewDomainWebmail(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"https://Mail.Example.com/", "https://mail.example.com"},
+		{"http://x", ""},
+		{"https://x/path", ""},
+		{"https://mail.example.com:8443", ""},
+		{"mail.example.com", ""},
+	} {
+		got, err := NewDomainWebmail(tc.in)
+		if got != tc.want || (err == nil) != (tc.want != "") {
+			t.Errorf("NewDomainWebmail(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
+	bad := "http://x"
+	_, err := NewAccessDomains([]AccessDomainInput{{Domain: "example.com", Webmail: &bad}}, nil, false)
+	var se *SettingError
+	if !errors.As(err, &se) || se.Field != "domains[0].webmail" {
+		t.Errorf("NewAccessDomains: %v", err)
 	}
 }

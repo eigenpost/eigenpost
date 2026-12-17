@@ -431,15 +431,11 @@ func (c *Config) Webmail() string {
 // PushEnabled reports whether Web Push is on: unless `push: false`.
 func (c *Config) PushEnabled() bool { return !c.pushOff }
 
-// WebmailAtHost returns the configured webmail address, a server entry's or
-// the default, served at host (a request's Host, compared without case).
+// WebmailAtHost returns the configured webmail address, a domain's or the
+// default, served at host (a request's Host, compared without case).
 func (c *Config) WebmailAtHost(host string) (string, bool) {
 	host = strings.ToLower(host)
-	addresses := []string{c.Webmail()}
-	for _, e := range c.servers {
-		addresses = append(addresses, e.server.Webmail)
-	}
-	for _, a := range addresses {
+	for _, a := range c.webmailAll() {
 		if _, h, ok := strings.Cut(a, "://"); ok && h == host {
 			return a, true
 		}
@@ -450,12 +446,8 @@ func (c *Config) WebmailAtHost(host string) (string, bool) {
 // WebmailAddresses returns every configured webmail address, the default first, without
 // repeats: where a sign-in provider must be told to send people back to.
 func (c *Config) WebmailAddresses() []string {
-	all := []string{c.Webmail()}
-	for _, e := range c.servers {
-		all = append(all, e.server.Webmail)
-	}
 	out := []string{}
-	for _, a := range all {
+	for _, a := range c.webmailAll() {
 		if a != "" && !slices.Contains(out, a) {
 			out = append(out, a)
 		}
@@ -463,21 +455,69 @@ func (c *Config) WebmailAddresses() []string {
 	return out
 }
 
-// WebmailFor returns the webmail address for a domain's links: its own, else the
-// default. Links are never built from a request, whose Host header the sender chooses.
-func (c *Config) WebmailFor(domain string) string {
-	if s, ok := c.ServerFor(domain); ok && s.Webmail != "" {
-		return s.Webmail
+// webmailAll is every webmail address, "" ones and repeats included: the
+// default, the servers entries' and the domains'.
+func (c *Config) webmailAll() []string {
+	all := []string{c.Webmail()}
+	for _, e := range c.servers {
+		all = append(all, e.server.Webmail)
 	}
-	return c.Webmail()
+	for _, d := range c.AccessDomains() {
+		all = append(all, d.Webmail)
+	}
+	return all
+}
+
+// Where a domain's web address in force comes from, as the API names it.
+const (
+	WebmailFromDomain = "domain"
+	WebmailFromFile   = "file"
+	WebmailFromServer = "server"
+)
+
+// WebmailOf returns a domain's web address in force and where it comes from:
+// the admin app's entry for the domain, else its servers entry in the file,
+// else the server's address ("" when there is none).
+func (c *Config) WebmailOf(domain string) (address, source string) {
+	if d, ok := c.AccessDomain(domain); ok && d.Webmail != "" {
+		return d.Webmail, WebmailFromDomain
+	}
+	if s, ok := c.ServerFor(domain); ok && s.Webmail != "" {
+		return s.Webmail, WebmailFromFile
+	}
+	return c.Webmail(), WebmailFromServer
+}
+
+// WebmailFor returns the webmail address for a domain's links, as WebmailOf.
+// Links are never built from a request, whose Host header the sender chooses.
+func (c *Config) WebmailFor(domain string) string {
+	address, _ := c.WebmailOf(domain)
+	return address
+}
+
+// SignInOnlyThere reports whether a domain's people, administrators aside,
+// sign in only at its web address in force: as the admin app's entry for the
+// domain says, else as its servers entry in the file does.
+func (c *Config) SignInOnlyThere(domain string) bool {
+	if d, ok := c.AccessDomain(domain); ok {
+		return d.SignInOnlyThere
+	}
+	return c.FileSignInOwn(domain)
+}
+
+// FileSignInOwn reports whether the file's servers entry for domain limits
+// its people to the entry's own address.
+func (c *Config) FileSignInOwn(domain string) bool {
+	s, ok := c.ServerFor(strings.TrimSuffix(domain, "."))
+	return ok && s.SignInOwn
 }
 
 // SignInAt returns the only webmail address a domain's people may sign in at,
 // or "" when they may sign in anywhere. Administrators may sign in anywhere
 // regardless; that is decided at sign-in, not here.
 func (c *Config) SignInAt(domain string) string {
-	if s, ok := c.ServerFor(domain); ok && s.SignInOwn {
-		return s.Webmail
+	if c.SignInOnlyThere(domain) {
+		return c.WebmailFor(domain)
 	}
 	return ""
 }
@@ -803,6 +843,12 @@ func (r rawConfig) build() (*Config, error) {
 	}
 	if c.adminHosts, err = buildAdmin(r.Admin); err != nil {
 		return nil, err
+	}
+	// One name can't serve both the admin app and a domain's webmail.
+	for i, e := range c.servers {
+		if u, perr := url.Parse(e.server.Webmail); perr == nil && u.Hostname() != "" && slices.ContainsFunc(c.adminHosts, func(h string) bool { return strings.EqualFold(h, u.Hostname()) }) {
+			return nil, fieldErr(fmt.Sprintf("servers[%d].webmail", i), 0, "%s is also an admin.hosts entry", u.Hostname())
+		}
 	}
 	if c.turnstileSiteKey, err = buildTurnstile(r.Turnstile); err != nil {
 		return nil, err

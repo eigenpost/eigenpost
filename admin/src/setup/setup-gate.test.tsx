@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, enterSetupCode, getSession, getSettings, getSetup, handoff, listAccounts, putSetting, setupAdministrator, setupServer } from '@eigenpost/api'
 import type { AccessSetting, OperatorSettings, SetupState } from '@eigenpost/api/types'
-import { access, currentUrl, externalAccounts, openOn, renderApp } from '@/test-render'
+import { access, currentUrl, openOn, renderApp } from '@/test-render'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 
@@ -18,14 +18,11 @@ const ADDRESSES = { ipv4: '198.51.100.20', ipv6: null }
 
 function settings(rest: Partial<OperatorSettings> = {}): OperatorSettings {
   return {
-    signIn: { value: { allow: [], block: ['spam.example.com'] }, source: 'default', fileSet: false },
-    addAccount: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
     assistants: { value: { enabled: true }, source: 'default', fileSet: false },
     mailServers: { value: { default: null, domains: [] }, source: 'default', fileSet: false },
     webmail: { value: { url: 'https://mail.example.org' }, source: 'file', fileSet: true },
     systemMail: { value: { address: '', name: '', mailbox: '', smtp: { host: '', port: 587, tls: 'starttls' }, username: '', passwordSet: false, invitations: { address: '', mailbox: '', username: '', passwordSet: false } }, source: 'default', fileSet: false },
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
-    externalAccounts: externalAccounts(),
     access: access(),
     humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     versionCheck: { value: { enabled: true }, source: 'default', fileSet: false },

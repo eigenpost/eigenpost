@@ -88,19 +88,22 @@ function json(method: string, body: unknown): RequestInit {
 
 const part = encodeURIComponent
 
-/** GET /api/v1/admin/domains. */
+/** GET /api/v1/admin/domains: the hosted domains, or without a mail server here the domains with an `access` entry. */
 export async function listDomains(baseUrl: string = DEFAULT_BASE_URL): Promise<AdminDomain[]> {
   const response = await call('/domains', { method: 'GET' }, baseUrl)
   return (await response.json()) as AdminDomain[]
 }
 
-/** POST /api/v1/admin/domains: also creates its `postmaster@`; `routedElsewhere` when a `servers` entry still sends it elsewhere. */
+/**
+ * POST /api/v1/admin/domains: also creates its `postmaster@`; `routedElsewhere` when a `servers` entry still sends it elsewhere.
+ * Without a mail server here, adds an empty `access` entry.
+ */
 export async function addDomain(domain: string, baseUrl: string = DEFAULT_BASE_URL): Promise<AddedDomain> {
   const response = await call('/domains', json('POST', { domain }), baseUrl)
   return (await response.json()) as AddedDomain
 }
 
-/** DELETE /api/v1/admin/domains/{domain}: `409 domain_not_empty` while it has mailboxes. */
+/** DELETE /api/v1/admin/domains/{domain}: `409 domain_not_empty` while it has mailboxes; without a mail server here, removes its `access` entry. */
 export async function removeDomain(domain: string, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
   await call(`/domains/${part(domain)}`, { method: 'DELETE' }, baseUrl)
 }

@@ -5,7 +5,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, addHoldRule, listDomains, listHoldRules, listMailboxes, listQueue, listQueueHistory, queueAction, removeQueued, retryQueued } from '@eigenpost/api'
 import type { QueuedMessage } from '@eigenpost/api/types'
 import { domain, pageLocation, renderPage } from '@/test-render'
-import { OutgoingSection } from '@/sections/outgoing-section'
+import { DeliveryLogSection, HoldRulesSection, QueueSection } from '@/sections/outgoing-section'
+
+/** The three mail flow pages, as one. */
+function OutgoingSection() {
+  return (
+    <>
+      <QueueSection />
+      <HoldRulesSection />
+      <DeliveryLogSection />
+    </>
+  )
+}
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 

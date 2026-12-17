@@ -33,7 +33,7 @@ import {
   listUsers,
   patchPreferences,
 } from '@eigenpost/api'
-import type { ActivityEntry, AdminDomain, AdminOverview, AdminUser, AttentionItem } from '@eigenpost/api/types'
+import type { ActivityEntry, AdminDomain, AdminOverview, AdminUser } from '@eigenpost/api/types'
 import { brand, useBrand } from '@eigenpost/session/brand'
 import { useSession } from '@eigenpost/session/use-session'
 import { Button } from '@eigenpost/ui/components/button'
@@ -47,12 +47,13 @@ import { domainStatus } from '@/sections/domain-checks'
 import { RefreshButton } from '@/data-table'
 import { useAdminLoad, type Loaded } from '@/use-admin'
 import { useAppInfo, useBundled } from '@/app-info-state'
-import { DOMAIN_HOME, domainPath, useDomains } from '@/domains-state'
+import { domainPath, useDomains } from '@/domains-state'
 import { domainOf } from '@/patterns'
 import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT, type Translate } from '@/i18n'
 import type { ReactNode } from 'react'
 import { FRAME } from '@/frame'
+import { concerns, type Concern } from '@/attention'
 
 /**
  * The overview where Eigenpost runs no mail server: there is no overview to ask for, so the
@@ -65,97 +66,6 @@ async function overviewWithoutServer(): Promise<AdminOverview> {
     attention: [],
     version: '',
   }
-}
-
-/** `notice` is neutral: something to know, nothing wrong. */
-type Severity = 'problem' | 'warning' | 'notice'
-
-/** Where the upgrade is explained, for a new version. */
-const UPGRADE_GUIDE = 'https://github.com/eigenpost/webmail/blob/main/docs/hosting/upgrading.md'
-
-/** One row of Needs attention: how bad, what, and where it's fixed (`null`: nowhere to send it). */
-interface Concern {
-  key: string
-  severity: Severity
-  text: string
-  to: string | null
-  /** The domain a row is about, so the domain list doesn't say it again. */
-  domain: string | null
-  checkedAt: string | null
-  /** Pages elsewhere, opened in a new tab. */
-  links?: Array<{ href: string; label: string }>
-}
-
-const PROBLEM_KINDS = new Set(['domain_not_ready', 'blocklisted', 'queue_failing'])
-const DOMAIN_KINDS = new Set(['domain_not_ready', 'domain_unchecked'])
-
-/** The page an item is fixed on, and its line. An unknown kind says so in words and links nowhere. */
-function describe(item: AttentionItem, t: Translate): { to: string | null; text: string } {
-  const target = item.target ?? ''
-  const domainPage = domainPath(target, 'checks')
-  switch (item.kind) {
-    case 'domain_not_ready':
-      return {
-        to: domainPage,
-        text: item.count ? t('admin.attention.domainFailing', { domain: target, count: item.count }) : t('admin.attention.domainNotReady', { domain: target }),
-      }
-    case 'domain_unchecked':
-      return {
-        to: target ? domainPage : '/domains',
-        text: target ? t('admin.attention.domainUnchecked', { domain: target }) : t('admin.attention.domainsUnchecked'),
-      }
-    case 'queue_failing':
-      return { to: '/outgoing', text: t('admin.attention.queueFailing', { count: item.count ?? 0 }) }
-    case 'blocklisted':
-      return { to: '/deliverability', text: t('admin.attention.blocklisted', { list: target }) }
-    case 'sign_in_failures':
-      return { to: '/sign-ins?show=failed', text: t('admin.attention.signInFailures', { count: item.count ?? 0 }) }
-    case 'new_version':
-      return { to: null, text: t('admin.attention.newVersion', { version: target }) }
-    default:
-      return { to: null, text: target ? t('admin.attention.unknownTarget', { target }) : t('admin.attention.unknown') }
-  }
-}
-
-/**
- * Everything that needs attention, problems first. A domain the server is checking now isn't said to be
- * unchecked: the domain list says it is checking.
- */
-function concerns(items: AttentionItem[], unprotected: AdminUser[], domains: AdminDomain[] | null, t: Translate): Concern[] {
-  const byName = new Map((domains ?? []).map((domain) => [domain.domain, domain]))
-  const rows: Concern[] = []
-  items.forEach((item, index) => {
-    const domain = DOMAIN_KINDS.has(item.kind) && item.target ? item.target : null
-    const known = domain === null ? undefined : byName.get(domain)
-    if (item.kind === 'domain_unchecked' && known?.checking === true) return
-    rows.push({
-      key: `${item.kind}-${item.target ?? index}`,
-      severity: PROBLEM_KINDS.has(item.kind) ? 'problem' : item.kind === 'new_version' ? 'notice' : 'warning',
-      ...describe(item, t),
-      domain,
-      checkedAt: known?.checkedAt ?? null,
-      links:
-        item.kind === 'new_version' && item.url !== undefined
-          ? [
-              { href: item.url, label: t('admin.attention.releaseNotes') },
-              { href: UPGRADE_GUIDE, label: t('admin.attention.upgradeGuide') },
-            ]
-          : undefined,
-    })
-  })
-  for (const user of unprotected) {
-    rows.push({
-      key: `two-factor-${user.id}`,
-      severity: 'warning',
-      text: t('admin.attention.noTwoFactor', { address: user.address }),
-      // The Users page takes a search from the address, which narrows the list to this person.
-      to: `/users?role=administrators&q=${encodeURIComponent(user.address)}`,
-      domain: null,
-      checkedAt: null,
-    })
-  }
-  // Stable, so the server's order holds within each severity.
-  return (['problem', 'warning', 'notice'] as const).flatMap((severity) => rows.filter((row) => row.severity === severity))
 }
 
 /** How many rows each side list shows; its heading links to the whole list. */
@@ -227,8 +137,8 @@ export function OverviewSection() {
   const counts = data
     ? [
         { label: t('admin.section.domains'), value: data.counts.domains, to: '/domains', mail: true },
-        { label: t('admin.section.mailboxes'), value: data.counts.mailboxes, to: oneDomain === null ? '/domains' : domainPath(oneDomain, DOMAIN_HOME), mail: true },
-        { label: t('admin.overview.administrators'), value: data.counts.administrators, to: '/users?role=administrators', mail: false },
+        { label: t('admin.section.mailboxes'), value: data.counts.mailboxes, to: oneDomain === null ? '/domains' : domainPath(oneDomain, 'mailboxes'), mail: true },
+        { label: t('admin.overview.administrators'), value: data.counts.administrators, to: '/people/administrators', mail: false },
       ].filter((count) => bundled !== false || !count.mail)
     : []
 
@@ -338,7 +248,7 @@ export function OverviewSection() {
 }
 
 /** The one quiet line every part of the page uses for "nothing here" and "all clear". */
-function QuietLine({ icon, action, children }: { icon?: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function QuietLine({ icon, action, children }: { icon?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <div className={`${FRAME} flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2.5 text-sm text-muted-foreground`}>
       {icon}
@@ -441,7 +351,7 @@ function DomainsPanel({ load, flagged }: { load: Loaded<AdminDomain[]>; flagged:
         const badge = status.checking ? { tone: 'neutral' as const, text: t('admin.domains.checking') } : flagged.has(domain.domain) ? null : status
         return (
           <li key={domain.domain}>
-            <Link to={domainPath(domain.domain, DOMAIN_HOME)} className={ROW_LINK}>
+            <Link to={domainPath(domain.domain)} className={ROW_LINK}>
               <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row sm:items-baseline">
                 <span className="min-w-0 truncate font-medium">{domain.domain}</span>{' '}
                 <span className="text-xs text-muted-foreground tabular-nums">{t('admin.overview.mailboxCount', { count: domain.mailboxes })}</span>
@@ -507,7 +417,7 @@ function SignInsPanel({ load }: { load: Loaded<Awaited<ReturnType<typeof listSig
     <Panel
       id="overview-sign-ins"
       title={t('admin.overview.failedSignIns')}
-      link={{ to: '/sign-ins?show=failed', label: t('admin.overview.allSignIns') }}
+      link={{ to: '/sign-in-log?show=failed', label: t('admin.overview.allSignIns') }}
       load={load}
       empty={rows.length === 0 ? <QuietLine>{t('admin.signIns.noneFailed')}</QuietLine> : null}
     >
@@ -529,7 +439,7 @@ function QueuePanel({ load }: { load: Loaded<Awaited<ReturnType<typeof listQueue
     <Panel
       id="overview-queue"
       title={t('admin.overview.queue')}
-      link={{ to: '/outgoing', label: t('admin.overview.outgoingMail') }}
+      link={{ to: '/queue', label: t('admin.overview.outgoingMail') }}
       load={load}
       empty={rows.length === 0 ? <QuietLine>{t('admin.overview.queueEmpty')}</QuietLine> : null}
     >
@@ -548,7 +458,7 @@ function QueuePanel({ load }: { load: Loaded<Awaited<ReturnType<typeof listQueue
   )
 }
 
-function AttentionRow({ row }: { row: Concern }) {
+export function AttentionRow({ row }: { row: Concern }) {
   const t = useT()
   const problem = row.severity === 'problem'
   const content = (
@@ -653,7 +563,7 @@ function useNextSteps({
       label: t('admin.overview.step.webmail'),
       why: t('admin.overview.step.webmailWhy'),
       action: t('admin.overview.step.webmailAction'),
-      to: '/settings/mail#webmail',
+      to: '/web-address#webmail',
     })
   }
   if (ownDomain !== null) {
@@ -663,7 +573,7 @@ function useNextSteps({
       label: t('admin.overview.step.domainDns'),
       why: t('admin.overview.step.domainDnsWhy'),
       action: t('admin.overview.step.domainDnsAction'),
-      to: domainPath(ownDomain.domain, 'checks'),
+      to: domainPath(ownDomain.domain, 'health'),
     })
   }
   steps.push({
@@ -692,7 +602,7 @@ function useNextSteps({
       label: t('admin.overview.step.providers'),
       why: t('admin.overview.step.providersWhy'),
       action: t('admin.overview.step.providersAction'),
-      to: '/settings/sign-in-providers',
+      to: '/sign-in-providers',
     })
   }
   return steps

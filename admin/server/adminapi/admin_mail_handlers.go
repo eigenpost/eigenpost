@@ -13,7 +13,9 @@ import (
 	"github.com/eigenpost/webmail/admin/server/dnspub"
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/settings"
 )
 
 // MailAdminAuth is what the dashboard's mail routes need from the auth service.
@@ -52,6 +54,15 @@ type MailAdmin struct {
 	// SignInAt is a domain's own webmail address in force, "" when its
 	// people sign in anywhere. Nil answers "" for every domain.
 	SignInAt func(domain string) string
+	// Webmail is a domain's web address in force and where it comes from
+	// (config.WebmailFrom*); nil answers none, from the server.
+	Webmail func(domain string) (address, source string)
+	// SignInOnlyThere reports whether a domain's people sign in only at its
+	// web address in force; nil says no.
+	SignInOnlyThere func(domain string) bool
+	// Settings keeps the access setting, whose domain entries are the
+	// domains when there is no bundled server; nil lists none then.
+	Settings *settings.Store
 	// DKIMKeys keeps when Eigenpost made each DKIM key and when a retired one is
 	// removed; nil keeps them in memory only.
 	DKIMKeys DKIMKeyStore
@@ -125,7 +136,11 @@ func newMailAdminHandlers(d MailAdmin, now func() time.Time) (*mailAdminHandlers
 	})
 	mux := http.NewServeMux()
 	for _, route := range mailAdminRoutes {
-		mux.Handle(route.pattern, h.gate(route.handler(h)))
+		var without adminHandlerFunc
+		if w, ok := withoutServerRoutes[route.pattern]; ok {
+			without = w(h)
+		}
+		mux.Handle(route.pattern, h.gate(route.handler(h), without))
 	}
 	return h, mux
 }
@@ -262,9 +277,9 @@ const (
 // adminHandlerFunc is a dashboard handler, called only for an administrator.
 type adminHandlerFunc func(w http.ResponseWriter, r *http.Request, adminID string)
 
-// gate lets only administrators through, and only when there is a bundled
-// server to act on.
-func (h *mailAdminHandlers) gate(fn adminHandlerFunc) http.Handler {
+// gate lets only administrators through, to fn when there is a bundled
+// server to act on, else to without (nil answers 404).
+func (h *mailAdminHandlers) gate(fn, without adminHandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		caller, ok := api.UserFromContext(r.Context())
 		if !ok {
@@ -273,6 +288,10 @@ func (h *mailAdminHandlers) gate(fn adminHandlerFunc) http.Handler {
 		}
 		if err := h.Auth.RequireAdministrator(r.Context(), caller.ID); err != nil {
 			api.WriteMailAdminError(w, r, err)
+			return
+		}
+		if h.Server == nil && without != nil {
+			without(w, r, caller.ID)
 			return
 		}
 		if h.Server == nil {
@@ -363,9 +382,17 @@ func (h *mailAdminHandlers) domainJSON(name string, mailboxes int, disabled bool
 	out := map[string]any{
 		"domain": name, "ready": nil, "checkedAt": nil, "checking": h.checks.checking(name),
 		"mailboxes": mailboxes, "disabled": disabled, "catchAll": nil, "signInAt": "",
+		"webmail": nil, "webmailSource": config.WebmailFromServer, "signInOnlyThere": false,
 	}
 	if h.SignInAt != nil {
 		out["signInAt"] = h.SignInAt(name)
+	}
+	if h.Webmail != nil {
+		address, source := h.Webmail(name)
+		out["webmail"], out["webmailSource"] = api.OrNull(address), source
+	}
+	if h.SignInOnlyThere != nil {
+		out["signInOnlyThere"] = h.SignInOnlyThere(name)
 	}
 	if last, ok := h.checks.last(name); ok {
 		out["ready"], out["checkedAt"] = ready(last.value), last.at.UTC().Format(time.RFC3339)

@@ -429,7 +429,7 @@ function ResetList({ addresses }: { addresses: string[] }) {
           return (
             <li key={address}>
               <Link
-                to={mailboxPath(address, 'access')}
+                to={mailboxPath(address, 'security')}
                 className="flex min-h-10 items-center justify-between gap-3 px-3 py-2 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:min-h-11"
               >
                 <span className="min-w-0 font-medium break-all">{address}</span>

@@ -12,6 +12,40 @@ The admin app uses the webmail's design ([`webmail/DESIGN.md`](../webmail/DESIGN
 app. Every page is built from the shared pieces named here; a page that needs a new kind of piece adds it here
 and to the shared code first.
 
+## Sidebars
+
+The sidebar is the app's only navigation: no tab strips between a thing's pages, no group headings.
+
+- **Three sidebars.** The server's (Overview first), a domain's while one of its pages is open (`/domains/:d/…`)
+  and a brand's (`/brands/:id/…`). A domain's and a brand's start with "← All domains" / "← All brands", then a
+  switcher (its name, which opens a search of all of them); picking another keeps the page open.
+- **Search** sits at the top of every sidebar, under the brand: Ctrl/⌘K, the same command menu everywhere. It
+  finds every page, domain and its pages, brand and its pages, mailbox and person.
+- **Collapse buttons.** Pages that belong together sit under one full-width button (icon, name, chevron), named
+  by the part of the system they belong to, the same name in the server's and a domain's sidebar: Directory,
+  Queue, Observability, Security, Integrations, DNS, Settings. A part with one page is that page, at the top
+  level. The button holding the open page opens by itself; otherwise each stays as it was last left on this
+  device. Its pages hang under it on a hairline (`border-s`).
+- **Icons only.** Folded to icons on a desktop, each collapse button is its icon, and its pages open in a flyout
+  beside it, headed by its name. On a phone the sidebar is a sheet that closes once a page is picked.
+- **Unavailable pages** stay in the sidebar, disabled, with their reason ("Needs the mail server on this
+  machine"); opened by their address they show their title and the same line.
+- A page's address names the page, never its collapse button, so regrouping never moves an address. Every old
+  address redirects to its page, keeping the query and the `#` part; a `#` that named a part of an old page that
+  is now a page of its own goes to that page.
+
+## Defaults and overrides
+
+Whatever a domain can set for itself has a server default, and both sides show it.
+
+- **On the domain's page:** `ServerDefault` ("Server default: …", a link to the server's page), then the
+  question with *Use the server default* first and *Set for {domain}* (or the answers that set one) after. A value
+  that can come from elsewhere says where it comes from beside the value in force (a `StatusBadge`).
+- **On the server's page:** `SetDifferentlyOn` under the header ("Set differently on: a.com, b.com"), each a
+  link to that domain's page of the same thing.
+- Brands are the same from both sides: a domain's Brand page picks one (or the default design), the brand's
+  Used by page lists the domains.
+
 ## Pages
 
 - `Page` sets the width by what the page shows, not by where it sits in the sidebar: `wide` for a page of state
@@ -26,20 +60,20 @@ and to the shared code first.
   under it.
 - A setting is a `SettingCard`, laid out as Access lays out a question: a plain heading (`text-base
   font-semibold`), what it holds, then its Save. No box and no card title. A page that is one setting
-  (`bare`) takes its heading from the page; a page of several (Mail) puts them `gap-10` apart and still has
-  one Save, at the page's foot, which saves every section with changes. Lists saved from their own dialogs
-  (Mail servers) are not part of it.
+  (`bare`) takes its heading from the page and never repeats it; "Not set" shows under the page's lead. Lists
+  saved from their own dialogs (Mail servers) have no Save of their own.
 - Every setting says what it is for in one line under its heading (`description`). A brand's sections
   (Identity, Applies to, Dark mode…) are laid out the same way: plain headings, folds with a chevron, no cards.
   A section that isn't a setting says it too, under its `SectionHeading` (`description`).
 
 ## One thing's page
 
-Something with enough to it (a domain, a mailbox) has its own page, its tab in the address, so a link lands
-on the tab that deals with it.
+A mailbox has its own page inside its domain (the domain's sidebar stays), its tab in the address, so a link
+lands on the tab that deals with it. A domain's and a brand's pages are their sidebars' pages, each its own
+address.
 
-- `PageTabs` sit under the header, one `border-b` with the open tab underlined, every tab of equal weight.
-  On a phone they scroll sideways. A domain's pages and a mailbox's tabs are both `PageTabs`.
+- `PageTabs` sit under the mailbox's header, one `border-b` with the open tab underlined, every tab of equal
+  weight. On a phone they scroll sideways.
 - `PageHeader` carries the thing's state as `StatusBadge`s beside the title (`badges`) and its name as the
   `lead`. One or two actions show; the rest, the ones that stop or destroy, go in the header's `RowMenu` (⋯).
   `StepButtons` (previous, next) step through the list the page was opened from; on a phone they and the ⋯
@@ -48,9 +82,8 @@ on the tab that deals with it.
   `FRAME`, hairlines between them, each a link to the tab where it is dealt with. As many across as it has facts (up to four) on a
   wide page, two in a narrow panel, one under another on a phone. No big numbers, charts or icons; a meter only where a
   limit is being filled, in the meter's own colours. A fact that needs attention says so with a `StatusBadge`.
-- A list's quick look is a side sheet: the address and badges, the `StatusBand`, the everyday actions, and
-  "Open …" as its primary button to the page. Nothing else. In the list the name links to the page, as a
-  domain's does; "Quick look" is first in the row's ⋯.
+  A domain's Overview has one too.
+- In a list the name links to the thing's page.
 
 ## Surfaces
 

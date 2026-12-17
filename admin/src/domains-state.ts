@@ -1,5 +1,5 @@
 /**
- * The mail server's domains, loaded once by the shell and shared by every page, and the domain a page
+ * The install's domains, loaded once by the shell and shared by every page, and the domain a page
  * under `/domains/:domain/` is about.
  */
 import { createContext, useContext } from 'react'
@@ -9,7 +9,7 @@ import type { Loaded } from '@/use-admin'
 
 export const DomainsContext = createContext<Loaded<AdminDomain[]> | null>(null)
 
-/** The mail server's domains, shared by every page. */
+/** The install's domains, shared by every page. */
 export function useDomains(): Loaded<AdminDomain[]> {
   const domains = useContext(DomainsContext)
   if (domains === null) throw new Error('useDomains outside DomainsProvider')
@@ -22,10 +22,7 @@ export function useRouteDomain(): string | null {
   return domain ? domain.toLowerCase() : null
 }
 
-/** The page a domain opens on. */
-export const DOMAIN_HOME = 'mailboxes'
-
-/** The address of one of a domain's pages. */
+/** The address of one of a domain's pages; its Overview without one. */
 export function domainPath(domain: string, page: string = ''): string {
   const base = `/domains/${encodeURIComponent(domain)}`
   return page === '' ? base : `${base}/${page}`

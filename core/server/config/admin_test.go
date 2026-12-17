@@ -91,3 +91,14 @@ func TestAdminHostsIPAddresses(t *testing.T) {
 		}
 	}
 }
+
+// One name can't serve both the admin app and a domain's own webmail.
+func TestAdminHostIsNotADomainsWebmail(t *testing.T) {
+	yaml := "admin: {hosts: [\"Mail.example.org\"]}\nservers:" + mailServers + `    webmail: "https://mail.example.org"` + "\n"
+	if _, err := Parse([]byte(yaml)); err == nil || !strings.Contains(err.Error(), "servers[0].webmail") {
+		t.Errorf("got %v, want an error naming servers[0].webmail", err)
+	}
+	if _, err := Parse([]byte(strings.Replace(yaml, "Mail.example.org", "admin.example.org", 1))); err != nil {
+		t.Errorf("different names: %v", err)
+	}
+}

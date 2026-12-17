@@ -1,9 +1,7 @@
 /**
- * A domain's Mailboxes page: its mailboxes and the invitations still waiting for
- * one, as one table. A mailbox is made with a password, or by an invitation mailed to the person's
- * current address. Its address opens its page; "Quick look" in its ⋯ opens a panel (`?mailbox=`) with how
- * it stands and the everyday actions. Ticked
- * mailboxes can be turned off or on together. Anything that stops mail asks first; deleting asks for
+ * A domain's Mailboxes page, and its Invitations page: the invitations still waiting for a mailbox;
+ * the server's Invitations page has every domain's. A mailbox is made with a password, or by an invitation mailed to the person's
+ * current address. Its address opens its page. Ticked mailboxes can be suspended or turned on together. Anything that stops mail asks first; deleting asks for
  * the address typed.
  */
 import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
@@ -70,12 +68,16 @@ function useInvitations(domain: string | null) {
   return { invitations: open, unsupported, error: unsupported ? null : error, reload }
 }
 
-export function MailboxesSection() {
+export const InvitationsSection = () => <MailboxesSection invitations />
+
+/** A domain's Mailboxes page; with `invitations`, its Invitations page, the invitations still waiting for a mailbox. */
+export function MailboxesSection({ invitations = false }: { invitations?: boolean }) {
   const t = useT()
   const domain = useRouteDomain()
   const domains = useDomains()
   const [params, setParams] = useSearchParams()
-  const show: Show = SHOWS.find((item) => item === params.get('show')) ?? 'all'
+  const shows = SHOWS.filter((item) => item !== 'invited')
+  const show: Show = invitations ? 'invited' : (shows.find((item) => item === params.get('show')) ?? 'all')
   // Links from before mailboxes had their own page opened a panel with ?mailbox=; they now go to the page.
   const old = params.get('mailbox')
   const [search, setSearch] = useState('')
@@ -100,7 +102,7 @@ export function MailboxesSection() {
         if (matches(search, mailbox.address, ...mailbox.addresses)) list.push({ kind: 'mailbox', mailbox })
       }
     }
-    if (show === 'all' || show === 'invited') {
+    if (show === 'invited') {
       for (const invitation of invites.invitations) {
         if (matches(search, invitation.address, invitation.recoveryAddress)) list.push({ kind: 'invitation', invitation })
       }
@@ -143,7 +145,7 @@ export function MailboxesSection() {
   }
 
   const counts = {
-    all: (mailboxes.data?.length ?? 0) + invites.invitations.length,
+    all: mailboxes.data?.length ?? 0,
     active: (mailboxes.data ?? []).filter((mailbox) => !mailbox.disabled).length,
     off: (mailboxes.data ?? []).filter((mailbox) => mailbox.disabled).length,
     invited: invites.invitations.length,
@@ -153,7 +155,11 @@ export function MailboxesSection() {
 
   return (
     <Page width="wide">
-      <PageHeader title={t('admin.section.mailboxes')} lead={t('admin.mailboxes.lead')} count={mailboxes.data?.length}>
+      <PageHeader
+        title={t(invitations ? 'admin.page.invitations' : 'admin.section.mailboxes')}
+        lead={t(invitations ? 'admin.page.invitationsLead' : 'admin.page.mailboxesLead')}
+        count={invitations ? invites.invitations.length : mailboxes.data?.length}
+      >
         {domain !== null && !noServer && (
           <UnavailableIf reason={offlineReason}>
             <Button type="button" onClick={() => setAdding(true)}>
@@ -178,12 +184,14 @@ export function MailboxesSection() {
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <SearchField label={t('admin.mailboxes.search')} value={search} onChange={setSearch} />
-            <Segmented
-              label={t('admin.show')}
-              value={show}
-              options={SHOWS.map((value) => ({ value, label: t(`admin.mailboxes.show.${value}`, { count: counts[value] }) }))}
-              onChange={(value) => setParam('show', value === 'all' ? null : value)}
-            />
+            {!invitations && (
+              <Segmented
+                label={t('admin.show')}
+                value={show}
+                options={shows.map((value) => ({ value, label: t(`admin.mailboxes.show.${value}`, { count: counts[value] }) }))}
+                onChange={(value) => setParam('show', value === 'all' ? null : value)}
+              />
+            )}
           </div>
 
           <BulkBar count={selected.length} onClear={selection.clear}>
@@ -325,6 +333,36 @@ function MailboxRow({
   )
 }
 
+const loadInvitations = () => listInvitations()
+
+/** Every domain's invitations still waiting for a mailbox. */
+export function AllInvitationsSection() {
+  const t = useT()
+  const { data, error, reload } = useAdminLoad(loadInvitations)
+  const open = (data?.invitations ?? []).filter((item) => item.state !== 'accepted')
+  const unsupported = error instanceof ApiError && error.code === 'unsupported'
+  return (
+    <Page width="wide">
+      <PageHeader title={t('admin.page.invitations')} lead={t('admin.page.invitationsLead')} count={data === null ? undefined : open.length} />
+      {unsupported && <EmptyLine>{t('admin.invitations.unsupported')}</EmptyLine>}
+      {error !== null && !unsupported && <AdminLoadError error={error} fallback="admin.invitations.loadFailed" onRetry={reload} />}
+      {data === null && error === null && <AdminListSkeleton />}
+      {data !== null && open.length === 0 && <EmptyLine>{t('admin.invitations.none')}</EmptyLine>}
+      {open.length > 0 && (
+        <DataTable
+          label={t('admin.page.invitations')}
+          columns={COLUMNS}
+          heads={['', t('admin.address'), t('admin.status'), t('admin.extra.title'), <span key="actions" className="sr-only">{t('admin.actions')}</span>]}
+        >
+          {open.map((invitation) => (
+            <InvitationRow key={invitation.id} invitation={invitation} onChanged={reload} />
+          ))}
+        </DataTable>
+      )}
+    </Page>
+  )
+}
+
 function InvitationRow({ invitation, onChanged }: { invitation: Invitation; onChanged: () => void }) {
   const t = useT()
   const notify = useNotify()
@@ -444,7 +482,7 @@ function AddMailboxDialog({
         onClose()
         onAdded()
         // Its send keys are made on its page, and it can't send until one is.
-        void navigate(mailboxPath(address, 'access'))
+        void navigate(mailboxPath(address, 'sending'))
         return
       }
       if (setUp === 'password') {

@@ -306,17 +306,17 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 	}
 	mux.Handle(adminapi.HandoffBeginRoute, d.requireUser(adminapi.NewHandoffBeginHandler(handoff)))
 	mux.Handle(adminapi.HandoffRedeemRoute, adminapi.NewHandoffRedeemHandler(handoff))
-	var adminHosts func(ctx context.Context, hosts []string) error
+	var adminHosts, webmailHosts func(ctx context.Context, hosts []string) error
 	var systemMailboxes *adminapi.BundledSystemMail
 	if mox := d.bundled.server(); mox != nil {
-		adminHosts = mox.SetAdminHosts
+		adminHosts, webmailHosts = mox.SetAdminHosts, mox.SetWebmailHosts
 		if b, ok := d.cfg.Bundled(); ok {
 			systemMailboxes = &adminapi.BundledSystemMail{Server: mox, SMTP: b.SMTP}
 		}
 	}
 	settingsHandler := d.requireUser(adminapi.NewSettingsAdminHandlers(adminapi.SettingsAdmin{
 		Auth: d.service, Settings: d.settings, Activity: d.activity, Test: testServer(d.logger),
-		AdminHosts: adminHosts, Changed: systemMailChanged(d.bundled.serverMail(), setupSteps(d.state, d.logger)), Keys: d.keys,
+		AdminHosts: adminHosts, WebmailHosts: webmailHosts, Changed: systemMailChanged(d.bundled.serverMail(), setupSteps(d.state, d.logger)), Keys: d.keys,
 		Discover: discoverServer(d.resolver), LookupHost: lookupHost, PublicAddresses: d.publicAddresses.Get,
 		MailTest: d.service, SenderFor: trialSender(d.cfg, d.dialFor, d.brandFor, d.logger, d.bundled),
 		Users: d.service, Access: &d.access,

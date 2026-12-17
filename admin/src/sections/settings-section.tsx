@@ -1,10 +1,9 @@
 /**
- * The admin app's Settings pages, one per group (Assistants, Mail, Admin app), one card per setting. Each
- * card's fields start from the value in force, and a save applies at once. Keys and System emails have
- * pages of their own (`keys-section.tsx`, `system-emails-section.tsx`), and the sign-in and add-account
- * lists are on Access. Enter saves a card only once something changed.
+ * The admin app's one-setting pages (Assistants, Web address, Mail servers, Admin addresses, Updates). Each
+ * card's fields start from the value in force, and a save applies at once. A default that domains replace
+ * names them. Enter saves a card only once something changed.
  */
-import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { getSettings } from '@eigenpost/api'
 import type { AssistantsSetting, OperatorSettingKey, OperatorSettings, Setting, VersionCheckSetting } from '@eigenpost/api/types'
@@ -14,47 +13,45 @@ import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Switch } from '@eigenpost/ui/components/switch'
 import { AdminLoadError, Page, PageHeader } from '@/sections/admin-shared'
 import { MailServersCard } from '@/sections/settings-mail-servers'
-import { SaveBar, SaveButton, SettingCard } from '@/sections/settings-card'
+import { SaveButton, SettingCard } from '@/sections/settings-card'
 import { same, useSettingSave } from '@/sections/settings-save'
 import { AnswerGroup, LeaveGuard } from '@/sections/access-rows'
 import { AdminHostReach, AdminHostRecords, AdminHostsField, LeaveOutDialog } from '@/admin-hosts'
 import { hostOf, hostsErrorText, leftOutHost, type HostRules } from '@/admin-host-rules'
 import { useAppInfo } from '@/app-info-state'
 import { useAdminLoad } from '@/use-admin'
+import { useDomains } from '@/domains-state'
+import { SetDifferentlyOn } from '@/sections/page-parts'
 import { useT, type TranslationKey } from '@/i18n'
 
-type SettingsGroup = 'assistants' | 'mail' | 'adminApp'
+type SettingsGroup = 'assistants' | 'webAddress' | 'mailServers' | 'adminAddresses' | 'updates'
 
 const TITLES: Record<SettingsGroup, TranslationKey> = {
   assistants: 'admin.settings.assistants.title',
-  mail: 'admin.settings.group.mail',
-  adminApp: 'admin.settings.group.adminApp',
+  webAddress: 'admin.page.webAddress',
+  mailServers: 'admin.settings.mailServers.title',
+  adminAddresses: 'admin.page.adminAddresses',
+  updates: 'admin.settings.versionCheck.title',
 }
-
-/** The Mail page's forms, which its one Save sends. */
-const MAIL_FORMS = { webmail: 'mail-webmail' } as const
 
 const LEADS = {
   assistants: 'admin.settings.assistants.lead',
-  mail: 'admin.settings.mail.description',
-  adminApp: 'admin.settings.adminHosts.description',
+  webAddress: 'admin.settings.webmail.description',
+  mailServers: 'admin.page.mailServersLead',
+  adminAddresses: 'admin.settings.adminHosts.description',
+  updates: 'admin.page.updatesLead',
 } as const satisfies Record<SettingsGroup, TranslationKey>
 
-export function AssistantsSettingsSection() {
-  return <SettingsPage group="assistants" />
-}
-
-export function MailSettingsSection() {
-  return <SettingsPage group="mail" />
-}
-
-export function AdminAppSettingsSection() {
-  return <SettingsPage group="adminApp" />
-}
+export const AssistantsSettingsSection = () => <SettingsPage group="assistants" />
+export const WebAddressSection = () => <SettingsPage group="webAddress" />
+export const MailServersSection = () => <SettingsPage group="mailServers" />
+export const AdminAddressesSection = () => <SettingsPage group="adminAddresses" />
+export const UpdatesSection = () => <SettingsPage group="updates" />
 
 function SettingsPage({ group }: { group: SettingsGroup }) {
   const t = useT()
   const { data, error, reload } = useAdminLoad(getSettings)
+  const domains = useDomains()
   // Each card's saves land here, so one card saving never resets what another has unsaved.
   const [saved, setSaved] = useState<Partial<OperatorSettings>>({})
   const settings = data === null ? null : { ...data, ...saved }
@@ -67,24 +64,12 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
     document.getElementById(hash.slice(1))?.querySelector<HTMLElement>('input')?.focus()
   }, [loaded, hash])
 
-  // Mail's sections save together: one Save sends each form with changes, and each checks and answers for itself.
-  const [mailStates, setMailStates] = useState<Record<keyof typeof MAIL_FORMS, SectionState>>({
-    webmail: { dirty: false, busy: false },
-  })
-  const reportWebmail = useCallback((state: SectionState) => setMailStates((previous) => ({ ...previous, webmail: state })), [])
-  const mailDirty = Object.values(mailStates).some((state) => state.dirty)
-  const mailBusy = Object.values(mailStates).some((state) => state.busy)
-  const mailReason = Object.values(mailStates).find((state) => state.dirty && state.reason !== undefined)?.reason
-  function saveMail() {
-    for (const [key, state] of Object.entries(mailStates) as Array<[keyof typeof MAIL_FORMS, SectionState]>) {
-      if (state.dirty) document.querySelector<HTMLFormElement>(`#${MAIL_FORMS[key]}`)?.requestSubmit()
-    }
-  }
-
   function update<K extends OperatorSettingKey>(key: K, setting: NonNullable<OperatorSettings[K]>) {
     setSaved((previous) => ({ ...previous, [key]: setting }))
   }
 
+  // The domains that replace this page's default with their own.
+  let overridden: { domains: string[]; page: string } | null = null
   let cards: ReactNode = null
   if (settings !== null && group === 'assistants') {
     cards = (
@@ -94,61 +79,46 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
         onSaved={(next) => update('assistants', next)}
       />
     )
-  } else if (settings !== null && group === 'mail') {
+  } else if (settings !== null && group === 'webAddress') {
+    overridden = { domains: (domains.data ?? []).filter((item) => item.webmailSource !== 'server').map((item) => item.domain), page: 'web-address' }
+    cards = <WebmailCard key={`webmail-${JSON.stringify(settings.webmail)}`} setting={settings.webmail} onSaved={(next) => update('webmail', next)} />
+  } else if (settings !== null && group === 'mailServers') {
+    overridden = { domains: (settings.mailServers.value.domains ?? []).map((entry) => entry.domain), page: 'mail-server' }
+    cards = <MailServersCard setting={settings.mailServers} onSaved={(next) => update('mailServers', next)} />
+  } else if (settings !== null && group === 'adminAddresses') {
     cards = (
-      <>
-        <WebmailCard
-          key={`webmail-${JSON.stringify(settings.webmail)}`}
-          setting={settings.webmail}
-          onSaved={(next) => update('webmail', next)}
-          onState={reportWebmail}
-        />
-        <MailServersCard setting={settings.mailServers} onSaved={(next) => update('mailServers', next)} />
-      </>
+      <AdminHostsCard
+        key={`adminHosts-${JSON.stringify(settings.adminHosts)}`}
+        setting={settings.adminHosts}
+        webmailUrl={settings.webmail.value.url}
+        onSaved={(next) => update('adminHosts', next)}
+      />
     )
   } else if (settings !== null) {
     cards = (
-      <>
-        <AdminHostsCard
-          key={`adminHosts-${JSON.stringify(settings.adminHosts)}`}
-          setting={settings.adminHosts}
-          webmailUrl={settings.webmail.value.url}
-          onSaved={(next) => update('adminHosts', next)}
-        />
-        <VersionCheckCard
-          key={`versionCheck-${JSON.stringify(settings.versionCheck)}`}
-          setting={settings.versionCheck}
-          onSaved={(next) => update('versionCheck', next)}
-        />
-      </>
+      <VersionCheckCard
+        key={`versionCheck-${JSON.stringify(settings.versionCheck)}`}
+        setting={settings.versionCheck}
+        onSaved={(next) => update('versionCheck', next)}
+      />
     )
   }
 
   return (
     <Page width="form">
       <PageHeader title={t(TITLES[group])} lead={t(LEADS[group])} />
+      {overridden !== null && <SetDifferentlyOn domains={overridden.domains} page={overridden.page} />}
 
       {error !== null && <AdminLoadError error={error} fallback="admin.settings.loadFailed" onRetry={reload} />}
 
       {settings === null && error === null && (
         <div className="flex flex-col gap-4" role="status">
           <span className="sr-only">{t('admin.loading')}</span>
-          {Array.from({ length: 2 }).map((_, i) => (
-            <Skeleton key={i} className="h-40 w-full rounded-xl" />
-          ))}
+          <Skeleton className="h-40 w-full rounded-xl" />
         </div>
       )}
 
-
       {cards !== null && <div className="flex flex-col gap-10">{cards}</div>}
-      {group === 'mail' && settings !== null && (
-        <>
-          <LeaveGuard dirty={mailDirty && !mailBusy} />
-          <SaveBar>
-            <SaveButton busy={mailBusy} dirty={mailDirty} reason={mailReason} onSave={saveMail} />
-          </SaveBar>
-        </>
-      )}
     </Page>
   )
 }
@@ -237,7 +207,7 @@ function VersionCheckCard({
       }}
     >
       <LeaveGuard dirty={dirty && !busy} />
-      <SettingCard id={id} title={title} error={error} errorField={field} footer={<SaveButton busy={busy} dirty={dirty} />}>
+      <SettingCard id={id} title={title} error={error} errorField={field} bare footer={<SaveButton busy={busy} dirty={dirty} />}>
         <div className="flex items-center gap-3">
           <Switch id={`${id}-enabled`} checked={value.enabled} disabled={busy} onCheckedChange={(enabled: boolean) => setValue({ enabled })} />
           <Label htmlFor={`${id}-enabled`}>{t('admin.settings.versionCheck.label')}</Label>
@@ -259,22 +229,7 @@ function webmailUrlProblem(url: string): boolean {
   }
 }
 
-/** What a Mail section tells the page's one Save: whether it has changes, is saving, or why it can't yet. */
-interface SectionState {
-  dirty: boolean
-  busy: boolean
-  reason?: string
-}
-
-function WebmailCard({
-  setting,
-  onSaved,
-  onState,
-}: {
-  setting: Setting<{ url: string }>
-  onSaved: (setting: Setting<{ url: string }>) => void
-  onState: (state: SectionState) => void
-}) {
+function WebmailCard({ setting, onSaved }: { setting: Setting<{ url: string }>; onSaved: (setting: Setting<{ url: string }>) => void }) {
   const t = useT()
   const id = useId()
   const stored = setting.value.url ?? ''
@@ -283,7 +238,6 @@ function WebmailCard({
   const title = t('admin.settings.webmail.title')
   const { save, busy, error, field } = useSettingSave('webmail', title, onSaved)
   const dirty = url.trim() !== stored
-  useEffect(() => onState({ dirty, busy }), [dirty, busy, onState])
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -298,18 +252,20 @@ function WebmailCard({
   }
 
   return (
-    <form id={MAIL_FORMS.webmail} noValidate onSubmit={handleSubmit}>
+    <form noValidate onSubmit={handleSubmit}>
+      <LeaveGuard dirty={dirty && !busy} />
       <SettingCard
         id={id}
         anchor="webmail"
         title={title}
-        description={t('admin.settings.webmail.description')}
         unset={stored === ''}
         effect={t('admin.settings.webmail.effect')}
         warnUnset
+        bare
         error={error}
         errorField={field}
         fieldId={() => `${id}-url`}
+        footer={<SaveButton busy={busy} dirty={dirty} />}
       >
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-url`}>{t('admin.settings.webmail.url')}</Label>

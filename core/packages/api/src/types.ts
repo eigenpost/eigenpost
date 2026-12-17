@@ -1210,7 +1210,16 @@ export interface AdminDomain {
   checking: boolean
   /** Its own webmail address in force, where its people sign in; "" when they sign in anywhere. */
   signInAt: string
+  /** Its web address in force, for its links and sign-in; `null` when there is none at all. */
+  webmail: string | null
+  /** Where `webmail` comes from: the domain's own entry, the server's configuration for it, or the server's address. */
+  webmailSource: DomainWebmailSource
+  /** Its people, administrators aside, sign in only at `webmail`. */
+  signInOnlyThere: boolean
 }
+
+/** Where a domain's web address in force comes from. */
+export type DomainWebmailSource = 'domain' | 'file' | 'server'
 
 /** `GET /api/v1/admin/domains/{domain}`: whether its mailboxes need a second factor (and mail apps an app password). */
 export interface AdminDomainSecondFactor {
@@ -1758,12 +1767,6 @@ export interface Setting<T> {
   fileSet: boolean
 }
 
-/** Who may, as patterns: `example.com`, `*.example.net`, `alice@example.org`. */
-export interface AccessLists {
-  allow: string[]
-  block: string[]
-}
-
 /** Assistants are on or off for everyone who can sign in. */
 export interface AssistantsSetting {
   enabled: boolean
@@ -1962,23 +1965,6 @@ export type HumanCheckProblem = 'secret' | 'unreachable'
 /** A mail service outside this install whose accounts people may use here, in the order the settings answer them. */
 export type ExternalService = 'google' | 'microsoft' | 'yahoo' | 'icloud' | 'fastmail' | 'zoho' | 'aol' | 'gmx'
 
-/** What one external service's accounts may be used for; both default to true. */
-export interface ExternalServiceRule {
-  /** The service's addresses may sign in to the webmail. */
-  signIn: boolean
-  /** The service's addresses may be added as another account. */
-  addAccount: boolean
-}
-
-/** `externalAccounts`: `GET` answers every service; `PUT` takes any of them and leaves the rest as they were. */
-export interface ExternalAccountsSetting {
-  services: Record<ExternalService, ExternalServiceRule>
-}
-
-export interface ExternalAccountsUpdate {
-  services: Partial<Record<ExternalService, ExternalServiceRule>>
-}
-
 /**
  * One rule of `access`: what the addresses it covers may do. `match` is `own` (the bundled server's domains),
  * `service:<service>`, a pattern (`example.com`, `*.example.org`, `alice@example.net`), or `*` for everything else.
@@ -2005,6 +1991,10 @@ export interface AccessDomain {
   add: AccessAddRule[] | null
   /** What the domain's people may not add, and which of its addresses may not sign in, before `add` and the rules. */
   blocklist: string[]
+  /** Its own web address (`https://host`), `null` to use the one it has without this entry. */
+  webmail: string | null
+  /** Its people, administrators aside, sign in only at its web address in force. Left out on `PUT`: as before the entry. */
+  signInOnlyThere: boolean
 }
 
 /** `access`: `GET` answers `own` (with a bundled server), every service, the patterns in order, then `*`. */
@@ -2017,14 +2007,11 @@ export interface AccessSetting {
 
 /** `GET /api/v1/admin/settings`. */
 export interface OperatorSettings {
-  signIn: Setting<AccessLists>
-  addAccount: Setting<AccessLists>
   assistants: Setting<AssistantsSetting>
   mailServers: Setting<MailServersSetting>
   webmail: Setting<WebmailSetting>
   systemMail: Setting<SystemMailSetting>
   adminHosts: Setting<AdminHostsSetting>
-  externalAccounts: Setting<ExternalAccountsSetting>
   access: Setting<AccessSetting>
   humanCheck: Setting<HumanCheckSetting>
   versionCheck: Setting<VersionCheckSetting>
@@ -2034,14 +2021,11 @@ export interface OperatorSettings {
 
 /** What each key's `PUT` takes. */
 export interface OperatorSettingUpdates {
-  signIn: AccessLists
-  addAccount: AccessLists
   assistants: AssistantsSetting
   mailServers: MailServersSetting
   webmail: WebmailSetting
   systemMail: SystemMailUpdate
   adminHosts: AdminHostsSetting
-  externalAccounts: ExternalAccountsUpdate
   access: AccessSetting
   humanCheck: HumanCheckUpdate
   versionCheck: VersionCheckSetting

@@ -451,7 +451,7 @@ describe('Import mail: the job', () => {
     const link = within(section).getByRole('link', { name: 'bob@example.org' })
     expect(within(section).queryByText('alice@example.org')).not.toBeInTheDocument()
     await user.click(link)
-    expect(pageLocation().pathname).toBe('/domains/example.org/mailboxes/bob%40example.org/access')
+    expect(pageLocation().pathname).toBe('/domains/example.org/mailboxes/bob%40example.org/security')
   })
 
   it('keeps the reset list back while the job runs', async () => {

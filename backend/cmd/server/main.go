@@ -494,6 +494,7 @@ func main() {
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewMailAdminHandlers(adminapi.MailAdmin{
 			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activityLog, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
+			Webmail: operatorConfig.WebmailOf, SignInOnlyThere: operatorConfig.SignInOnlyThere, Settings: operatorSettings,
 			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
 			DNSProvider: func() string { return operatorConfig.DNS().Provider },
 			NewVersion: func() (string, string, bool) {

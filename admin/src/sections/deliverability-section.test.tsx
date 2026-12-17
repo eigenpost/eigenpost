@@ -83,12 +83,12 @@ describe('Deliverability', () => {
     expect(within(good!).queryByText(/DKIM failed/)).toBeNull()
   })
 
-  it('offers to set report addresses where none came, on the one domain’s Checks', async () => {
+  it('offers to set report addresses where none came, on the one domain’s Reports', async () => {
     vi.mocked(listDomains).mockResolvedValue([domain('example.org')])
     renderPage(<DeliverabilitySection />, '/deliverability')
     const links = await screen.findAllByRole('button', { name: 'Set report addresses' })
     expect(links).toHaveLength(2)
-    expect(links[0]).toHaveAttribute('href', '/domains/example.org/checks#report-addresses')
+    expect(links[0]).toHaveAttribute('href', '/domains/example.org/reports#report-addresses')
   })
 
   it('sends to the Domains list for report addresses when there are several', async () => {

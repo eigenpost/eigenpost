@@ -60,7 +60,7 @@ export function MailboxStatusBand({ address, facts }: { address: string; facts: 
       />
       <StatusFact
         label={t('admin.mailboxes.status.lastSignIn')}
-        to={mailboxPath(address, 'access')}
+        to={mailboxPath(address, 'security')}
         loading={signIns.data === null && signIns.error === null}
         value={summary === null ? null : summary.last === null ? t('admin.mailboxes.status.noSignIn') : <Age at={summary.last} />}
         detail={

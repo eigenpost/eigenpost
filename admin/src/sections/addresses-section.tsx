@@ -1,5 +1,5 @@
 /**
- * A domain's Addresses page: where mail for its unknown addresses goes (the catch-all), extra addresses that deliver to
+ * A domain's address pages (Aliases, Extra addresses, Catch-all): where mail for its unknown addresses goes (the catch-all), extra addresses that deliver to
  * a mailbox and that its owner can send from, and aliases that deliver to several mailboxes, each
  * saying whether anyone may post to it or only its members. Both are made from the buttons in the
  * page's heading; removing an address and deleting an alias ask first.
@@ -38,9 +38,22 @@ import { EntryField, EntryList, EntryName, type ListEntry } from '@/sections/acc
 import { isPattern } from '@/patterns'
 import { useOfflineReason } from '@/offline'
 import { formatCount } from '@eigenpost/i18n/format-number'
-import { useT } from '@/i18n'
+import { useT, type TranslationKey } from '@/i18n'
 
-export function AddressesSection() {
+/** One part of a domain's addresses, each a page of its own. */
+type AddressesPart = 'aliases' | 'extra' | 'catchAll'
+
+const TITLES: Record<AddressesPart, TranslationKey> = {
+  aliases: 'admin.aliases.title',
+  extra: 'admin.extra.title',
+  catchAll: 'admin.page.catchAll',
+}
+
+export const AliasesSection = () => <AddressesSection part="aliases" />
+export const ExtraAddressesSection = () => <AddressesSection part="extra" />
+export const CatchAllSection = () => <AddressesSection part="catchAll" />
+
+function AddressesSection({ part }: { part: AddressesPart }) {
   const t = useT()
   const domains = useDomains()
   const domain = useRouteDomain()
@@ -56,30 +69,30 @@ export function AddressesSection() {
 
   return (
     <Page width="wide">
-      <PageHeader title={t('admin.section.addresses')} lead={t('admin.addresses.lead')}>
-        {domain !== null && !noServer && (
-          <>
+      <PageHeader title={t(TITLES[part])}>
+        {domain !== null && !noServer && part === 'extra' && (
             <UnavailableIf reason={offlineReason ?? (mailboxes.data?.length === 0 ? t('admin.mailboxes.none') : undefined)}>
               <Button type="button" variant="outline" disabled={mailboxes.data === null} onClick={() => setAdding(true)}>
                 <PlusIcon data-icon="inline-start" />
                 {t('admin.extra.add')}
               </Button>
             </UnavailableIf>
+        )}
+        {domain !== null && !noServer && part === 'aliases' && (
             <UnavailableIf reason={offlineReason}>
               <Button type="button" onClick={() => setEditing('new')}>
                 <PlusIcon data-icon="inline-start" />
                 {t('admin.aliases.new')}
               </Button>
             </UnavailableIf>
-          </>
         )}
       </PageHeader>
 
       {domain !== null && !noServer && (
         <>
-          {current !== undefined && <CatchAll domain={current} />}
-          <ExtraAddresses mailboxes={mailboxes} />
-          <Aliases aliases={aliases} onEdit={setEditing} />
+          {part === 'catchAll' && current !== undefined && <CatchAll domain={current} />}
+          {part === 'extra' && <ExtraAddresses mailboxes={mailboxes} />}
+          {part === 'aliases' && <Aliases aliases={aliases} onEdit={setEditing} />}
           {mailboxes.data !== null && (
             <AddAddressDialog open={adding} domain={domain} mailboxes={mailboxes.data} onClose={() => setAdding(false)} onAdded={mailboxes.reload} />
           )}

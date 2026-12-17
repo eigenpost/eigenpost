@@ -1,12 +1,12 @@
 /**
  * The admin app's Brands pages. Brands lists the named designs, each with its mark and how many web
  * addresses, mail domains and people it applies to. A brand opens on its own page (`/brands/:id`,
- * `/brands/new` for a new one): who it is (name, logos, accent, light beside dark) and what it applies
- * to, always shown; custom colours and the language folded until wanted; a live preview beside it. One
+ * `/brands/new` for a new one, every part on one page), in its own sidebar: Overview (its name), Logo and
+ * icons, Colours, Emails, Used by and Language, a live preview beside each. The pages are one form: one
  * Save keeps all of it. Making a brand apply to something takes it from any other.
  */
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { AtSignIcon, GlobeIcon, MonitorIcon, PlusIcon } from 'lucide-react'
 import { ApiError, createBrand, deleteBrand, getSettings, listBrands, listUsers, setBrandAssignments, updateBrand } from '@eigenpost/api'
 import type { AdminBrand, AdminBrandAssignments, AdminBrandFields, AdminBrandFiles, BrandSurfaces } from '@eigenpost/api/types'
@@ -26,7 +26,7 @@ import { BrandCard, ColourField, FileRow, FileTile, FoldCard, ModePreview, MoreO
 import { LOGO_MAX_WIDTH, NO_CHOICE, useFileUrl, useShownSize, type BrandFileKind, type FileChoice } from '@/brand-files'
 import { DEFAULT_RADIUS, DEFAULT_SURFACES, HEX, MIN_TEXT_CONTRAST, accentReads, contrast, lookColours, lookOf, paletteFor, readableShade, textOn, type BackgroundLook, type BrandMode, type SurfaceKey } from '@/brand-colors'
 import { useLeaveGuard } from '@/use-leave-guard'
-import { AdminListSkeleton, AdminLoadError, ConfirmDialog, EmptyLine, Page, PageHeader, Segmented, TypeToConfirmDialog } from '@/sections/admin-shared'
+import { AdminListSkeleton, AdminLoadError, ConfirmDialog, EmptyLine, Facts, Page, PageHeader, Segmented, TypeToConfirmDialog } from '@/sections/admin-shared'
 import { DataCell, DataRow, DataTable, RowMenu } from '@/data-table'
 import { PickList } from '@/sections/access-rows'
 import { SaveBar } from '@/sections/settings-card'
@@ -37,11 +37,8 @@ import { useAppInfo } from '@/app-info-state'
 import { hostOf } from '@/admin-host-rules'
 import { useOfflineReason } from '@/offline'
 import { useTrailName } from '@/trail'
+import { BRAND_PAGES, brandPath, pageOf, type BrandPage } from '@/brand-pages'
 import { languages, useT, type Translate, type TranslationKey } from '@/i18n'
-
-function brandPath(id: string): string {
-  return `/brands/${encodeURIComponent(id)}`
-}
 
 const COLUMNS = '@3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)]'
 
@@ -129,8 +126,9 @@ function AppliesTo({ brand }: { brand: AdminBrand }) {
 /** One brand's page, a new brand's, or a copy of one (`/brands/new` with the brand to copy in its state). */
 export function BrandEditor() {
   const t = useT()
-  const { id = '' } = useParams()
+  const { id = '', page: asked = '' } = useParams()
   const location = useLocation()
+  const page = BRAND_PAGES.find((item) => item === asked)
   const isNew = id === 'new'
   const copyOf = isNew ? copyOfState(location.state) : null
   const { data, error, reload } = useAdminLoad(listBrands)
@@ -151,8 +149,12 @@ export function BrandEditor() {
           </Link>
         </EmptyLine>
       )}
-      {isNew && !waiting && <BrandForm key={`new-${copy?.id ?? ''}`} brand={null} copy={copy} brands={data ?? []} onSaved={reload} />}
-      {brand !== null && <BrandForm key={`${brand.id}-${JSON.stringify(brand)}`} brand={brand} copy={null} brands={data ?? []} onSaved={reload} />}
+      {page === undefined && <Navigate to={brandPath(id)} replace />}
+      {isNew && !waiting && <BrandForm key={`new-${copy?.id ?? ''}`} brand={null} copy={copy} brands={data ?? []} page={null} onSaved={reload} />}
+      {brand !== null && page !== undefined && (
+        // Kept across the brand's pages, so what is typed on one is still there on another and one Save keeps all of it.
+        <BrandForm key={`${brand.id}-${JSON.stringify(brand)}`} brand={brand} copy={null} brands={data ?? []} page={page} onSaved={reload} />
+      )}
     </Page>
   )
 }
@@ -332,12 +334,15 @@ function BrandForm({
   brand,
   copy,
   brands,
+  page,
   onSaved,
 }: {
   brand: AdminBrand | null
   /** The brand a new one starts as a copy of. */
   copy: AdminBrand | null
   brands: readonly AdminBrand[]
+  /** The part shown, or `null` for every part (a new brand). */
+  page: BrandPage | null
   onSaved: () => void
 }) {
   const t = useT()
@@ -369,7 +374,8 @@ function BrandForm({
   const [busy, setBusy] = useState(false)
   // A new brand made by a Save whose assignments then failed: the next Save changes it rather than making another.
   const [madeId, setMadeId] = useState<string | null>(null)
-  const [more, setMore] = useState({ logo: false, colours: false, applies: false })
+  const [more, setMore] = useState({ logo: false, colours: false })
+  const shows = (part: BrandPage) => page === null || page === part
   // Custom chosen on a brand that has none yet: its colours show under Background, ready for the first.
   const [customShown, setCustomShown] = useState(false)
   const [previewMode, setPreviewMode] = useState<BrandMode>('light')
@@ -388,7 +394,8 @@ function BrandForm({
   const assignmentsDirty = JSON.stringify(assignments) !== JSON.stringify(initialAssignments)
   // A copy isn't kept until saved, even untouched.
   const dirty = designDirty || assignmentsDirty || (brand === null && copy !== null)
-  useLeaveGuard(dirty && !busy, setLeaveTo)
+  // The brand's own pages are one form: moving between them keeps what is typed.
+  useLeaveGuard(dirty && !busy, (to) => (brand !== null && to.split(/[?#]/)[0]!.startsWith(brandPath(brand.id)) ? void navigate(to) : setLeaveTo(to)))
 
   const picked: Record<FileKey, string | null> = {
     logo: useFileUrl(files.logo.file),
@@ -495,7 +502,8 @@ function BrandForm({
 
   /** Opens the fold a field is in and puts the focus there, once it is drawn. */
   function reveal(field: string) {
-    const section = field === 'language' ? 'applies' : ['logoDark', 'mark', 'markDark', 'favicon', 'logoHeight'].includes(field) || field.endsWith('.logoBackground') ? 'logo' : field === 'accentDark' || field.endsWith('.highlight') ? 'colours' : null
+    if (brand !== null && page !== null && pageOf(field) !== page) void navigate(brandPath(brand.id, pageOf(field)))
+    const section = ['logoDark', 'mark', 'markDark', 'favicon', 'logoHeight'].includes(field) || field.endsWith('.logoBackground') ? 'logo' : field === 'accentDark' || field.endsWith('.highlight') ? 'colours' : null
     if (section !== null) setMore((previous) => ({ ...previous, [section]: true }))
     else if (field.startsWith('surfaces')) setCustomShown(true)
     const target: Record<string, string> = {
@@ -696,6 +704,7 @@ function BrandForm({
         )}
       </PageHeader>
 
+      {page !== 'emails' && (
       <div className="@container">
         <div className="grid items-start gap-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
           <div className="flex min-w-0 flex-col gap-4">
@@ -709,6 +718,7 @@ function BrandForm({
             <form id={formId} noValidate className="flex flex-col gap-10" onSubmit={(event) => void handleSubmit(event)}>
               {error?.field === 'form' && <Notice tone="danger">{error.text}</Notice>}
 
+              {shows('') && (
               <BrandCard id={`${id}-identity`} title={t('admin.brands.identity')}>
                 <div className="flex max-w-sm flex-col gap-1.5">
                   <Label htmlFor={`${id}-name`}>{t('admin.brand.name')}</Label>
@@ -731,6 +741,25 @@ function BrandForm({
                     </p>
                   )}
                 </div>
+                {brand !== null && (
+                  <Facts
+                    items={[
+                      {
+                        label: t('admin.page.usedBy'),
+                        value: (
+                          <Link to={brandPath(brand.id, 'used-by')} className="underline-offset-4 hover:underline">
+                            <AppliesTo brand={brand} />
+                          </Link>
+                        ),
+                      },
+                    ]}
+                  />
+                )}
+              </BrandCard>
+              )}
+
+              {shows('logo') && (
+              <BrandCard id={`${id}-logo`} title={t('admin.page.logoAndIcons')}>
                 <FileRow id={`${id}-files`} title={t('admin.brand.logoAndIcon')}>
                   {tile('logo', { kind: 'logo', caption: t('admin.brand.logo'), file: 'admin.brand.file.logo', mode: 'light', notes: cropped(logoSize), ruleShown: true })}
                   {tile('icon', { kind: 'icon', caption: t('admin.brand.icon'), file: 'admin.brand.file.icon', mode: 'light', ruleShown: true })}
@@ -801,7 +830,9 @@ function BrandForm({
                   </FileRow>
                 </MoreOptions>
               </BrandCard>
+              )}
 
+              {shows('colours') && (
               <BrandCard id={`${id}-colours`} title={t('admin.brands.colours')}>
                 <div className="flex max-w-sm flex-col gap-1.5">
                   <Label htmlFor={`${id}-accent`}>{t('admin.brand.accent')}</Label>
@@ -952,8 +983,10 @@ function BrandForm({
                   )}
                 </MoreOptions>
               </BrandCard>
+              )}
 
-              <BrandCard id={`${id}-applies`} title={t('admin.brands.appliesTo')}>
+              {shows('used-by') && (
+              <BrandCard id={`${id}-applies`} title={t('admin.page.usedBy')}>
                 <Assignments
                   brand={brand}
                   brands={brands}
@@ -966,7 +999,11 @@ function BrandForm({
                     if (error !== null && ['hosts', 'domains', 'users', 'assignments'].includes(error.field)) setError(null)
                   }}
                 />
-                <MoreOptions id={`${id}-applies-more`} open={more.applies} onOpenChange={(open) => setMore((previous) => ({ ...previous, applies: open }))} count={language === NO_LANGUAGE ? 0 : 1}>
+              </BrandCard>
+              )}
+
+              {shows('language') && (
+              <BrandCard id={`${id}-language-card`} title={t('admin.brand.language')}>
                   <div data-group className="flex max-w-sm flex-col gap-1.5">
                     <Label htmlFor={`${id}-language`}>{t('admin.brand.language')}</Label>
                     <Select
@@ -999,8 +1036,8 @@ function BrandForm({
                       </p>
                     )}
                   </div>
-                </MoreOptions>
               </BrandCard>
+              )}
               <SaveBar>
                 <UnavailableIf reason={offlineReason}>
                   <Button type="submit" disabled={busy || (brand !== null && !dirty)}>
@@ -1020,8 +1057,9 @@ function BrandForm({
           </aside>
         </div>
       </div>
+      )}
 
-      <BrandMail id={`${id}-mail`} brandId={brand?.id ?? null} unsaved={designDirty} />
+      {shows('emails') && <BrandMail id={`${id}-mail`} brandId={brand?.id ?? null} unsaved={designDirty} />}
 
       <ConfirmDialog
         open={leaveTo !== null}

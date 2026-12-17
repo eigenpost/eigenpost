@@ -1,12 +1,13 @@
 /**
- * The command menu, on Ctrl+K (⌘K on a Mac) or the search button in the top bar: go to any page, any
- * page of Settings, any domain or one of its pages, or any mailbox by its address. Mailboxes are fetched when the menu first opens, one request
- * per domain, and kept until the page reloads.
+ * The command menu, on Ctrl+K (⌘K on a Mac) or the search button at the top of the sidebar: go to any page, any
+ * domain or one of its pages, any brand or one of its pages, any mailbox by its address, or anyone who has signed
+ * in. Mailboxes (one request per domain), brands and people are fetched when the menu first opens, and kept until
+ * the page reloads.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { GlobeIcon, InboxIcon, SearchIcon } from 'lucide-react'
-import { listMailboxes } from '@eigenpost/api'
+import { GlobeIcon, InboxIcon, PaletteIcon, SearchIcon, UserIcon } from 'lucide-react'
+import { listBrands, listMailboxes, listUsers } from '@eigenpost/api'
 import { Button } from '@eigenpost/ui/components/button'
 import {
   Command,
@@ -21,8 +22,10 @@ import {
   CommandShortcut,
 } from '@eigenpost/ui/components/command'
 import type { LucideIcon } from 'lucide-react'
-import { DOMAIN_PAGES, SECTION_GROUPS } from '@/section-list'
-import { DOMAIN_HOME, domainPath, mailboxPath, useDomains } from '@/domains-state'
+import { BRAND_MENU, DOMAIN_PAGES, SECTIONS } from '@/section-list'
+import { domainPath, mailboxPath, useDomains } from '@/domains-state'
+import { brandPath } from '@/brand-pages'
+import { useAdminLoad } from '@/use-admin'
 import { useT } from '@/i18n'
 import { useBundled } from '@/app-info-state'
 
@@ -77,16 +80,19 @@ function useAllMailboxes(wanted: boolean, domains: string[]): Entry[] {
   return entries
 }
 
-export function CommandMenu() {
+/** The search button, at the top of the sidebar: full width, or an icon when the sidebar shows icons only. */
+export function CommandMenu({ iconOnly = false }: { iconOnly?: boolean }) {
   const t = useT()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState(false)
   const { data } = useDomains()
   const bundled = useBundled()
-  // Without a mail server of its own there are no domain or mailbox pages to go to.
-  const domains = useMemo(() => (bundled === false ? [] : (data ?? []).map((item) => item.domain)), [data, bundled])
-  const mailboxes = useAllMailboxes(opened, domains)
+  const domains = useMemo(() => (data ?? []).map((item) => item.domain), [data])
+  // Without a mail server of its own there are no mailboxes to go to.
+  const mailboxes = useAllMailboxes(opened, bundled === false ? [] : domains)
+  const brands = useAdminLoad(opened ? listBrands : null)
+  const people = useAdminLoad(opened ? listUsers : null)
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -104,31 +110,47 @@ export function CommandMenu() {
     {
       value: 'pages',
       label: t('admin.command.pages'),
-      items: SECTION_GROUPS.flatMap((group) =>
-        group.sections.map((section) => ({
-          id: `page:${section.path}`,
-          // A page of Settings is named with it: "Settings: Mail", not "Mail" twice.
-          label: group.label === 'admin.section.settings' ? t('admin.command.settingsGroup', { group: t(section.label) }) : t(section.label),
-          to: `/${section.path}`,
-          icon: section.icon,
-          unavailable: section.bundledOnly && bundled === false ? t('admin.bundledOnly') : undefined,
-        })),
-      ),
+      items: SECTIONS.map((section) => ({
+        id: `page:${section.path}`,
+        label: t(section.label),
+        to: `/${section.path}`,
+        icon: section.icon,
+        unavailable: section.bundledOnly && bundled === false ? t('admin.bundledOnly') : undefined,
+      })),
     },
     {
       value: 'domains',
       label: t('admin.section.domains'),
       items: domains.flatMap((domain) => [
-        { id: `domain:${domain}`, label: domain, to: domainPath(domain, DOMAIN_HOME), icon: GlobeIcon },
-        ...DOMAIN_PAGES.map((page) => ({
+        { id: `domain:${domain}`, label: domain, to: domainPath(domain), icon: GlobeIcon },
+        ...DOMAIN_PAGES.filter((page) => page.path !== '').map((page) => ({
           id: `domain:${domain}:${page.path}`,
           label: t('admin.command.domainPage', { domain, page: t(page.label) }),
           to: domainPath(domain, page.path),
+          icon: page.icon,
+          unavailable: page.bundledOnly && bundled === false ? t('admin.bundledOnly') : undefined,
+        })),
+      ]),
+    },
+    {
+      value: 'brands',
+      label: t('admin.section.brands'),
+      items: (brands.data ?? []).flatMap((brand) => [
+        { id: `brand:${brand.id}`, label: brand.name, to: brandPath(brand.id), icon: PaletteIcon },
+        ...BRAND_MENU.filter((page) => page.path !== '').map((page) => ({
+          id: `brand:${brand.id}:${page.path}`,
+          label: t('admin.command.brandPage', { brand: brand.name, page: t(page.label) }),
+          to: brandPath(brand.id, page.path),
           icon: page.icon,
         })),
       ]),
     },
     { value: 'mailboxes', label: t('admin.section.mailboxes'), items: mailboxes },
+    {
+      value: 'people',
+      label: t('admin.page.people'),
+      items: (people.data ?? []).map((user) => ({ id: `person:${user.id}`, label: user.address, to: `/people?q=${encodeURIComponent(user.address)}`, icon: UserIcon })),
+    },
   ].filter((group) => group.items.length > 0)
 
   function go(entry: Entry) {
@@ -144,15 +166,15 @@ export function CommandMenu() {
         size="sm"
         aria-label={t('admin.command.open')}
         aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
-        className="gap-2 text-muted-foreground max-sm:size-7 max-sm:border-transparent max-sm:p-0 max-sm:pointer-coarse:size-11 sm:w-48 sm:justify-start"
+        className={iconOnly ? 'size-8 justify-center p-0 text-muted-foreground' : 'w-full justify-start gap-2 text-muted-foreground pointer-coarse:h-11'}
         onClick={() => {
           setOpened(true)
           setOpen(true)
         }}
       >
         <SearchIcon data-icon="inline-start" />
-        <span className="max-sm:hidden">{t('admin.command.search')}</span>
-        <CommandShortcut className="ms-auto max-sm:hidden">{IS_MAC ? '⌘K' : 'Ctrl K'}</CommandShortcut>
+        {!iconOnly && <span>{t('admin.command.search')}</span>}
+        {!iconOnly && <CommandShortcut className="ms-auto">{IS_MAC ? '⌘K' : 'Ctrl K'}</CommandShortcut>}
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} label={t('admin.command.label')}>
         <Command open inline autoHighlight="always" keepHighlight items={groups} itemToStringValue={(item: Entry) => item.label}>

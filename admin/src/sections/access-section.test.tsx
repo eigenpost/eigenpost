@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, deleteProvider, getSettings, listAccounts, listDomains, listProviders, putProvider, putSetting, testProvider } from '@eigenpost/api'
 import type { AccessSetting, AdminProvider, OperatorSettings } from '@eigenpost/api/types'
-import { ADMIN_ADDRESS, access, domain, externalAccounts, renderPage } from '@/test-render'
+import { ADMIN_ADDRESS, access, domain, renderPage } from '@/test-render'
 import { AccessSection } from '@/sections/access-section'
 import { BlocklistSection } from '@/sections/blocklist-section'
 import { SignInProvidersSection } from '@/sections/sign-in-providers-section'
@@ -33,14 +33,11 @@ function provider(rest: Partial<AdminProvider> & Pick<AdminProvider, 'provider'>
 
 function settings(): OperatorSettings {
   return {
-    signIn: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
-    addAccount: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
     assistants: { value: { enabled: true }, source: 'default', fileSet: false },
     mailServers: { value: { default: null, domains: [] }, source: 'default', fileSet: false },
     webmail: { value: { url: 'https://mail.example.org' }, source: 'default', fileSet: false },
     systemMail: { value: { address: '', name: '', mailbox: '', smtp: { host: '', port: 587, tls: 'starttls' }, username: '', passwordSet: false, invitations: { address: '', mailbox: '', username: '', passwordSet: false } }, source: 'default', fileSet: false },
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
-    externalAccounts: externalAccounts(),
     access: access(),
     humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     versionCheck: { value: { enabled: true }, source: 'default', fileSet: false },
@@ -86,13 +83,13 @@ describe('Accounts: who may use this webmail', () => {
 
   it('asks who signs in and what can be added, warns about Anyone, and lists only what differs', async () => {
     vi.mocked(getSettings).mockResolvedValue({ ...settings(), access: access([{ match: 'alice@example.net', signIn: false, addAccount: true }]) })
-    renderPage(<AccessSection />, '/settings/access')
+    renderPage(<AccessSection />, '/access')
     expect(await screen.findByRole('radio', { name: 'Anyone' })).toBeChecked()
     expect(screen.getByRole('alert')).toHaveTextContent('private network')
     expect(screen.getByRole('radio', { name: 'Any mail account' })).toBeChecked()
     expect(screen.queryByRole('checkbox', { name: /What accounts can be added\?/ })).not.toBeInTheDocument()
     expect(removeOf('Google')).not.toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: 'Set up now' })).toHaveAttribute('href', '/settings/sign-in-providers#microsoft')
+    expect(await screen.findByRole('link', { name: 'Set up now' })).toHaveAttribute('href', '/sign-in-providers#microsoft')
   })
 
   it('keeps a list through an answer changed and changed back', async () => {
@@ -100,7 +97,7 @@ describe('Accounts: who may use this webmail', () => {
     const organization = access([{ match: 'alice@example.net', signIn: true, addAccount: true }])
     organization.value.rules = organization.value.rules.map((rule) => (rule.match === 'own' || rule.match === 'alice@example.net' ? rule : { ...rule, signIn: false }))
     vi.mocked(getSettings).mockResolvedValue({ ...settings(), access: organization })
-    renderPage(<AccessSection />, '/settings/access')
+    renderPage(<AccessSection />, '/access')
     expect(await screen.findByRole('radio', { name: 'Allowlist' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Your organization too' })).toBeChecked()
     expect(removeOf('alice@example.net')).toBeInTheDocument()
@@ -112,7 +109,7 @@ describe('Accounts: who may use this webmail', () => {
 
   it('lets only your organization sign in and add, everything else following', async () => {
     const user = setup()
-    renderPage(<AccessSection />, '/settings/access')
+    renderPage(<AccessSection />, '/access')
     await user.click(await screen.findByRole('radio', { name: 'Only mailboxes in your organization' }))
     await user.click(screen.getByRole('radio', { name: 'Your organization' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -128,7 +125,7 @@ describe('Accounts: who may use this webmail', () => {
     const user = setup()
     vi.mocked(listDomains).mockResolvedValue([domain('example.com')])
     vi.mocked(listAccounts).mockResolvedValue([{ id: 'a1', imapUsername: ADMIN_ADDRESS, address: ADMIN_ADDRESS, isPrimary: true, credentialStatus: 'ok' }])
-    renderPage(<AccessSection />, '/settings/access')
+    renderPage(<AccessSection />, '/access')
     await user.click(await screen.findByRole('radio', { name: 'Allowlist' }))
     expect(await screen.findByRole('status')).toHaveTextContent(`${ADMIN_ADDRESS} was added to the list`)
     expect(screen.getByRole('region', { name: 'Who can sign in? Allowlist' })).toBeInTheDocument()
@@ -143,7 +140,7 @@ describe('Accounts: who may use this webmail', () => {
 describe('Blocklist', () => {
   it('offers what typing could block, adds the one picked, removes it, and saves the rules unchanged', async () => {
     const user = setup()
-    renderPage(<BlocklistSection />, '/settings/blocklist')
+    renderPage(<BlocklistSection />, '/blocklist')
     const field = await screen.findByRole('combobox', { name: 'Blocked: domain, address or service' })
     await user.type(field, 'Example.NET')
     expect(await screen.findByRole('option', { name: /^\*\.example\.net/ })).toBeInTheDocument()
@@ -166,7 +163,7 @@ describe('Blocklist', () => {
   it('holds an entry that would sign the administrator out, saying so', async () => {
     const user = setup()
     vi.mocked(listAccounts).mockResolvedValue([{ id: 'a1', imapUsername: ADMIN_ADDRESS, address: ADMIN_ADDRESS, isPrimary: true, credentialStatus: 'ok' }])
-    renderPage(<BlocklistSection />, '/settings/blocklist')
+    renderPage(<BlocklistSection />, '/blocklist')
     await user.type(await screen.findByRole('combobox', { name: 'Blocked: domain, address or service' }), `${ADMIN_ADDRESS}{Enter}`)
     expect(await screen.findByText(`This would sign you out (${ADMIN_ADDRESS})`)).toBeInTheDocument()
     const save = screen.getByRole('button', { name: 'Save' })
@@ -179,7 +176,7 @@ describe('Accounts: Google and Microsoft sign-in', () => {
   it('offers Set up now for a provider not set up; one the server lacks shows it disabled, with why', async () => {
     const user = setup()
     vi.mocked(listProviders).mockResolvedValue([provider({ provider: 'google' })])
-    renderPage(<SignInProvidersSection />, '/settings/sign-in-providers')
+    renderPage(<SignInProvidersSection />, '/sign-in-providers')
     await open('Microsoft')
     const microsoft = within(card('Microsoft')).getByRole('button', { name: 'Set up now' })
     expect(microsoft).toHaveAttribute('aria-disabled', 'true')
@@ -198,7 +195,7 @@ describe('Accounts: Google and Microsoft sign-in', () => {
     const user = setup()
     vi.mocked(listProviders).mockResolvedValue([provider({ provider: 'google', source: 'file', configured: true, clientId: 'abc' })])
     vi.mocked(testProvider).mockResolvedValue({ ok: true, problem: null })
-    renderPage(<SignInProvidersSection />, '/settings/sign-in-providers')
+    renderPage(<SignInProvidersSection />, '/sign-in-providers')
     await open('Google')
     await user.click(within(card('Google')).getByRole('button', { name: 'Change' }))
     const dialog = await screen.findByRole('dialog', { name: 'Change Google' })
@@ -218,7 +215,7 @@ describe('Accounts: Google and Microsoft sign-in', () => {
     vi.mocked(listProviders).mockResolvedValue([provider({ provider: 'google', source: 'file', configured: true, clientId: 'abc' })])
     vi.mocked(testProvider).mockResolvedValue({ ok: true, problem: null })
     vi.mocked(putProvider).mockRejectedValue(new ApiError({ status: 422, code: 'provider_test_failed', message: 'refused', problem: 'secret' }))
-    renderPage(<SignInProvidersSection />, '/settings/sign-in-providers')
+    renderPage(<SignInProvidersSection />, '/sign-in-providers')
     await open('Google')
     await user.click(within(card('Google')).getByRole('button', { name: 'Change' }))
     const dialog = await screen.findByRole('dialog', { name: 'Change Google' })
@@ -235,7 +232,7 @@ describe('Accounts: Google and Microsoft sign-in', () => {
     vi.mocked(listProviders).mockResolvedValue([
       provider({ provider: 'google', source: 'dashboard', configured: true, clientId: 'abc', secretSetAt: '2026-11-01T10:00:00Z' }),
     ])
-    renderPage(<SignInProvidersSection />, '/settings/sign-in-providers')
+    renderPage(<SignInProvidersSection />, '/sign-in-providers')
     await open('Google')
     await user.click(within(card('Google')).getByRole('button', { name: 'Details' }))
     expect(await screen.findByText(/^Set on /)).toBeInTheDocument()
@@ -250,7 +247,7 @@ describe('Accounts: Google and Microsoft sign-in', () => {
       provider({ provider: 'microsoft', source: 'file', configured: true, clientId: 'def', tenant: 'common', secretSetAt: '2026-11-01T10:00:00Z' }),
     ])
     vi.mocked(deleteProvider).mockResolvedValue(undefined)
-    renderPage(<SignInProvidersSection />, '/settings/sign-in-providers')
+    renderPage(<SignInProvidersSection />, '/sign-in-providers')
     await open('Microsoft')
     expect(within(card('Microsoft')).queryByRole('button', { name: 'Remove…' })).not.toBeInTheDocument()
 
@@ -269,7 +266,7 @@ describe('Access: the human check', () => {
     const user = setup()
     vi.mocked(putSetting).mockRejectedValueOnce(new ApiError({ status: 422, code: 'human_check_secret_failed', message: 'refused', problem: 'secret', field: 'secret' }))
     vi.mocked(putSetting).mockResolvedValueOnce({ value: { siteKey: '0x4AAAAAAAexample', secretSet: true }, source: 'dashboard', fileSet: false } as never)
-    renderPage(<AccessSection />, '/settings/access')
+    renderPage(<AccessSection />, '/access')
     const card = await region()
     expect(within(card).getByText('Not set')).toBeInTheDocument()
     await user.type(within(card).getByLabelText('Site key'), '0x4AAAAAAAexample')
@@ -287,7 +284,7 @@ describe('Access: the human check', () => {
     const user = setup()
     vi.mocked(getSettings).mockResolvedValue({ ...settings(), humanCheck: { value: { siteKey: '0x4AAAAAAAexample', secretSet: true }, source: 'file', fileSet: true } })
     vi.mocked(putSetting).mockResolvedValue({ value: { siteKey: '', secretSet: false }, source: 'dashboard', fileSet: true } as never)
-    renderPage(<AccessSection />, '/settings/access')
+    renderPage(<AccessSection />, '/access')
     const card = await region()
     await user.clear(within(card).getByLabelText('Site key'))
     await user.click(within(card).getByRole('button', { name: 'Save' }))

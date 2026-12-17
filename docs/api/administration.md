@@ -9,7 +9,7 @@ administrator_required` otherwise). Without a `bundled` block, the mail routes a
 
 | Method and path | Body / answer |
 |---|---|
-| `GET domains` | `[{domain, ready, checkedAt, mailboxes, disabled, catchAll, signInAt}]`; never checks DNS; `signInAt` is the domain's own webmail address in force, `""` when its people sign in anywhere ([access.md](access.md#each-domains-own-lists)) |
+| `GET domains` | `[{domain, ready, checkedAt, mailboxes, disabled, catchAll, signInAt, webmail, webmailSource, signInOnlyThere}]`; never checks DNS; `signInAt` is the address its people must sign in at, `""` when anywhere; `webmail` its web address in force (`null` when there is none at all), `webmailSource` where that comes from (`domain`, `file`, `server`), `signInOnlyThere` whether its people are limited to it ([access.md](access.md#each-domains-own-lists)) |
 | `POST domains` | `{domain}` → 201 with the domain object and `routedElsewhere`; creates `postmaster@`, `abuse@` and `noreply@` (below) |
 | `DELETE domains/{domain}` | 409 `domain_not_empty` while it has mailboxes |
 | `GET domains/{domain}/records` | `{records: [string]}`; no check |
@@ -42,6 +42,18 @@ nothing is off for a server reason.
 
 Answers in detail:
 
+- **Without a bundled server** `GET domains`, `POST domains` and `DELETE domains/{domain}` answer from the
+  [`access`](access.md#each-domains-own-lists) setting's domain entries instead of 404: `GET` lists them in stored
+  order with `mailboxes: 0`, `ready`/`checkedAt` `null`, `checking` and `disabled` `false`, `catchAll` `null`; `POST
+  {domain}` adds an empty entry (`{domain}` alone, so `signInOnlyThere` is what the file says) → `201` with the
+  domain object and `routedElsewhere: false`, `400 invalid_request` `field: "domain"` for one that isn't a domain or
+  is listed already; `DELETE` removes the entry → `204`, `404 not_found` for one not listed. Activity `domain.add`
+  and `domain.remove`, as with a bundled server. Every other domain route still answers 404.
+- **A domain's web address** answers once its name points at this server and a web server in front of Eigenpost
+  takes the name and has its certificate. On a bundled server, saving the address does both on the mail server's
+  web server (see [access.md](access.md#each-domains-own-lists)); its A/AAAA records join the domain's records
+  (`GET domains/{domain}/dns`, the zone files, publishing), and `POST settings/adminHosts/check` `{hosts: [host]}`
+  checks the name, as for the admin hosts. Without one, the operator's own proxy must serve the name.
 - `POST domains` → `201` with the domain object plus `routedElsewhere` (boolean): `true` when a `servers`
   entry, the operator file's or the admin app's mail server settings, still sends the domain's mail to a server
   other than the bundled one, which it does before the bundled server's domains

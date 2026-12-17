@@ -215,3 +215,34 @@ func TestMoxAdminHostsInUse(t *testing.T) {
 		t.Fatalf("the webmail's host and a free one: %v", err)
 	}
 }
+
+// Domains' web addresses get handlers of their own beside the admin app's,
+// each kind set without touching the other; the webmail's own host gets none.
+func TestMoxWebmailHosts(t *testing.T) {
+	fake := moxtest.New(t)
+	fake.SetWebserver(webmailConf)
+	m := newMox(t, fake.URL, moxtest.Password)
+	ctx := context.Background()
+	if err := m.SetAdminHosts(ctx, []string{"admin.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetWebmailHosts(ctx, []string{"webmail.example.org", "mail.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"eigenpost-webmail-webmail.example.org", "eigenpost-admin-admin.example.com", "own", "eigenpost"}
+	if got := logNames(handlers(t, fake.Webserver())); !reflect.DeepEqual(got, want) {
+		t.Fatalf("handlers = %v, want %v", got, want)
+	}
+	if hosts, _, err := m.WebHosts(ctx); err != nil || !strings.Contains(strings.Join(hosts, ","), "webmail.example.org") {
+		t.Errorf("WebHosts = %v, %v", hosts, err)
+	}
+	if err := m.SetWebmailHosts(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := logNames(handlers(t, fake.Webserver())), []string{"eigenpost-admin-admin.example.com", "own", "eigenpost"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("handlers = %v, want %v", got, want)
+	}
+	if err := m.SetWebmailHosts(ctx, []string{"www.example.com"}); err == nil {
+		t.Error("a host the operator's own site serves was taken")
+	}
+}
