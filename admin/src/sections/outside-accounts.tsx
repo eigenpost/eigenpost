@@ -136,6 +136,8 @@ const MICROSOFT_PERMISSIONS = ['openid', 'email', 'offline_access', 'IMAP.Access
 /** Asked for at first use, never at sign-in: the auto-reply through Gmail's and Graph's APIs. */
 const GOOGLE_AUTO_REPLY_SCOPES = ['https://www.googleapis.com/auth/gmail.settings.basic']
 const MICROSOFT_AUTO_REPLY_PERMISSIONS = ['MailboxSettings.ReadWrite']
+/** Asked for at first use, never at sign-in: Google contacts over CardDAV. */
+const GOOGLE_CONTACTS_SCOPES = ['https://www.googleapis.com/auth/carddav']
 
 /** The note for the IT administrator, ready to copy. */
 function AdminNote({ text }: { text: string }) {
@@ -413,6 +415,8 @@ export function ProviderCard({
               <CopyList label={t('admin.providers.g.scopes.title')} values={GOOGLE_SCOPES} copyLabel={copyValue} />
               {say('admin.providers.autoReplyScope')}
               <CopyList label={t('admin.providers.autoReplyScope')} values={GOOGLE_AUTO_REPLY_SCOPES} copyLabel={copyValue} />
+              {say('admin.providers.contactsScope')}
+              <CopyList label={t('admin.providers.contactsScope')} values={GOOGLE_CONTACTS_SCOPES} copyLabel={copyValue} />
               {consoleLink}
             </>
           ),

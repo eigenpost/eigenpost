@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -236,5 +238,119 @@ func TestCardDAVBookWithTokenAdd(t *testing.T) {
 
 	if _, err := NewCardDAVBookWithToken(ctx, server.URL+"/.well-known/carddav", "other@example.org", func(context.Context) (string, error) { return "", errors.New("no grant") }); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("without a token: %v, want ErrUnavailable", err)
+	}
+}
+
+// googleCardDAV is a fake of Google's CardDAV: a known address book, bearer tokens only, listed by
+// sync-collection and multiget, with no addressbook-query.
+func googleCardDAV(t *testing.T, backend *memoryBackend) *httptest.Server {
+	t.Helper()
+	handler := &carddav.Handler{Backend: backend}
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Authorization") {
+		case "Bearer google-tok":
+		case "Bearer revoked":
+			w.WriteHeader(http.StatusForbidden)
+			return
+		case "Bearer down":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method != "REPORT" {
+			handler.ServeHTTP(w, r)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		switch {
+		case strings.Contains(string(body), "addressbook-query"):
+			w.WriteHeader(http.StatusNotImplemented)
+		case strings.Contains(string(body), "sync-collection"):
+			backend.mu.Lock()
+			var out strings.Builder
+			out.WriteString(`<?xml version="1.0"?><multistatus xmlns="DAV:">`)
+			for p := range backend.objects {
+				out.WriteString(`<response><href>` + p + `</href><propstat><prop><getetag>"1"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response>`)
+			}
+			out.WriteString(`<sync-token>https://example.com/sync/1</sync-token></multistatus>`)
+			backend.mu.Unlock()
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusMultiStatus)
+			if _, err := io.WriteString(w, out.String()); err != nil {
+				t.Error(err)
+			}
+		default:
+			r.Body = io.NopCloser(strings.NewReader(string(body)))
+			handler.ServeHTTP(w, r)
+		}
+	}))
+}
+
+func TestSyncCardDAVBook(t *testing.T) {
+	backend := &memoryBackend{objects: map[string]vcard.Card{path.Join(book, "abc.vcf"): readOne(t, phoneCard)}}
+	for i := range multigetBatch + 1 {
+		c := New("Someone", []string{fmt.Sprintf("p%d@example.net", i)}, "").withID()
+		backend.objects[path.Join(book, c.ID+".vcf")] = c.Card()
+	}
+	server := googleCardDAV(t, backend)
+	defer server.Close()
+	ctx := context.Background()
+
+	b, err := NewSyncCardDAVBookWithToken(server.URL+book, func(context.Context) (string, error) { return "google-tok", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := b.List(ctx)
+	if err != nil || len(list) != multigetBatch+2 {
+		t.Fatalf("List = %d, %v", len(list), err)
+	}
+	added, err := b.Save(ctx, New("Bob", []string{"bob@example.net"}, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Delete(ctx, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := b.List(ctx); err != nil || len(list) != multigetBatch+2 {
+		t.Fatalf("after add and delete: %d, %v", len(list), err)
+	}
+
+	if err := b.Check(ctx); err != nil {
+		t.Errorf("Check: %v", err)
+	}
+
+	refused, err := NewSyncCardDAVBookWithToken(server.URL+book, func(context.Context) (string, error) { return "", errors.New("no grant") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := refused.List(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("without a token: %v, want ErrUnavailable", err)
+	}
+
+	// Access taken back answers 403, a token that can't be had says so itself: both are refusals.
+	// A server that is down is only unreachable.
+	for name, tc := range map[string]struct {
+		token   func(context.Context) (string, error)
+		refused bool
+	}{
+		"revoked":       {func(context.Context) (string, error) { return "revoked", nil }, true},
+		"no token":      {func(context.Context) (string, error) { return "", ErrAccessRefused }, true},
+		"unknown token": {func(context.Context) (string, error) { return "other", nil }, true},
+		"down":          {func(context.Context) (string, error) { return "down", nil }, false},
+	} {
+		b, err := NewSyncCardDAVBookWithToken(server.URL+book, tc.token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = b.Check(ctx)
+		if !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrAccessRefused) != tc.refused {
+			t.Errorf("%s: Check = %v, want refused %v", name, err, tc.refused)
+		}
 	}
 }

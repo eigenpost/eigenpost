@@ -38,9 +38,9 @@ func TestContactsOnMox_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	source := contactsSource(r.cfg, r.store, r.keyring, r.pool, newMoxContacts(r.cfg, r.store, r.creds, r.pool, datamove.NewStore(r.pool)))
+	source := contactsSource(r.cfg, r.store, r.keyring, r.pool, newMoxContacts(r.cfg, r.store, r.creds, r.pool, datamove.NewStore(r.pool)), googleContacts{})
 	book, where, err := source(ctx, auth.User{ID: userID})
-	if err != nil || where != webmailapi.ContactsOnServer {
+	if err != nil || where.Kind != webmailapi.ContactsOnServer {
 		t.Fatalf("source = %q, %v; want the server's", where, err)
 	}
 	dora, err := book.Save(ctx, contacts.New("Dora", []string{"dora@example.org"}, ""))

@@ -92,6 +92,24 @@ func TestProviderAccess(t *testing.T) {
 	if loc, _ := pt.callback("error=access_denied&state="+url.QueryEscape(stateOf(t, pt, flow)), flow); loc != "/settings/accounts/acct-1/auto-reply?error=cancelled" {
 		t.Errorf("declined: %q", loc)
 	}
+
+	// Contacts are Google's CardDAV, asked for on its own and declined back to the contacts page.
+	if rec, _ := pt.access(auth.MailAccount{ID: "acct-2", SignInKind: auth.SignInMicrosoft}, provider.FeatureContacts); rec.Code != http.StatusConflict {
+		t.Errorf("microsoft contacts: %d %s", rec.Code, rec.Body)
+	}
+	rec, flow = pt.access(auth.MailAccount{ID: "acct-1", SignInKind: auth.SignInGoogle, IMAPUsername: "alice@gmail.com"}, provider.FeatureContacts)
+	var contacts struct {
+		URL string `json:"url"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &contacts) != nil {
+		t.Fatalf("contacts: %d %s", rec.Code, rec.Body)
+	}
+	if u, err := url.Parse(contacts.URL); err != nil || !provider.HasScope(u.Query().Get("scope"), provider.GoogleContactsScope) {
+		t.Errorf("contacts consent address = %s", contacts.URL)
+	}
+	if loc, _ := pt.callback("error=access_denied&state="+url.QueryEscape(stateOf(t, pt, flow)), flow); loc != "/settings/contacts?error=cancelled" {
+		t.Errorf("contacts declined: %q", loc)
+	}
 }
 
 // stateOf reads the state a flow cookie carries.

@@ -352,6 +352,7 @@
   "settings.contacts.export": "Exporter",
   "settings.contacts.addEllipsis": "Ajouter un contact…",
   "settings.contacts.unreachable": "Le carnet d’adresses de votre serveur de messagerie est inaccessible.",
+  "settings.contacts.googleAccess": "Garder vos contacts dans Google Contacts",
   "settings.contacts.loading": "Chargement des contacts…",
   "settings.contacts.search": "Rechercher des contacts",
   "settings.contacts.searchPlaceholder": "Rechercher",

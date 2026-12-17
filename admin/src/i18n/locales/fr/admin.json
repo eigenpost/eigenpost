@@ -1020,6 +1020,7 @@
   "admin.providers.change": "Modifier",
   "admin.providers.copyNote": "Copier la note",
   "admin.providers.autoReplyScope": "Pour la réponse automatique, ajoutez aussi celui-ci. Chacun l’autorise à la première utilisation.",
+  "admin.providers.contactsScope": "Pour les contacts, activez la Google Contacts CardDAV API dans la bibliothèque et ajoutez aussi ce champ d’application. Les utilisateurs l’autorisent à la première utilisation.",
   "admin.providers.testFirst": "Testez d’abord",
   "admin.providers.fixAndRetest": "Corrigez le problème ci-dessus et testez à nouveau",
   "admin.providers.noteNeedsId": "Saisissez d’abord l’ID client",

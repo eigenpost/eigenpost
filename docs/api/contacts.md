@@ -7,6 +7,9 @@ Eigenpost's database. Every route needs the access token and acts on the caller'
 
 `GET /api/v1/contacts/source` → `200 {"kind": "server" | "eigenpost", "available": true}`, or with `"available": false`
 a `reason` naming why (`server_unreachable`). `eigenpost` (Eigenpost's own address book) is a stored name.
+`accessAccountId` is present when the primary account is a Google account whose person hasn't allowed its contacts
+yet: the page offers **Allow access** (`POST /api/v1/accounts/{accessAccountId}/provider-access`, feature `contacts`,
+[accounts.md](accounts.md#provider-access)).
 
 ### On Eigenpost's own mail server
 
@@ -23,7 +26,22 @@ access token. `kind` is `server`. Phones and desktop apps reach the same address
 - **Until the move.** When mox can't be reached before their contacts were moved, the address book is Eigenpost's own
   (`kind: eigenpost`) and the move is tried again at the next use, start or sign-in. Once moved, mox is the only copy:
   an unreachable mox is `502 contacts_unavailable`.
-- Every other server (Stalwart, Google, any IMAP host) keeps today's path, untouched.
+- Every other server (Stalwart, any IMAP host) keeps today's path, untouched.
+
+### At Google
+
+A person whose primary account signs in through Google keeps their address book in Eigenpost's database until they
+allow contacts (scope `https://www.googleapis.com/auth/carddav`). Declining changes nothing, and mail keeps working.
+Once allowed, it is Google's default contact list over CardDAV,
+`https://www.googleapis.com/carddav/v1/principals/{address}/lists/default/`, signed in with the account's access
+token; `kind` is `server`. It is listed with `sync-collection` and `addressbook-multiget` (Google has no
+`addressbook-query`), and cards are vCard 3.0. Their contacts kept in the database move in once, and imports at every
+use, exactly as on mox above, with the same fallback while Google can't be reached before the move.
+
+- **Access taken back.** Each use first asks Google for the address book itself (`PROPFIND`, depth 0). A `401` or
+  `403`, or a grant Google no longer renews, is no access, not an outage: the address book is Eigenpost's own again
+  (`kind: eigenpost` with `accessAccountId`), the page offers **Allow access** again, and the contacts routes read and
+  write the database. Only Google being unreachable (network, `5xx`) is `502 contacts_unavailable`, once moved.
 
 ### Test vectors: where the address book is
 
@@ -32,7 +50,10 @@ access token. `kind` is `server`. Phones and desktop apps reach the same address
 | Mailbox on the bundled mox, tokens | no | reachable | `server` | mox, after copying the database's contacts |
 | Mailbox on the bundled mox, tokens | no | unreachable | `eigenpost` | the database |
 | Mailbox on the bundled mox, tokens | yes | unreachable | `server` | `502 contacts_unavailable` |
-| Google account | — | — | `eigenpost` | the database |
+| Google account, contacts not allowed | — | — | `eigenpost`, with `accessAccountId` | the database |
+| Google account, contacts allowed | no | reachable | `server` | Google, after copying the database's contacts |
+| Google account, contacts allowed, Google answers `401`/`403` | — | — | `eigenpost`, with `accessAccountId` | the database |
+| Google account, contacts allowed | yes | `5xx` | `server` | `502 contacts_unavailable` |
 | Password account, `servers` entry with `contacts` | — | — | `server` | that server, with the password |
 | Password account elsewhere | — | — | `eigenpost` | the database |
 

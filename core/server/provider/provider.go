@@ -36,6 +36,7 @@ const CalendarScope = "https://www.googleapis.com/auth/calendar"
 const (
 	FeatureCalendar  = "calendar"
 	FeatureAutoReply = "autoReply"
+	FeatureContacts  = "contacts"
 )
 
 // Scopes a feature adds to the mail scopes, at first use.
@@ -44,6 +45,8 @@ const (
 	GmailSettingsScope = "https://www.googleapis.com/auth/gmail.settings.basic"
 	// GraphMailboxSettingsScope reads and writes an Outlook mailbox's settings: the auto-reply.
 	GraphMailboxSettingsScope = "https://graph.microsoft.com/MailboxSettings.ReadWrite"
+	// GoogleContactsScope reads and writes Google contacts over CardDAV.
+	GoogleContactsScope = "https://www.googleapis.com/auth/carddav"
 )
 
 // FeatureScope is the scope feature needs at provider, "" when the provider has none for it.
@@ -53,6 +56,8 @@ func FeatureScope(provider, feature string) string {
 		return CalendarScope
 	case Google + " " + FeatureAutoReply:
 		return GmailSettingsScope
+	case Google + " " + FeatureContacts:
+		return GoogleContactsScope
 	case Microsoft + " " + FeatureAutoReply:
 		return GraphMailboxSettingsScope
 	}

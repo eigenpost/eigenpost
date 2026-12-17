@@ -724,7 +724,7 @@ export interface AccountFeatures {
 }
 
 /** What `POST …/provider-access` asks a Google or Microsoft account's person to allow. */
-export type ProviderFeature = 'calendar' | 'autoReply'
+export type ProviderFeature = 'calendar' | 'autoReply' | 'contacts'
 
 /** Who decides an auto-reply field the account's provider doesn't keep. */
 export type FieldOwner = 'google' | 'microsoft'
@@ -1077,6 +1077,9 @@ export interface ContactsSource {
   kind: 'server' | 'eigenpost' // Contract value.
   available: boolean
   reason?: 'server_unreachable'
+  /** The Google account whose contacts the person can allow (`POST …/provider-access`, feature
+   * `contacts`), for the address book to be kept there. Absent when there is none to allow. */
+  accessAccountId?: string
 }
 
 export interface ContactInput {

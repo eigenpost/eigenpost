@@ -936,6 +936,7 @@
   "admin.providers.change": "Modifica",
   "admin.providers.copyNote": "Copia nota",
   "admin.providers.autoReplyScope": "Per la risposta automatica, aggiungi anche questo. Ognuno lo consente al primo utilizzo.",
+  "admin.providers.contactsScope": "Per i contatti, attiva la Google Contacts CardDAV API nella libreria e aggiungi anche questo ambito. Gli utenti lo consentono al primo utilizzo.",
   "admin.providers.testFirst": "Prova prima",
   "admin.providers.fixAndRetest": "Risolvi il problema sopra e prova di nuovo",
   "admin.providers.noteNeedsId": "Inserisci prima l'ID client",

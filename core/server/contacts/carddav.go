@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
@@ -23,10 +24,16 @@ import (
 // ErrUnavailable reports a mail server whose address book couldn't be reached.
 var ErrUnavailable = errors.New("contacts: the mail server's address book can't be reached")
 
+// ErrAccessRefused reports an address book that refused the sign-in (401 or 403), or a token that
+// can't be had for it: its person no longer allows it. It is an ErrUnavailable too.
+var ErrAccessRefused = fmt.Errorf("%w: access refused", ErrUnavailable)
+
 // CardDAVBook is a person's address book on their mail server.
 type CardDAVBook struct {
 	client *carddav.Client
 	book   string
+	// bySync lists with sync-collection and multiget, for a server without addressbook-query.
+	bySync bool
 }
 
 // bookPaths remembers where each person's address book is, so finding it costs one lookup.
@@ -44,16 +51,31 @@ func NewCardDAVBookWithToken(ctx context.Context, url, username string, token fu
 	return openCardDAVBook(ctx, url, username, bearerClient{c: newHTTPClient(), token: token})
 }
 
+// NewSyncCardDAVBookWithToken opens the address book at bookURL itself, signing in with the access
+// token from token, and lists it the way Google's CardDAV documents: sync-collection, then
+// addressbook-multiget, as it has no addressbook-query.
+func NewSyncCardDAVBookWithToken(bookURL string, token func(context.Context) (string, error)) (*CardDAVBook, error) {
+	u, err := url.Parse(bookURL)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	client, err := carddav.NewClient(bearerClient{c: newHTTPClient(), token: token}, u.Scheme+"://"+u.Host)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	return &CardDAVBook{client: client, book: u.Path, bySync: true}, nil
+}
+
 func newHTTPClient() statusClient {
 	return statusClient{&http.Client{Transport: repeat.Reads(nil), Timeout: 20 * time.Second, CheckRedirect: sameServer}}
 }
 
-func openCardDAVBook(ctx context.Context, url, username string, httpClient webdav.HTTPClient) (*CardDAVBook, error) {
-	client, err := carddav.NewClient(httpClient, url)
+func openCardDAVBook(ctx context.Context, endpoint, username string, httpClient webdav.HTTPClient) (*CardDAVBook, error) {
+	client, err := carddav.NewClient(httpClient, endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	key := url + "\x00" + username
+	key := endpoint + "\x00" + username
 	if book, ok := bookPaths.Load(key); ok {
 		return &CardDAVBook{client: client, book: book.(string)}, nil
 	}
@@ -132,9 +154,15 @@ func sameServer(req *http.Request, via []*http.Request) error {
 
 // List implements Book.
 func (b *CardDAVBook) List(ctx context.Context) ([]Contact, error) {
-	objects, err := b.client.QueryAddressBook(ctx, b.book, &carddav.AddressBookQuery{
-		DataRequest: carddav.AddressDataRequest{AllProp: true},
-	})
+	var objects []carddav.AddressObject
+	var err error
+	if b.bySync {
+		objects, err = b.listBySync(ctx)
+	} else {
+		objects, err = b.client.QueryAddressBook(ctx, b.book, &carddav.AddressBookQuery{
+			DataRequest: carddav.AddressDataRequest{AllProp: true},
+		})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
@@ -152,6 +180,47 @@ func (b *CardDAVBook) List(ctx context.Context) ([]Contact, error) {
 	}
 	Sort(list)
 	return list, nil
+}
+
+// Check asks the server for the address book itself: one request, to learn whether it lets the
+// person in (ErrAccessRefused) or can be reached at all (ErrUnavailable).
+func (b *CardDAVBook) Check(ctx context.Context) error {
+	_, err := b.client.Stat(ctx, b.book)
+	var se *statusError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrAccessRefused) || errors.As(err, &se) && (se.code == http.StatusUnauthorized || se.code == http.StatusForbidden):
+		return fmt.Errorf("%w: %v", ErrAccessRefused, err)
+	}
+	return fmt.Errorf("%w: %v", ErrUnavailable, err)
+}
+
+// multigetBatch is how many cards one addressbook-multiget asks for.
+const multigetBatch = 200
+
+// listBySync reads every card: a sync-collection from the start names them, multiget reads them.
+func (b *CardDAVBook) listBySync(ctx context.Context) ([]carddav.AddressObject, error) {
+	changes, err := b.client.SyncCollection(ctx, b.book, &carddav.SyncQuery{})
+	if err != nil {
+		return nil, err
+	}
+	var objects []carddav.AddressObject
+	for start := 0; start < len(changes.Updated); start += multigetBatch {
+		var paths []string
+		for _, o := range changes.Updated[start:min(start+multigetBatch, len(changes.Updated))] {
+			paths = append(paths, o.Path)
+		}
+		got, err := b.client.MultiGetAddressBook(ctx, b.book, &carddav.AddressBookMultiGet{
+			Paths:       paths,
+			DataRequest: carddav.AddressDataRequest{AllProp: true},
+		})
+		if err != nil {
+			return nil, err
+		}
+		objects = append(objects, got...)
+	}
+	return objects, nil
 }
 
 // Save implements Book.

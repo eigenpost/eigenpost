@@ -30,9 +30,18 @@ const (
 	contactsVCardCT = "text/vcard; charset=utf-8"
 )
 
+// ContactsPlace says where a person's address book is kept.
+type ContactsPlace struct {
+	// Kind is ContactsOnServer or ContactsInEigenpost.
+	Kind string
+	// AccessAccountID is the Google account whose contacts the person can allow, for the address
+	// book to be kept there; "" when there is none to allow.
+	AccessAccountID string
+}
+
 // ContactsSource opens a person's address book and says where it is kept. An address book that
-// can't be reached returns contacts.ErrUnavailable with the kind still set.
-type ContactsSource func(ctx context.Context, user auth.User) (book contacts.Book, kind string, err error)
+// can't be reached returns contacts.ErrUnavailable with the place still set.
+type ContactsSource func(ctx context.Context, user auth.User) (book contacts.Book, place ContactsPlace, err error)
 
 // NewContactsHandlers serves the signed-in person's address book. Mount it behind
 // RequireAccessToken: the person always comes from the request context.
@@ -90,12 +99,16 @@ func (h contactsHandlers) sourceInfo(w http.ResponseWriter, r *http.Request) {
 		api.WriteJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthenticated"})
 		return
 	}
-	_, kind, err := h.source(r.Context(), user)
+	_, place, err := h.source(r.Context(), user)
 	switch {
 	case err == nil:
-		api.WriteJSON(w, http.StatusOK, map[string]any{"kind": kind, "available": true})
+		body := map[string]any{"kind": place.Kind, "available": true}
+		if place.AccessAccountID != "" {
+			body["accessAccountId"] = place.AccessAccountID
+		}
+		api.WriteJSON(w, http.StatusOK, body)
 	case errors.Is(err, contacts.ErrUnavailable):
-		api.WriteJSON(w, http.StatusOK, map[string]any{"kind": kind, "available": false, "reason": "server_unreachable"})
+		api.WriteJSON(w, http.StatusOK, map[string]any{"kind": place.Kind, "available": false, "reason": "server_unreachable"})
 	default:
 		writeContactsError(w, r, err)
 	}

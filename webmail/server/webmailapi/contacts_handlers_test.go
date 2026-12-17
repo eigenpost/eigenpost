@@ -49,8 +49,12 @@ func (b *fakeBook) Delete(_ context.Context, id string) error {
 }
 
 func contactsServer(book contacts.Book, err error) http.Handler {
-	h := NewContactsHandlers(func(context.Context, auth.User) (contacts.Book, string, error) {
-		return book, ContactsInEigenpost, err
+	return contactsServerAt(book, ContactsPlace{Kind: ContactsInEigenpost}, err)
+}
+
+func contactsServerAt(book contacts.Book, place ContactsPlace, err error) http.Handler {
+	h := NewContactsHandlers(func(context.Context, auth.User) (contacts.Book, ContactsPlace, error) {
+		return book, place, err
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(api.WithUserContext(r.Context(), auth.User{ID: "u1"})))
@@ -141,5 +145,18 @@ func TestContactsUnavailable(t *testing.T) {
 	w := call(h, "GET", "/api/v1/contacts/source", "")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"available":false`) {
 		t.Errorf("source: %d %s", w.Code, w.Body)
+	}
+}
+
+// A Google account's person who hasn't allowed its contacts yet is told which account would.
+func TestContactsSourceAccess(t *testing.T) {
+	t.Parallel()
+	w := call(contactsServerAt(&fakeBook{}, ContactsPlace{Kind: ContactsInEigenpost, AccessAccountID: "acct-1"}, nil), "GET", "/api/v1/contacts/source", "")
+	if w.Code != http.StatusOK || w.Body.String() != `{"accessAccountId":"acct-1","available":true,"kind":"eigenpost"}`+"\n" {
+		t.Errorf("source: %d %s", w.Code, w.Body)
+	}
+	w = call(contactsServer(&fakeBook{}, nil), "GET", "/api/v1/contacts/source", "")
+	if strings.Contains(w.Body.String(), "accessAccountId") {
+		t.Errorf("source without access: %s", w.Body)
 	}
 }

@@ -592,9 +592,10 @@ func main() {
 		// --- Contacts ---
 		//
 		// Per signed-in User, like trusted senders: the address book is the person's own.
-		// On the bundled mox it is kept there, over CardDAV.
+		// On the bundled mox it is kept there, over CardDAV; for a Google account, at Google once allowed.
 		contactsOnMox := newMoxContacts(operatorConfig, store, creds, dbPool, dataMoves)
-		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool, contactsOnMox)))
+		contactsAtGoogle := googleContacts{token: grants.Source, base: googleCardDAV, pool: dbPool, moves: dataMoves}
+		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool, contactsOnMox, contactsAtGoogle)))
 		for _, route := range []string{
 			"GET /api/v1/contacts/source", "GET /api/v1/contacts", "POST /api/v1/contacts",
 			"PUT /api/v1/contacts/{id}", "DELETE /api/v1/contacts/{id}",

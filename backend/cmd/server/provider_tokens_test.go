@@ -330,8 +330,8 @@ servers:
 		user:    auth.User{ID: "user-a", PrimaryAccountID: "acct-1", SignInAddress: &address},
 		account: auth.MailAccount{ID: "acct-1", SignInKind: auth.SignInGoogle, ProviderGrantEncrypted: []byte{1}},
 	}
-	_, where, err := contactsSource(operator, store, secretstest.Keyring(t), nil, moxContacts{})(context.Background(), auth.User{ID: "user-a"})
-	if err != nil || where != webmailapi.ContactsInEigenpost {
+	_, where, err := contactsSource(operator, store, secretstest.Keyring(t), nil, moxContacts{}, googleContacts{})(context.Background(), auth.User{ID: "user-a"})
+	if err != nil || where.Kind != webmailapi.ContactsInEigenpost {
 		t.Fatalf("contacts: %q, %v; want Eigenpost's own", where, err)
 	}
 }

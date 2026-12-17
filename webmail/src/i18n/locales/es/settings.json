@@ -352,6 +352,7 @@
   "settings.contacts.export": "Exportar",
   "settings.contacts.addEllipsis": "Añadir contacto…",
   "settings.contacts.unreachable": "No se puede acceder a la libreta de direcciones de tu servidor de correo.",
+  "settings.contacts.googleAccess": "Guarda tus contactos en Google Contactos",
   "settings.contacts.loading": "Cargando contactos…",
   "settings.contacts.search": "Buscar contactos",
   "settings.contacts.searchPlaceholder": "Buscar",

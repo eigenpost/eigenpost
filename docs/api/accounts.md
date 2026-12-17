@@ -301,15 +301,16 @@ mailbox in without a `Host` check.
 A Google or Microsoft account is signed in with mail access only. Each feature beyond mail is allowed at first use,
 never at sign-in, so declining one, or a Microsoft tenant forbidding it, never costs mail.
 
-`POST /api/v1/accounts/{accountID}/provider-access`, body `{"feature": "calendar" | "autoReply"}` →
+`POST /api/v1/accounts/{accountID}/provider-access`, body `{"feature": "calendar" | "autoReply" | "contacts"}` →
 `200 {"url": "https://…"}`: where to send the browser. The provider is asked for the mail scopes plus the feature's
 (Google: `include_granted_scopes`, consent shown again; Microsoft: Graph's permission beside Outlook's). The usual
 callback replaces the grant and returns to the feature's page with `?done=access`, or `?error=` as a sign-in does:
-`/settings/calendar`, `/settings/accounts/{accountID}/auto-reply`.
+`/settings/calendar`, `/settings/accounts/{accountID}/auto-reply`, `/settings/contacts`.
 
 - Google's answer names the scopes granted, and they are stored as given. Microsoft's names only the mail
   resource's: the callback stores Graph's scope only once the grant redeems for a Graph token.
-- `400 invalid_request`: another feature. `409 provider_unsupported`: a password account, or calendar on Microsoft.
+- `400 invalid_request`: another feature. `409 provider_unsupported`: a password account, or calendar or contacts on
+  Microsoft. Contacts are Google's CardDAV ([contacts.md](contacts.md#at-google)).
 - Microsoft issues one access token per resource (`outlook.office.com` for mail, `graph.microsoft.com`); a Graph
   token refused for want of consent answers the feature's route `403 provider_access_needed`, and mail goes on.
 
