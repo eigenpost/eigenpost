@@ -371,6 +371,7 @@
   "settings.trustedSenders.remove": "Rimuovi",
   "settings.trustedSenders.removeNamed": "Rimuovi {{address}}",
   "settings.trustedSenders.noneYet": "Ancora nessun mittente attendibile.",
+  "settings.trustedSenders.anyoneAt": "Chiunque su {{domain}}",
   "settings.security.verifyAgain": "È passato troppo tempo. Verifica di nuovo.",
   "settings.security.passwordNeeded": "Inserisci la password attuale per cambiarla.",
   "settings.security.unavailable": "Non disponibile al momento.",

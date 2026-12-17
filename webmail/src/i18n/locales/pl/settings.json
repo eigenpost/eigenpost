@@ -375,6 +375,7 @@
   "settings.trustedSenders.remove": "Usuń",
   "settings.trustedSenders.removeNamed": "Usuń {{address}}",
   "settings.trustedSenders.noneYet": "Brak zaufanych nadawców.",
+  "settings.trustedSenders.anyoneAt": "Każdy z {{domain}}",
   "settings.security.verifyAgain": "Trwało to zbyt długo. Zweryfikuj ponownie.",
   "settings.security.passwordNeeded": "Aby je zmienić, podaj obecne hasło.",
   "settings.security.unavailable": "Teraz niedostępne.",

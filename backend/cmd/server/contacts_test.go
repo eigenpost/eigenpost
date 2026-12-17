@@ -63,3 +63,17 @@ servers:
 		})
 	}
 }
+
+func TestProviderAuthservID(t *testing.T) {
+	t.Parallel()
+	for host, want := range map[string]string{
+		"imap.gmail.com":        webmailapi.GoogleAuthservID,
+		"Outlook.Office365.com": webmailapi.NoAuthservID,
+		"imap-mail.outlook.com": webmailapi.NoAuthservID,
+		"Mail.Example.org.":     "mail.example.org",
+	} {
+		if got := providerAuthservID(host); got != want {
+			t.Errorf("providerAuthservID(%q) = %q, want %q", host, got, want)
+		}
+	}
+}

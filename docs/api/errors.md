@@ -40,6 +40,7 @@ code where it has one, else `message`.
 | `filter_action_unavailable` | 409 | A filter rule uses an action the server can't run |
 | `schedule_busy` | 409 | Send now or cancel on a scheduled message that is being sent |
 | `too_many_signatures` | 409 | A 21st signature |
+| `free_mail_domain` | 400 | Trusting a whole free-mail domain such as `@gmail.com` ([messages.md](messages.md#trusted-senders)) |
 | `batch_too_large` | 413 | A bulk action over 500 targets, or previews for over 100 UIDs |
 | `payload_too_large` | 413 | A request body over its limit (64 KiB JSON, 1 MiB Sieve script, 35 MiB compose, 768 KiB signatures) |
 | `send_rejected` | 422 | The SMTP server refused the message or every recipient; carries `rejected` |

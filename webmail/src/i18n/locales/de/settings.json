@@ -367,6 +367,7 @@
   "settings.trustedSenders.remove": "Entfernen",
   "settings.trustedSenders.removeNamed": "{{address}} entfernen",
   "settings.trustedSenders.noneYet": "Noch keine vertrauenswürdigen Absender.",
+  "settings.trustedSenders.anyoneAt": "Alle bei {{domain}}",
   "settings.security.verifyAgain": "Das hat zu lange gedauert. Bitte bestätigen Sie erneut.",
   "settings.security.passwordNeeded": "Geben Sie Ihr aktuelles Passwort ein, um es zu ändern.",
   "settings.security.unavailable": "Derzeit nicht verfügbar.",

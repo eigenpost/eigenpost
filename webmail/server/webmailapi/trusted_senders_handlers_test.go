@@ -160,6 +160,7 @@ func TestTrustedSenders_AddInvalid(t *testing.T) {
 		"no domain":     `{"address":"alice@"}`,
 		"two ats":       `{"address":"a@b@example.com"}`,
 		"malformed":     `{"address":`,
+		"bare suffix":   `{"address":"@com"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := do(token, http.MethodPost, "/api/v1/trusted-senders", body)
@@ -174,6 +175,27 @@ func TestTrustedSenders_AddInvalid(t *testing.T) {
 	}
 	if got := listTrusted(t, do, token); len(got) != 0 {
 		t.Fatalf("invalid adds stored %v", got)
+	}
+}
+
+// A whole domain is "@" and the domain; a free-mail one is refused.
+func TestTrustedSenders_Domain(t *testing.T) {
+	t.Parallel()
+	enc, do := trustedSendersServer(t, newMemTrustedSenders(), api.AccessCheck{})
+	token := apitest.AccessTokenFor(t, enc, "user-1", "alice@example.com")
+
+	apitest.WantStatus(t, do(token, http.MethodPost, "/api/v1/trusted-senders", `{"address":"@Example.TEST"}`), http.StatusNoContent)
+	rec := do(token, http.MethodPost, "/api/v1/trusted-senders", `{"address":"@gmail.com"}`)
+	apitest.WantStatus(t, rec, http.StatusBadRequest)
+	if !strings.Contains(rec.Body.String(), `"error":"free_mail_domain"`) {
+		t.Fatalf("body = %s, want error free_mail_domain", rec.Body.String())
+	}
+	if got := listTrusted(t, do, token); strings.Join(got, ",") != "@example.test" {
+		t.Fatalf("senders = %v, want [@example.test]", got)
+	}
+	apitest.WantStatus(t, do(token, http.MethodDelete, "/api/v1/trusted-senders/@example.test", ""), http.StatusNoContent)
+	if got := listTrusted(t, do, token); len(got) != 0 {
+		t.Fatalf("after delete = %v, want none", got)
 	}
 }
 

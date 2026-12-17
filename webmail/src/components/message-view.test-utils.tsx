@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { expect, vi } from 'vitest'
 import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { TrustedSendersProvider } from '@/context/trusted-senders-provider'
-import type { Folder, MessagePart, MessageStructureHeaders, SpecialFolders } from '@eigenpost/api/types'
+import type { Folder, MessagePart, MessageStructure, MessageStructureHeaders, SpecialFolders } from '@eigenpost/api/types'
 
 /** `children` in the bottom-message slot and the trusted senders, as the app has them. */
 function inApp(children: ReactNode): ReactElement {
@@ -83,6 +83,8 @@ export interface FakeMessage {
   raw?: string
   /** The folder's UIDVALIDITY: a request naming another one gets 409. */
   uidValidity?: number
+  /** What the server says of the sender. */
+  sender?: Pick<MessageStructure, 'senderVerified' | 'senderDomain' | 'senderFreeMail'>
 }
 
 function bytesOf(content: Content): Uint8Array<ArrayBuffer> {
@@ -142,7 +144,7 @@ export function answer(message: FakeMessage | undefined, path: string, uidValidi
       delete listed.status
       return listed
     })
-    const body = { headers: message.headers ?? {}, size: 1000, text: message.text, html: message.html, parts }
+    const body = { headers: message.headers ?? {}, size: 1000, text: message.text, html: message.html, parts, ...message.sender }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
   if (path === 'parts/-') {

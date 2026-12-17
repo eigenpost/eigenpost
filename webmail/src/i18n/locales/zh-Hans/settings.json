@@ -363,6 +363,7 @@
   "settings.trustedSenders.remove": "移除",
   "settings.trustedSenders.removeNamed": "移除 {{address}}",
   "settings.trustedSenders.noneYet": "还没有受信任的发件人。",
+  "settings.trustedSenders.anyoneAt": "{{domain}} 的任何人",
   "settings.security.verifyAgain": "耗时过长。请重新验证。",
   "settings.security.passwordNeeded": "请输入当前密码以更改。",
   "settings.security.unavailable": "暂时无法使用。",

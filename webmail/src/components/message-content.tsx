@@ -7,14 +7,15 @@
  * scripts, under a CSP that blocks remote loads until "Load images".
  */
 import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { CalendarPlusIcon, DownloadIcon, ExternalLinkIcon, FileArchiveIcon, FileIcon, FileTextIcon, ImageIcon, XIcon } from 'lucide-react'
+import { CalendarPlusIcon, ChevronDownIcon, DownloadIcon, ExternalLinkIcon, FileArchiveIcon, FileIcon, FileTextIcon, ImageIcon, XIcon } from 'lucide-react'
 import { ActionMenu } from '@/components/action-menu'
 import { AddToCalendarDialog, type CalendarFileSource } from '@/components/calendar/add-to-calendar-dialog'
 import { SubscriptionDialog } from '@/components/calendar-settings-dialogs'
 import { CalendarContext } from '@/context/calendar-context'
 import { fetchMessagePart } from '@/lib/api'
 import { calendarLinkKind } from '@/lib/calendar-link'
-import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
+import { UnavailableIf, UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@eigenpost/ui/components/dropdown-menu'
 import { useT } from '@/i18n'
 import { formatSize } from '@eigenpost/i18n/format-number'
 import { buildMailDocument, type MailTheme } from '@/lib/sanitize-mail'
@@ -94,22 +95,6 @@ function LinkedText({ pieces, onLink }: { pieces: ReturnType<typeof linkify>; on
           </a>
         ),
       )}
-    </>
-  )
-}
-
-/** Stands in for a value while its sentence is translated, so the value can be put back isolated. */
-const VALUE_SLOT = '\uE000'
-
-/** `phrase` with `value` in place of its slot, in a `<bdi>`: an address keeps its own direction
- * without reordering the sentence around it. */
-function SentenceWith({ phrase, value }: { phrase: string; value: string }) {
-  const [before, ...after] = phrase.split(VALUE_SLOT)
-  return (
-    <>
-      {before}
-      <bdi>{value}</bdi>
-      {after.join(value)}
     </>
   )
 }
@@ -253,7 +238,7 @@ function FittedMailFrame({
 }
 
 /** Shown when the sanitizer held back remote content. `trustAction` is the slot for
- * "Always from <sender>". */
+ * "Always from…". */
 function RemoteContentBar({ onLoad, trustAction }: { onLoad: () => void; trustAction?: ReactNode }) {
   const t = useT()
   return (
@@ -271,6 +256,45 @@ function RemoteContentBar({ onLoad, trustAction }: { onLoad: () => void; trustAc
     >
       {t('reading.content.remoteHidden')}
     </Notice>
+  )
+}
+
+/** "Always from… ▾": trusts the sender's address, or anyone at their organisation's domain, which a
+ * free-mail domain can't be. */
+function TrustMenu({
+  sender,
+  domain,
+  freeMail,
+  saving,
+  onTrust,
+}: {
+  sender: string
+  domain: string | undefined
+  freeMail: boolean
+  saving: boolean
+  onTrust: (entry: string) => void
+}) {
+  const t = useT()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="xs" disabled={saving} />}>
+        {t('reading.content.alwaysFrom')}
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto">
+        <DropdownMenuItem onClick={() => onTrust(sender)}>
+          <bdi className="truncate">{sender}</bdi>
+        </DropdownMenuItem>
+        {domain !== undefined &&
+          (freeMail ? (
+            <UnavailableMenuItem reason={t('reading.content.freeMailDomain', { domain })}>
+              {t('reading.content.anyoneAt', { domain })}
+            </UnavailableMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={() => onTrust(`@${domain}`)}>{t('reading.content.anyoneAt', { domain })}</DropdownMenuItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -401,18 +425,13 @@ export function MessageBody({ content, foldQuote = false, onOpenMessage }: Messa
               onLoad={content.loadImages}
               trustAction={
                 sender !== null && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    className="max-w-56"
-                    disabled={trustingFor === openKey}
-                    onClick={() => void content.trustSender(sender)}
-                  >
-                    <span className="truncate">
-                      <SentenceWith phrase={t('reading.content.alwaysFrom', { sender: VALUE_SLOT })} value={sender} />
-                    </span>
-                  </Button>
+                  <TrustMenu
+                    sender={sender}
+                    domain={state.structure.senderDomain}
+                    freeMail={state.structure.senderFreeMail === true}
+                    saving={trustingFor === openKey}
+                    onTrust={(entry) => void content.trustSender(entry)}
+                  />
                 )
               }
             />

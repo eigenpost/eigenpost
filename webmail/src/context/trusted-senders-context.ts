@@ -17,7 +17,7 @@ export interface TrustedSendersValue {
   load: () => void
   /** Fetches the list again. */
   reload: () => void
-  /** POSTs the (lower-cased) address; rejects with the request's error. */
+  /** POSTs the (lower-cased) address or `@domain`; rejects with the request's error. */
   trust: (address: string) => Promise<void>
   /** DELETEs the address; rejects with the request's error. */
   untrust: (address: string) => Promise<void>
@@ -36,7 +36,14 @@ export function useTrustedSenders(): TrustedSendersValue {
   return value
 }
 
-/** Whether `address` (lower-cased) is in a loaded list. */
-export function isTrusted(state: TrustedSendersState, address: string | null): boolean {
-  return address !== null && state.status === 'ready' && state.senders.some((sender) => sender.address === address)
+/** Whether `address` (lower-cased) is in a loaded list: as itself, or, when the server verified the
+ * sender, through an `@domain` entry for its domain or one above it. */
+export function isTrusted(state: TrustedSendersState, address: string | null, verified: boolean): boolean {
+  if (address === null || state.status !== 'ready') return false
+  const domain = address.slice(address.lastIndexOf('@') + 1)
+  return state.senders.some(({ address: entry }) => {
+    if (entry === address) return true
+    const trusted = entry.startsWith('@') ? entry.slice(1) : null
+    return verified && trusted !== null && (domain === trusted || domain.endsWith(`.${trusted}`))
+  })
 }

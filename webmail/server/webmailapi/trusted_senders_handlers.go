@@ -9,7 +9,6 @@ import (
 
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
 )
 
 // TrustedSenderStore is the part of auth.Store the trusted-senders routes
@@ -76,11 +75,18 @@ func handleAddTrustedSender(store TrustedSenderStore) http.HandlerFunc {
 		if !api.DecodeJSON(w, r, &req, api.InvalidRequestBody) {
 			return
 		}
-		address, err := config.NormalizeAddress(req.Address)
+		address, err := normalizeTrustedEntry(req.Address)
+		if errors.Is(err, errFreeMailDomain) {
+			api.WriteJSON(w, http.StatusBadRequest, map[string]any{
+				"error":   "free_mail_domain",
+				"message": "anyone can have an address at this domain",
+			})
+			return
+		}
 		if err != nil {
 			api.WriteJSON(w, http.StatusBadRequest, map[string]any{
 				"error":   "invalid_request",
-				"message": "address is not a valid email address",
+				"message": "address is not a valid email address or @domain",
 			})
 			return
 		}
@@ -101,9 +107,9 @@ func handleAddTrustedSender(store TrustedSenderStore) http.HandlerFunc {
 	}
 }
 
-// handleRemoveTrustedSender answers 204 whether or not the address was
-// there. An address that doesn't normalise can't be in the list either, so
-// it is also 204, with nothing removed.
+// handleRemoveTrustedSender answers 204 whether or not the address or
+// @domain was there. An entry that doesn't normalise can't be in the list
+// either, so it is also 204, with nothing removed.
 func handleRemoveTrustedSender(store TrustedSenderStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := api.UserFromContext(r.Context())
@@ -112,7 +118,7 @@ func handleRemoveTrustedSender(store TrustedSenderStore) http.HandlerFunc {
 			return
 		}
 
-		address, err := config.NormalizeAddress(r.PathValue("address"))
+		address, err := normalizeTrustedEntry(r.PathValue("address"))
 		if err != nil {
 			w.WriteHeader(http.StatusNoContent)
 			return

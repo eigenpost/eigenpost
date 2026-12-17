@@ -363,6 +363,7 @@
   "settings.trustedSenders.remove": "削除",
   "settings.trustedSenders.removeNamed": "{{address}}を削除",
   "settings.trustedSenders.noneYet": "信頼する差出人はまだいません。",
+  "settings.trustedSenders.anyoneAt": "{{domain}} のすべての差出人",
   "settings.security.verifyAgain": "時間がかかりすぎました。もう一度確認してください。",
   "settings.security.passwordNeeded": "変更するには、現在のパスワードを入力してください。",
   "settings.security.unavailable": "現在は利用できません。",

@@ -139,6 +139,11 @@ type structureResponse struct {
 	Parts   []structurePartResponse `json:"parts"`
 	// SenderVerified: the receiving server confirmed the sender's domain.
 	SenderVerified bool `json:"senderVerified,omitempty"`
+	// SenderDomain is the From address's organisation domain (one label below its public suffix),
+	// which a trusted "@domain" entry names; omitted when there is none.
+	SenderDomain string `json:"senderDomain,omitempty"`
+	// SenderFreeMail: SenderDomain is a free-mail domain, which can't be trusted whole.
+	SenderFreeMail bool `json:"senderFreeMail,omitempty"`
 	// MadeBy is the assistant connection that wrote this draft; absent
 	// for every other message.
 	MadeBy *madeByResponse `json:"madeBy,omitempty"`
@@ -179,11 +184,13 @@ func newStructureResponse(st imap.MessageStructure) structureResponse {
 			MessageID: h.MessageID, InReplyTo: h.InReplyTo, References: h.References, ReplyTo: h.ReplyTo,
 			Bcc: h.Bcc,
 		},
-		Size:  st.Size,
-		Text:  st.Text,
-		HTML:  st.HTML,
-		Parts: partResponses(st.Parts),
+		Size:         st.Size,
+		Text:         st.Text,
+		HTML:         st.HTML,
+		Parts:        partResponses(st.Parts),
+		SenderDomain: senderOrgDomain(h.From),
 	}
+	out.SenderFreeMail = freeMailDomains[out.SenderDomain]
 	if out.Parts == nil {
 		out.Parts = []structurePartResponse{}
 	}
