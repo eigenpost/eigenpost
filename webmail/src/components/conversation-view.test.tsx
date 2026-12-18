@@ -1,4 +1,5 @@
 /** The conversation view. */
+import 'fake-indexeddb/auto'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef, type ComponentProps, type RefObject, type ReactNode } from 'react'
@@ -8,7 +9,9 @@ import type { MessageViewHandle } from '@/components/message-view'
 import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { PreferencesContext } from '@/context/preferences-context'
 import { TrustedSendersProvider } from '@/context/trusted-senders-provider'
-import type { ConversationMember, Folder, MessageStructure } from '@eigenpost/api/types'
+import type { ConversationMember, ConversationResponse, Folder, MessageStructure } from '@eigenpost/api/types'
+import { setCacheUser } from '@/lib/mail-cache/db'
+import { readConversation, saveConversation } from '@/lib/mail-cache/store'
 import type { Preferences } from '@/lib/preferences'
 import { installMatchMedia, type MatchMediaControl } from '@/test-utils/match-media'
 
@@ -325,6 +328,29 @@ describe('ConversationView messages', () => {
 })
 
 describe('ConversationView from the local cache', () => {
+  it('keeps a fuller saved conversation over a partial answer, until the complete one', async () => {
+    setCacheUser('u1')
+    const all = [member(1, 1), member(2, 2), member(3, 3)]
+    serve(all)
+    await saveConversation('test', 'INBOX', 3, 7, { members: all })
+    let complete = (_: ConversationResponse) => {}
+    vi.mocked(fetchConversation).mockImplementation((_account, _folder, _uid, _validity, options) =>
+      options?.complete
+        ? new Promise((resolve) => {
+            complete = resolve
+          })
+        : Promise.resolve({ members: [member(3, 3)], partial: true }),
+    )
+    renderView({ anchor: { folder: 'INBOX', uid: 3, uidValidity: 7 } })
+    await waitFor(() => expect(fetchConversation).toHaveBeenCalledTimes(2))
+    expect(document.querySelector('ol')?.children).toHaveLength(3)
+    expect((await readConversation('test', 'INBOX', 3, 7))?.members).toHaveLength(3)
+
+    await act(async () => complete({ members: [...all, member(4, 4)] }))
+    expect(document.querySelector('ol')?.children).toHaveLength(4)
+    setCacheUser(null)
+  })
+
   const envelope = member(3, 3).envelope
 
   it('shows the anchor from its row before the lookup answers', async () => {

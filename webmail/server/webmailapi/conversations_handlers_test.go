@@ -177,6 +177,7 @@ type convListJSON struct {
 	UIDValidity   uint32        `json:"uidValidity"`
 	Conversations []convRowJSON `json:"conversations"`
 	NextBefore    *string       `json:"nextBefore"`
+	Partial       bool          `json:"partial"`
 }
 
 type convMemberJSON struct {
@@ -505,25 +506,16 @@ func TestConversations_UIDValidityRebuild(t *testing.T) {
 	}
 }
 
-// TestConversations_PagingExtendsWindow: 2,600 messages: the index starts
-// with the newest 2,000 and a page past the window's end adds 500 more,
-// then the rest; every page is in order and the last has no nextBefore.
+// TestConversations_PagingExtendsWindow: 2,600 messages: the completed index
+// holds the newest 2,000 and a page past the window's end adds 200 more at
+// a time; every page is in order and the last has no nextBefore.
 func TestConversations_PagingExtendsWindow(t *testing.T) {
 	t.Parallel()
-	inbox := imaptest.Folder{Name: "INBOX", Delimiter: "/", UIDValidity: 1, RealFetch: true}
-	for uid := uint32(1); uid <= 2600; uid++ {
-		id := fmt.Sprintf("m%d@example.org", uid)
-		inbox.Messages = append(inbox.Messages, imaptest.Message{
-			UID: uid, From: []string{"bob@example.org"}, Subject: "n", MessageID: id, Flags: []string{`\Seen`},
-			Date: convBase.Add(time.Duration(uid) * time.Minute),
-			Body: "Subject: n\r\nMessage-ID: <" + id + ">\r\n\r\nx\r\n",
-		})
-	}
-	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{inbox}))
+	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{bigInbox(2600)}))
 	defer srv.Close()
 	s := newConvSetup(t, map[string]*imaptest.Server{"acct1": srv})
 
-	first := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "limit=100")))
+	first := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "limit=100&complete=true")))
 	if len(first.Conversations) != 100 || first.Conversations[0].Latest.UID != 2600 || first.NextBefore == nil {
 		t.Fatalf("first page: %d rows from %d, nextBefore %v", len(first.Conversations), first.Conversations[0].Latest.UID, first.NextBefore)
 	}
@@ -534,13 +526,13 @@ func TestConversations_PagingExtendsWindow(t *testing.T) {
 	cursorAt := func(uid uint32) string {
 		return conversation.Cursor{Date: convBase.Add(time.Duration(uid) * time.Minute), UID: uid, UIDValidity: 1}.String()
 	}
-	// Right after the window's oldest message: the window grows by 500.
+	// Right after the window's oldest message: the window grows by 200.
 	page := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "limit=100&before="+url.QueryEscape(cursorAt(601)))))
 	if len(page.Conversations) != 100 || page.Conversations[0].Latest.UID != 600 || page.Conversations[99].Latest.UID != 501 || page.NextBefore == nil {
 		t.Fatalf("page past the window: %v", rowSummary(page.Conversations)[:1])
 	}
-	if f := entryFetches(t, srv)["INBOX"]; !reflect.DeepEqual(f, seq(101, 2600)) {
-		t.Fatalf("after one extension fetched %d UIDs from %d, want 101-2600", len(f), f[0])
+	if f := entryFetches(t, srv)["INBOX"]; !reflect.DeepEqual(f, seq(401, 2600)) {
+		t.Fatalf("after one extension fetched %d UIDs from %d, want 401-2600", len(f), f[0])
 	}
 	if *page.NextBefore != cursorAt(501) {
 		t.Errorf("nextBefore = %q, want %q", *page.NextBefore, cursorAt(501))
@@ -551,7 +543,90 @@ func TestConversations_PagingExtendsWindow(t *testing.T) {
 		t.Fatalf("last page: %d rows ending %d, nextBefore %v; want 100 ending 1 and none", len(last.Conversations), last.Conversations[len(last.Conversations)-1].Latest.UID, last.NextBefore)
 	}
 	if f := entryFetches(t, srv)["INBOX"]; !reflect.DeepEqual(f, seq(1, 2600)) {
-		t.Errorf("after the second extension fetched %d UIDs, want 1-2600 each once", len(f))
+		t.Errorf("after the last page fetched %d UIDs, want 1-2600 each once", len(f))
+	}
+}
+
+// bigInbox is an INBOX of n messages with UIDs 1 to n, a minute apart.
+func bigInbox(n uint32) imaptest.Folder {
+	inbox := imaptest.Folder{Name: "INBOX", Delimiter: "/", UIDValidity: 1, RealFetch: true}
+	for uid := uint32(1); uid <= n; uid++ {
+		id := fmt.Sprintf("m%d@example.org", uid)
+		inbox.Messages = append(inbox.Messages, imaptest.Message{
+			UID: uid, From: []string{"bob@example.org"}, Subject: "n", MessageID: id, Flags: []string{`\Seen`},
+			Date: convBase.Add(time.Duration(uid) * time.Minute),
+			Body: "Subject: n\r\nMessage-ID: <" + id + ">\r\n\r\nx\r\n",
+		})
+	}
+	return inbox
+}
+
+// TestConversations_FirstPageReadsFewMessages: the first page of a big
+// folder reads only its newest messages and says it is partial (a server
+// that takes 24 ms a message took 47 s over the whole window).
+// complete=true reads the rest of the window, each message once.
+func TestConversations_FirstPageReadsFewMessages(t *testing.T) {
+	t.Parallel()
+	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{bigInbox(2600)}))
+	defer srv.Close()
+	s := newConvSetup(t, map[string]*imaptest.Server{"acct1": srv})
+
+	first := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "")))
+	if len(first.Conversations) != 50 || first.Conversations[0].Latest.UID != 2600 || !first.Partial {
+		t.Fatalf("first page: %d rows, partial %v; want 50 and partial", len(first.Conversations), first.Partial)
+	}
+	if f := entryFetches(t, srv)["INBOX"]; !reflect.DeepEqual(f, seq(2501, 2600)) {
+		t.Fatalf("first page fetched %d UIDs, want the newest 100", len(f))
+	}
+
+	whole := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "complete=true")))
+	if len(whole.Conversations) != 50 || whole.Partial {
+		t.Fatalf("complete page: %d rows, partial %v; want 50 and not partial", len(whole.Conversations), whole.Partial)
+	}
+	if f := entryFetches(t, srv)["INBOX"]; !reflect.DeepEqual(f, seq(601, 2600)) {
+		t.Errorf("after complete=true fetched %d UIDs, want 601-2600 each once", len(f))
+	}
+}
+
+// TestConversations_CompleteIsTrueOrAbsent: any other value is a 400.
+func TestConversations_CompleteIsTrueOrAbsent(t *testing.T) {
+	t.Parallel()
+	srv := imaptest.NewServer(t, imaptest.WithFolders(vectorFolders(true)))
+	defer srv.Close()
+	s := newConvSetup(t, map[string]*imaptest.Server{"acct1": srv})
+	for _, path := range []string{listPath("acct1", "INBOX", "complete=1"), convPath("acct1", "INBOX", 1, "complete=1")} {
+		if rec := s.get(t, "user-1", path); rec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s: %d, want 400", path, rec.Code)
+		}
+	}
+}
+
+// TestConversations_NewMailWhileCompleting: new mail shows on the first
+// page while an earlier request is still reading the older messages.
+func TestConversations_NewMailWhileCompleting(t *testing.T) {
+	t.Parallel()
+	srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{bigInbox(2600)}))
+	defer srv.Close()
+	s := newConvSetup(t, map[string]*imaptest.Server{"acct1": srv})
+	decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "")))
+
+	srv.SetCommandDelay("UID FETCH", 200*time.Millisecond)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- s.get(t, "user-1", listPath("acct1", "INBOX", "complete=true")) }()
+	for len(entryFetches(t, srv)["INBOX"]) <= 100 {
+		time.Sleep(time.Millisecond)
+	}
+	uid := srv.AppendFromOutside("INBOX", imaptest.Message{
+		From: []string{"carol@example.org"}, Subject: "new", MessageID: "new@example.org",
+		Date: convBase.Add(5000 * time.Minute), Body: "Subject: new\r\nMessage-ID: <new@example.org>\r\n\r\nx\r\n",
+	})
+
+	page := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "")))
+	if page.Conversations[0].Latest.UID != uid || !page.Partial {
+		t.Errorf("first row %d, partial %v; want the new message %d before the older ones are in", page.Conversations[0].Latest.UID, page.Partial, uid)
+	}
+	if whole := decodeOK[convListJSON](t, <-done); whole.Partial || whole.Conversations[0].Latest.UID != uid {
+		t.Errorf("complete page: partial %v, first row %d; want complete with %d", whole.Partial, whole.Conversations[0].Latest.UID, uid)
 	}
 }
 
@@ -732,11 +807,11 @@ func TestConversation_Truncated(t *testing.T) {
 	defer srv.Close()
 	s := newConvSetup(t, map[string]*imaptest.Server{"acct1": srv})
 
-	conv := decodeOK[convJSON](t, s.get(t, "user-1", convPath("acct1", "INBOX", 1, "")))
+	conv := decodeOK[convJSON](t, s.get(t, "user-1", convPath("acct1", "INBOX", 1, "complete=true")))
 	if !conv.Truncated || len(conv.Members) != 200 || conv.Members[0].UID != 6 || conv.Members[199].UID != 205 {
 		t.Fatalf("truncated %v, %d members from %d; want true, 200 from 6 to 205", conv.Truncated, len(conv.Members), conv.Members[0].UID)
 	}
-	rows := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "")))
+	rows := decodeOK[convListJSON](t, s.get(t, "user-1", listPath("acct1", "INBOX", "complete=true")))
 	if len(rows.Conversations) != 1 || rows.Conversations[0].Count != 205 || len(rows.Conversations[0].Members) != 205 {
 		t.Errorf("list row count %d, want one row of 205", rows.Conversations[0].Count)
 	}

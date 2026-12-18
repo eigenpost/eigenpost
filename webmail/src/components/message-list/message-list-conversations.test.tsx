@@ -132,6 +132,24 @@ describe('MessageList with conversations', () => {
     expect(listMessages).not.toHaveBeenCalled()
   })
 
+  it('shows a partial first page at once, and the complete one when it comes', async () => {
+    let complete = (_: ConversationListResponse) => {}
+    mockedListConversations.mockImplementation((_account, _folder, window) =>
+      window?.complete
+        ? new Promise((resolve) => {
+            complete = resolve
+          })
+        : Promise.resolve({ ...page([{ ...plan, count: 2 }, lunch]), partial: true }),
+    )
+    renderList()
+    await screen.findByText('Re: Plan')
+    expect(within(planRow()).getByText('2 messages')).toBeInTheDocument()
+
+    act(() => complete(page([plan, lunch])))
+    expect(await within(planRow()).findByText('3 messages')).toBeInTheDocument()
+    expect(mockedListConversations).toHaveBeenCalledTimes(2)
+  })
+
   it("shows the people with 'me' last, the count over 1, the latest subject and preview, and the marks", async () => {
     renderList()
     await screen.findByText('Re: Plan')

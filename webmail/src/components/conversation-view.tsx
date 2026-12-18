@@ -56,7 +56,7 @@ import {
   isUidValidityChangedResult,
   setMessageFlags,
 } from '@/lib/api'
-import type { ApiErrorCode, ConversationMember, Envelope, Folder, SpecialFolders } from '@eigenpost/api/types'
+import type { ApiErrorCode, ConversationMember, ConversationResponse, Envelope, Folder, SpecialFolders } from '@eigenpost/api/types'
 import type { ComposeInitialValues } from '@/components/compose-view'
 import type { MessageViewHandle } from '@/components/message-view'
 import { PaneBottomBar, PaneToolbar } from '@/components/pane-toolbar'
@@ -393,16 +393,39 @@ export function ConversationView({
     if (alone || anchorKey === null || anchorFolder === null || anchorUid === null) return
     let cancelled = false
     let answered = false
-    if (anchorUidValidity !== undefined) {
-      void readConversation(accountId, anchorFolder, anchorUid, anchorUidValidity).then((cached) => {
-        if (!cancelled && !answered && cached !== null) opening(anchorKey, cached.members, 'cache')
-      })
+    const completing = new AbortController()
+    const cached =
+      anchorUidValidity === undefined
+        ? Promise.resolve(null)
+        : readConversation(accountId, anchorFolder, anchorUid, anchorUidValidity)
+    void cached.then((saved) => {
+      if (!cancelled && !answered && saved !== null) opening(anchorKey, saved.members, 'cache')
+    })
+    const answer = (response: ConversationResponse) => {
+      answered = true
+      if (anchorUidValidity !== undefined) void saveConversation(accountId, anchorFolder, anchorUid, anchorUidValidity, response)
+      if (!cancelled) opening(anchorKey, response.members, 'server')
     }
     fetchConversation(accountId, anchorFolder, anchorUid, anchorUidValidity)
-      .then((response) => {
-        answered = true
-        if (anchorUidValidity !== undefined) void saveConversation(accountId, anchorFolder, anchorUid, anchorUidValidity, response)
-        if (!cancelled) opening(anchorKey, response.members, 'server')
+      .then(async (response) => {
+        if (!response.partial) {
+          answer(response)
+          return
+        }
+        // Its older members may be missing: never saved, nor shown over a saved one with more.
+        const saved = await cached
+        if (cancelled) return
+        if (saved === null || saved.members.length <= response.members.length) {
+          answered = true
+          opening(anchorKey, response.members, 'server')
+        }
+        await fetchConversation(accountId, anchorFolder, anchorUid, anchorUidValidity, {
+          complete: true,
+          background: true,
+          signal: completing.signal,
+        }).then(answer, (err: unknown) => {
+          if (!cancelled) console.warn('Completing the conversation failed', err)
+        })
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -412,6 +435,7 @@ export function ConversationView({
       })
     return () => {
       cancelled = true
+      completing.abort()
     }
   }, [alone, accountId, anchorKey, anchorFolder, anchorUid, anchorUidValidity, refreshKey, membersChanged])
 
