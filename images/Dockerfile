@@ -5,11 +5,11 @@
 # mox is Eigenpost's build of v0.0.15, with Sieve, ManageSieve, calendars, contacts and the identity
 # service, which also sends the server's own mail in each brand's look; a
 # mox that offers ManageSieve gets it enabled, and the webmail's filters and auto-reply with it, and one
-# that offers the identity service signs the webmail's people in with tokens. The two go together: 0.17
+# that offers the identity service signs the webmail's people in with tokens. The two go together: 0.18
 # of the webmail is made for this mox.
 FROM ghcr.io/eigenpost/mox:v0.0.15.10 AS mox
 # 0.7.0 was the first under the name Eigenpost, the first to read EIGENPOST_ names.
-FROM ghcr.io/eigenpost/webmail:0.17.3 AS webmail
+FROM ghcr.io/eigenpost/webmail:0.18.0 AS webmail
 # Only minor versions move: a new major version of Postgres can't open the data of the old one.
 FROM postgres:16.15-alpine AS postgres
 # mox's DNS resolver: Alpine's own unbound image, which publishes only latest, so pinned by digest.
