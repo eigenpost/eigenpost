@@ -9,7 +9,7 @@
 # of the webmail is made for this mox.
 FROM ghcr.io/eigenpost/mox:v0.0.15.10 AS mox
 # 0.7.0 was the first under the name Eigenpost, the first to read EIGENPOST_ names.
-FROM ghcr.io/eigenpost/webmail:0.18.1 AS webmail
+FROM ghcr.io/eigenpost/webmail:0.18.2 AS webmail
 # Only minor versions move: a new major version of Postgres can't open the data of the old one.
 FROM postgres:16.15-alpine AS postgres
 # mox's DNS resolver: Alpine's own unbound image, which publishes only latest, so pinned by digest.
