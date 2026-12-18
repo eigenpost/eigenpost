@@ -155,6 +155,13 @@ func (s *Store) Open(ctx context.Context, settings Settings) error {
 	return s.reload(ctx)
 }
 
+// Reload reads the registrations again, as after a change elsewhere.
+func (s *Store) Reload(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reload(ctx)
+}
+
 // reload reads every registration again and swaps the live set. A dashboard
 // registration that can't be opened is skipped, logged, for the file's.
 // Called with mu held.

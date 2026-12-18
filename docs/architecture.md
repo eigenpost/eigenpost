@@ -784,6 +784,21 @@ out at `/device-setup/{token}` for 10 minutes (2 after the first download). `web
 every minute with the other background jobs: a closed link's row goes, and its app password too when it was never
 used. The profile's sender name is empty: nothing stores one yet.
 
+## Changes between services
+
+The admin and the webmail are to run as two processes on one database (one process does both today), so what one
+changes reaches the other over Postgres `NOTIFY`, channel `eigenpost_changes` (`core/server/changes`):
+
+- **Settings, brands and sign-in providers** are announced by the database itself, by a trigger on each table
+  (migration 0043), whoever writes them. Each process reads the whole store again.
+- **The bundled server's domains**, and **an account or a person whose connections must close** (a changed password,
+  ended sessions), are announced by the code that made the change. It acts on them itself at once and doesn't hear
+  its own announcement.
+
+`Listen` keeps one connection of its own. When it is lost, it connects again and reads the stores and the domains
+again, since it may have missed a change. A new in-memory copy of something the other side
+can change needs a topic here.
+
 ## Stored secrets
 
 Mailbox passwords (IMAP, SMTP, Sieve), provider grants, two-factor secrets and the push key are sealed by

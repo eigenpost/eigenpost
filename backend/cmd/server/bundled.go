@@ -12,6 +12,7 @@ import (
 	"github.com/eigenpost/webmail/admin/server/adminapi"
 	"github.com/eigenpost/webmail/admin/server/publicaddr"
 	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/discovery"
 	"github.com/eigenpost/webmail/core/server/identity"
@@ -104,6 +105,15 @@ func (b *bundledServer) firstRefresh(resolver *discovery.Resolver, logger *slog.
 		return
 	}
 	logger.Info("bundled mail server", "admin", b.config.AdminURL, "domains", len(resolver.BundledDomainList()))
+}
+
+// refreshDomains reads the bundled server's domains again after a change made
+// through Eigenpost, and has the other services read them too.
+func refreshDomains(resolver *discovery.Resolver, notices *changes.Notices) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		notices.Announce(ctx, changes.Domains, "")
+		return resolver.Refresh(ctx)
+	}
 }
 
 // relaxDKIM has every domain on the bundled server sign DKIM in relaxed mode:
