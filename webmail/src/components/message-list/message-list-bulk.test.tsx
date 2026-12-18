@@ -660,7 +660,7 @@ describe('MessageList', () => {
   describe('Forward as attachment on the ticked rows', () => {
     const original = (uid: number, subject: string) => ({ folder: 'INBOX', uid, uidValidity: 7, filename: `${subject}.eml` })
 
-    it('opens one compose with every ticked message attached, from the bar, and clears the ticks', () => {
+    it('opens one compose with every ticked message attached, from the bar, and clears the ticks', async () => {
       mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
       const onForwardSelected = vi.fn()
       render(
@@ -670,7 +670,8 @@ describe('MessageList', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Forward as attachment' }))
 
-      expect(onForwardSelected).toHaveBeenCalledExactlyOnceWith({
+      await waitFor(() => expect(onForwardSelected).toHaveBeenCalledTimes(1))
+      expect(onForwardSelected).toHaveBeenCalledWith({
         attachOriginals: [original(10, 'Newest'), original(9, 'Middle')],
       })
       expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
@@ -687,7 +688,8 @@ describe('MessageList', () => {
 
       await userEvent.click(await screen.findByRole('menuitem', { name: 'Forward as attachment' }))
 
-      expect(onForwardSelected).toHaveBeenCalledExactlyOnceWith({
+      await waitFor(() => expect(onForwardSelected).toHaveBeenCalledTimes(1))
+      expect(onForwardSelected).toHaveBeenCalledWith({
         subject: 'Fwd: Newest',
         origin: { folder: 'INBOX', uid: 10, uidValidity: 7, action: 'forward' },
         openedAs: 'forwardAttachment',

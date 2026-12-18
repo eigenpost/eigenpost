@@ -10,10 +10,10 @@ import type { ConversationListResponse, ConversationRow, Folder, MessageSummary 
 
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
-  return { ...actual, listConversations: vi.fn(), listMessages: vi.fn(), bulkMessageAction: vi.fn(), fetchPreviews: vi.fn() }
+  return { ...actual, listConversations: vi.fn(), listMessages: vi.fn(), listMessagesByUid: vi.fn(), bulkMessageAction: vi.fn(), fetchPreviews: vi.fn() }
 })
 
-import { bulkMessageAction, listConversations, listMessages } from '@/lib/api'
+import { bulkMessageAction, listConversations, listMessages, listMessagesByUid } from '@/lib/api'
 
 const mockedListConversations = vi.mocked(listConversations)
 const mockedBulk = vi.mocked(bulkMessageAction)
@@ -122,6 +122,7 @@ beforeEach(() => {
   mockedListConversations.mockReset().mockImplementation(() => Promise.resolve(page([plan, lunch])))
   mockedBulk.mockReset()
   vi.mocked(listMessages).mockReset()
+  vi.mocked(listMessagesByUid).mockReset()
   vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
 })
 
@@ -472,19 +473,41 @@ describe('Mute', () => {
     expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument()
   })
 
-  it('Forward as attachment takes every message of a ticked conversation', async () => {
-    const onForwardSelected = vi.fn()
-    renderList({ onForwardSelected })
-    await screen.findByText('Plan')
+  describe('Forward as attachment on a ticked conversation', () => {
+    async function forwardPlan() {
+      const onForwardSelected = vi.fn()
+      renderList({ onForwardSelected })
+      await screen.findByText('Plan')
+      fireEvent.click(within(muteRow()).getByRole('checkbox'))
+      fireEvent.click(screen.getByRole('button', { name: 'Forward as attachment' }))
+      await waitFor(() => expect(onForwardSelected).toHaveBeenCalledTimes(1))
+      return onForwardSelected.mock.calls[0][0]
+    }
 
-    fireEvent.click(within(muteRow()).getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: 'Forward as attachment' }))
+    it('takes every message, each named by its own subject', async () => {
+      vi.mocked(listMessagesByUid).mockImplementation((_account, folder, uids) =>
+        Promise.resolve({ uidValidity: 7, messages: uids.map((uid) => latest(uid, folder === 'Sent' ? 'Accepted: Plan' : 'Plan')) }),
+      )
 
-    expect(onForwardSelected).toHaveBeenCalledExactlyOnceWith({
-      attachOriginals: [
-        { ...ref('Sent', 4, 3), filename: 'Plan.eml' },
-        { ...ref('INBOX', 30), filename: 'Plan.eml' },
-      ],
+      expect(await forwardPlan()).toEqual({
+        attachOriginals: [
+          { ...ref('Sent', 4, 3), filename: 'Accepted: Plan.eml' },
+          { ...ref('INBOX', 30), filename: 'Plan.eml' },
+        ],
+      })
+      expect(listMessagesByUid).toHaveBeenCalledTimes(2)
+    })
+
+    it("uses the conversation's subject when the others can't be read", async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.mocked(listMessagesByUid).mockRejectedValue(new Error('offline'))
+
+      expect(await forwardPlan()).toEqual({
+        attachOriginals: [
+          { ...ref('Sent', 4, 3), filename: 'Plan.eml' },
+          { ...ref('INBOX', 30), filename: 'Plan.eml' },
+        ],
+      })
     })
   })
 
