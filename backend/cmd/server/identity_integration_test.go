@@ -96,6 +96,9 @@ func newIdentityRig(t *testing.T) *identityRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := bundled.limitWebmail(); err != nil {
+		t.Fatal(err)
+	}
 
 	domain := moxtest.Unique("id") + ".example.org"
 	postmaster := moxtest.Unique("postmaster")

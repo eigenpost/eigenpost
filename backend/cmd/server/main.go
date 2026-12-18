@@ -118,6 +118,10 @@ func main() {
 		logger.Error("could not set up the bundled mail server", "error", err)
 		os.Exit(1)
 	}
+	if err := bundled.limitWebmail(); err != nil {
+		logger.Error("could not set up the bundled mail server", "error", err)
+		os.Exit(1)
+	}
 	resolver := discovery.New(operatorConfig, append([]discovery.Option{discovery.WithLogger(logger)}, bundled.resolverOptions()...)...)
 	bundled.firstRefresh(resolver, logger)
 	dialFor := dialPolicy(operatorConfig, discovery.NewSafeDialer(nil).DialContext)

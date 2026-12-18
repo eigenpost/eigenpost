@@ -12,6 +12,7 @@ import (
 	"net/http/cookiejar"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,6 +33,11 @@ type Mox struct {
 	// where a person acts as themselves.
 	accountAPI string
 	password   string
+	// admin is the administrator's client a webmail client gets its key
+	// through, nil for the administrator's own.
+	admin *Mox
+	// key is the webmail client's key, nil until it first signs in.
+	key atomic.Pointer[string]
 	// session holds the CSRF token of the current session; taking it from the
 	// channel is the right to log in again, so only one caller does at a time.
 	session chan string
@@ -409,7 +415,7 @@ func (m *Mox) call(ctx context.Context, function string, params []any, result an
 func (m *Mox) callWithin(ctx context.Context, timeout time.Duration, function string, params []any, result any, secrets []string) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	secrets = append(secrets, m.password)
+	secrets = append(secrets, m.secret())
 	lane := m.turn
 	if readsDNS[function] {
 		lane = m.checks
@@ -463,12 +469,64 @@ func (m *Mox) forget(csrf string) {
 	m.session <- current
 }
 
-// login starts a session: LoginPrep sets a cookie and gives a token, and
+// Webmail returns a client of the same server that can do only what the webmail
+// needs: it signs in with a webmail key, which it has m make when it first needs
+// one, and again when the server no longer takes it. Making one ends the previous
+// one, so only the running server uses this; a command uses m. A server that has
+// no webmail keys gets the administrator password, with a warning.
+func (m *Mox) Webmail() (*Mox, error) {
+	w, err := NewMox(strings.TrimSuffix(m.api, "/api/"), "")
+	if err != nil {
+		return nil, err
+	}
+	w.admin = m
+	// One call at the server at a time, over both clients.
+	w.turn, w.checks = m.turn, m.checks
+	return w, nil
+}
+
+// secret is what the client signs in with, "" when it has nothing yet.
+func (m *Mox) secret() string {
+	if key := m.key.Load(); key != nil {
+		return *key
+	}
+	return m.password
+}
+
+// login starts a session, for a webmail client with its key, made first when
+// there is none or the server refuses it.
+func (m *Mox) login(ctx context.Context) (string, error) {
+	if m.admin == nil {
+		return m.loginWith(ctx, m.password)
+	}
+	if key := m.secret(); key != "" {
+		csrf, err := m.loginWith(ctx, key)
+		if !errors.Is(err, ErrForbidden) {
+			return csrf, err
+		}
+	}
+	var key string
+	err := m.admin.call(ctx, "WebmailKeyCreate", nil, &key)
+	if errors.Is(err, ErrNotSupported) {
+		slog.Default().WarnContext(ctx, "mailadmin: the mail server has no webmail keys, so the webmail uses the administrator password; upgrade the mail server")
+		return m.loginWith(ctx, m.admin.password)
+	}
+	if err != nil {
+		return "", err
+	}
+	if key == "" {
+		return "", &ErrUnavailable{Err: errors.New("WebmailKeyCreate gave no key")}
+	}
+	m.key.Store(&key)
+	return m.loginWith(ctx, key)
+}
+
+// loginWith starts a session: LoginPrep sets a cookie and gives a token, and
 // Login trades token and password for the CSRF token later calls carry.
 // Any refusal but the password's means the server isn't one this client can
 // use, not that the caller asked for something wrong.
-func (m *Mox) login(ctx context.Context) (string, error) {
-	secrets := []string{m.password}
+func (m *Mox) loginWith(ctx context.Context, password string) (string, error) {
+	secrets := []string{password}
 	var token string
 	refusal, err := m.post(ctx, m.turn, m.client, m.api+"LoginPrep", "", nil, &token)
 	if err != nil {
@@ -478,7 +536,7 @@ func (m *Mox) login(ctx context.Context) (string, error) {
 		return "", &ErrUnavailable{Err: fmt.Errorf("LoginPrep: %s: %s", refusal.Code, redact(refusal.Message, secrets))}
 	}
 	var csrf string
-	refusal, err = m.post(ctx, m.turn, m.client, m.api+"Login", "", []any{token, m.password}, &csrf)
+	refusal, err = m.post(ctx, m.turn, m.client, m.api+"Login", "", []any{token, password}, &csrf)
 	if err != nil {
 		return "", err
 	}
@@ -635,6 +693,8 @@ func moxRefusal(function string, refusal *moxError, secrets []string) error {
 		return fmt.Errorf("%w: %s", ErrNotFound, message)
 	case refusal.Code == "user:noAuth" || refusal.Code == "user:badAuth":
 		return fmt.Errorf("%w: the server refused the session", ErrForbidden)
+	case refusal.Code == "user:forbidden":
+		return fmt.Errorf("%w: %s: %s", ErrForbidden, function, message)
 	case refusal.Code == "user:error" && has(moxTaken):
 		return fmt.Errorf("%w: %s", ErrAddressTaken, message)
 	// A change the server's own configuration check refused can mention an
