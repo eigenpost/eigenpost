@@ -30,7 +30,7 @@ const rotateBatch = 500
 
 const keysUsage = `usage:
   server keys init --out <file>   write a keyset holding EIGENPOST_MASTER_KEY and a new primary key
-  server keys add                 add a new primary key to the keyset (EIGENPOST_KEYSET_FILE)
+  server keys add                 add a new primary key to both keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)
   server keys rotate              re-seal every stored secret under the primary key
   server keys retire <id>         remove a key no stored secret uses any more`
 
@@ -39,6 +39,18 @@ const keysUsage = `usage:
 type sealedColumn struct {
 	secrets.Column
 	idType string
+	// admin says the admin's keyset seals it.
+	admin bool
+	// rows is the SQL condition for the rows meant, "" for all.
+	rows string
+}
+
+// String names the column and, for some of its rows, which.
+func (c sealedColumn) String() string {
+	if c.rows == "" {
+		return c.Column.String()
+	}
+	return c.Column.String() + " (" + c.rows + ")"
 }
 
 // sealedColumns is every column holding a sealed secret.
@@ -48,8 +60,9 @@ func sealedColumns() []sealedColumn {
 		out = append(out, sealedColumn{Column: c, idType: "uuid"})
 	}
 	return append(out, sealedColumn{Column: push.PrivateKeyColumn, idType: "smallint"}, sealedColumn{Column: provider.SecretColumn, idType: "text"},
-		sealedColumn{Column: settings.SealedColumn, idType: "text"}, sealedColumn{Column: settings.InvitationsSealedColumn, idType: "text"},
-		sealedColumn{Column: importer.PasswordColumn, idType: "text"}, sealedColumn{Column: dnscert.AccountKeyColumn, idType: "text"})
+		sealedColumn{Column: settings.SealedColumn, idType: "text", rows: "key <> 'dns'"}, sealedColumn{Column: settings.InvitationsSealedColumn, idType: "text"},
+		sealedColumn{Column: settings.SealedColumn, idType: "text", rows: "key = 'dns'", admin: true},
+		sealedColumn{Column: importer.PasswordColumn, idType: "text", admin: true}, sealedColumn{Column: dnscert.AccountKeyColumn, idType: "text", admin: true})
 }
 
 // runKeysCommand runs `server keys ...` and returns the exit status. Output
@@ -78,17 +91,17 @@ func runKeysCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, keysUsage)
 			return 2
 		}
-		err = keysAdd(secrets.Path(), stdout)
+		err = keysAdd(stdout)
 	case "rotate", "retire":
 		if (args[0] == "rotate" && len(args) != 1) || (args[0] == "retire" && len(args) != 2) {
 			fmt.Fprintln(stderr, keysUsage)
 			return 2
 		}
-		err = withKeysDatabase(ctx, func(pool *pgxpool.Pool, path string, keyring *secrets.Keyring) error {
+		err = withKeysDatabase(ctx, func(pool *pgxpool.Pool, keys keyrings) error {
 			if args[0] == "rotate" {
-				return keysRotate(ctx, pool, keyring, rotateBatch, stdout, nil)
+				return keysRotate(ctx, pool, keys, rotateBatch, stdout, nil)
 			}
-			return keysRetire(ctx, pool, path, keyring, args[1], stdout)
+			return keysRetire(ctx, pool, keys, args[1], stdout)
 		})
 	default:
 		fmt.Fprintln(stderr, keysUsage)
@@ -119,36 +132,52 @@ func keysInit(out string, stdout io.Writer) error {
 	return nil
 }
 
-// keysAdd adds a new primary key. The running server keeps the keyset it
-// loaded, so it needs a restart before it seals with the new key.
-func keysAdd(path string, stdout io.Writer) error {
-	if path == "" {
-		return fmt.Errorf("neither %s nor %s is set", secrets.KeysetFileEnvVar, secrets.DataDirEnvVar)
-	}
-	h, err := secrets.ReadFile(path)
+// keysAdd adds a new primary key to each keyset. The running server keeps the
+// keysets it loaded, so it needs a restart before it seals with the new keys.
+func keysAdd(stdout io.Writer) error {
+	keys, err := loadKeyrings()
 	if err != nil {
 		return err
+	}
+	for _, f := range keys.files() {
+		id, _, err := addKey(f.path)
+		if err != nil {
+			return err
+		}
+		name := "primary"
+		if f.path == secrets.AdminPath() {
+			name = "admin primary"
+		}
+		fmt.Fprintf(stdout, "%s %s\n", name, secrets.FormatKeyID(id))
+	}
+	return nil
+}
+
+// addKey adds a new primary key to the keyset file at path, read afresh, and
+// returns its id and the new keyset.
+func addKey(path string) (uint32, *keyset.Handle, error) {
+	h, err := secrets.ReadFile(path)
+	if err != nil {
+		return 0, nil, err
 	}
 	m := keyset.NewManagerFromHandle(h)
 	id, err := secrets.AddPrimary(m)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	next, err := m.Handle()
 	if err != nil {
-		return fmt.Errorf("keyset: %w", err)
+		return 0, nil, fmt.Errorf("keyset: %w", err)
 	}
 	if err := secrets.ReplaceFile(path, next); err != nil {
-		return err
+		return 0, nil, err
 	}
-	fmt.Fprintf(stdout, "primary %s\n", secrets.FormatKeyID(id))
-	return nil
+	return id, next, nil
 }
 
-// withKeysDatabase loads the keyset and opens the database for rotate and retire.
-func withKeysDatabase(ctx context.Context, run func(pool *pgxpool.Pool, path string, keyring *secrets.Keyring) error) error {
-	path := secrets.Path()
-	keyring, err := secrets.FromEnv()
+// withKeysDatabase loads the keysets and opens the database for rotate and retire.
+func withKeysDatabase(ctx context.Context, run func(pool *pgxpool.Pool, keys keyrings) error) error {
+	keys, err := loadKeyrings()
 	if err != nil {
 		return err
 	}
@@ -166,7 +195,7 @@ func withKeysDatabase(ctx context.Context, run func(pool *pgxpool.Pool, path str
 	if err := pool.Ping(connectCtx); err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
-	return run(pool, path, keyring)
+	return run(pool, keys)
 }
 
 // rotateCounts is what rotation did to one column.
@@ -174,15 +203,14 @@ type rotateCounts struct {
 	resealed, current, changed, unreadable int
 }
 
-// keysRotate re-seals every stored secret under the primary key, bound to its
+// keysRotate re-seals every stored secret under its keyset's primary key, bound to its
 // row. Each value is updated only where the column still holds what was read,
 // so a password changed meanwhile is left as the server wrote it. Running it
 // again only counts what's already current. afterBatch, when set, runs after
 // each committed batch (tests stop it there).
-func keysRotate(ctx context.Context, pool *pgxpool.Pool, keyring *secrets.Keyring, batch int, stdout io.Writer, afterBatch func()) error {
-	primary := secrets.FormatKeyID(keyring.PrimaryID())
+func keysRotate(ctx context.Context, pool *pgxpool.Pool, keys keyrings, batch int, stdout io.Writer, afterBatch func()) error {
 	for _, col := range sealedColumns() {
-		counts, err := rotateColumn(ctx, pool, keyring, col, primary, batch, afterBatch)
+		counts, err := rotateColumn(ctx, pool, keys, col, batch, afterBatch)
 		if err != nil {
 			return fmt.Errorf("%s: %w", col, err)
 		}
@@ -212,11 +240,15 @@ func readBatch(ctx context.Context, q interface {
 	table := pgx.Identifier{col.Table}.Sanitize()
 	idCol := pgx.Identifier{col.IDColumn}.Sanitize()
 	column := pgx.Identifier{col.Name}.Sanitize()
-	sql := fmt.Sprintf(`SELECT %s::text, %s FROM %s WHERE %s IS NOT NULL ORDER BY %s LIMIT $1`, idCol, column, table, column, idCol)
+	only := ""
+	if col.rows != "" {
+		only = " AND " + col.rows
+	}
+	sql := fmt.Sprintf(`SELECT %s::text, %s FROM %s WHERE %s IS NOT NULL%s ORDER BY %s LIMIT $1`, idCol, column, table, column, only, idCol)
 	args := []any{limit}
 	if after != "" {
-		sql = fmt.Sprintf(`SELECT %s::text, %s FROM %s WHERE %s IS NOT NULL AND %s > $2::%s ORDER BY %s LIMIT $1`,
-			idCol, column, table, column, idCol, col.idType, idCol)
+		sql = fmt.Sprintf(`SELECT %s::text, %s FROM %s WHERE %s IS NOT NULL%s AND %s > $2::%s ORDER BY %s LIMIT $1`,
+			idCol, column, table, column, only, idCol, col.idType, idCol)
 		args = append(args, after)
 	}
 	rows, err := q.Query(ctx, sql, args...)
@@ -234,8 +266,10 @@ func readBatch(ctx context.Context, q interface {
 	return out, nil
 }
 
-func rotateColumn(ctx context.Context, pool *pgxpool.Pool, keyring *secrets.Keyring, col sealedColumn, primary string, batch int, afterBatch func()) (rotateCounts, error) {
+func rotateColumn(ctx context.Context, pool *pgxpool.Pool, keys keyrings, col sealedColumn, batch int, afterBatch func()) (rotateCounts, error) {
 	var counts rotateCounts
+	keyring := keys.of(col)
+	primary := secrets.FormatKeyID(keyring.PrimaryID())
 	table := pgx.Identifier{col.Table}.Sanitize()
 	idCol := pgx.Identifier{col.IDColumn}.Sanitize()
 	column := pgx.Identifier{col.Name}.Sanitize()
@@ -260,7 +294,7 @@ func rotateColumn(ctx context.Context, pool *pgxpool.Pool, keyring *secrets.Keyr
 			var step rotateCounts
 			for _, v := range values {
 				ad := col.AD(v.id)
-				plain, err := keyring.Open(v.sealed, ad)
+				plain, _, err := keys.open(col, v.sealed, ad)
 				if err != nil {
 					// Nothing can re-seal it; the person enters the password again.
 					step.unreadable++
@@ -310,13 +344,14 @@ func rotateColumn(ctx context.Context, pool *pgxpool.Pool, keyring *secrets.Keyr
 	}
 }
 
-// keysRetire removes key idText from the keyset file, unless a stored value
+// keysRetire removes key idText from its keyset file, unless a stored value
 // still uses it.
-func keysRetire(ctx context.Context, pool *pgxpool.Pool, path string, keyring *secrets.Keyring, idText string, stdout io.Writer) error {
+func keysRetire(ctx context.Context, pool *pgxpool.Pool, keys keyrings, idText string, stdout io.Writer) error {
 	id, err := secrets.ParseKeyID(idText)
 	if err != nil {
 		return err
 	}
+	keyring := keys.holding(id)
 	if id == keyring.PrimaryID() {
 		return fmt.Errorf("key %s is the primary key; add a new one and rotate first", idText)
 	}
@@ -327,7 +362,7 @@ func keysRetire(ctx context.Context, pool *pgxpool.Pool, path string, keyring *s
 	}
 	var inUse []string
 	for _, col := range sealedColumns() {
-		n, err := countSealedBy(ctx, pool, keyring, col, want)
+		n, err := countSealedBy(ctx, pool, keys, keyring, col, want)
 		if err != nil {
 			return fmt.Errorf("%s: %w", col, err)
 		}
@@ -346,15 +381,16 @@ func keysRetire(ctx context.Context, pool *pgxpool.Pool, path string, keyring *s
 	if err != nil {
 		return fmt.Errorf("keyset: %w", err)
 	}
-	if err := secrets.ReplaceFile(path, next); err != nil {
+	if err := secrets.ReplaceFile(keyring.path, next); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "retired %s\n", idText)
 	return nil
 }
 
-// countSealedBy counts col's values whose key is keyID, reading in batches.
-func countSealedBy(ctx context.Context, pool *pgxpool.Pool, keyring *secrets.Keyring, col sealedColumn, keyID string) (int, error) {
+// countSealedBy counts col's values sealed by keyring's key keyID, reading in
+// batches. One nothing opens counts for the keyset that should.
+func countSealedBy(ctx context.Context, pool *pgxpool.Pool, keys keyrings, keyring keyFile, col sealedColumn, keyID string) (int, error) {
 	n, after := 0, ""
 	for {
 		values, err := readBatch(ctx, pool, col, after, rotateBatch)
@@ -362,7 +398,8 @@ func countSealedBy(ctx context.Context, pool *pgxpool.Pool, keyring *secrets.Key
 			return 0, err
 		}
 		for _, v := range values {
-			if keyring.KeyIDOf(v.sealed) == keyID {
+			_, by, _ := keys.open(col, v.sealed, col.AD(v.id))
+			if by.Keyring == keyring.Keyring && keyring.KeyIDOf(v.sealed) == keyID {
 				n++
 			}
 		}

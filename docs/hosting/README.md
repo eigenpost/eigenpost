@@ -47,7 +47,7 @@ Three things on the machine belong to you and are never in the image:
 |---|---|
 | `.env.prod` | The database password, `EIGENPOST_MASTER_KEY` and other secrets. |
 | `config/eigenpost.yaml` | Your mail servers, who may sign in, limits, brands. |
-| `keys/keyset.json` | The keys that seal stored passwords. Back it up with the database. |
+| `keys/` | The keys that seal stored passwords and secrets. Back it up with the database. |
 
 ## The guide
 

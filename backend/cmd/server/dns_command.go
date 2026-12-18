@@ -19,7 +19,6 @@ import (
 
 	"github.com/eigenpost/webmail/admin/server/dnspub"
 	"github.com/eigenpost/webmail/admin/server/publicaddr"
-	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/eigenpost/webmail/core/server/settings"
 )
 
@@ -67,7 +66,7 @@ func runDNSCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "no bundled mail server in the operator configuration")
 		return 1
 	}
-	keyring, err := secrets.FromEnv()
+	keys, err := loadKeyrings()
 	if err != nil {
 		fmt.Fprintf(stderr, "could not load the keyset: %v\n", err)
 		return 1
@@ -91,7 +90,7 @@ func runDNSCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	defer pool.Close()
 	// The admin app's provider and token apply here as in the server.
-	store := settings.NewStore(cfg, keyring)
+	store := settings.NewStore(cfg, keys.webmail, keys.admin)
 	if err := store.Open(ctx, &settings.PostgresRows{Pool: pool}); err != nil {
 		fmt.Fprintf(stderr, "could not read the admin app's settings: %v\n", err)
 		return 1

@@ -6,7 +6,7 @@ together:
 | What | Where | Why |
 |---|---|---|
 | The database | the `pgdata` volume | Users, sessions, settings, contacts, scheduled mail, sealed passwords. |
-| The keyset | `keys/keyset.json` | Opens the sealed passwords. A dump without it is no use for them. |
+| The keysets | `keys/` | `keyset.json` opens the sealed passwords, `admin-keyset.json` the DNS token and other admin secrets. A dump without them is no use for those. |
 | `.env.prod` | next to the compose file | `EIGENPOST_MASTER_KEY` and the other secrets. |
 | `config/` | next to the compose file | The operator file and brand images. |
 
@@ -18,7 +18,7 @@ Keep them together, off the machine, and as private as the passwords they protec
 eigenpost exec -T postgres pg_dump -U eigenpost -d eigenpost --format=custom > eigenpost-$(date +%F).dump
 ```
 
-Copy the keyset, `.env.prod` and `config/` alongside it:
+Copy the keysets, `.env.prod` and `config/` alongside it:
 
 ```sh
 sudo tar -czf eigenpost-files-$(date +%F).tar.gz keys .env.prod config

@@ -60,12 +60,11 @@ func dataDir(keysetPath string) string {
 	return filepath.Dir(keysetPath)
 }
 
-// keyManager shows the keyset's keys and rotates them while the server runs.
+// keyManager shows both keysets' keys and rotates them while the server runs.
 type keyManager struct {
-	path    string
-	keyring *secrets.Keyring
-	pool    *pgxpool.Pool
-	logger  *slog.Logger
+	keys   keyrings
+	pool   *pgxpool.Pool
+	logger *slog.Logger
 	// jobs ends with the server, and a rotation with it; a later rotation
 	// picks up where it stopped.
 	jobs context.Context
@@ -86,9 +85,11 @@ type keyManager struct {
 
 // record notes when each key was first seen: the keyset keeps no dates.
 func (k *keyManager) record(ctx context.Context) error {
-	for _, id := range keysetIDs(k.keyring.Handle()) {
-		if _, err := k.pool.Exec(ctx, `INSERT INTO keyset_keys (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`, int64(id)); err != nil {
-			return fmt.Errorf("keys: record: %w", err)
+	for _, f := range k.keys.files() {
+		for _, id := range keysetIDs(f.Handle()) {
+			if _, err := k.pool.Exec(ctx, `INSERT INTO keyset_keys (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`, int64(id)); err != nil {
+				return fmt.Errorf("keys: record: %w", err)
+			}
 		}
 	}
 	return nil
@@ -104,7 +105,8 @@ func keysetIDs(h *keyset.Handle) []uint32 {
 	return out
 }
 
-// List implements adminapi.KeysAdmin: every key, oldest first.
+// List implements adminapi.KeysAdmin: the webmail's keys, then
+// the admin's, each oldest first.
 func (k *keyManager) List(ctx context.Context) ([]adminapi.KeyInfo, error) {
 	if err := k.record(ctx); err != nil {
 		return nil, err
@@ -122,10 +124,11 @@ func (k *keyManager) List(ctx context.Context) ([]adminapi.KeyInfo, error) {
 	}); err != nil {
 		return nil, fmt.Errorf("keys: list: %w", err)
 	}
-	primary := k.keyring.PrimaryID()
 	out := []adminapi.KeyInfo{}
-	for _, id := range keysetIDs(k.keyring.Handle()) {
-		out = append(out, adminapi.KeyInfo{ID: secrets.FormatKeyID(id), CreatedAt: created[id], Active: id == primary})
+	for i, f := range k.keys.files() {
+		for _, id := range keysetIDs(f.Handle()) {
+			out = append(out, adminapi.KeyInfo{ID: secrets.FormatKeyID(id), CreatedAt: created[id], Active: id == f.PrimaryID(), Admin: i == 1})
+		}
 	}
 	return out, nil
 }
@@ -145,37 +148,30 @@ func (k *keyManager) ResealFailed() bool {
 	return k.failed
 }
 
-// Rotate implements adminapi.KeysAdmin: a new primary key in the keyset file and
-// in use at once, then every stored secret sealed with it in the background.
-// The file is read afresh, so a key added with `keys add` meanwhile stays.
+// Rotate implements adminapi.KeysAdmin: a new primary key in each keyset file and
+// in use at once, then every stored secret sealed with them in the background.
+// The files are read afresh, so a key added with `keys add` meanwhile stays.
+// It returns the webmail's new key's id.
 func (k *keyManager) Rotate(ctx context.Context) (string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	h, err := secrets.ReadFile(k.path)
-	if err != nil {
-		return "", err
-	}
-	m := keyset.NewManagerFromHandle(h)
-	id, err := secrets.AddPrimary(m)
-	if err != nil {
-		return "", err
-	}
-	next, err := m.Handle()
-	if err != nil {
-		return "", fmt.Errorf("keys: %w", err)
-	}
-	if err := secrets.ReplaceFile(k.path, next); err != nil {
-		return "", err
-	}
-	if err := k.keyring.Replace(next); err != nil {
-		return "", err
+	var ids []string
+	for _, f := range k.keys.files() {
+		id, next, err := addKey(f.path)
+		if err != nil {
+			return "", fmt.Errorf("keys: %w", err)
+		}
+		if err := f.Replace(next); err != nil {
+			return "", err
+		}
+		ids = append(ids, secrets.FormatKeyID(id))
 	}
 	if err := k.record(ctx); err != nil {
 		k.logger.Warn("keys: the new key's date wasn't kept", "error", err)
 	}
-	k.logger.Info("keys: new primary key; resealing stored secrets", "primary", secrets.FormatKeyID(id))
+	k.logger.Info("keys: new primary keys; resealing stored secrets", "primary", ids)
 	k.startResealLocked()
-	return secrets.FormatKeyID(id), nil
+	return ids[0], nil
 }
 
 // startResealLocked clears an earlier failure and starts a pass, or asks the
@@ -196,7 +192,7 @@ func (k *keyManager) runPass() error {
 		return k.pass(k.jobs)
 	}
 	var out bytes.Buffer
-	err := keysRotate(k.jobs, k.pool, k.keyring, rotateBatch, &out, nil)
+	err := keysRotate(k.jobs, k.pool, k.keys, rotateBatch, &out, nil)
 	scanner := bufio.NewScanner(&out)
 	for scanner.Scan() {
 		k.logger.Info("keys: " + scanner.Text())

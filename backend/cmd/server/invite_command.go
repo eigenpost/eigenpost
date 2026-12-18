@@ -13,7 +13,6 @@ import (
 	"github.com/eigenpost/webmail/core/server/brand"
 	"github.com/eigenpost/webmail/core/server/discovery"
 	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/eigenpost/webmail/core/server/settings"
 )
 
@@ -56,27 +55,27 @@ func runInviteCommand(args []string, stdout, stderr io.Writer) int {
 	resolver := discovery.New(cfg, append([]discovery.Option{discovery.WithLogger(logger)}, bundled.resolverOptions()...)...)
 	bundled.firstRefresh(resolver, logger)
 	dialFor := dialPolicy(cfg, discovery.NewSafeDialer(nil).DialContext)
-	keyring, err := secrets.FromEnv()
+	keys, err := loadKeyrings()
 	if err != nil {
 		fmt.Fprintf(stderr, "could not load the keyset: %v\n", err)
 		return 1
 	}
 	// The admin app's settings, the sender of the invitation among them, apply
 	// here as in the server.
-	operatorSettings := settings.NewStore(cfg, keyring)
+	operatorSettings := settings.NewStore(cfg, keys.webmail, keys.admin)
 	// The invitation is sent in the invited person's brand, read once the database is open.
 	brands := brand.NewStore(cfg)
 	domainSenders := bundled.domainSender()
 	mailer := newSystemMailer(cfg, dialFor, logger, brands.BrandForPerson, operatorSettings, domainSenders)
 	// On the bundled server with its identity service, the server makes and
 	// sends the invitation, as in the server.
-	if _, _, err := bundled.identityTokens(logger, keyring); err != nil {
+	if _, _, err := bundled.identityTokens(logger, keys.webmail.Keyring); err != nil {
 		fmt.Fprintf(stderr, "%v\n", err)
 		return 1
 	}
 	bundled.useServerMail(cfg, brands.Given, logger)
 	mailer.server = bundled.serverMail()
-	pool, service, _, _, _, ok := setupAuth(logger, keyring, resolver, append(accountAccessOptions(cfg, logger, brands.BrandForPerson, mailer), bundled.authOptions(resolver)...)...)
+	pool, service, _, _, _, ok := setupAuth(logger, keys.webmail.Keyring, resolver, append(accountAccessOptions(cfg, logger, brands.BrandForPerson, mailer), bundled.authOptions(resolver)...)...)
 	if !ok {
 		fmt.Fprintln(stderr, "could not reach the database (EIGENPOST_DATABASE_URL, EIGENPOST_MASTER_KEY)")
 		return 1

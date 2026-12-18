@@ -123,12 +123,13 @@ func TestBeta_Integration_SettingsAndKeys(t *testing.T) {
 	pool := keysDatabase(t)
 	ctx := context.Background()
 	path, _, _ := initKeyset(t)
-	keyring := loadKeyring(t, path)
+	both := bothKeyrings(t)
+	keyring := both.webmail
 	cfg, err := config.Parse([]byte(`webmail: "https://mail.example.com"`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := settings.NewStore(cfg, keyring)
+	store := settings.NewStore(cfg, keyring, both.admin)
 	if err := store.Open(ctx, &settings.PostgresRows{Pool: pool}); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestBeta_Integration_SettingsAndKeys(t *testing.T) {
 	}
 
 	// Read again as after a restart.
-	again := settings.NewStore(cfg, keyring)
+	again := settings.NewStore(cfg, keyring, both.admin)
 	if err := again.Open(ctx, &settings.PostgresRows{Pool: pool}); err != nil {
 		t.Fatal(err)
 	}
@@ -164,9 +165,9 @@ func TestBeta_Integration_SettingsAndKeys(t *testing.T) {
 		t.Error("assistants aren't in force")
 	}
 
-	keys := &keyManager{path: path, keyring: keyring, pool: pool, logger: quiet, jobs: ctx}
+	keys := &keyManager{keys: both, pool: pool, logger: quiet, jobs: ctx}
 	before, err := keys.List(ctx)
-	if err != nil || len(before) != 2 {
+	if err != nil || len(before) != 3 {
 		t.Fatalf("keys = %+v, %v", before, err)
 	}
 	id, err := keys.Rotate(ctx)
@@ -181,11 +182,12 @@ func TestBeta_Integration_SettingsAndKeys(t *testing.T) {
 		t.Fatal("resealing didn't end")
 	}
 	after, err := keys.List(ctx)
-	if err != nil || len(after) != 3 {
+	if err != nil || len(after) != 5 {
 		t.Fatalf("keys = %+v, %v", after, err)
 	}
 	for _, k := range after {
-		if k.CreatedAt.IsZero() || k.Active != (k.ID == id) {
+		adminActive := k.Admin && k.ID == secrets.FormatKeyID(both.admin.PrimaryID())
+		if k.CreatedAt.IsZero() || k.Active != (k.ID == id || adminActive) {
 			t.Errorf("key %+v", k)
 		}
 	}

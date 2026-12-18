@@ -91,11 +91,54 @@ func TestSettingsDNSFromFile(t *testing.T) {
 		t.Errorf("after disconnecting: %+v, in force %q", v, f.cfg.DNS().Provider)
 	}
 	// It stays off past a restart.
-	again := NewStore(f.cfg, xorSealer{})
+	again := NewStore(f.cfg, xorSealer{}, xorSealer{})
 	if err := again.Open(context.Background(), f.rows); err != nil {
 		t.Fatal(err)
 	}
 	if f.cfg.DNS().Provider != "" {
 		t.Error("the file's provider came back")
 	}
+}
+
+// With the webmail's keys alone the DNS token stays closed, and what the
+// webmail opens itself still opens.
+func TestDNSTokenNeedsAdminKeys(t *testing.T) {
+	f := newFixture(t, bundledFile)
+	ctx := context.Background()
+	f.store = NewStore(f.cfg, xorSealer{}, offsetSealer{})
+	if err := f.store.Open(ctx, f.rows); err != nil {
+		t.Fatal(err)
+	}
+	for key, body := range map[string]string{
+		config.KeyDNS:        `{"provider":"cloudflare","token":"dns-token"}`,
+		config.KeyHumanCheck: `{"siteKey":"0x4AAAAAAAexample","secret":"check-secret"}`,
+	} {
+		if _, err := f.store.Put(ctx, key, []byte(body), "admin"); err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+	}
+	if got, err := f.store.DNSToken(); err != nil || got != "dns-token" {
+		t.Fatalf("with both: %q, %v", got, err)
+	}
+	webmail := NewStore(f.cfg, xorSealer{}, xorSealer{})
+	if err := webmail.Open(ctx, f.rows); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := webmail.DNSToken(); got == "dns-token" {
+		t.Error("the webmail's keys open the DNS token")
+	}
+	if got, err := webmail.HumanCheckSecret(); err != nil || got != "check-secret" {
+		t.Errorf("human check = %q, %v", got, err)
+	}
+}
+
+// offsetSealer is the admin's keys: what it seals, xorSealer doesn't open.
+type offsetSealer struct{ xorSealer }
+
+func (s offsetSealer) Seal(plain, ad []byte) ([]byte, error) {
+	return s.xorSealer.Seal(plain, append([]byte("admin:"), ad...))
+}
+
+func (s offsetSealer) Open(sealed, ad []byte) ([]byte, error) {
+	return s.xorSealer.Open(sealed, append([]byte("admin:"), ad...))
 }

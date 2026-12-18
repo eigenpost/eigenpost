@@ -789,6 +789,14 @@ used. The profile's sender name is empty: nothing stores one yet.
 Mailbox passwords (IMAP, SMTP, Sieve), provider grants, two-factor secrets and the push key are sealed by
 `core/server/secrets`, a Tink AEAD keyset read from `EIGENPOST_KEYSET_FILE`.
 
+**The admin has a keyset of its own**, `admin-keyset.json` in the same folder. It seals what the webmail never
+opens: the DNS provider's token, the certificate account key and the passwords an import gave. Secrets the
+webmail opens itself stay with its keyset even though the admin app sets them: the system mail passwords
+("Forgot password"), the human check's secret (sign-in) and the Google and Microsoft app secrets (renewing
+access). Admin code holds both keysets. `sealedColumns` (`backend/cmd/server/keys.go`) says which seals what.
+The server makes the admin's at its first start and moves those values to it before anything reads them
+(`moveAdminSecrets`); where it can't write the folder, the webmail's keyset goes on sealing everything.
+
 - **Bound to their place.** Associated data is `<table>.<column>:<row id>`, so a value copied to another
   row or column doesn't open. The password a verification grant holds uses `grant:<user id>`. Account ids
   are made in Go before the insert, so they're known when sealing.
@@ -803,7 +811,7 @@ Traps:
 
 - Each column has its own associated data, so the same password stored for IMAP and SMTP is sealed twice;
   copying the bytes from one column to another makes them unreadable.
-- The running server keeps the keyset it loaded; after `keys add` or `keys retire`, restart it.
+- The running server keeps the keysets it loaded; after `keys add` or `keys retire`, restart it.
 
 ## New version notice
 
