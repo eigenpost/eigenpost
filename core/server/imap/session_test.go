@@ -308,6 +308,28 @@ func TestGreetingRecorder(t *testing.T) {
 	}
 }
 
+// Gmail and Outlook announce new mail late over IDLE, so watchers check every few seconds there.
+func TestIdleNotificationsDelayed(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		opts []fakeServerOption
+		want bool
+	}{
+		{name: "regular server", want: false},
+		{name: "outlook", opts: []fakeServerOption{withGreeting("* OK The Microsoft Exchange IMAP4 service is ready. [TQBXADIAUABS]")}, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newFakeIMAPServer(t, tt.opts...)
+			defer srv.Close()
+			s, _ := connectFake(t, srv)
+			if got := s.IdleNotificationsDelayed(); got != tt.want {
+				t.Errorf("IdleNotificationsDelayed() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestListMessages_PreviewFetchIsByteLimitedExceptOnGreenmail: previews
 // fetch only snippetByteBudget bytes of each body, except on Greenmail,
 // whose malformed partial-fetch response would fail the whole FETCH.

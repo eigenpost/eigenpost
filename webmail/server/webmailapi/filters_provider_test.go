@@ -27,6 +27,8 @@ type fakeRulesAPI struct {
 	extra map[string]string
 	// failPost makes the POST of that number (from 1) fail.
 	failPost int
+	// emptyBody answers an empty list with no body at all, as Gmail does.
+	emptyBody bool
 
 	mu      sync.Mutex
 	items   []map[string]any
@@ -50,6 +52,9 @@ func (f *fakeRulesAPI) serve(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != f.list {
 			f.t.Errorf("GET %s: unexpected", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if f.emptyBody && len(f.items) == 0 {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{f.key: f.items})
@@ -171,6 +176,21 @@ func TestFilters_GmailList(t *testing.T) {
 	}
 	if len(got.Foreign) != 1 || got.Foreign[0].ID != "big" || got.Foreign[0].Description != "from:(boss@example.com) has:attachment" {
 		t.Errorf("foreign = %+v", got.Foreign)
+	}
+}
+
+// Gmail answers an account with no filters with an empty body: no filters, and a first one can be made.
+func TestFilters_GmailNoFiltersYet(t *testing.T) {
+	t.Parallel()
+	fake := newGmailFake(t)
+	fake.items, fake.emptyBody = nil, true
+	do := providerFilters(t, gmailAccount, fake)
+	if _, rules := decodeProviderFilters(t, do(http.MethodGet, "")); len(rules) != 0 {
+		t.Errorf("rules = %v, want none", rules)
+	}
+	put := do(http.MethodPut, `{"rules":[{"name":"","on":true,"match":"all","conditions":[{"field":"from","op":"contains","value":"spam@example.com"}],"actions":[{"type":"delete"}]}]}`)
+	if _, rules := decodeProviderFilters(t, put); len(rules) != 1 {
+		t.Errorf("after PUT rules = %v, want one", rules)
 	}
 }
 

@@ -110,11 +110,13 @@ func (s *Session) SupportsIdle() bool {
 // IdleNotificationsDelayed reports whether the server is known to deliver
 // IDLE notifications late: Gmail (X-GM-EXT-1) reported a new INBOX message
 // about 30 s after it arrived, and nothing at all for its Drafts label
-// (probed 2026-10-11). Watchers then also check every few seconds.
+// (probed 2026-10-11); Outlook (greeting "The Microsoft Exchange IMAP4
+// service is ready") left a new INBOX message unannounced for minutes
+// (2026-12-18). Watchers then also check every few seconds.
 func (s *Session) IdleNotificationsDelayed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.capabilities["X-GM-EXT-1"]
+	return s.capabilities["X-GM-EXT-1"] || strings.Contains(strings.ToLower(s.greeting), "microsoft exchange")
 }
 
 // WaitForChange idles on the selected folder until the server reports a

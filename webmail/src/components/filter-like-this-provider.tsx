@@ -38,43 +38,46 @@ export function FilterLikeThisProvider({ accountId, children }: { accountId: str
   const undoSeconds = usePreference('undoSeconds')
   const [sender, setSender] = useState<string | null>(null)
   const value = useMemo<FilterLikeThisValue>(() => {
-    async function undo(address: string) {
+    async function undo(addresses: string[]) {
       const startedAt = Date.now()
       try {
         const current = await getFilters(accountId)
-        await putFilters(accountId, current.rules.filter((rule) => !blocksSender(rule, address)))
+        await putFilters(accountId, current.rules.filter((rule) => !addresses.some((address) => blocksSender(rule, address))))
       } catch (err) {
         notify?.({ tone: 'danger', text: describe(err, translate('reading.block.undoFailed')), startedAt })
       }
     }
-    async function block(address: string) {
+    async function block(all: string[]) {
       const startedAt = Date.now()
+      const listed = (addresses: string[]) => new Intl.ListFormat(document.documentElement.lang || undefined).format(addresses)
       try {
         const current = await getFilters(accountId)
-        if (current.rules.some((rule) => blocksSender(rule, address))) {
-          notify?.({ tone: 'neutral', text: translate('reading.block.already', { address }), startedAt })
+        const fresh = all.filter((address) => !current.rules.some((rule) => blocksSender(rule, address)))
+        if (fresh.length === 0) {
+          notify?.({ tone: 'neutral', text: translate('reading.block.already', { address: listed(all) }), startedAt })
           return
         }
-        if (current.rules.length >= MAX_RULES) {
+        if (current.rules.length + fresh.length > MAX_RULES) {
           notify?.({ tone: 'danger', text: translate('settings.filters.error.tooManyRules'), startedAt })
           return
         }
-        await putFilters(accountId, [...current.rules, blockRule(address, current.unavailable)])
+        // One save for every sender, so a provider gets one change and Undo takes them all back.
+        await putFilters(accountId, [...current.rules, ...fresh.map((address) => blockRule(address, current.unavailable))])
         notify?.({
           tone: 'success',
-          text: translate('reading.block.done', { address }),
+          text: translate('reading.block.done', { address: listed(fresh) }),
           startedAt,
           duration: undoSeconds * 1000,
-          action: { label: translate('notices.undo'), onAction: () => void undo(address) },
+          action: { label: translate('notices.undo'), onAction: () => void undo(fresh) },
         })
       } catch (err) {
-        notify?.({ tone: 'danger', text: describe(err, translate('reading.block.failed', { address })), startedAt })
+        notify?.({ tone: 'danger', text: describe(err, translate('reading.block.failed', { address: listed(all) })), startedAt })
       }
     }
     return {
       unavailableReason,
       open: (from) => setSender(from.email),
-      block: (from) => void block(from.email.trim()),
+      block: (senders) => void block([...new Set(senders.map((from) => from.email.trim().toLowerCase()).filter((email) => email !== ''))]),
     }
   }, [accountId, notify, undoSeconds, unavailableReason])
 

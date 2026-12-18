@@ -7,6 +7,7 @@
   "list.actions.openBesideNarrow": "تحتاج إلى نافذة أعرض",
   "list.actions.filterLike": "تصفية البريد المشابه",
   "list.actions.blockSender": "حظر المرسل",
+  "list.actions.blockSenders": "حظر المرسلين",
   "list.actions.markRead": "وضع علامة مقروءة",
   "list.actions.markUnread": "وضع علامة غير مقروءة",
   "list.actions.flag": "تمييز بنجمة",

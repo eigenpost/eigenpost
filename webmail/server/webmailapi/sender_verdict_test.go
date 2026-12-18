@@ -36,9 +36,11 @@ func TestSenderVerified_Providers(t *testing.T) {
 	}{
 		{"google", "mx.google.com; dmarc=pass header.from=example.test", GoogleAuthservID, true},
 		{"google, another name", "mx.example.org; dmarc=pass header.from=example.test", GoogleAuthservID, false},
-		{"microsoft", "spf=pass smtp.mailfrom=bounce.example.test; dkim=pass header.d=example.test; dmarc=pass action=none header.from=example.test", NoAuthservID, true},
-		{"microsoft, dmarc fail", "spf=pass smtp.mailfrom=bounce.example.test; dkim=pass header.d=bounce.example.test; dmarc=fail action=none header.from=example.test", NoAuthservID, false},
-		{"microsoft, named verdict", "mx.example.org; dmarc=pass header.from=example.test", NoAuthservID, false},
+		{"microsoft", "spf=pass smtp.mailfrom=bounce.example.test; dkim=pass header.d=example.test; dmarc=pass action=none header.from=example.test", MicrosoftAuthservID, true},
+		{"microsoft, dmarc fail", "spf=pass smtp.mailfrom=bounce.example.test; dkim=pass header.d=bounce.example.test; dmarc=fail action=none header.from=example.test", MicrosoftAuthservID, false},
+		{"microsoft, named verdict", "mx.example.org; dmarc=pass header.from=example.test", MicrosoftAuthservID, false},
+		{"outlook.com", "mx.microsoft.com; spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=bounce.example.test; dkim=pass (signature was verified) header.d=example.test;dmarc=pass action=none header.from=example.test;compauth=pass reason=100", MicrosoftAuthservID, true},
+		{"outlook.com, dmarc fail", "mx.microsoft.com; dkim=pass header.d=bounce.example.test; dmarc=fail action=none header.from=example.test", MicrosoftAuthservID, false},
 		{"empty authserv-id", "; dmarc=pass header.from=example.test", "mail.example.org", false},
 	}
 	for _, tt := range tests {

@@ -6,6 +6,7 @@ import {
   CheckCheckIcon,
   ChevronRightIcon,
   ArchiveRestoreIcon,
+  BanIcon,
   BellIcon,
   BellOffIcon,
   FlagIcon,
@@ -80,6 +81,8 @@ export interface SelectionBarProps {
   /** Mute or Unmute for ticked conversations; `null` when no conversation is ticked. It sits
    * after Flag, folding into More with it. */
   mute?: { muted: boolean; run: () => void; unavailableReason?: string } | null
+  /** Block sender (Block senders for several) for the ticked rows' senders; `null` without filters here. */
+  block?: { several: boolean; run: () => void; unavailableReason?: string } | null
   moveDestinations: Folder[]
   handleBulkAction: (kind: BulkActionKind, destFolder?: string) => Promise<void>
   requestBulkAction: (kind: 'move' | 'delete', destFolder?: string) => void
@@ -134,6 +137,7 @@ function useFoldingActions({
   toolbarIsUnread,
   toolbarIsFlagged,
   spam,
+  block,
   handleBulkAction,
 }: SelectionActionsProps): FoldableAction[] {
   const t = useT()
@@ -163,7 +167,16 @@ function useFoldingActions({
         unavailableReason: spam.unavailableReason,
       }
     : null
-  return [readAction, flagAction, spamAction]
+  const blockAction: FoldableAction | null = block
+    ? {
+        key: 'block',
+        label: block.several ? t('list.actions.blockSenders') : t('list.actions.blockSender'),
+        icon: <BanIcon />,
+        run: block.run,
+        unavailableReason: block.unavailableReason,
+      }
+    : null
+  return [readAction, flagAction, spamAction, blockAction]
     .filter((action) => action !== null)
     .map((action) => (action.unavailableReason === undefined && offlineReason !== undefined ? { ...action, unavailableReason: offlineReason } : action))
 }
@@ -467,7 +480,7 @@ export function SelectionBottomBar(props: SelectionActionsProps) {
     folding.filter((action) => action.key === 'flag'),
     mute,
   ).map(asPane)
-  const filing: PaneAction[] = folding.filter((action) => action.key === 'spam').map(asPane)
+  const filing: PaneAction[] = folding.filter((action) => action.key === 'spam' || action.key === 'block').map(asPane)
   if (moveDestinations.length > 0) {
     filing.unshift({
       kind: 'folders',

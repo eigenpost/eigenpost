@@ -7,6 +7,7 @@
   "list.actions.openBesideNarrow": "Necesita una ventana más ancha",
   "list.actions.filterLike": "Filtrar correo como este",
   "list.actions.blockSender": "Bloquear remitente",
+  "list.actions.blockSenders": "Bloquear remitentes",
   "list.actions.markRead": "Marcar como leído",
   "list.actions.markUnread": "Marcar como no leído",
   "list.actions.flag": "Destacar",
