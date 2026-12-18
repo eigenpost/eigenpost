@@ -107,12 +107,12 @@ func (s *Session) SupportsIdle() bool {
 	return s.notify != nil && (s.capabilities["IDLE"] || s.capabilities["IMAP4rev2"])
 }
 
-// IdleNotificationsDelayed reports whether the server is known to deliver
-// IDLE notifications late: Gmail (X-GM-EXT-1) reported a new INBOX message
-// about 30 s after it arrived, and nothing at all for its Drafts label
-// (probed 2026-10-11); Outlook (greeting "The Microsoft Exchange IMAP4
-// service is ready") left a new INBOX message unannounced for minutes
-// (2026-12-18). Watchers then also check every few seconds.
+// IdleNotificationsDelayed reports whether IDLE alone is not relied on for
+// the server: Gmail (X-GM-EXT-1) reported a new INBOX message about 30 s
+// after it arrived, and nothing at all for its Drafts label (probed
+// 2026-10-11). Outlook (greeting "Microsoft Exchange IMAP4 service") is
+// included as a precaution; its delay has not been measured. Watchers then
+// also check every few seconds.
 func (s *Session) IdleNotificationsDelayed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

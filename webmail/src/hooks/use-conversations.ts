@@ -4,10 +4,11 @@
  * `folder` `null` makes no request and reports an idle, empty state. Only the latest page
  * is held; the list's reducer keeps the pages loaded so far. Rows come without preview
  * text (`previewPending`), as in `useMessages`; the caller fills them in.
+ * A partial first page shows at once and is replaced when its complete form comes.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { listConversations } from '@/lib/api'
-import type { ConversationRow } from '@eigenpost/api/types'
+import type { ConversationListResponse, ConversationRow } from '@eigenpost/api/types'
 import type { MessagesRequest } from '@/hooks/use-messages'
 
 export interface ConversationWindow {
@@ -56,16 +57,36 @@ export function useConversations(
       return
     }
     let cancelled = false
+    const completing = new AbortController()
+    const show = (page: ConversationListResponse) => {
+      setData(page.conversations)
+      setUidValidity(page.uidValidity)
+      setNextBefore(page.nextBefore ?? null)
+      setDataFor({ accountId, folder })
+      setLoading(false)
+    }
     setLoading(true)
     setError(null)
     listConversations(accountId, folder, { limit, before, deferPreviews: true })
       .then((page) => {
         if (cancelled) return
-        setData(page.conversations)
-        setUidValidity(page.uidValidity)
-        setNextBefore(page.nextBefore ?? null)
-        setDataFor({ accountId, folder })
-        setLoading(false)
+        show(page)
+        // shortcut: a later page stays partial until the list next reloads; complete it too
+        // once the list can update rows in place.
+        if (!page.partial || before !== undefined) return
+        listConversations(accountId, folder, {
+          limit,
+          deferPreviews: true,
+          complete: true,
+          background: true,
+          signal: completing.signal,
+        })
+          .then((whole) => {
+            if (!cancelled) show(whole)
+          })
+          .catch((err: unknown) => {
+            if (!cancelled) console.warn('Completing the conversations failed', err)
+          })
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -78,6 +99,7 @@ export function useConversations(
       })
     return () => {
       cancelled = true
+      completing.abort()
     }
   }, [accountId, folder, limit, before, version])
 

@@ -1,11 +1,12 @@
 import type { Dispatch, RefObject } from 'react'
-import { liveConversationFlags, rowKey, type ListEvent, type ListRow } from './list-state'
+import { conversationListRow, conversationOfOne, liveConversationFlags, rowKey, type ListEvent, type ListRow } from './list-state'
 import type { LiveListActions } from './types'
 
 /**
  * Live updates for the open folder, applied to the list in place.
  * Conversations take any live change by reloading their first page: a
- * new, removed or changed message can join, leave or change any row.
+ * new, removed or changed message can join, leave or change any row. A new
+ * message shows as a row of its own until that page lands.
  */
 export function liveListActions({
   folder,
@@ -26,17 +27,18 @@ export function liveListActions({
   return {
     insert: (rows, rowsUidValidity) => {
       if (folder === null) return
-      if (grouped) {
-        requestFirstPage()
-        return
-      }
       listDispatch({
         type: 'liveNew',
-        rows: rows.map((message) => ({ folder, message, uidValidity: rowsUidValidity })),
+        rows: rows.map((message) =>
+          grouped
+            ? conversationListRow(folder, conversationOfOne(folder, message, rowsUidValidity), rowsUidValidity)
+            : { folder, message, uidValidity: rowsUidValidity },
+        ),
       })
+      if (grouped) requestFirstPage()
     },
     previews: (previews, uids) => {
-      if (folder === null || grouped) return
+      if (folder === null) return
       listDispatch({ type: 'previewsLoaded', generation: listGeneration.current, folder, previews, uids })
     },
     remove: (uids) => {

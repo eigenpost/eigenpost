@@ -372,17 +372,19 @@ export async function listMessages(
 
 /** GET .../folders/{folder}/conversations: conversation rows, newest first.
  * With `deferPreviews` each row's `latest` comes with `previewPending` and no snippet, for
- * `fetchPreviews` to fill in. */
+ * `fetchPreviews` to fill in. With `complete` the answer waits for the older messages and
+ * is never `partial`: most of a minute on a slow server. */
 export async function listConversations(
   accountId: string,
   folder: string,
-  window: { limit?: number; before?: string; deferPreviews?: boolean } & ReadRequestOptions = {},
+  window: { limit?: number; before?: string; deferPreviews?: boolean; complete?: boolean } & ReadRequestOptions = {},
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<ConversationListResponse> {
   const params = new URLSearchParams()
   if (window.limit !== undefined) params.set('limit', String(window.limit))
   if (window.before !== undefined) params.set('before', window.before)
   if (window.deferPreviews) params.set('previews', 'deferred')
+  if (window.complete) params.set('complete', 'true')
   const query = params.toString()
   const url = `${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}/folders/${encodeURIComponent(folder)}/conversations${query ? `?${query}` : ''}`
   const response = await readRequest(url, window, baseUrl)
@@ -392,17 +394,22 @@ export async function listConversations(
   return (await response.json()) as ConversationListResponse
 }
 
-/** GET .../folders/{folder}/messages/{uid}/conversation: its members, oldest first. */
+/** GET .../folders/{folder}/messages/{uid}/conversation: its members, oldest first.
+ * `complete` as in `listConversations`. */
 export async function fetchConversation(
   accountId: string,
   folder: string,
   uid: number,
   uidValidity?: number,
+  { complete, ...options }: { complete?: boolean } & ReadRequestOptions = {},
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<ConversationResponse> {
-  const query = uidValidity === undefined ? '' : `?v=${uidValidity}`
-  const url = `${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}/folders/${encodeURIComponent(folder)}/messages/${uid}/conversation${query}`
-  const response = await authorizedFetch(url, {}, baseUrl)
+  const params = new URLSearchParams()
+  if (uidValidity !== undefined) params.set('v', String(uidValidity))
+  if (complete) params.set('complete', 'true')
+  const query = params.toString()
+  const url = `${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}/folders/${encodeURIComponent(folder)}/messages/${uid}/conversation${query ? `?${query}` : ''}`
+  const response = await readRequest(url, options, baseUrl)
   if (!response.ok) {
     await throwApiError(response)
   }

@@ -22,6 +22,8 @@ import { useEffect, useRef, useState } from 'react'
 import { LIST_BY_UID_MAX, listMessages, listMessagesByUid } from '@/lib/api'
 import type { MessageSummary } from '@eigenpost/api/types'
 import { connectLiveFolder, type LiveStatus, type StreamEvent } from '@/lib/event-stream'
+import { sameFolder } from '@/lib/folder-role'
+import { onMailArrived } from '@/lib/mail-arrivals'
 import { fetchAllPreviews } from '@/hooks/use-messages'
 
 interface LiveFlagChange {
@@ -77,10 +79,15 @@ export function useLiveFolder(
     const firstPage = () =>
       listMessages(accountId, folder, { limit: FIRST_PAGE, deferPreviews: true }).then((page) => page.messages)
 
+    // UIDs asked for or inserted: the stream and the notification both name new mail.
+    const known = new Set<number>()
+
     /** Fetches and inserts one chunk of new UIDs; its failure leaves the other chunks alone. */
-    const insertNew = (chunk: number[]) =>
+    const insertChunk = (chunk: number[]) =>
       listMessagesByUid(accountId, folder, chunk, { deferPreviews: true }, undefined, aborter.signal)
         .then(({ messages: added, uidValidity }) => {
+          const found = new Set(added.map((r) => r.uid))
+          for (const uid of chunk) if (!found.has(uid)) known.delete(uid)
           if (!active || added.length === 0) return
           h().onInsert(added, uidValidity)
           const pending = added.map((r) => r.uid)
@@ -94,8 +101,15 @@ export function useLiveFolder(
             })
         })
         .catch((err: unknown) => {
+          for (const uid of chunk) known.delete(uid)
           if (active) console.warn('Live update: fetching new messages failed', err)
         })
+
+    const insertNew = (named: number[]) => {
+      const uids = [...new Set(named)].filter((uid) => !known.has(uid))
+      for (const uid of uids) known.add(uid)
+      for (let i = 0; i < uids.length; i += LIST_BY_UID_MAX) void insertChunk(uids.slice(i, i + LIST_BY_UID_MAX))
+    }
 
     const handle = (event: StreamEvent) => {
       if (!active) return
@@ -114,10 +128,7 @@ export function useLiveFolder(
       switch (event.event) {
         case 'new': {
           const raw = Array.isArray(data.uids) ? (data.uids as unknown[]) : []
-          const uids = [...new Set(raw.filter((u): u is number => typeof u === 'number' && Number.isSafeInteger(u) && u > 0))]
-          for (let i = 0; i < uids.length; i += LIST_BY_UID_MAX) {
-            void insertNew(uids.slice(i, i + LIST_BY_UID_MAX))
-          }
+          insertNew(raw.filter((u): u is number => typeof u === 'number' && Number.isSafeInteger(u) && u > 0))
           break
         }
         case 'removed':
@@ -134,6 +145,7 @@ export function useLiveFolder(
             .catch((err: unknown) => console.warn('Live update: refreshing flags failed', err))
           break
         case 'reload':
+          known.clear()
           h().onReload()
           break
         case 'inbox':
@@ -149,6 +161,9 @@ export function useLiveFolder(
       }
     }
 
+    const stopArrivals = onMailArrived((messages) =>
+      insertNew(messages.filter((m) => m.accountId === accountId && sameFolder(m.folder, folder)).map((m) => m.uid)),
+    )
     const stop = connectLiveFolder(accountId, folder, {
       onEvent: handle,
       onStatus: (next) => {
@@ -169,6 +184,7 @@ export function useLiveFolder(
       active = false
       aborter.abort()
       if (downTimer) clearTimeout(downTimer)
+      stopArrivals()
       stop()
     }
   }, [accountId, folder])

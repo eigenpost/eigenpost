@@ -10,6 +10,7 @@ import { PreferencesContext, type PreferencesValue } from '@/context/preferences
 import { SessionContext, type SessionContextValue } from '@/context/session-context'
 import { useNotifier } from '@/hooks/use-notifier'
 import type { AccountListItem } from '@eigenpost/api/types'
+import { onMailArrived } from '@/lib/mail-arrivals'
 import { registerMailOpener } from '@/lib/mail-opener'
 import type { Arrived, ArrivedMessage, NotificationStreamOptions } from '@/lib/notification-stream'
 import { notifyFoldersKey, type NotifyDetail, type Preferences } from '@/lib/preferences'
@@ -215,6 +216,19 @@ describe('useNotifier', () => {
     )
     expect(document.title).toBe('(3) Eigenpost')
     expect(peer.received).toContainEqual({ type: 'total', userId: USER, total: 3, inbox: { a1: 2 } })
+  })
+
+  it('tells the open list of new mail, in this tab and the others', async () => {
+    const named = vi.fn()
+    const remove = onMailArrived(named)
+    renderNotifier({})
+    await arrive({ messages: [bob(7)], count: 1 })
+    expect(named).toHaveBeenCalledWith([bob(7)])
+    expect(peer.received).toContainEqual({ type: 'arrived', userId: USER, messages: [bob(7)] })
+
+    fromPeer({ type: 'arrived', messages: [bob(8), { uid: 'x' }] })
+    expect(named).toHaveBeenLastCalledWith([bob(8)])
+    remove()
   })
 
   it('the first counts after a reconnect replace the old ones; later ones add', () => {

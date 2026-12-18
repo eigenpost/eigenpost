@@ -1035,6 +1035,9 @@ export interface ConversationListResponse {
   conversations: ConversationRow[]
   /** Opaque cursor for the next page; absent on the last. */
   nextBefore?: string
+  /** Older messages are still to be read, so counts and members may fall short;
+   * `complete` asks for the whole. */
+  partial?: boolean
 }
 
 /** One member of `GET .../messages/{uid}/conversation`. */
@@ -1051,6 +1054,8 @@ export interface ConversationResponse {
   members: ConversationMember[]
   /** Only the newest 200 members came back. */
   truncated?: boolean
+  /** As `ConversationListResponse.partial`. */
+  partial?: boolean
 }
 
 /** What an auto-reply sends. Days are `YYYY-MM-DD`. */

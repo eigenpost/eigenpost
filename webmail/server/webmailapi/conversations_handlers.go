@@ -19,12 +19,15 @@ import (
 
 // The conversation index's limits.
 const (
-	// conversationWindow is how many of a folder's (and of Sent's) newest
-	// messages the index starts with.
+	// conversationFirst is how many of a folder's (and of Sent's) newest
+	// messages a new index starts with. Few: Outlook.com takes about 24 ms
+	// a message, so reading the whole window kept the list waiting 47 s.
+	conversationFirst = 100
+	// conversationWindow is how many complete=true fills it to.
 	conversationWindow = 2000
-	// conversationExtend is how many older messages a page past the
-	// window's end adds.
-	conversationExtend = 500
+	// conversationExtend is how many older messages are read at a time, by
+	// complete=true and by a page past the window's end.
+	conversationExtend = 200
 	// conversationTTL drops an index unused this long.
 	conversationTTL = 10 * time.Minute
 	// maxConversationMembers is the most members GET .../conversation
@@ -49,8 +52,11 @@ type conversationKey struct{ account, folder string }
 // folderIndex is one folder's index: its own window and Sent's. lock is
 // held by the one request using it (a channel, so waiting honours the
 // request's context); lastUsed is guarded by ConversationIndexes.mu.
+// filling is held by the one request filling the windows, which takes lock
+// only between its reads, so the list answers meanwhile.
 type folderIndex struct {
 	lock     chan struct{}
+	filling  chan struct{}
 	lastUsed time.Time
 
 	roles  map[imap.SpecialFolder]string
@@ -77,17 +83,25 @@ func (c *ConversationIndexes) acquire(ctx context.Context, account, folder strin
 	key := conversationKey{account, folder}
 	idx, ok := c.indexes[key]
 	if !ok {
-		idx = &folderIndex{lock: make(chan struct{}, 1)}
+		idx = &folderIndex{lock: make(chan struct{}, 1), filling: make(chan struct{}, 1)}
 		c.indexes[key] = idx
 	}
 	idx.lastUsed = now
 	c.mu.Unlock()
 
+	if err := idx.acquire(ctx); err != nil {
+		return nil, err
+	}
+	return idx, nil
+}
+
+// acquire locks idx, or returns ctx's error.
+func (idx *folderIndex) acquire(ctx context.Context) error {
 	select {
 	case idx.lock <- struct{}{}:
-		return idx, nil
+		return nil
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
 }
 
@@ -97,6 +111,50 @@ func (c *ConversationIndexes) release(idx *folderIndex) {
 	idx.lastUsed = c.now()
 	c.mu.Unlock()
 	<-idx.lock
+}
+
+// complete fills account's windows of folder and Sent to
+// conversationWindow messages, conversationExtend at a time.
+func (c *ConversationIndexes) complete(ctx context.Context, engine imap.Engine, account, folder string) error {
+	idx, err := c.acquire(ctx, account, folder)
+	if err != nil {
+		return err
+	}
+	refused, err := idx.prepare(ctx, engine, folder)
+	windows := []*indexWindow{idx.folder, idx.sent}
+	c.release(idx)
+	if err != nil || refused {
+		return err
+	}
+
+	select {
+	case idx.filling <- struct{}{}:
+		defer func() { <-idx.filling }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	for _, w := range windows {
+		for w != nil {
+			if err := idx.acquire(ctx); err != nil {
+				return err
+			}
+			uids, uidValidity := slices.Clone(w.unread()), w.state.UIDValidity
+			c.release(idx)
+			if len(uids) == 0 {
+				break
+			}
+			got, err := engine.ConversationEntries(ctx, w.name, uidValidity, uids)
+			if err != nil {
+				return err
+			}
+			if err := idx.acquire(ctx); err != nil {
+				return err
+			}
+			w.add(uidValidity, uids, got)
+			c.release(idx)
+		}
+	}
+	return nil
 }
 
 // Forget drops every index of accountID (WithAccountChanged).
@@ -111,14 +169,16 @@ func (c *ConversationIndexes) Forget(accountID string) {
 }
 
 // indexWindow holds the entries of one folder's messages with UIDs from
-// floor up: the newest conversationWindow at first, lower as pages extend
-// it. New messages are above floor and so always included.
+// floor up: the newest conversationFirst at first, down to goal once
+// completed, lower still as pages extend it. New messages are above floor
+// and so always included.
 type indexWindow struct {
 	name    string
 	known   bool
 	state   imap.MailboxState
 	uids    []uint32 // every UID in the folder, ascending, as last searched
 	floor   uint32
+	goal    uint32 // the oldest of the newest conversationWindow
 	entries map[uint32]conversation.Entry
 }
 
@@ -161,15 +221,12 @@ func (w *indexWindow) refreshOnce(ctx context.Context, engine imap.Engine) error
 	if err != nil {
 		return err
 	}
-	floor := w.floor
+	floor, goal := w.floor, w.goal
 	if !w.known {
-		switch {
-		case len(uids) > conversationWindow:
-			floor = uids[len(uids)-conversationWindow]
-		case len(uids) > 0:
-			floor = uids[0]
-		default:
-			floor = st.UIDNext
+		floor, goal = st.UIDNext, st.UIDNext
+		if len(uids) > 0 {
+			floor = uids[max(0, len(uids)-conversationFirst)]
+			goal = uids[max(0, len(uids)-conversationWindow)]
 		}
 	}
 	present := make(map[uint32]bool, len(uids))
@@ -196,8 +253,31 @@ func (w *indexWindow) refreshOnce(ctx context.Context, engine imap.Engine) error
 	for _, e := range got {
 		w.entries[e.UID] = e
 	}
-	w.uids, w.floor, w.state, w.known = uids, floor, st, true
+	w.uids, w.floor, w.goal, w.state, w.known = uids, floor, goal, st, true
 	return nil
+}
+
+// unread returns the next UIDs to read on the way to goal, none when w is
+// filled.
+func (w *indexWindow) unread() []uint32 {
+	end, _ := slices.BinarySearch(w.uids, w.floor)
+	start, _ := slices.BinarySearch(w.uids, w.goal)
+	return w.uids[min(end, max(start, end-conversationExtend)):end]
+}
+
+// add takes in got, read for uids (from unread) while w was unlocked:
+// nothing when the folder was renumbered meanwhile, and no message
+// expunged meanwhile.
+func (w *indexWindow) add(uidValidity uint32, uids []uint32, got []conversation.Entry) {
+	if w.state.UIDValidity != uidValidity {
+		return
+	}
+	for _, e := range got {
+		if _, ok := slices.BinarySearch(w.uids, e.UID); ok {
+			w.entries[e.UID] = e
+		}
+	}
+	w.floor = min(w.floor, uids[0])
 }
 
 // complete reports whether w covers the whole folder.
@@ -260,6 +340,12 @@ func (idx *folderIndex) prepare(ctx context.Context, engine imap.Engine, folder 
 		}
 	}
 	return false, nil
+}
+
+// partial reports whether a window is still short of its goal, so that
+// conversations may lack their older members.
+func (idx *folderIndex) partial() bool {
+	return len(idx.folder.unread()) > 0 || idx.sent != nil && len(idx.sent.unread()) > 0
 }
 
 // entries returns every entry of the folder's and Sent's windows.
@@ -391,6 +477,10 @@ func handleListConversations(service auth.Service, resolve ImapResolver, indexes
 			})
 			return
 		}
+		complete, ok := parseComplete(w, r)
+		if !ok {
+			return
+		}
 		own, ok := ownedAccountAddresses(w, r, service)
 		if !ok {
 			return
@@ -398,6 +488,9 @@ func handleListConversations(service auth.Service, resolve ImapResolver, indexes
 
 		withEngine(w, r, resolve, writeImapError, func(engine imap.Engine) {
 			ctx := r.Context()
+			if complete && !completeIndex(w, r, indexes, engine, folder) {
+				return
+			}
 			// The first page is where new mail shows.
 			if before == nil {
 				muteUnwatched(r, muter, engine, folder)
@@ -510,6 +603,9 @@ func handleListConversations(service auth.Service, resolve ImapResolver, indexes
 			if more && len(page) > 0 {
 				body["nextBefore"] = conversation.CursorAfter(page[len(page)-1], uidValidity).String()
 			}
+			if idx.partial() {
+				body["partial"] = true
+			}
 			api.WriteJSON(w, http.StatusOK, body)
 		})
 	}
@@ -531,12 +627,19 @@ func handleMessageConversation(service auth.Service, resolve ImapResolver, index
 			}
 			want = uint32(n)
 		}
+		complete, ok := parseComplete(w, r)
+		if !ok {
+			return
+		}
 		if _, ok := ownedAccountAddresses(w, r, service); !ok {
 			return
 		}
 
 		withEngine(w, r, resolve, writeImapError, func(engine imap.Engine) {
 			ctx := r.Context()
+			if complete && !completeIndex(w, r, indexes, engine, folder) {
+				return
+			}
 			idx, err := indexes.acquire(ctx, r.PathValue("accountID"), folder)
 			if err != nil {
 				writeImapError(w, r, err)
@@ -615,6 +718,9 @@ func handleMessageConversation(service auth.Service, resolve ImapResolver, index
 			if truncated {
 				body["truncated"] = true
 			}
+			if !refused && idx.partial() {
+				body["partial"] = true
+			}
 			api.WriteJSON(w, http.StatusOK, body)
 		})
 	}
@@ -661,6 +767,32 @@ func bracketIDs(ids []string) string {
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+// parseComplete reads complete: absent or "true", else 400 invalid_request.
+func parseComplete(w http.ResponseWriter, r *http.Request) (complete, ok bool) {
+	switch r.URL.Query().Get("complete") {
+	case "":
+		return false, true
+	case "true":
+		return true, true
+	default:
+		api.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_request", "message": "complete must be true or absent", "field": "complete"})
+		return false, false
+	}
+}
+
+// completeIndex fills folder's index before the answer, and reports
+// whether to go on. A folder renumbered meanwhile is left to the read that
+// follows, which starts its window again.
+func completeIndex(w http.ResponseWriter, r *http.Request, indexes *ConversationIndexes, engine imap.Engine, folder string) bool {
+	err := indexes.complete(r.Context(), engine, r.PathValue("accountID"), folder)
+	var stale *imap.ErrUIDValidityChanged
+	if err != nil && !errors.As(err, &stale) {
+		writeImapError(w, r, err)
+		return false
+	}
+	return true
 }
 
 // parseConversationLimit reads limit: absent gives

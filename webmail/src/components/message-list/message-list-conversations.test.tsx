@@ -132,6 +132,47 @@ describe('MessageList with conversations', () => {
     expect(listMessages).not.toHaveBeenCalled()
   })
 
+  it('shows a new message before the reloaded page answers, then that page', async () => {
+    const handle = renderList()
+    await screen.findByText('Re: Plan')
+    let answer = (_: ConversationListResponse) => {}
+    mockedListConversations.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    const reply = { ...latest(31, 'Re: Re: Plan'), envelope: { ...latest(31, 'Re: Re: Plan').envelope, date: '2026-10-28T10:00:00Z' } }
+    act(() => handle.current?.applyLive.insert([reply], 7))
+    expect(screen.getByRole('checkbox', { name: /Re: Re: Plan/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+
+    const joined = { ...plan, latest: reply, count: 4, members: [...plan.members, ref('INBOX', 31)] }
+    act(() => answer(page([joined, lunch])))
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+    // Named again later, it is already in its conversation.
+    act(() => handle.current?.applyLive.insert([latest(25, 'Plan')], 7))
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  it('shows a partial first page at once, and the complete one when it comes', async () => {
+    let complete = (_: ConversationListResponse) => {}
+    mockedListConversations.mockImplementation((_account, _folder, window) =>
+      window?.complete
+        ? new Promise((resolve) => {
+            complete = resolve
+          })
+        : Promise.resolve({ ...page([{ ...plan, count: 2 }, lunch]), partial: true }),
+    )
+    renderList()
+    await screen.findByText('Re: Plan')
+    expect(within(planRow()).getByText('2 messages')).toBeInTheDocument()
+
+    act(() => complete(page([plan, lunch])))
+    expect(await within(planRow()).findByText('3 messages')).toBeInTheDocument()
+    expect(mockedListConversations).toHaveBeenCalledTimes(2)
+  })
+
   it("shows the people with 'me' last, the count over 1, the latest subject and preview, and the marks", async () => {
     renderList()
     await screen.findByText('Re: Plan')

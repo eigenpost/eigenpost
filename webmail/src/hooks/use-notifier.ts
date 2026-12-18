@@ -30,6 +30,7 @@ import type { AccountListItem } from '@eigenpost/api/types'
 import { useBrand } from '@eigenpost/session/brand'
 import { playChime } from '@/lib/chime'
 import { folderDisplayName, folderRole } from '@/lib/folder-role'
+import { mailArrived } from '@/lib/mail-arrivals'
 import { readFolders } from '@/lib/mail-cache/store'
 import { currentMailOpener, type MailTarget } from '@/lib/mail-opener'
 import { mailPath } from '@/lib/mail-route'
@@ -40,6 +41,7 @@ import { setAccountUnread } from '@/lib/account-unread'
 import { notificationPermission, takeLegacySetting } from '@/lib/notification-permission'
 import {
   connectNotificationStream,
+  parseMessage,
   type Arrived,
   type ArrivedMessage,
   type FolderCount,
@@ -64,6 +66,7 @@ interface Banner {
 type ChannelMessage =
   | { type: 'total'; userId: string; total: number; inbox: Record<string, number> }
   | { type: 'banner'; userId: string; tab: string; banners: Banner[] }
+  | { type: 'arrived'; userId: string; messages: ArrivedMessage[] }
   | { type: 'ask'; userId: string; tab: string }
   | { type: 'focus'; userId: string; tab: string; focused: boolean }
 
@@ -78,6 +81,10 @@ function parseChannelMessage(data: unknown): ChannelMessage | null {
   if (message.type === 'banner' && typeof message.tab === 'string' && Array.isArray(message.banners)) {
     const banners = message.banners.filter(isBanner)
     return { type: 'banner', userId: message.userId, tab: message.tab, banners }
+  }
+  if (message.type === 'arrived' && Array.isArray(message.messages)) {
+    const messages = message.messages.map(parseMessage).filter((m) => m !== null)
+    return { type: 'arrived', userId: message.userId, messages }
   }
   if (message.type === 'ask' && typeof message.tab === 'string') {
     return { type: 'ask', userId: message.userId, tab: message.tab }
@@ -396,6 +403,8 @@ export function useNotifier(userId: string): void {
         }
       } else if (message.type === 'banner') {
         if (message.tab === tab) showBanners(message.banners)
+      } else if (message.type === 'arrived') {
+        mailArrived(message.messages)
       } else if (message.type === 'ask') {
         focused(document.hasFocus())
         const { holds: holding, holderTotal: shared, holderInbox: inbox } = latest.current
@@ -524,7 +533,11 @@ export function useNotifier(userId: string): void {
           return next
         })
       },
-      onArrived: showArrived,
+      onArrived: (arrived) => {
+        mailArrived(arrived.messages)
+        post({ type: 'arrived', userId, messages: arrived.messages })
+        showArrived(arrived)
+      },
       // Nothing counts any more: the tabs go back to the plain title and icon.
       onStopped: (reason) => {
         if (reason !== 'off') console.warn(`New-mail stream stopped: ${reason}`)
@@ -535,7 +548,7 @@ export function useNotifier(userId: string): void {
       close()
       setCounts(null)
     }
-  }, [holds, showArrived])
+  }, [holds, showArrived, post, userId])
 
   const shownBrand = useBrand()
   const inboxUnread = useSyncExternalStore(subscribeInboxUnread, readInboxUnread)
