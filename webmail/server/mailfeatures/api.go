@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,7 +74,12 @@ func (c apiClient) do(ctx context.Context, method, path string, in, out any) err
 	if out == nil {
 		return nil
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
+	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
+	if errors.Is(err, io.EOF) {
+		// Gmail answers a list with nothing in it, such as no filters, with an empty body.
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("mailfeatures: %s %s: the answer is not JSON: %w: %w", method, path, provider.ErrUnavailable, err)
 	}
 	return nil
