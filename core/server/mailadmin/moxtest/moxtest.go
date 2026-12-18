@@ -33,6 +33,12 @@ type Server struct {
 	mu         sync.Mutex
 	loginToken map[string]bool   // LoginPrep tokens not yet used
 	sessions   map[string]string // session cookie to CSRF token
+	// webmailKey is the key WebmailKeyCreate made last, webmailSessions the
+	// session cookies it signed in, and webmailAdded the accounts those added
+	// that have no password yet.
+	webmailKey      string
+	webmailSessions map[string]bool
+	webmailAdded    map[string]bool
 	// people's sessions on the account interface: cookie to CSRF token and account
 	people   map[string]personSession
 	logins   int
@@ -173,15 +179,17 @@ type personSession struct {
 func New(t *testing.T) *Server {
 	t.Helper()
 	s := &Server{
-		loginToken: map[string]bool{},
-		sessions:   map[string]string{},
-		people:     map[string]personSession{},
-		calls:      map[string]int{},
-		refusals:   map[string]string{},
-		domains:    map[string]*domain{},
-		accounts:   map[string]*account{},
-		addresses:  map[string]string{},
-		webserver:  json.RawMessage(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[]}`),
+		loginToken:      map[string]bool{},
+		sessions:        map[string]string{},
+		webmailSessions: map[string]bool{},
+		webmailAdded:    map[string]bool{},
+		people:          map[string]personSession{},
+		calls:           map[string]int{},
+		refusals:        map[string]string{},
+		domains:         map[string]*domain{},
+		accounts:        map[string]*account{},
+		addresses:       map[string]string{},
+		webserver:       json.RawMessage(`{"WebDNSDomainRedirects":[],"WebDomainRedirects":null,"WebHandlers":[]}`),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /admin/api/{function}", s.serve)
@@ -434,6 +442,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, nil, &refusal{"user:badAuth", "mismatch between csrf and session tokens"})
 		return
 	}
+	webmail := s.webmailSessions[cookie.Value]
+	if webmail && !s.webmailMay(function, body.Params) {
+		answer(w, nil, &refusal{"user:forbidden", "not allowed with the webmail key"})
+		return
+	}
 	handler, ok := functions[function]
 	if !ok || (s.upstream && forkOnly[function]) {
 		unknownFunction(w, function)
@@ -449,6 +462,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, failed := handler.run(s, params(body.Params))
+	if failed == nil {
+		switch function {
+		case "AccountAdd":
+			s.webmailAdded[params(body.Params).str(0)] = webmail
+		case "SetPassword", "AccountRemove":
+			delete(s.webmailAdded, params(body.Params).str(0))
+		}
+	}
 	answer(w, result, failed)
 }
 
@@ -464,17 +485,49 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, raw []json.RawMes
 		answer(w, nil, userError("missing login token cookie"))
 		return
 	}
-	if password != Password {
+	webmail := s.webmailKey != "" && password == s.webmailKey
+	if password != Password && !webmail {
 		answer(w, nil, &refusal{"user:loginFailed", "invalid credentials"})
 		return
 	}
 	delete(s.loginToken, token)
 	session, csrf := randomToken(), randomToken()
 	s.sessions[session] = csrf
+	s.webmailSessions[session] = webmail
 	s.logins++
 	http.SetCookie(w, &http.Cookie{Name: "webadminsession", Value: session, Path: "/admin/", HttpOnly: true})
 	http.SetCookie(w, &http.Cookie{Name: "webadminlogin", Value: "", Path: "/admin/", MaxAge: -1, HttpOnly: true})
 	answer(w, csrf, nil)
+}
+
+// webmailMay reports whether a session of the webmail key may make a call, as
+// the fork decides it.
+func (s *Server) webmailMay(function string, p params) bool {
+	switch function {
+	case "Logout", "Domains", "DomainConfig", "DomainLocalparts", "Account", "AccountJunkFilterSave", "AccountRejectsSave", "AccountAdd":
+		return true
+	case "SetPassword":
+		a := s.accounts[p.str(0)]
+		return a == nil || !a.system
+	case "AccountRemove", "AccountSettingsSave", "AccountKeepRetiredPeriodsSave":
+		return s.webmailAdded[p.str(0)]
+	case "SendKeyCreate", "SendKeys", "SendKeyRemove":
+		a := s.accounts[p.str(0)]
+		return a != nil && a.system
+	}
+	return false
+}
+
+// webmailKeyCreate replaces the webmail key and ends its sessions.
+func (s *Server) webmailKeyCreate(params) (any, *refusal) {
+	for session, webmail := range s.webmailSessions {
+		if webmail {
+			delete(s.sessions, session)
+			delete(s.webmailSessions, session)
+		}
+	}
+	s.webmailKey = "epwk_" + randomToken()
+	return s.webmailKey, nil
 }
 
 func answer(w http.ResponseWriter, result any, failed *refusal) {
@@ -609,13 +662,14 @@ var functions = map[string]function{
 	"FactorsReset":                  {1, (*Server).factorsReset},
 	"FactorAddresses":               {1, (*Server).factorAddresses},
 	"DomainSecondFactorSave":        {2, (*Server).domainSecondFactorSave},
+	"WebmailKeyCreate":              {0, (*Server).webmailKeyCreate},
 }
 
 // forkOnly are the calls SetUpstream makes unknown.
 var forkOnly = map[string]bool{
 	"AccountSystemSave": true, "SendKeyCreate": true, "SendKeys": true, "SendKeyRemove": true,
 	"AppPasswords": true, "AppPasswordRemove": true, "AppPasswordAdd": true,
-	"Factors": true, "FactorsReset": true, "FactorAddresses": true, "DomainSecondFactorSave": true,
+	"Factors": true, "FactorsReset": true, "FactorAddresses": true, "DomainSecondFactorSave": true, "WebmailKeyCreate": true,
 }
 
 // noSuchAccount is how the fork's system and send key calls refuse an

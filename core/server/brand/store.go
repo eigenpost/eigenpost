@@ -109,6 +109,10 @@ type Store struct {
 	// file is the operator file, read only to copy its brands in.
 	file *config.Config
 
+	// reading is held while the rows are read again, so an earlier reading
+	// can't replace a later one.
+	reading sync.Mutex
+
 	mu      sync.RWMutex
 	rows    Rows
 	stored  []Row                    // in name order
@@ -148,8 +152,13 @@ func (s *Store) Open(ctx context.Context, rows Rows) error {
 	return s.reload(ctx)
 }
 
+// Reload reads the brands again, as after a change elsewhere.
+func (s *Store) Reload(ctx context.Context) error { return s.reload(ctx) }
+
 // reload reads every row again and swaps the served brands at once.
 func (s *Store) reload(ctx context.Context) error {
+	s.reading.Lock()
+	defer s.reading.Unlock()
 	rows := s.database()
 	if rows == nil {
 		return nil

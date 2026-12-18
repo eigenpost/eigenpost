@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/identity"
 	"github.com/eigenpost/webmail/core/server/provider"
 	"github.com/eigenpost/webmail/core/server/secrets"
@@ -88,9 +89,22 @@ type connectionCloser struct {
 	// identity, when set, drops a bundled mailbox's access token likewise,
 	// so a new session or password is read at the next sign-in.
 	identity *identity.Tokens
+	// notices, when set, has the other processes on the database close theirs.
+	notices *changes.Notices
 }
 
 func (c *connectionCloser) CloseAccount(ctx context.Context, accountID string) error {
+	c.notices.Announce(ctx, changes.Account, accountID)
+	return c.closeAccount(ctx, accountID)
+}
+
+func (c *connectionCloser) CloseUser(ctx context.Context, userID string) error {
+	c.notices.Announce(ctx, changes.User, userID)
+	return c.closeUser(ctx, userID)
+}
+
+// closeAccount and closeUser close this process's connections alone.
+func (c *connectionCloser) closeAccount(ctx context.Context, accountID string) error {
 	err := c.close(func(cc auth.ConnectionCloser) error { return cc.CloseAccount(ctx, accountID) })
 	if c.statuses != nil {
 		c.statuses.forget(accountID)
@@ -104,7 +118,7 @@ func (c *connectionCloser) CloseAccount(ctx context.Context, accountID string) e
 	return err
 }
 
-func (c *connectionCloser) CloseUser(ctx context.Context, userID string) error {
+func (c *connectionCloser) closeUser(ctx context.Context, userID string) error {
 	return c.close(func(cc auth.ConnectionCloser) error { return cc.CloseUser(ctx, userID) })
 }
 

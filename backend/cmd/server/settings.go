@@ -287,7 +287,7 @@ func adminHere(cfg *config.Config, state *setup.Service) func(host string) bool 
 func mountSetup(mux *http.ServeMux, d setupDeps) {
 	setupHandler := adminapi.NewSetupHandlers(adminapi.Setup{
 		State: d.state, Auth: d.service, Settings: d.settings,
-		Bundled: d.bundled.setupServer(), BundledServer: d.bundled.mailServer(), RefreshBundled: d.resolver.Refresh,
+		Bundled: d.bundled.setupServer(), BundledServer: d.bundled.mailServer(), RefreshBundled: d.refreshDomains,
 		Discover: discoverServer(d.resolver), FindSieve: findSieve, Test: testServer(d.logger),
 		Limiter: auth.NewLimiter(d.cfg.Limits().SignIn), SecureCookies: secureCookies(),
 		PublicAddresses: d.publicAddresses.Get,
@@ -339,6 +339,9 @@ type setupDeps struct {
 	settings *settings.Store
 	bundled  *bundledServer
 	resolver *discovery.Resolver
+	// refreshDomains reads the bundled server's domains again, here and in the
+	// other services.
+	refreshDomains func(ctx context.Context) error
 	// access is the rules deciding who may sign in, to refuse rules that
 	// would refuse the administrator saving them.
 	access      access.Evaluator

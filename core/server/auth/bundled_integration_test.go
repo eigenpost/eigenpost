@@ -35,7 +35,12 @@ func TestBundledInvitation_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc, _, mailer := bundledMox(t, server, moxClient, domain)
+	// As the running server does it: with the webmail's own key.
+	webmail, err := moxClient.Webmail()
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, _, mailer := bundledMox(t, server, webmail, domain)
 
 	address := "carol@" + domain
 	if _, err := svc.CreateInvitation(ctx, Inviter{Operator: true}, address, "carol@example.net"); err != nil {

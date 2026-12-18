@@ -21,6 +21,7 @@ import (
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/brand"
+	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/discovery"
 	"github.com/eigenpost/webmail/core/server/imap"
@@ -115,6 +116,10 @@ func main() {
 	// discovery, from a list read now and every few minutes after.
 	bundled, err := newBundled(operatorConfig)
 	if err != nil {
+		logger.Error("could not set up the bundled mail server", "error", err)
+		os.Exit(1)
+	}
+	if err := bundled.limitWebmail(); err != nil {
 		logger.Error("could not set up the bundled mail server", "error", err)
 		os.Exit(1)
 	}
@@ -274,7 +279,17 @@ func main() {
 	}
 	// setupState is the browser setup of a new install; nil without a database.
 	var setupState *setup.Service
+	// notices carries the changes one service makes to the others on the same
+	// database; nil without one.
+	var notices *changes.Notices
 	if ok {
+		notices = changes.New(dbPool, logger)
+		closer.notices = notices
+		notices.On(changes.Account, closer.closeAccount)
+		notices.On(changes.User, closer.closeUser)
+		notices.On(changes.Domains, func(ctx context.Context, _ string) error { return resolver.Refresh(ctx) })
+		notices.On(changes.Settings, func(ctx context.Context, _ string) error { return operatorSettings.Reload(ctx) })
+		notices.On(changes.Brands, func(ctx context.Context, _ string) error { return brands.Reload(ctx) })
 		if err := moveAdminSecrets(context.Background(), dbPool, keys, logger); err != nil {
 			logger.Error("could not seal the admin's secrets with the admin's keyset", "error", err)
 			os.Exit(1)
@@ -322,6 +337,7 @@ func main() {
 		if err := providerSettings.Open(context.Background(), &provider.PostgresSettings{Pool: dbPool}); err != nil {
 			logger.Error("could not read the dashboard's sign-in providers; the operator file's are used", "error", err)
 		}
+		notices.On(changes.Providers, func(ctx context.Context, _ string) error { return providerSettings.Reload(ctx) })
 		grants := providerTokens(logger, providerSet, store, keys.webmail.Keyring)
 		closer.grants = grants
 		closer.identity = idTokens
@@ -499,7 +515,7 @@ func main() {
 		}
 		go versionCheck.Run(jobs)
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewMailAdminHandlers(adminapi.MailAdmin{
-			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activityLog, Background: jobs,
+			Auth: authService, Server: bundled.server(), Refresh: refreshDomains(resolver, notices), Activity: activityLog, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
 			Webmail: operatorConfig.WebmailOf, SignInOnlyThere: operatorConfig.SignInOnlyThere, Settings: operatorSettings,
 			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
@@ -558,7 +574,7 @@ func main() {
 		recordCancel()
 		mountSetup(mux, setupDeps{
 			cfg: operatorConfig, state: setupState, service: authService, settings: operatorSettings, bundled: bundled,
-			resolver: resolver, access: rules, activity: activityLog, keys: keysAdmin, logger: logger, publicAddresses: publicAddresses,
+			resolver: resolver, refreshDomains: refreshDomains(resolver, notices), access: rules, activity: activityLog, keys: keysAdmin, logger: logger, publicAddresses: publicAddresses,
 			dialFor: dialFor, brandFor: brands.BrandForPerson, dns: dns,
 			requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(tokens, accessCheck)(h) },
 		})
@@ -1035,6 +1051,11 @@ func main() {
 	}
 	if webmail != nil || adminSite != nil {
 		mux.Handle("/", web.ByHost(adminHere(operatorConfig, setupState), adminSite, webmail))
+	}
+
+	// From here on, with everything that takes over a change in place.
+	if notices != nil {
+		go notices.Listen(jobs)
 	}
 
 	srv := api.NewServer(addr, web.SecurityHeaders(api.WithClientAddress(operatorConfig.TrustedProxies(), mux)))

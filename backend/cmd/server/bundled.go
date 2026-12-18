@@ -12,6 +12,7 @@ import (
 	"github.com/eigenpost/webmail/admin/server/adminapi"
 	"github.com/eigenpost/webmail/admin/server/publicaddr"
 	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/discovery"
 	"github.com/eigenpost/webmail/core/server/identity"
@@ -23,6 +24,9 @@ import (
 type bundledServer struct {
 	config config.Bundled
 	mox    *mailadmin.Mox
+	// webmail is the client for everything the webmail does, mox itself until
+	// limitWebmail.
+	webmail *mailadmin.Mox
 	// identity is its identity service as Eigenpost's client, and mail the
 	// system mail it makes; nil without the service.
 	identity *identity.Client
@@ -39,7 +43,22 @@ func newBundled(cfg *config.Config) (*bundledServer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bundled server: %w", err)
 	}
-	return &bundledServer{config: b, mox: mox}, nil
+	return &bundledServer{config: b, mox: mox, webmail: mox}, nil
+}
+
+// limitWebmail has everything the webmail does sign in with a key of its own,
+// which can do no more than that, instead of the administrator password. Only the
+// running server calls it: making a key ends the previous one.
+func (b *bundledServer) limitWebmail() error {
+	if b == nil {
+		return nil
+	}
+	webmail, err := b.mox.Webmail()
+	if err != nil {
+		return fmt.Errorf("bundled server: %w", err)
+	}
+	b.webmail = webmail
+	return nil
 }
 
 // useServerMail has the bundled server make Eigenpost's own mail when it has
@@ -57,7 +76,7 @@ func (b *bundledServer) resolverOptions() []discovery.Option {
 		return nil
 	}
 	return []discovery.Option{discovery.WithBundledDomains(func(ctx context.Context) ([]string, error) {
-		domains, err := b.mox.Domains(ctx)
+		domains, err := b.webmail.Domains(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -86,6 +105,15 @@ func (b *bundledServer) firstRefresh(resolver *discovery.Resolver, logger *slog.
 		return
 	}
 	logger.Info("bundled mail server", "admin", b.config.AdminURL, "domains", len(resolver.BundledDomainList()))
+}
+
+// refreshDomains reads the bundled server's domains again after a change made
+// through Eigenpost, and has the other services read them too.
+func refreshDomains(resolver *discovery.Resolver, notices *changes.Notices) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		notices.Announce(ctx, changes.Domains, "")
+		return resolver.Refresh(ctx)
+	}
 }
 
 // relaxDKIM has every domain on the bundled server sign DKIM in relaxed mode:
@@ -128,7 +156,7 @@ func (b *bundledServer) authOptions(resolver *discovery.Resolver) []auth.Service
 		if !resolver.ServesBundled(domain) {
 			return nil
 		}
-		return b.mox
+		return b.webmail
 	})}
 }
 
@@ -138,7 +166,7 @@ func (b *bundledServer) domainSender() *domainSender {
 	if b == nil {
 		return nil
 	}
-	return newDomainSender(b.mox, b.config.SMTP)
+	return newDomainSender(b.webmail, b.config.SMTP)
 }
 
 // server is the bundled server's administration client, nil without one.
@@ -161,7 +189,7 @@ func (b *bundledServer) secondFactorRequired() func(ctx context.Context, address
 		if !ok {
 			return false, nil
 		}
-		conf, err := b.mox.DomainConfig(ctx, strings.ToLower(domain))
+		conf, err := b.webmail.DomainConfig(ctx, strings.ToLower(domain))
 		if errors.Is(err, mailadmin.ErrNotFound) {
 			return false, nil
 		}

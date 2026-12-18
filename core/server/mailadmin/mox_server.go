@@ -16,7 +16,8 @@ import (
 // MoxSignIn is a group of sign-in attempts mox keeps as one: the same
 // account, address, result, client and way of signing in.
 type MoxSignIn struct {
-	// Account is mox's account name: "(admin)" for its administrator, "-"
+	// Account is mox's account name: "(admin)" for its administrator,
+	// "(webmail)" for the webmail's key, "-"
 	// when no account matched.
 	Account string
 	// Address is the address given, "" for the administrator.
