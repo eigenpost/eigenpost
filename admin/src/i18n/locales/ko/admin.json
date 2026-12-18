@@ -628,7 +628,7 @@
   "admin.keys.notLoaded": "키를 불러오지 않았습니다",
   "admin.keys.retire": "폐기",
   "admin.keys.retireCommandLine": "명령줄에서만 가능: keys retire",
-  "admin.keys.rotateBackup": "교체 후 키 세트를 백업하세요. 이전 백업으로는 다시 암호화된 비밀 값을 열 수 없습니다.",
+  "admin.keys.rotateBackup": "교체 후 keys/ 폴더를 백업하세요. 이전 백업으로는 다시 암호화된 비밀 값을 열 수 없습니다.",
   "admin.setup.title": "설정",
   "admin.setup.steps": "설정 단계",
   "admin.setup.stepOf": "{{count}}단계 중 {{step}}단계",

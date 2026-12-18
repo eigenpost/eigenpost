@@ -57,6 +57,7 @@ export {
   bulkMessageAction,
 } from './messages'
 export {
+  ATTACH_ORIGINALS_MAX,
   sendMessage,
   saveDraft,
   replaceDraft,

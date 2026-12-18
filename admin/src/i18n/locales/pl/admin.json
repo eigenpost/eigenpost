@@ -671,7 +671,7 @@
   "admin.keys.notLoaded": "Klucze nie zostały wczytane",
   "admin.keys.retire": "Wycofaj",
   "admin.keys.retireCommandLine": "Tylko w wierszu poleceń: keys retire",
-  "admin.keys.rotateBackup": "Potem zrób kopię zestawu kluczy: starsze kopie nie otworzą ponownie zaszyfrowanych sekretów.",
+  "admin.keys.rotateBackup": "Potem zrób kopię folderu keys/: starsze kopie nie otworzą ponownie zaszyfrowanych sekretów.",
   "admin.setup.title": "Konfiguracja",
   "admin.setup.steps": "Kroki konfiguracji",
   "admin.setup.stepOf": "Krok {{step}} z {{count}}",

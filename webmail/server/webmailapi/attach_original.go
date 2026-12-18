@@ -13,58 +13,91 @@ import (
 	"github.com/eigenpost/webmail/core/server/smtp"
 )
 
-// originalSource is the checked original of a forward as attachment
-// (the request's "attachOriginal").
-// Each attachment it hands out streams the message from IMAP
+// originalSource is the checked originals of a forward as attachment
+// (the request's "attachOriginals").
+// Each attachment it hands out streams its message from IMAP
 // (FetchBodyPart "-") straight into the composed message, so the API layer
 // never holds it: a send composes it twice (delivery, then the Sent copy)
 // from two fetches, a draft once, and the composed message is the only
 // whole copy in memory at any time.
 type originalSource struct {
-	engine   imap.Engine
+	engine    imap.Engine
+	originals []checkedOriginal
+	readers   []*partStream
+}
+
+// checkedOriginal is one message to attach, with the file name and size its
+// attachment takes.
+type checkedOriginal struct {
 	ref      composeAttachOriginal
 	filename string
 	size     int64
-
-	readers []*partStream
 }
 
-// checkOriginal confirms ref names a message under its uidValidity before
-// anything is sent or saved: a stale uidValidity is
+// checkOriginals confirms every ref names a message under its uidValidity
+// before anything is sent or saved: a stale uidValidity is
 // *imap.ErrUIDValidityChanged (409), a missing message *imap.ErrNotFound
-// (404). It reads the subject for the file name from the same summary.
-func checkOriginal(ctx context.Context, engine imap.Engine, ref composeAttachOriginal) (*originalSource, error) {
-	rows, uidValidity, err := engine.FetchMessagesByUID(ctx, ref.Folder, []uint32{ref.UID}, true)
-	if err != nil {
-		return nil, err
+// (404). It asks once per folder, and reads the subjects for the file names
+// from the same summaries.
+func checkOriginals(ctx context.Context, engine imap.Engine, refs []composeAttachOriginal) (*originalSource, error) {
+	uids := make(map[string][]uint32)
+	var folders []string
+	for _, ref := range refs {
+		if _, seen := uids[ref.Folder]; !seen {
+			folders = append(folders, ref.Folder)
+		}
+		uids[ref.Folder] = append(uids[ref.Folder], ref.UID)
 	}
-	if uidValidity != ref.UIDValidity {
-		return nil, &imap.ErrUIDValidityChanged{Folder: ref.Folder, Want: ref.UIDValidity, Got: uidValidity}
+	rows := make(map[string]map[uint32]imap.MessageSummary, len(folders))
+	validity := make(map[string]uint32, len(folders))
+	for _, folder := range folders {
+		found, uidValidity, err := engine.FetchMessagesByUID(ctx, folder, uids[folder], true)
+		if err != nil {
+			return nil, err
+		}
+		validity[folder] = uidValidity
+		rows[folder] = make(map[uint32]imap.MessageSummary, len(found))
+		for _, row := range found {
+			rows[folder][row.UID] = row
+		}
 	}
-	if len(rows) != 1 || rows[0].UID != ref.UID {
-		return nil, &imap.ErrNotFound{Folder: ref.Folder, UID: ref.UID}
+	source := &originalSource{engine: engine}
+	for _, ref := range refs {
+		if got := validity[ref.Folder]; got != ref.UIDValidity {
+			return nil, &imap.ErrUIDValidityChanged{Folder: ref.Folder, Want: ref.UIDValidity, Got: got}
+		}
+		row, ok := rows[ref.Folder][ref.UID]
+		if !ok {
+			return nil, &imap.ErrNotFound{Folder: ref.Folder, UID: ref.UID}
+		}
+		source.originals = append(source.originals, checkedOriginal{
+			ref:      ref,
+			filename: originalFilename(row.Envelope.Subject),
+			size:     int64(row.Size),
+		})
 	}
-	return &originalSource{
-		engine:   engine,
-		ref:      ref,
-		filename: originalFilename(rows[0].Envelope.Subject),
-		size:     int64(rows[0].Size),
-	}, nil
+	return source, nil
 }
 
-// attachment returns a fresh message/rfc822 attachment of the original.
-// Its content is fetched on the first read and released at its end; call
-// release once the message is composed for whatever was left open.
-func (o *originalSource) attachment(ctx context.Context) smtp.Attachment {
-	r := &partStream{ctx: ctx, engine: o.engine, folder: o.ref.Folder, uid: o.ref.UID, uidValidity: o.ref.UIDValidity, path: "-"}
-	o.readers = append(o.readers, r)
-	return smtp.Attachment{
-		Filename: o.filename,
-		MIMEType: "message/rfc822",
-		Content:  r,
-		Raw:      true,
-		Size:     o.size,
+// attachments returns fresh message/rfc822 attachments of the originals, in
+// the order they were named. Each one's content is fetched on the first read
+// and released at its end; call release once the message is composed for
+// whatever was left open.
+func (o *originalSource) attachments(ctx context.Context) []smtp.Attachment {
+	out := make([]smtp.Attachment, 0, len(o.originals))
+	for _, original := range o.originals {
+		ref := original.ref
+		r := &partStream{ctx: ctx, engine: o.engine, folder: ref.Folder, uid: ref.UID, uidValidity: ref.UIDValidity, path: "-"}
+		o.readers = append(o.readers, r)
+		out = append(out, smtp.Attachment{
+			Filename: original.filename,
+			MIMEType: "message/rfc822",
+			Content:  r,
+			Raw:      true,
+			Size:     original.size,
+		})
 	}
+	return out
 }
 
 // err returns the first IMAP failure behind an attachment's content (the

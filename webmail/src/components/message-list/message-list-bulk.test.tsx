@@ -57,6 +57,7 @@ vi.mock('@/lib/api', async () => {
     // A small cap (rather than the real 500) so the batch-cap tests can exceed it without
     // rendering hundreds of rows; `api.test.ts` asserts the real value.
     BULK_ACTION_MAX_TARGETS: 3,
+    ATTACH_ORIGINALS_MAX: 3,
   }
 })
 
@@ -653,6 +654,62 @@ describe('MessageList', () => {
       rerender(<MessageList accountId="test" folder="Archive" selectedKey={null} onSelectMessage={vi.fn()} />)
 
       expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Forward as attachment on the ticked rows', () => {
+    const original = (uid: number, subject: string) => ({ folder: 'INBOX', uid, uidValidity: 7, filename: `${subject}.eml` })
+
+    it('opens one compose with every ticked message attached, from the bar, and clears the ticks', async () => {
+      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
+      const onForwardSelected = vi.fn()
+      render(
+        <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} onForwardSelected={onForwardSelected} />,
+      )
+      selectAllVisible()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Forward as attachment' }))
+
+      await waitFor(() => expect(onForwardSelected).toHaveBeenCalledTimes(1))
+      expect(onForwardSelected).toHaveBeenCalledWith({
+        attachOriginals: [original(10, 'Newest'), original(9, 'Middle')],
+      })
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+    })
+
+    it('one ticked message opens as its own Forward as attachment, from the right-click menu', async () => {
+      mockedUseMessages.mockReturnValue(makeResult({ data: page1 }))
+      const onForwardSelected = vi.fn()
+      render(
+        <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} onForwardSelected={onForwardSelected} />,
+      )
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select message from a@example.com: Newest' }))
+      fireEvent.contextMenu(screen.getByText('Newest').closest('li') as HTMLElement)
+
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Forward as attachment' }))
+
+      await waitFor(() => expect(onForwardSelected).toHaveBeenCalledTimes(1))
+      expect(onForwardSelected).toHaveBeenCalledWith({
+        subject: 'Fwd: Newest',
+        origin: { folder: 'INBOX', uid: 10, uidValidity: 7, action: 'forward' },
+        openedAs: 'forwardAttachment',
+        attachOriginals: [original(10, 'Newest')],
+      })
+    })
+
+    it('over the limit it is disabled with the limit as its reason', () => {
+      mockedUseMessages.mockReturnValue(makeResult({ data: fullPage }))
+      const onForwardSelected = vi.fn()
+      render(
+        <MessageList accountId="test" folder="INBOX" selectedKey={null} onSelectMessage={vi.fn()} onForwardSelected={onForwardSelected} />,
+      )
+      selectAllVisible()
+
+      const button = screen.getByRole('button', { name: 'Forward as attachment' })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAccessibleDescription('Max 3 messages')
+      fireEvent.click(button)
+      expect(onForwardSelected).not.toHaveBeenCalled()
     })
   })
 })

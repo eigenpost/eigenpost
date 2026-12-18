@@ -20,6 +20,9 @@ import { DEFAULT_BASE_URL, authorizedFetch, throwApiError } from './core'
  * attachment content is a raw `Blob`/`File` rather than pre-encoded base64 — encoding
  * is `sendMessage`'s job, not the caller's.
  */
+/** The most messages one forward as attachment takes; the server refuses more. */
+export const ATTACH_ORIGINALS_MAX = 100
+
 export interface OutgoingComposeMessage {
   from: string
   to?: string[]
@@ -37,7 +40,7 @@ export interface OutgoingComposeMessage {
   references?: string[]
   /** Send only; `saveDraft` leaves it out (drafts refuse it). */
   origin?: MessageOrigin
-  attachOriginal?: MessageRef
+  attachOriginals?: MessageRef[]
 }
 
 /** Chunk size (bytes) for building the base64 string, to avoid blowing the call-stack
@@ -113,7 +116,7 @@ export async function composeRequestBody(
     inReplyTo: message.inReplyTo,
     references: message.references,
     origin: draft ? undefined : message.origin,
-    attachOriginal: message.attachOriginal,
+    attachOriginals: message.attachOriginals,
     keepAttachments: message.keepAttachments?.length ? message.keepAttachments : undefined,
     draftUid: draft ? undefined : message.draftUid,
   }

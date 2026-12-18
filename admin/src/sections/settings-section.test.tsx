@@ -329,7 +329,7 @@ describe('Settings: keys', () => {
     await within(keys).findByRole('list', { name: 'Keys' })
     await user.click(within(keys).getByRole('button', { name: 'Rotate' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Rotate the keys?' })
-    expect(dialog).toHaveTextContent('Stored secrets are resealed with the new key; the old key stays until then. Back up the keyset afterwards')
+    expect(dialog).toHaveTextContent('Stored secrets are resealed with the new key; the old key stays until then. Back up the keys/ folder afterwards')
     expect(rotateKeys).not.toHaveBeenCalled()
     await user.click(within(dialog).getByRole('button', { name: 'Rotate' }))
     await waitFor(() => expect(rotateKeys).toHaveBeenCalled())

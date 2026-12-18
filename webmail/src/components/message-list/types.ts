@@ -1,6 +1,7 @@
 /** Shared types and constants for the `message-list/` modules. */
 import type { ReactNode } from 'react'
 import type { BulkTarget, Folder, MessageSummary, SpecialFolders } from '@eigenpost/api/types'
+import type { ComposeInitialValues } from '@/components/compose-view'
 import type { ListRow } from './list-state'
 
 export interface MessageListProps {
@@ -14,6 +15,8 @@ export interface MessageListProps {
   /** Reply, Reply all or Forward from a row's menu: the row has just been opened, and
    * compose starts once its message has loaded. */
   onComposeFrom?: (row: ListRow, mode: ComposeMode) => void
+  /** Forward as attachment on the ticked rows: opens a compose with their messages attached. */
+  onForwardSelected?: (values: ComposeInitialValues) => void
   /** Opens a row as a tile beside the open message (Ctrl/Cmd or middle click, the row's
    * menu); `unavailableReason` where tiles don't fit. Without it the row offers none. */
   openBeside?: { run: (row: ListRow) => void; unavailableReason?: string }
@@ -217,7 +220,7 @@ export type ComposeMode = 'reply' | 'replyAll' | 'forward'
 
 /** One thing a row's right-click menu or hover buttons can do. */
 export interface RowMenuAction {
-  id: 'openWindow' | 'openBeside' | 'reply' | 'replyAll' | 'forward' | 'read' | 'flag' | 'mute' | 'move' | 'archive' | 'restore' | 'spam' | 'filterLike' | 'blockSender' | 'select' | 'delete'
+  id: 'openWindow' | 'openBeside' | 'reply' | 'replyAll' | 'forward' | 'forwardAttachment' | 'read' | 'flag' | 'mute' | 'move' | 'archive' | 'restore' | 'spam' | 'filterLike' | 'blockSender' | 'select' | 'delete'
   label: string
   /** Items with the same group sit together; a separator falls between groups. */
   group: number

@@ -156,6 +156,7 @@ func handleSendMessage(sender smtp.Sender, resolveConfig SmtpConfigResolver, res
 			marked := markOrigin(r.Context(), engine, engineErr, accountID, *req.Origin)
 			resp.OriginMarked = &marked
 		}
+		markForwarded(r.Context(), engine, engineErr, accountID, req)
 
 		api.WriteJSON(w, http.StatusOK, resp)
 	}
@@ -269,6 +270,31 @@ func markOrigin(ctx context.Context, engine imap.Engine, engineErr error, accoun
 		log.Warn("api: send: message sent but original not marked", "error", err)
 	}
 	return false
+}
+
+// markForwarded sets $Forwarded on the attached originals of a send, except
+// the one origin already marked. Best effort, as markOrigin: a failure is
+// only logged.
+func markForwarded(ctx context.Context, engine imap.Engine, engineErr error, accountID string, req composeRequestBody) {
+	if engineErr != nil {
+		return
+	}
+	var targets []imap.BulkTarget
+	for _, a := range req.AttachOriginals {
+		if o := req.Origin; o != nil && o.Folder == a.Folder && o.UID == a.UID {
+			continue
+		}
+		targets = append(targets, imap.BulkTarget{Folder: a.Folder, UID: a.UID, UIDValidity: a.UIDValidity})
+	}
+	if len(targets) == 0 {
+		return
+	}
+	flag, _ := schedule.OriginFlag(schedule.OriginForward)
+	for _, result := range engine.BulkSetFlags(ctx, targets, []string{flag}, nil) {
+		if result.Err != nil {
+			slog.Default().Info("api: send: attached original not marked", "accountID", accountID, "folder", result.Folder, "uid", result.UID, "error", result.Err)
+		}
+	}
 }
 
 // writeSmtpError maps the Sender's error taxonomy to the shared error body:

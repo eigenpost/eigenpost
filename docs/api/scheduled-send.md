@@ -15,13 +15,14 @@ Every route needs the access token and that the account is the caller's.
 
 | Method and path | Request | Response |
 |---|---|---|
-| `POST /api/v1/accounts/{accountID}/scheduled` | The [send body](compose-and-drafts.md#the-message-body) (to, cc, bcc, subject, bodies, attachments, `draftUid`, `origin`, `attachOriginal`, `keepAttachments`…) plus `"sendAt": "<RFC 3339>"` | `201 { "uid": 12, "uidValidity": 3, "sendAt": "…", "draftRemoved": true \| false \| null }` |
+| `POST /api/v1/accounts/{accountID}/scheduled` | The [send body](compose-and-drafts.md#the-message-body) (to, cc, bcc, subject, bodies, attachments, `draftUid`, `origin`, `attachOriginals`, `keepAttachments`…) plus `"sendAt": "<RFC 3339>"` | `201 { "uid": 12, "uidValidity": 3, "sendAt": "…", "draftRemoved": true \| false \| null }` |
 | `GET /api/v1/accounts/{accountID}/scheduled` | — | `200 { "folder": "Scheduled" \| null, "items": [ { "uid", "uidValidity", "sendAt", "state": "waiting" \| "sending" \| "failed", "failure": null \| "rejected" \| "auth" \| "unreachable" \| "uncertain" } ] }`, earliest `sendAt` first |
 | `POST /api/v1/accounts/{accountID}/scheduled/{uid}/send` | — | `202`. It is sent now by the scheduler, and the result shows in the list afterwards |
 | `POST /api/v1/accounts/{accountID}/scheduled/{uid}/cancel` | — | `200 { "draftUid": 41 }`. The message is back in Drafts and the schedule is gone |
 
 - `draftRemoved` follows send: `null` without `draftUid`, else whether the draft was removed once the message was
   stored.
+- After a scheduled send only `origin` is marked, not the `attachOriginals`.
 - `folder` is `null` while the account has no Scheduled folder yet.
 
 **Errors**:

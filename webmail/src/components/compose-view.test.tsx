@@ -603,7 +603,7 @@ describe('ComposeView', () => {
       inReplyTo: '<a@example.net>',
       references: ['<a@example.net>'],
       origin: { ...ref, action: 'forward' },
-      attachOriginal: { ...ref, filename: 'Lunch.eml' },
+      attachOriginals: [{ ...ref, filename: 'Lunch.eml' }],
     }
 
     it('Send carries the thread headers and the origin of a reply', () => {
@@ -618,12 +618,12 @@ describe('ComposeView', () => {
           inReplyTo: '<a@example.net>',
           references: ['<r1@example.net>', '<a@example.net>'],
           origin: { folder: 'INBOX', uid: 42, uidValidity: 7, action: 'reply' },
-          attachOriginal: undefined,
+          attachOriginals: undefined,
         }),
       )
     })
 
-    it('shows the original as an attachment chip and sends it as attachOriginal', () => {
+    it('shows the original as an attachment chip and sends it as attachOriginals', () => {
       const send = vi.fn()
       mockedUseSendMessage.mockReturnValue(makeResult({ send }))
       renderCompose({ initialValues: forwardAsAttachment })
@@ -638,13 +638,38 @@ describe('ComposeView', () => {
           subject: 'Fwd: Lunch',
           textBody: '',
           attachments: [],
-          attachOriginal: ref,
+          attachOriginals: [ref],
           origin: { folder: 'INBOX', uid: 42, uidValidity: 7, action: 'forward' },
         }),
       )
     })
 
-    it('removing the original’s chip drops attachOriginal and marks the draft edited', () => {
+    it('shows one chip per attached message and sends the ones left', () => {
+      const send = vi.fn()
+      mockedUseSendMessage.mockReturnValue(makeResult({ send }))
+      renderCompose({
+        initialValues: {
+          attachOriginals: [
+            { folder: 'INBOX', uid: 1, uidValidity: 7, filename: 'One.eml' },
+            { folder: 'Work', uid: 1, uidValidity: 9, filename: 'Two.eml' },
+            { folder: 'INBOX', uid: 3, uidValidity: 7, filename: 'Three.eml' },
+          ],
+        },
+      })
+
+      const list = screen.getByRole('list', { name: 'Attachments' })
+      expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Two.eml' }))
+      fireEvent.change(screen.getByLabelText('To'), { target: { value: 'carol@example.org' } })
+      fireEvent.click(screen.getByRole('button', { name: /^send/i }))
+
+      expect(send.mock.calls[0][0].attachOriginals).toEqual([
+        { folder: 'INBOX', uid: 1, uidValidity: 7 },
+        { folder: 'INBOX', uid: 3, uidValidity: 7 },
+      ])
+    })
+
+    it('removing the original’s chip drops attachOriginals and marks the draft edited', () => {
       const send = vi.fn()
       const onDirtyChange = vi.fn()
       mockedUseSendMessage.mockReturnValue(makeResult({ send }))
@@ -656,7 +681,7 @@ describe('ComposeView', () => {
       expect(screen.queryByText('Lunch.eml')).not.toBeInTheDocument()
       expect(onDirtyChange).toHaveBeenLastCalledWith(true)
       fireEvent.click(screen.getByRole('button', { name: /^send/i }))
-      expect(send.mock.calls[0][0].attachOriginal).toBeUndefined()
+      expect(send.mock.calls[0][0].attachOriginals).toBeUndefined()
     })
   })
 })

@@ -123,9 +123,9 @@ threads in other mail apps, and `origin {folder, uid, uidValidity, action}` so t
 `\Answered`/`$Forwarded` after delivery (best effort, read back; never fails the send). Recipients,
 subjects, the attribution line and the conversation chain come only from `lib/reply.ts`; "own addresses"
 are every account's `address` (fallback `imapUsername`), because a `username: localpart` server logs in as
-`alice`, so the login alone isn't an address. Forward as attachment sends `attachOriginal`, which the
-backend streams from IMAP into the message (and into drafts); the browser never downloads the original for
-it.
+`alice`, so the login alone isn't an address. Forward as attachment sends `attachOriginals`, one message or every ticked one
+(a conversation row brings all its members), which the backend streams from IMAP into the message (and into
+drafts); the browser never downloads the originals for it.
 
 ## Mail design
 

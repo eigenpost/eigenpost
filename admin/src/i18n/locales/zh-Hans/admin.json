@@ -628,7 +628,7 @@
   "admin.keys.notLoaded": "密钥未加载",
   "admin.keys.retire": "停用",
   "admin.keys.retireCommandLine": "仅限命令行：keys retire",
-  "admin.keys.rotateBackup": "之后请备份密钥集：旧的备份无法打开已重新加密的密钥。",
+  "admin.keys.rotateBackup": "之后请备份 keys/ 文件夹：旧的备份无法打开已重新加密的密钥。",
   "admin.setup.title": "设置",
   "admin.setup.steps": "设置步骤",
   "admin.setup.stepOf": "第 {{step}} 步，共 {{count}} 步",

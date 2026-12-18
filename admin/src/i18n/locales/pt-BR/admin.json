@@ -662,7 +662,7 @@
   "admin.keys.notLoaded": "Chaves não carregadas",
   "admin.keys.retire": "Aposentar",
   "admin.keys.retireCommandLine": "Somente pela linha de comando: keys retire",
-  "admin.keys.rotateBackup": "Faça backup do conjunto de chaves depois: backups antigos dele não abrem segredos relacrados.",
+  "admin.keys.rotateBackup": "Faça backup da pasta keys/ depois: backups antigos dela não abrem segredos relacrados.",
   "admin.setup.title": "Configuração",
   "admin.setup.steps": "Etapas da configuração",
   "admin.setup.stepOf": "Etapa {{step}} de {{count}}",
