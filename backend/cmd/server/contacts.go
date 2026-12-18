@@ -263,7 +263,7 @@ func authservFor(cfg *config.Config, accounts accountReader) func(*http.Request,
 }
 
 // providerAuthservID is the name an account's IMAP host signs its verdicts with: Gmail's receiving
-// servers for Google, none for Microsoft (Exchange Online writes its own verdict on top, without one),
+// servers for Google, Microsoft's two forms for Microsoft (MicrosoftAuthservID),
 // else the host itself.
 func providerAuthservID(imapHost string) string {
 	host := strings.TrimSuffix(strings.ToLower(imapHost), ".")
@@ -271,7 +271,7 @@ func providerAuthservID(imapHost string) string {
 	case host == "imap.gmail.com":
 		return webmailapi.GoogleAuthservID
 	case imap.MicrosoftHost(host):
-		return webmailapi.NoAuthservID
+		return webmailapi.MicrosoftAuthservID
 	}
 	return host
 }

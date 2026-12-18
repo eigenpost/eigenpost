@@ -73,8 +73,8 @@ func TestProviderAuthservID(t *testing.T) {
 	t.Parallel()
 	for host, want := range map[string]string{
 		"imap.gmail.com":        webmailapi.GoogleAuthservID,
-		"Outlook.Office365.com": webmailapi.NoAuthservID,
-		"imap-mail.outlook.com": webmailapi.NoAuthservID,
+		"Outlook.Office365.com": webmailapi.MicrosoftAuthservID,
+		"imap-mail.outlook.com": webmailapi.MicrosoftAuthservID,
 		"Mail.Example.org.":     "mail.example.org",
 	} {
 		if got := providerAuthservID(host); got != want {
