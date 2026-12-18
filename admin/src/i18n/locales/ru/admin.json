@@ -679,7 +679,7 @@
   "admin.keys.notLoaded": "Ключи не загружены",
   "admin.keys.retire": "Вывести из работы",
   "admin.keys.retireCommandLine": "Только из командной строки: keys retire",
-  "admin.keys.rotateBackup": "После этого сделайте резервную копию набора ключей: более старые копии не откроют перешифрованные секреты.",
+  "admin.keys.rotateBackup": "После этого сделайте резервную копию папки keys/: более старые копии не откроют перешифрованные секреты.",
   "admin.setup.title": "Настройка",
   "admin.setup.steps": "Шаги настройки",
   "admin.setup.stepOf": "Шаг {{step}} из {{count}}",

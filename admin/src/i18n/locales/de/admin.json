@@ -645,7 +645,7 @@
   "admin.keys.notLoaded": "Schlüssel nicht geladen",
   "admin.keys.retire": "Ausmustern",
   "admin.keys.retireCommandLine": "Nur per Befehlszeile: keys retire",
-  "admin.keys.rotateBackup": "Danach den Schlüsselsatz sichern: ältere Sicherungen davon können neu versiegelte Geheimnisse nicht öffnen.",
+  "admin.keys.rotateBackup": "Danach den Ordner keys/ sichern: ältere Sicherungen davon können neu versiegelte Geheimnisse nicht öffnen.",
   "admin.setup.title": "Einrichtung",
   "admin.setup.steps": "Einrichtungsschritte",
   "admin.setup.stepOf": "Schritt {{step}} von {{count}}",

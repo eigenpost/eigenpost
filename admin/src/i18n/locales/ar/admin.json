@@ -705,7 +705,7 @@
   "admin.keys.notLoaded": "لم تُحمَّل المفاتيح",
   "admin.keys.retire": "إيقاف",
   "admin.keys.retireCommandLine": "سطر الأوامر فقط: keys retire",
-  "admin.keys.rotateBackup": "انسخ مجموعة المفاتيح احتياطيًا بعد ذلك: النسخ الأقدم منها لا تفتح الأسرار المعاد تشفيرها.",
+  "admin.keys.rotateBackup": "انسخ المجلد ‎keys/‎ احتياطيًا بعد ذلك: النسخ الأقدم منه لا تفتح الأسرار المعاد تشفيرها.",
   "admin.setup.title": "الإعداد",
   "admin.setup.steps": "خطوات الإعداد",
   "admin.setup.stepOf": "الخطوة {{step}} من {{count}}",

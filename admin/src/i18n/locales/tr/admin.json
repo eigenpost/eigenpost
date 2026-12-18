@@ -645,7 +645,7 @@
   "admin.keys.notLoaded": "Anahtarlar yüklenmedi",
   "admin.keys.retire": "Emekli et",
   "admin.keys.retireCommandLine": "Yalnızca komut satırı: keys retire",
-  "admin.keys.rotateBackup": "Sonrasında anahtar kümesini yedekleyin: eski yedekler yeniden mühürlenmiş gizli bilgileri açamaz.",
+  "admin.keys.rotateBackup": "Sonrasında keys/ klasörünü yedekleyin: eski yedekler yeniden mühürlenmiş gizli bilgileri açamaz.",
   "admin.setup.title": "Kurulum",
   "admin.setup.steps": "Kurulum adımları",
   "admin.setup.stepOf": "Adım {{step}} / {{count}}",

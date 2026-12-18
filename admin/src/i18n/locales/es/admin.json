@@ -753,7 +753,7 @@
   "admin.keys.notLoaded": "Claves no cargadas",
   "admin.keys.retire": "Retirar",
   "admin.keys.retireCommandLine": "Solo por línea de comandos: keys retire",
-  "admin.keys.rotateBackup": "Haz después una copia del conjunto de claves: las copias anteriores no pueden abrir los secretos recifrados.",
+  "admin.keys.rotateBackup": "Haz después una copia de la carpeta keys/: las copias anteriores no pueden abrir los secretos recifrados.",
   "admin.setup.hosts.invalid": "Dirección no válida: {{host}}",
   "admin.setup.hosts.inUse": "Ya es otro sitio del servidor de correo: {{host}}",
   "admin.setup.hosts.someInUse": "Una de estas ya es otro sitio del servidor de correo.",

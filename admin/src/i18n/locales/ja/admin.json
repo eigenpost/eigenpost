@@ -628,7 +628,7 @@
   "admin.keys.notLoaded": "鍵が読み込まれていません",
   "admin.keys.retire": "廃止",
   "admin.keys.retireCommandLine": "コマンドラインのみ: keys retire",
-  "admin.keys.rotateBackup": "その後、鍵セットをバックアップしてください。古いバックアップでは再暗号化済みのシークレットを開けません。",
+  "admin.keys.rotateBackup": "その後、keys/ フォルダーをバックアップしてください。古いバックアップでは再暗号化済みのシークレットを開けません。",
   "admin.setup.title": "セットアップ",
   "admin.setup.steps": "セットアップの手順",
   "admin.setup.stepOf": "ステップ {{step}} / {{count}}",
