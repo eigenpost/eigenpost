@@ -48,6 +48,8 @@ interface StructureEntry {
   reply: MessageStructure
   size: number
   readAt: number
+  /** `STRUCTURE_SHAPE` when saved; absent before 0.18.1. */
+  shape?: number
 }
 
 interface PartEntry {

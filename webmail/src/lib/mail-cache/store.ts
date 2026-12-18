@@ -19,6 +19,11 @@ export const CACHE_PART_MAX_BYTES = 1024 * 1024
 /** Writes settle for this long before the total is checked. */
 const EVICTION_DELAY_MS = 2000
 
+/** The server's structure reply as this version reads it. Raise it when the reply gains a field the
+ * screen uses (2: `senderDomain`, for trusting a sender's domain), so structures saved before are
+ * asked for again instead of showing without it. */
+export const STRUCTURE_SHAPE = 2
+
 /** A message, as the cache keys it. */
 export interface CachedMessage {
   accountId: string
@@ -220,7 +225,7 @@ export function readStructure(
   return readCache(null, async (db) => {
     const key: [string, string, number, number] = [accountId, folder, uidValidity, uid]
     const entry = await db.get('structures', key)
-    if (entry === undefined) return null
+    if (entry === undefined || entry.shape !== STRUCTURE_SHAPE) return null
     if (touch) touchStructure(key)
     return entry.reply
   })
@@ -228,7 +233,7 @@ export function readStructure(
 
 export function saveStructure(message: CachedMessage, reply: MessageStructure): Promise<void> {
   return withCache(undefined, async (db) => {
-    await db.put('structures', { ...message, reply, size: jsonSize(reply), readAt: Date.now() })
+    await db.put('structures', { ...message, reply, size: jsonSize(reply), readAt: Date.now(), shape: STRUCTURE_SHAPE })
     scheduleEviction()
   })
 }

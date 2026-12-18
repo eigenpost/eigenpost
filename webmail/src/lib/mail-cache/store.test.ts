@@ -53,6 +53,19 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+describe('a structure saved by an older version', () => {
+  it('is a miss, so the server is asked again for the fields it now sends', async () => {
+    await saveStructure(message(1), structure)
+    expect(await readStructure(message(1))).not.toBeNull()
+
+    await readCache(undefined, async (db) => {
+      const entry = await db.get('structures', ['a1', 'INBOX', 7, 1])
+      await db.put('structures', { ...entry!, shape: undefined })
+    })
+    expect(await readStructure(message(1))).toBeNull()
+  })
+})
+
 describe('parts', () => {
   it('answers a kept part', async () => {
     await savePart(message(1), '1', part(10))
