@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/mailadmin"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/mailadmin"
 )
 
 // fakeNoReplies is a bundled server whose example.com has a noreply.

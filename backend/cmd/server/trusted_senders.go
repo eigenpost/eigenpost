@@ -3,24 +3,24 @@ package main
 import (
 	"context"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/mcp"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/webmail/server/mcp"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // userMail is a mail session opened for a user named outright: a pooled
 // lease.
 type userMail interface {
 	mcp.MailReader
-	api.AccountMetadata
+	webmailapi.AccountMetadata
 }
 
 // trustedSendersOnServer opens the User's primary account when it is a
 // mailbox on the bundled server signing in with tokens, where the trusted
 // senders live with the account; nil for every other account, whose list
 // stays in the store.
-func trustedSendersOnServer(store auth.Store, creds mailCredentials, open func(ctx context.Context, userID, accountID string) (userMail, error)) api.OpenAccountMetadata {
-	return func(ctx context.Context, userID string) (api.AccountMetadata, error) {
+func trustedSendersOnServer(store auth.Store, creds mailCredentials, open func(ctx context.Context, userID, accountID string) (userMail, error)) webmailapi.OpenAccountMetadata {
+	return func(ctx context.Context, userID string) (webmailapi.AccountMetadata, error) {
 		user, err := store.GetUserByID(ctx, userID)
 		if err != nil {
 			return nil, err

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
+	"github.com/eigenpost/webmail/core/server/auth"
 )
 
 type fakeInvites struct {

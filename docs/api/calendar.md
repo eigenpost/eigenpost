@@ -145,9 +145,9 @@ shown once for the person to type when the phone asks. The profile still carries
 
 ## Google calendars
 
-- `POST /api/v1/accounts/{accountID}/calendar/access` → `200 {"url": "https://accounts.google.com/…"}`: where to
-  send the browser to allow calendar access. It returns through the usual provider callback to
-  `/settings/calendar`. `409 not_a_google_account` for any other account.
+- `POST /api/v1/accounts/{accountID}/provider-access`, body `{"feature": "calendar"}`
+  ([accounts.md](accounts.md#provider-access)): where to send the browser to allow calendar access. It returns
+  through the usual provider callback to `/settings/calendar`. `409 provider_unsupported` for any account but Google's.
 - Declining at Google changes nothing; mail keeps working.
 - Google keeps its calendars itself: creating, renaming, recolouring and deleting answer
   `409 calendar_managed_elsewhere`.
@@ -223,6 +223,32 @@ calendar_read_only`; and the calendar errors above.
 | empty | an event with `METHOD:REQUEST` and attendees | `added: 1`, stored without `METHOD`, no mail sent |
 | empty | a `VTODO` and an event | `added: 1`, `failed: [{"reason": "not_an_event"}]` |
 
+### Read a calendar file
+
+A calendar file linked from mail, or an `.ics` attachment, read before it is added. Nothing is kept.
+
+- `POST /api/v1/calendar-files/read` with `{"url": "https://…"}` (`http`, `https`, `webcal`, `webcals`; webcal
+  becomes https) or `multipart/form-data` with `file` → `200 {"events": [Preview, …], "ics": "<the file as read>",
+  "more": 10}`. Events in start order, at most 50; `more` only when there are more. `Preview` is `{"title",
+  "start", "end", "allDay", "timeZone", "location", "repeats"}`, times as [Event](#event) has them; a repeating
+  event gives its first occurrence and `repeats: true`.
+- **Fetching:** one fetch through the subscriptions' dialer (private, loopback and link-local addresses refused,
+  after every redirect too); 15 s, 1 MB and 10 redirects at most.
+- Adding: post `ics` as `file` to `…/calendars/{calendarID}/import`.
+
+**Errors**: `400 not_a_calendar_link`: not one of those schemes, or over 2,000 characters; `422 not_a_calendar`:
+not iCalendar, or no event; `502 calendar_link_unreachable`: couldn't fetch (refused address, timeout, status ≥ 400,
+too big). An uploaded file has the import's limits (`413 too_large` over 5 MB).
+
+| Input | Answer |
+|---|---|
+| `{"url": "ftp://example.org/a.ics"}` | 400 `not_a_calendar_link` |
+| URL → `BEGIN:VCALENDAR` with one VEVENT "Interview", 2026-12-17T15:00Z–16:00Z | 200, one Preview, `allDay` false |
+| URL → `<html>…` | 422 `not_a_calendar` |
+| URL → 127.0.0.1 or 10.0.0.5 (directly or by redirect) | 502 `calendar_link_unreachable` |
+| file with a weekly RRULE event | 200, `repeats` true |
+| file with 60 VEVENTs | 200, 50 listed, `more` 10 |
+
 ## Events in a range
 
 `GET /api/v1/accounts/{accountID}/calendar/events?from=&to=&calendars=` → `200 {"events": [Event, …]}`
@@ -255,7 +281,8 @@ calendar_read_only`; and the calendar errors above.
   "repeat": {"freq": "weekly", "interval": 1},
   "attendees": [{"address": "bob@example.org", "name": "Bob", "status": "accepted"}],
   "organizer": {"address": "alice@example.com", "name": "Alice"},
-  "myStatus": null
+  "myStatus": null,
+  "invited": null
 }
 ```
 
@@ -275,6 +302,9 @@ calendar_read_only`; and the calendar errors above.
 - `attendees` is `[]` without any. `status` is `needs_action`, `accepted`, `tentative` or `declined`.
 - `organizer` is `null` for an event without attendees. `myStatus` is the account's own answer when someone else
   organises the event, `null` otherwise.
+- `invited` is `{"answer": "needs_action|accepted|tentative|declined"}` when the account can
+  [answer the event](#answer-an-event): it is one of the attendees and someone else organises it. `null` otherwise,
+  and always on a linked calendar account, which has no mail to answer from.
 - `notes` and `location` are `""` when absent.
 - `color` is one of `blue`, `green`, `red`, `orange`, `yellow`, `purple`, `pink`, `teal` (iCalendar's `COLOR`, a CSS
   colour name, so other apps show it too), or `null` for none, drawn in the default blue. A `COLOR` another app wrote
@@ -319,6 +349,20 @@ with the Event.
 
 - `scope=this` with `occurrence` removes that occurrence only (an `EXDATE`).
 - When the account organises it, attendees are mailed a `CANCEL`.
+
+### Answer an event
+
+`PUT /api/v1/accounts/{accountID}/calendar/events/{eventID}/answer` with `{"answer": "accepted|tentative|declined"}`
+→ `200` with the Event (its first occurrence for a repeating one).
+
+Sets the account's `PARTSTAT` on every occurrence of an event it is `invited` to and mails the organiser a `REPLY`,
+as [answering the invitation's mail](messages.md#answer) does: the same write and the same `REPLY`. Answering again
+changes the answer and mails a new `REPLY`. Mail accounts only.
+
+**Errors**: `404 not_found`; `409 not_invited` when no attendee is the account, or the account organises the event;
+`400 invalid_request` with `field: "answer"`; `409 calendar_read_only`; `502 calendar_unavailable`. When the `REPLY`
+can't be sent, it fails with the [send](compose-and-drafts.md#send) route's codes (`smtp_not_configured`,
+`send_rejected` and so on) after the event is written; answering again is safe.
 
 **Errors** (create, change, delete):
 

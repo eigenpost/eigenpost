@@ -141,6 +141,22 @@ Nothing rotates the keys. To replace one: make the new key, publish its TLSA rec
 old record's TTL to pass, then name the new key in `HostPrivateKeyFiles` and restart mox. Remove the old record once
 mox has renewed its certificate with the new key.
 
+## To 0.18: Gmail and Outlook features
+
+0.18 needs no new mox (`v0.0.15.10`). Upgrade from 0.17; if the [install script](server.md) set your server up, run
+the 0.18 script again instead.
+
+Auto-reply, filters and contacts on Google and Microsoft accounts work through the provider's API, asked for the
+first time each is used. Add to your apps before people use them (the admin app's **Sign-in providers** page
+lists them too):
+
+- **Google:** enable the Gmail API and the Google Contacts CardDAV API, and add the scopes
+  `https://www.googleapis.com/auth/gmail.settings.basic` and `https://www.googleapis.com/auth/carddav`.
+- **Microsoft:** add the delegated Graph permissions `MailboxSettings.ReadWrite` and `Mail.ReadBasic`. Neither
+  needs admin consent.
+
+Without them the features stay off with their reason, and mail works as before.
+
 ## Going back
 
 Migrations only move forward, and an older version's `migrate` refuses a database a newer one has changed,

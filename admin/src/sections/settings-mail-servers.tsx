@@ -1,7 +1,7 @@
 /**
  * The mail servers card of Settings: the servers for any other domain and any per domain, on the admin app's
  * list panel, each with Edit and a menu holding Remove. Beside the mail server Eigenpost installed, these are for the domains
- * it doesn't serve, so the card is folded until one is set. A server is edited in a dialog:
+ * it doesn't serve. A server is edited in a dialog:
  * Test first, which names the one that doesn't answer and keeps saying so until a test passes; Save
  * there applies the change at once. Find fills the fields from a domain, found as setup finds a server
  * and already tested.
@@ -35,7 +35,7 @@ import { useOfflineReason } from '@/offline'
 import { useT } from '@/i18n'
 
 /** What's being edited: the servers for any other domain, one domain's, or a new domain's. */
-type Editing = { kind: 'default' } | { kind: 'domain'; domain: string } | { kind: 'new' }
+export type Editing = { kind: 'default' } | { kind: 'domain'; domain: string } | { kind: 'new' }
 
 export function MailServersCard({
   setting,
@@ -88,7 +88,6 @@ export function MailServersCard({
         ? value.default
         : (value.domains.find((entry) => entry.domain === editing.domain)?.server ?? null)
 
-  // Beside the bundled server these are rarely needed: folded until one is set.
   const card: ReactNode = (
     <SettingCard
       id={id}
@@ -96,17 +95,7 @@ export function MailServersCard({
       description={t(bundled === true ? 'admin.settings.mailServers.otherDescription' : 'admin.settings.mailServers.description')}
       unset={!anySet}
       error={null}
-      fold={
-        bundled === true
-          ? {
-              defaultOpen: anySet,
-              summary:
-                value.domains.length === 0
-                  ? t('admin.settings.mailServers.countNone')
-                  : t('admin.settings.mailServers.count', { count: value.domains.length }),
-            }
-          : undefined
-      }
+      bare
     >
       {/* The same panel as every list in the admin app: adding on top, then each domain with its servers and actions. */}
       <EntryList
@@ -194,7 +183,7 @@ export function MailServersCard({
 }
 
 /** A server's IMAP, SMTP and, when it has one, Sieve lines, each wrapping only between its parts. */
-function ServerLines({ server }: { server: MailServer }) {
+export function ServerLines({ server }: { server: MailServer }) {
   const t = useT()
   return (['imap', 'smtp', 'sieve'] as const).map((part) => {
     const endpoint = server[part]
@@ -208,7 +197,7 @@ function ServerLines({ server }: { server: MailServer }) {
   })
 }
 
-function ServerDialog({
+export function ServerDialog({
   open,
   editing,
   server,

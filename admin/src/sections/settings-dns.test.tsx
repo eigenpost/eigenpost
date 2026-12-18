@@ -7,8 +7,8 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, checkDns, downloadAuthorizedFile, getDnsSummary, getSettings, listCertificates, listDomains, putSetting, resetSetting } from '@eigenpost/api'
 import type { DnsCheck, DnsSetting, DnsSummary, OperatorSettings } from '@eigenpost/api/types'
-import { access, domain, externalAccounts, renderPage } from '@/test-render'
-import { DnsSettingsSection } from '@/sections/settings-dns'
+import { access, domain, renderPage } from '@/test-render'
+import { CertificatesSection, DnsSettingsSection } from '@/sections/settings-dns'
 import { formatDay } from '@/format'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
@@ -18,8 +18,6 @@ const CLOUDFLARE: DnsSetting = { provider: 'cloudflare', fields: {}, tokenSet: t
 
 function settings(dns: DnsSetting): OperatorSettings {
   return {
-    signIn: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
-    addAccount: { value: { allow: [], block: [] }, source: 'default', fileSet: false },
     assistants: { value: { enabled: true }, source: 'default', fileSet: false },
     mailServers: { value: { default: null, domains: [] }, source: 'default', fileSet: false },
     webmail: { value: { url: 'https://mail.example.org' }, source: 'default', fileSet: false },
@@ -29,7 +27,6 @@ function settings(dns: DnsSetting): OperatorSettings {
       fileSet: false,
     },
     adminHosts: { value: { hosts: [] }, source: 'default', fileSet: false },
-    externalAccounts: externalAccounts(),
     access: access(),
     humanCheck: { value: { siteKey: '', secretSet: false }, source: 'default', fileSet: false },
     versionCheck: { value: { enabled: true }, source: 'default', fileSet: false },
@@ -70,8 +67,8 @@ beforeEach(() => {
 })
 
 async function renderDns() {
-  renderPage(<DnsSettingsSection />, '/settings/dns')
-  const heading = await screen.findByRole('heading', { level: 1, name: 'DNS' })
+  renderPage(<DnsSettingsSection />, '/dns')
+  const heading = await screen.findByRole('heading', { level: 1, name: 'DNS provider' })
   await screen.findByRole('button', { name: 'Download zone file for example.org' })
   return heading.closest('header') as HTMLElement
 }
@@ -129,8 +126,8 @@ describe('DNS: Manual', () => {
   })
 
   it('shows the certificate field unavailable, with the reason', async () => {
-    await renderDns()
-    const field = screen.getByRole('combobox', { name: 'Order a certificate' })
+    renderPage(<CertificatesSection />, '/certificates')
+    const field = await screen.findByRole('combobox', { name: 'Order a certificate' })
     expect(field).toHaveAttribute('aria-disabled', 'true')
     expect(field).toHaveAccessibleDescription('Needs a DNS provider')
   })
@@ -148,6 +145,10 @@ describe('DNS: connected', () => {
     expect(fact('Certificates')).toHaveTextContent(`Next expires ${formatDay('2027-02-01T12:00:00Z')}`)
     expect(within(zoneRow('example.org')).getByText('Cloudflare')).toBeInTheDocument()
     expect(within(zoneRow('example.net')).getByText('Manual')).toBeInTheDocument()
+  })
+
+  it('offers to order a certificate', async () => {
+    renderPage(<CertificatesSection />, '/certificates')
     expect(await screen.findByRole('combobox', { name: 'Order a certificate' })).not.toHaveAttribute('aria-disabled', 'true')
   })
 

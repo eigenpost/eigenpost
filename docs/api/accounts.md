@@ -281,12 +281,13 @@ mailbox in without a `Host` check.
 - `signIn` is `password`, `eigenpost`, `google` or `microsoft`. `eigenpost` is a mailbox on the bundled mail
   server signed in with tokens ([server-config.md](server-config.md#the-bundled-mail-server)): Eigenpost holds no
   password for it, and it answers every route as a `password` account does. `features` is `{"filters": bool, "autoReply": bool, "reason"?:
-  "server"}`. Accounts on a bundled mail server whose `bundled` block names no `sieve`
+  "server" | "access"}`. Accounts on a bundled mail server whose `bundled` block names no `sieve`
   ([server-config.md](server-config.md#the-bundled-mail-server)) answer `{"filters": false, "autoReply": false,
   "reason": "server"}` (shown disabled as "Not available on this server"); with `sieve` they answer like any
-  password account. `reason` is absent otherwise. Both are
-  `false` for Google and Microsoft accounts, whose Sieve routes answer as an account with no Sieve server
-  (`GET .../auto-reply` → `{"available": false}`, the filter routes → `404 sieve_not_configured`).
+  password account. `reason` is absent otherwise. On Google and Microsoft accounts each is `true` once the grant
+  holds its scopes: `autoReply` Google `gmail.settings.basic`, Microsoft Graph `MailboxSettings.ReadWrite`;
+  `filters` the same at Google, at Microsoft `MailboxSettings.ReadWrite` and `Mail.ReadBasic`. Either `false` sets
+  `reason: "access"`: the screens show **Allow access** ([Provider access](#provider-access)).
 - A Google or Microsoft account answers `400 provider_account` on `PUT .../password` and `PUT .../credentials`; a
   withdrawn grant is renewed by signing in again (`start?intent=reauth&account=<id>`).
 - `address` is the person's sign-in address for the primary account, otherwise the account's IMAP username when it is
@@ -294,6 +295,27 @@ mailbox in without a `Host` check.
   `alice@example.com`, so clients use `address` for the person's own addresses (Reply all, From).
 - `newSignatureId`, `replySignatureId`: the account's default signatures
   ([compose-and-drafts.md](compose-and-drafts.md#signatures)).
+
+### Provider access
+
+A Google or Microsoft account is signed in with mail access only. Each feature beyond mail is allowed at first use,
+never at sign-in, so declining one, or a Microsoft tenant forbidding it, never costs mail.
+
+`POST /api/v1/accounts/{accountID}/provider-access`, body `{"feature": "calendar" | "autoReply" | "filters" | "contacts"}` →
+`200 {"url": "https://…"}`: where to send the browser. The provider is asked for the mail scopes plus the feature's
+(Google: `include_granted_scopes`, consent shown again; Microsoft: Graph's permission beside Outlook's). The usual
+callback replaces the grant and returns to the feature's page with `?done=access`, or `?error=` as a sign-in does:
+`/settings/calendar`, `/settings/accounts/{accountID}/auto-reply`, `/settings/accounts/{accountID}/filters`,
+`/settings/contacts`.
+
+- Google's answer names the scopes granted, and they are stored as given. Microsoft's names only the mail
+  resource's: the callback stores Graph's scope only once the grant redeems for a Graph token.
+- `400 invalid_request`: another feature. `409 provider_unsupported`: a password account, or calendar or contacts on
+  Microsoft. Contacts are Google's CardDAV ([contacts.md](contacts.md#at-google)).
+- Microsoft issues one access token per resource (`outlook.office.com` for mail, `graph.microsoft.com`); a Graph
+  token refused for want of consent answers the feature's route `403 provider_access_needed`, and mail goes on.
+  The filters' Graph token is asked for with their two scopes, apart from the auto-reply's, so a grant holding only
+  the auto-reply's keeps it working.
 
 ### Junk settings
 

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/push"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
-	"github.com/eigenpost/webmail/backend/internal/secrets/secretstest"
-	"github.com/eigenpost/webmail/backend/migrations"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/migrations"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/webmail/webmail/server/push"
 )
 
 // withMasterKey sets EIGENPOST_MASTER_KEY to a fresh test-only key and returns it.

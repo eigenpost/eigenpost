@@ -3,7 +3,7 @@
  * Eigenpost's own mail about the domain comes from, can send. "Set up" makes the missing ones of every domain.
  */
 import { useCallback, useId, useState, type FormEvent } from 'react'
-import { ApiError, listMailboxes, listSystemAddresses, setSystemAddress, setUpSystemAddresses } from '@eigenpost/api'
+import { ApiError, getSettings, listMailboxes, listSystemAddresses, setSystemAddress, setUpSystemAddresses } from '@eigenpost/api'
 import type { AdminMailbox, SystemAddress, SystemAddressKind } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
@@ -16,6 +16,7 @@ import { MemberEntries } from '@/sections/addresses-section'
 import { DataCell, DataRow, DataTable, RowMenu } from '@/data-table'
 import { mailChangeErrorText, useAdminLoad } from '@/use-admin'
 import { useRouteDomain } from '@/domains-state'
+import { ServerDefault } from '@/sections/page-parts'
 import { useOfflineReason } from '@/offline'
 import { useT, type TranslationKey } from '@/i18n'
 
@@ -40,6 +41,8 @@ export function SystemAddressesSection() {
   const offlineReason = useOfflineReason()
   const load = useCallback(() => listSystemAddresses(domain ?? ''), [domain])
   const { data, error, reload } = useAdminLoad(domain ? load : null)
+  // Its noreply, once it can send, replaces the server's sender for mail about the domain.
+  const settings = useAdminLoad(getSettings)
   const [editing, setEditing] = useState<SystemAddress | null>(null)
   const [settingUp, setSettingUp] = useState(false)
   const [setUpError, setSetUpError] = useState<string | null>(null)
@@ -73,6 +76,7 @@ export function SystemAddressesSection() {
           </UnavailableIf>
         )}
       </PageHeader>
+      {settings.data !== null && <ServerDefault to="/system-mail">{settings.data.systemMail.value.address || t('admin.source.none')}</ServerDefault>}
       {setUpError !== null && <Notice tone="danger">{setUpError}</Notice>}
       {error !== null && <AdminLoadError error={error} fallback="admin.systemAddresses.loadFailed" onRetry={reload} />}
       {data === null && error === null && <AdminListSkeleton rows={3} />}

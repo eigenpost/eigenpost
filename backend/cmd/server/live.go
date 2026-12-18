@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/live"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/webmail/server/live"
 )
 
 // liveWatchResolver reads an account's current IMAP settings from the

@@ -4,7 +4,7 @@
  * in to the webmail, or the other way round.
  */
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { DirectionProvider } from '@base-ui/react/direction-provider'
 import { applyDocumentLanguage, directionOf } from '@eigenpost/i18n/document-language'
 import { LoginScreen } from '@eigenpost/session/login-screen'
@@ -16,11 +16,10 @@ import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { TooltipProvider } from '@eigenpost/ui/components/tooltip'
 import { getLanguage, subscribeLanguage } from '@/i18n'
 import { AdminShell, NotAdministrator } from '@/shell'
-import { DOMAIN_PAGES, SECTIONS } from '@/section-list'
+import { DOMAIN_PAGES, MOVED_DOMAIN_PAGES, MOVED_PAGES, SECTIONS, movedTarget } from '@/section-list'
 import { BrandEditor } from '@/sections/brands-section'
 import { DomainLayout } from '@/sections/domains-section'
 import { MailboxPage } from '@/sections/mailbox-page'
-import { DOMAIN_HOME } from '@/domains-state'
 import { applyTheme, useTheme } from '@/device-prefs'
 import { BundledOnly } from '@/bundled-only'
 import { SetupGate } from '@/setup/setup-gate'
@@ -56,6 +55,12 @@ function LoginRoute() {
   }
   // The admin app has no password reset of its own: that is the webmail's.
   return <LoginScreen forgotPassword={false} providers={false} />
+}
+
+/** An old address: on to the page's new one, keeping the query and the `#` part a link may carry. */
+function Moved({ from, to }: { from: string; to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={movedTarget(from, to, search, hash)} replace />
 }
 
 /** Signed in, and an administrator: the shell. Anyone else is told so. */
@@ -94,14 +99,23 @@ export function App() {
                         />
                       ),
                     )}
+                    {Object.entries(MOVED_PAGES).map(([from, to]) => (
+                      <Route key={from} path={from} element={<Moved from={from} to={to} />} />
+                    ))}
                     <Route path="domains/:domain/mailboxes/:address/:tab?" element={<MailboxPage />} />
-                    <Route path="domains/:domain" element={<DomainLayout pages={DOMAIN_PAGES} />}>
-                      <Route index element={<Navigate to={DOMAIN_HOME} replace />} />
+                    <Route path="domains/:domain" element={<DomainLayout />}>
                       {DOMAIN_PAGES.map((page) => (
-                        <Route key={page.path} path={page.path} element={<page.Component />} />
+                        <Route
+                          key={page.path}
+                          {...(page.path === '' ? { index: true } : { path: page.path })}
+                          element={page.bundledOnly ? <BundledOnly section={page} /> : <page.Component />}
+                        />
+                      ))}
+                      {Object.entries(MOVED_DOMAIN_PAGES).map(([from, to]) => (
+                        <Route key={from} path={from} element={<Moved from={`domains/:domain/${from}`} to={`../${to}`} />} />
                       ))}
                     </Route>
-                    <Route path="brands/:id" element={<BrandEditor />} />
+                    <Route path="brands/:id/:page?" element={<BrandEditor />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Routes>

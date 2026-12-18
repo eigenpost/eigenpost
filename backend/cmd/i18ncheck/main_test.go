@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/i18n"
+	"github.com/eigenpost/webmail/core/server/i18n"
 )
 
 // TestShippedLanguagesPass runs the same check as the command over the
@@ -14,7 +14,7 @@ import (
 // with phrases missing; the suite doesn't, because a shipped language with
 // gaps sends system mail half in English.
 func TestShippedLanguagesPass(t *testing.T) {
-	catalog, err := i18n.Load(os.DirFS("../../internal/i18n/locales"))
+	catalog, err := i18n.Load(os.DirFS("../../../core/server/i18n/locales"))
 	if err != nil {
 		t.Fatal(err)
 	}

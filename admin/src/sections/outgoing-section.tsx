@@ -1,7 +1,7 @@
 /**
- * The admin app's Outgoing mail page: the messages waiting to leave, to retry now, hold, release or
- * remove, one at a time or ticked together; the rules that hold new mail as it is queued; below, the
- * deliveries that finished in the last days, failed ones first with the reason, narrowed to a mailbox or
+ * The admin app's mail flow pages: the Queue, messages waiting to leave, to retry now, hold, release or
+ * remove, one at a time or ticked together; Hold rules, that hold new mail as it is queued; the Delivery
+ * log, the deliveries that finished in the last days, failed ones first with the reason, narrowed to a mailbox or
  * a result. The mail server's reasons are put in plain words where they are known.
  */
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
@@ -49,7 +49,7 @@ import { EntryList, EntryName, type ListEntry } from '@/sections/access-rows'
 import { BulkBar, DataCell, DataRow, DataTable, Pager, RefreshButton, RowMenu, SearchField, SelectAll } from '@/data-table'
 import { matches, usePaged, useSelection } from '@/list-state'
 import { adminErrorText, mailChangeErrorText, useAdminLoad, type Loaded } from '@/use-admin'
-import { useDomains } from '@/domains-state'
+import { useDomains, useRouteDomain } from '@/domains-state'
 import { useOfflineReason } from '@/offline'
 import { isHostName } from '@/patterns'
 import { formatCount, formatSize } from '@eigenpost/i18n/format-number'
@@ -94,15 +94,36 @@ function Subject({ text }: { text: string }) {
   return text ? <span className="break-words">{text}</span> : <span className="text-muted-foreground italic">{t('admin.outgoing.noSubject')}</span>
 }
 
-export function OutgoingSection() {
+/** The messages waiting to leave; a domain's own page lists only its mail. */
+export function QueueSection() {
+  const t = useT()
+  return (
+    <Page width="wide">
+      <PageHeader title={t('admin.page.queue')} lead={t('admin.page.queueLead')} />
+      <Queue domain={useRouteDomain() ?? undefined} />
+    </Page>
+  )
+}
+
+export function HoldRulesSection() {
   const t = useT()
   const mailboxes = useInstallMailboxes()
   return (
     <Page width="wide">
-      <PageHeader title={t('admin.section.outgoing')} lead={t('admin.outgoing.leadWithRules')} />
-      <Queue />
+      <PageHeader title={t('admin.outgoing.holdRules')} lead={t('admin.page.holdRulesLead')} />
       <HoldRules mailboxes={mailboxes} />
-      <History mailboxes={mailboxes} />
+    </Page>
+  )
+}
+
+/** The deliveries that finished; a domain's own page lists only its mail. */
+export function DeliveryLogSection() {
+  const t = useT()
+  const mailboxes = useInstallMailboxes()
+  return (
+    <Page width="wide">
+      <PageHeader title={t('admin.page.deliveryLog')} lead={t('admin.page.deliveryLogLead')} />
+      <History mailboxes={mailboxes} domain={useRouteDomain() ?? undefined} />
     </Page>
   )
 }
@@ -130,11 +151,11 @@ const QUEUE_COLUMNS = '@3xl:grid-cols-[1.25rem_minmax(0,1.4fr)_minmax(0,1.2fr)_m
 
 type PendingRemove = { ids: string[]; to: string | null } | null
 
-function Queue() {
+function Queue({ domain }: { domain?: string }) {
   const t = useT()
   const notify = useNotify()
   const offlineReason = useOfflineReason()
-  const load = useCallback(() => listQueue(), [])
+  const load = useCallback(() => listQueue(domain), [domain])
   const queue = useAdminLoad(load)
   const [search, setSearch] = useState('')
   const [removing, setRemoving] = useState<PendingRemove>(null)
@@ -560,7 +581,7 @@ const FILTER_WIDTH = 'w-full sm:w-56'
 const RESULT_CHOICES: readonly HistoryResult[] = ['all', 'delivered', 'failed']
 const HISTORY_COLUMNS = '@3xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1.6fr)_8rem]'
 
-function History({ mailboxes }: { mailboxes: Loaded<string[]> }) {
+function History({ mailboxes, domain }: { mailboxes: Loaded<string[]>; domain?: string }) {
   const t = useT()
   const [params, setParams] = useSearchParams()
   const asked = Number(params.get('days'))
@@ -569,8 +590,8 @@ function History({ mailboxes }: { mailboxes: Loaded<string[]> }) {
   const result = RESULT_CHOICES.find((value) => value === params.get('result')) ?? 'all'
   const [search, setSearch] = useState('')
   const load = useCallback(
-    () => listQueueHistory(days, { ...(mailbox ? { mailbox } : {}), ...(result !== 'all' ? { result } : {}) }),
-    [days, mailbox, result],
+    () => listQueueHistory(days, { ...(domain ? { domain } : {}), ...(mailbox ? { mailbox } : {}), ...(result !== 'all' ? { result } : {}) }),
+    [days, domain, mailbox, result],
   )
   const { data, error, reload } = useAdminLoad(load)
   const rows = (data ?? []).filter((delivery) => matches(search, delivery.to, delivery.from, delivery.subject))

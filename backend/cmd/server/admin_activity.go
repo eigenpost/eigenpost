@@ -5,7 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
+	"github.com/eigenpost/webmail/admin/server/activity"
+	"github.com/eigenpost/webmail/core/server/auth"
 )
 
 // pruneDailyEvery is how often the kept histories are pruned.
@@ -36,16 +37,16 @@ type certRenewer interface {
 // people's sign-ins to their 30, removes DKIM keys a week after they
 // stopped signing and renews certificates proved through DNS (dkim and certs
 // nil without a bundled server): once at start, then daily, until ctx ends.
-func pruneDaily(ctx context.Context, activity activityPruner, signIns signInPruner, dkim dkimRemover, certs certRenewer, logger *slog.Logger) {
+func pruneDaily(ctx context.Context, adminLog activityPruner, signIns signInPruner, dkim dkimRemover, certs certRenewer, logger *slog.Logger) {
 	ticker := time.NewTicker(pruneDailyEvery)
 	defer ticker.Stop()
-	pruneDailyLoop(ctx, activity, signIns, dkim, certs, logger, ticker.C, time.Now)
+	pruneDailyLoop(ctx, adminLog, signIns, dkim, certs, logger, ticker.C, time.Now)
 }
 
-func pruneDailyLoop(ctx context.Context, activity activityPruner, signIns signInPruner, dkim dkimRemover, certs certRenewer, logger *slog.Logger, tick <-chan time.Time, now func() time.Time) {
+func pruneDailyLoop(ctx context.Context, adminLog activityPruner, signIns signInPruner, dkim dkimRemover, certs certRenewer, logger *slog.Logger, tick <-chan time.Time, now func() time.Time) {
 	for {
 		prune(ctx, logger, "the admin activity log", func() (int64, error) {
-			return activity.PruneActivity(ctx, auth.AdminActivityKeep)
+			return adminLog.PruneActivity(ctx, activity.Keep)
 		})
 		prune(ctx, logger, "the sign-ins", func() (int64, error) {
 			return signIns.PruneSignIns(ctx, now().Add(-auth.SignInsKeep))

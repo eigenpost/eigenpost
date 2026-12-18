@@ -6,15 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/identity"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/provider"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
-	"github.com/eigenpost/webmail/backend/internal/sieve"
-	"github.com/eigenpost/webmail/backend/internal/smtp"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // mailCredentials opens what an account signs in to its mail servers with:
@@ -159,7 +160,7 @@ func errAccountNotResolved(accountID string) error {
 // smtpConfigResolver builds the send endpoint's SMTP settings from the
 // account the ownership middleware put in the request context. An account
 // without them is config.ErrSMTPNotConfigured (409 smtp_not_configured).
-func smtpConfigResolver(creds mailCredentials, dialFor auth.DialPolicy) api.SmtpConfigResolver {
+func smtpConfigResolver(creds mailCredentials, dialFor auth.DialPolicy) webmailapi.SmtpConfigResolver {
 	return func(ctx context.Context, accountID string) (smtp.SMTPConfig, error) {
 		account, ok := requestAccount(ctx, accountID)
 		if !ok {
@@ -252,7 +253,7 @@ func (src sieveSources) address(ctx context.Context, account auth.MailAccount) (
 // now (src.finder, at most once an hour per account). With none,
 // config.ErrSieveNotConfigured (404 sieve_not_configured). The configured
 // and found servers log in with the IMAP username and password.
-func sieveConfigResolver(creds mailCredentials, dialFor auth.DialPolicy, src sieveSources) api.SieveConfigResolver {
+func sieveConfigResolver(creds mailCredentials, dialFor auth.DialPolicy, src sieveSources) webmailapi.SieveConfigResolver {
 	keyring := creds.keyring
 	return func(ctx context.Context, accountID string) (sieve.SieveConfig, error) {
 		account, ok := requestAccount(ctx, accountID)

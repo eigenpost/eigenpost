@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/turnstile"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/turnstile"
 )
 
 func TestHumanCheckBothOrNeither(t *testing.T) {

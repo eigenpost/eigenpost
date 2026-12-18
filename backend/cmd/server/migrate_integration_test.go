@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/migrations"
+	"github.com/eigenpost/webmail/core/server/migrations"
 	"github.com/jackc/pgx/v5"
 )
 

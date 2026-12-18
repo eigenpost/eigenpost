@@ -63,15 +63,16 @@ A pull request has to pass the same checks GitHub runs on it:
 make test              # backend tests with the race detector, the frontend tests, translation checks
 make test-integration  # backend against real mail and database servers, in containers
 make test-image        # the production image builds and starts: migrate, keys, the server
-make lint              # go vet and the frontend linter
+make lint              # go vet, the import boundaries and the frontend linter
 ```
 
-The frontend also has to typecheck: `pnpm --filter frontend exec tsc -b`. Go code is formatted with `gofmt`.
+The frontend also has to typecheck: `pnpm --filter webmail exec tsc -b` and `pnpm --filter admin exec tsc -b`. Go code
+is formatted with `gofmt`.
 
 `make hooks` installs a pre-push hook that runs the test suites before a push that brings new code, so a
 failure shows up on your machine first. Commits already on GitHub (a release tag, a new branch at a pushed
 commit) and Markdown-only changes skip them. The suites are slow; while working, run only the tests you touch
-(`go test ./internal/x -run Name`, `pnpm exec vitest run <file>`) and the full set once before pushing.
+(`go test ./core/server/x -run Name`, `pnpm exec vitest run <file>`) and the full set once before pushing.
 
 ## Commits
 
@@ -89,6 +90,9 @@ change.
 
 ## Conventions
 
+- **Two halves and a core.** The webmail (`webmail/`) and the admin app (`admin/`) never import each other's
+  code, Go or TypeScript; what both need goes in `core/`. [docs/architecture.md](docs/architecture.md#layout) has
+  the layout; `make lint` checks the rule.
 - **The API is the contract.** The backend and frontend share no source files. A new endpoint or field is
   described in [docs/api/](docs/api/README.md) first, and a rule both sides need is implemented on each side
   and held to the test vectors written there.

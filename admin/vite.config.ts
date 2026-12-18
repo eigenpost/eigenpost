@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // The webmail's public files: its icon and the pre-paint theme script, which reads this host's own
   // (empty) preferences and so follows the system theme.
-  publicDir: '../frontend/public',
+  publicDir: '../webmail/public',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -42,6 +42,6 @@ export default defineConfig({
     // The local mail server's hosts (local/compose.yaml), which reach this server through the backend.
     allowedHosts: ['.example.test'],
     // Vite would otherwise serve any file in the workspace, backend/ included.
-    fs: { allow: ['.', '../node_modules', '../packages', '../frontend/public'] },
+    fs: { allow: ['.', '../node_modules', '../core/packages', '../webmail/public'] },
   },
 })

@@ -15,8 +15,8 @@ import { DataCell, DataRow, DataTable, Pager } from '@/data-table'
 import { ReportSheet, type OpenReport } from '@/sections/report-detail'
 import { usePaged } from '@/list-state'
 import { useAdminLoad } from '@/use-admin'
-import { domainPath, useDomains } from '@/domains-state'
-import { REPORT_ADDRESSES_ANCHOR } from '@/sections/report-addresses'
+import { domainPath, useDomains, useRouteDomain } from '@/domains-state'
+import { REPORT_ADDRESSES_ANCHOR, ReportAddressesCard } from '@/sections/report-addresses'
 import { formatPeriod } from '@/format'
 import { formatCount } from '@eigenpost/i18n/format-number'
 import { useT } from '@/i18n'
@@ -93,10 +93,24 @@ export function DeliverabilitySection() {
   )
 }
 
-function Reports() {
+/** A domain's DMARC and TLS reports, with the addresses they are sent to. */
+export function DomainReportsSection() {
+  const t = useT()
+  const domain = useRouteDomain() ?? ''
+  return (
+    <Page width="wide">
+      <PageHeader title={t('admin.page.reports')} lead={t('admin.page.reportsLead')} />
+      <Reports only={domain} />
+      <ReportAddressesCard domain={domain} />
+    </Page>
+  )
+}
+
+/** Every domain's reports, or one domain's. */
+function Reports({ only }: { only?: string }) {
   const t = useT()
   const domains = useDomains()
-  const names = (domains.data ?? []).map((item) => item.domain).join(',')
+  const names = only ?? (domains.data ?? []).map((item) => item.domain).join(',')
   const load = useCallback(async () => {
     const all = names === '' ? [] : names.split(',')
     const [dmarc, tls] = await Promise.all([allReports('dmarc', all), allReports('tls', all)])
@@ -220,7 +234,7 @@ function ReportAddressesLink() {
   const domains = useDomains()
   const list = domains.data ?? []
   const only = list.length === 1 ? list[0] : undefined
-  const to = only === undefined ? '/domains' : `${domainPath(only.domain, 'checks')}#${REPORT_ADDRESSES_ANCHOR}`
+  const to = only === undefined ? '/domains' : `${domainPath(only.domain, 'reports')}#${REPORT_ADDRESSES_ANCHOR}`
   return (
     <Button variant="outline" size="sm" render={<Link to={to} />} nativeButton={false}>
       {t('admin.deliverability.setReportAddresses')}

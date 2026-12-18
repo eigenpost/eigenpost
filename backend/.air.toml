@@ -1,12 +1,14 @@
-# Hot reload for the dev stack's backend (compose.yaml).
+# Hot reload for the dev stack's backend (compose.yaml), run from the repository's root: the Go
+# module and the code of both halves are there.
 root = "."
-tmp_dir = "tmp"
+tmp_dir = "backend/tmp"
 
 [build]
-cmd = "go build -o ./tmp/main ./cmd/server"
-bin = "./tmp/main"
+# The mounted repository's .git isn't readable by the container's user, and dev builds need no VCS stamp.
+cmd = "go build -buildvcs=false -o ./backend/tmp/main ./backend/cmd/server"
+bin = "./backend/tmp/main"
 include_ext = ["go"]
-exclude_dir = ["tmp", "migrations"]
+exclude_dir = ["backend/tmp", "core/server/migrations", "node_modules", "webmail/node_modules", "webmail/src", "webmail/public", "admin/node_modules", "admin/src", "core/packages", "docs", ".dev", ".git"]
 exclude_regex = ["_test\\.go$"]
 delay = 300
 # The dev page comes through this server, so a compile error restarts the last good binary

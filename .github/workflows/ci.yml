@@ -22,10 +22,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Format
-        working-directory: backend
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
@@ -35,16 +34,14 @@ jobs:
         # Spelled with a class so this line never matches itself.
         run: "! git grep -I -n -i -e 'imap[i]o'"
       - name: Vet
-        working-directory: backend
         run: go vet ./...
+      - name: The admin and the webmail import only themselves and core
+        run: scripts/check-boundaries.sh
       - name: Build
-        working-directory: backend
         run: go build ./...
       - name: Translations complete
-        working-directory: backend
-        run: go run ./cmd/i18ncheck
+        run: go run ./backend/cmd/i18ncheck
       - name: Test
-        working-directory: backend
         run: go test -race ./...
 
   # The frontend's checks and its tests run side by side, the tests split in three: on a runner's few
@@ -58,26 +55,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          # The pnpm version is the frontend's packageManager; the root has no package.json.
-          package_json_file: frontend/package.json
+          # The pnpm version is the webmail's packageManager; the root has no package.json.
+          package_json_file: webmail/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Typecheck
-        run: pnpm --filter frontend exec tsc -b
+        run: pnpm --filter webmail exec tsc -b
       - name: Typecheck shared packages
-        run: pnpm --filter frontend typecheck:packages
+        run: pnpm --filter webmail typecheck:packages
       - name: Lint
-        run: pnpm --filter frontend lint
+        run: pnpm --filter webmail lint
       - name: Admin app
         run: |
           pnpm --filter admin exec tsc -b
           pnpm --filter admin lint
           pnpm --filter admin exec vitest run
       - name: Translations complete
-        working-directory: frontend
+        working-directory: webmail
         run: node scripts/i18n-check.ts --complete
 
   frontend-tests:
@@ -92,15 +89,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          # The pnpm version is the frontend's packageManager; the root has no package.json.
-          package_json_file: frontend/package.json
+          # The pnpm version is the webmail's packageManager; the root has no package.json.
+          package_json_file: webmail/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Test
-        working-directory: frontend
+        working-directory: webmail
         run: timeout 600 pnpm exec vitest run --shard=${{ matrix.part }}/3
 
   # Named plainly frontend: the branches require a check by that name.
@@ -172,7 +169,7 @@ jobs:
           path: |
             .go-cache/mod
             .go-cache/build
-          key: go-test-${{ hashFiles('backend/go.sum') }}
+          key: go-test-${{ hashFiles('go.sum') }}
           restore-keys: go-test-
       # The volumes `make test-integration` would otherwise create empty, on the cached folders.
       - name: Go caches into the test stack

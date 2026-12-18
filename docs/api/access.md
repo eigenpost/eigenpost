@@ -132,7 +132,8 @@ domain is the domain of the address they signed in with.
 ```json
 {"rules": [ … ],
  "domains": [
-   {"domain": "example.org", "signInAt": ["https://mail.example.com"], "add": null, "blocklist": ["bob@example.org"]},
+   {"domain": "example.org", "signInAt": ["https://mail.example.com"], "add": null, "blocklist": ["bob@example.org"],
+    "webmail": "https://webmail.example.org", "signInOnlyThere": true},
    {"domain": "example.net", "signInAt": [], "add": [
      {"match": "service:yahoo", "addAccount": true},
      {"match": "*", "addAccount": false}
@@ -141,9 +142,23 @@ domain is the domain of the address they signed in with.
 ```
 
 - **`domain`:** a plain domain (no `*`, not an address), given once (compared lower-cased).
+- **`webmail`:** the domain's own web address, `https://` and a host alone (no port, no path), answered as
+  `https://host` in lower case; `null` (or `""`, or left out) uses the one it has without it. Its host is never an
+  admin host: `409 host_in_use` with `field: "domains[i].webmail"`, and `PUT adminHosts` naming a domain's `webmail`
+  host is refused the same way at `hosts[i]`; nothing is kept. The address in force is
+  this, else the operator file's `servers[].webmail` for the domain, else the server's address
+  (`GET /api/v1/admin/domains` answers it with `webmailSource`: `domain`, `file` or `server`). Its links (set-password,
+  invitations, notices) and its sign-in limit use the address in force. On a bundled server, `PUT` first gives each
+  entry's host to the mail server's web server, which then answers it and gets its certificate, as for the admin hosts
+  ([setup-and-settings.md](setup-and-settings.md#answers-in-detail)); a host the webmail's own site already serves needs
+  none. Refused there, nothing is kept: `409 host_in_use` with `field: "domains[i].webmail"`, `409 webmail_site_missing`
+  with `field: "domains"`, `409 web_server_refused`. A reset (`DELETE`) takes the hosts away again.
+- **`signInOnlyThere`:** `true` limits the domain's people, administrators aside, to its web address in force.
+  Left out, it is what the file says for the domain (an own `servers[].webmail` limits), so values kept before it
+  existed keep working; `GET` answers the value in force, and `PUT` keeps what is sent.
 - **`signInAt`:** webmail addresses (`https://` and a host, no path) where the domain's people may sign in, besides
-  its own ([server-config.md](server-config.md#system-mail-and-the-mail-server-adapter)). Only a domain with an own
-  address is limited, so for one without, the list changes nothing. Refused elsewhere: `403 wrong_address` as now,
+  its own ([server-config.md](server-config.md#system-mail-and-the-mail-server-adapter)). Only a domain limited to its
+  own address is, so for one that isn't, the list changes nothing. Refused elsewhere: `403 wrong_address` as now,
   `signInAt` still the own address. Administrators sign in anywhere, as before.
 - **`add`:** `null` means the rules decide what the domain's people may add. A list means it alone decides, even
   where the rules refuse. Entries are `{match, addAccount}`, `match` as in the rules (`own` only with a bundled
@@ -162,8 +177,24 @@ domain is the domain of the address they signed in with.
   also comes before a domain's list).
 - **`400 invalid_request`**, `field` a path: `domains[i].domain` (not a plain domain, or given twice),
   `domains[i].signInAt[j]` (not an `https://` address with a host alone), `domains[i].add[j]` (as for `rules[i]`),
-  `domains[i].blocklist[j]` (as for `blocklist[i]`).
+  `domains[i].blocklist[j]` (as for `blocklist[i]`), `domains[i].webmail` (not `https://` and a host alone).
   `domains` left out, or `[]`: no domain has lists of its own.
+
+### Test vectors: a domain's web address
+
+The server's address is `https://mail.example.net`; the file gives `example.org` `webmail:
+"https://webmail.example.org"`.
+
+| Entry | In force | `webmailSource` |
+|---|---|---|
+| `example.com`, `webmail: "https://mail.example.com"` | `https://mail.example.com` | `domain` |
+| `example.org`, `webmail: null` | `https://webmail.example.org` | `file` |
+| `example.edu`, none | `https://mail.example.net` | `server` |
+| `webmail: "http://x"` | `400 invalid_request`, `field: "domains[i].webmail"` | |
+| `webmail: "https://x/path"` | `400 invalid_request`, `field: "domains[i].webmail"` | |
+
+`example.org` entry left without `signInOnlyThere`: limited to `https://webmail.example.org` (the file's). With
+`signInOnlyThere: false`: signs in anywhere.
 
 ### Test vectors: a domain's lists
 
@@ -195,9 +226,5 @@ Add to the above: `example.org` with `blocklist` `["bob@example.org", "example.e
 
 ## Older values
 
-Earlier releases decided by `signIn`, `addAccount` and `externalAccounts`, set in the operator file or stored by
-the admin app; 0.14 and 0.15 read them into a stored `access` once. They are no longer read: a file that still holds
-them starts and logs each as ignored, and values an older admin app stored stay in the database unread. Without a
-stored `access`, the built-in rules serve, every use on.
-
-`GET /api/v1/admin/settings/externalAccounts/effect` is gone: nothing else decides beside the rules.
+Earlier releases decided by lists in the operator file; a file that still holds them starts and logs each as
+ignored. Without a stored `access`, the built-in rules serve, every use on.

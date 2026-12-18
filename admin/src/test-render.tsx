@@ -8,7 +8,7 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { getAdminApp, getSession, getSetup, listAccounts, listDomains } from '@eigenpost/api'
-import type { AccessRule, AccessSetting, AdminAppInfo, AdminDomain, ExternalAccountsSetting, ExternalServiceRule, Setting } from '@eigenpost/api/types'
+import type { AccessRule, AccessSetting, AdminAppInfo, AdminDomain, Setting } from '@eigenpost/api/types'
 import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { TooltipProvider } from '@eigenpost/ui/components/tooltip'
 import { SessionProvider } from '@eigenpost/session/session-context'
@@ -19,29 +19,7 @@ import { DomainsProvider } from '@/domains-provider'
 export const ADMIN_ADDRESS = 'alice@example.org'
 
 export function domain(name: string, rest: Partial<AdminDomain> = {}): AdminDomain {
-  return { domain: name, ready: true, checkedAt: '2026-11-30T10:00:00Z', mailboxes: 0, disabled: false, catchAll: null, checking: false, signInAt: '', ...rest }
-}
-
-/** The `externalAccounts` setting as a fresh install answers it: every service may sign in and be added. */
-export function externalAccounts(rest: Partial<ExternalAccountsSetting['services']> = {}): Setting<ExternalAccountsSetting> {
-  const rule = (): ExternalServiceRule => ({ signIn: true, addAccount: true })
-  return {
-    value: {
-      services: {
-        google: rule(),
-        microsoft: rule(),
-        yahoo: rule(),
-        icloud: rule(),
-        fastmail: rule(),
-        zoho: rule(),
-        aol: rule(),
-        gmx: rule(),
-        ...rest,
-      },
-    },
-    source: 'default',
-    fileSet: false,
-  }
+  return { domain: name, ready: true, checkedAt: '2026-11-30T10:00:00Z', mailboxes: 0, disabled: false, catchAll: null, checking: false, signInAt: '', webmail: 'https://mail.example.org', webmailSource: 'server', signInOnlyThere: false, ...rest }
 }
 
 /**

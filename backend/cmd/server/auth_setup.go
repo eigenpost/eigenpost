@@ -7,10 +7,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/identity"
-	"github.com/eigenpost/webmail/backend/internal/provider"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

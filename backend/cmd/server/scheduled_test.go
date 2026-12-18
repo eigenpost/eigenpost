@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/config"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
 )
 
 func TestScheduleAccounts(t *testing.T) {

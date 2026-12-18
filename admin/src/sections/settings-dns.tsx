@@ -1,7 +1,7 @@
 /**
  * Settings → DNS: how this server's DNS stands, as a page. The header says which provider publishes the
  * records (or Manual) with Connect or Change provider, and Disconnect in its ⋯; a band sums the records in
- * place, the zones and the certificates; then every zone with its zone file, and the certificates. The connect
+ * place, the zones and the certificates; then every zone with its zone file. Certificates have a page of their own. The connect
  * dialog checks a provider's settings (saving nothing) before they can be saved.
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -138,7 +138,7 @@ export function DnsSettingsSection() {
   return (
     <Page width="wide">
       <PageHeader
-        title={t('admin.dns.page')}
+        title={t('admin.page.dnsProvider')}
         lead={t('admin.dns.lead')}
         badges={
           stored === null ? undefined : provider === null ? (
@@ -202,7 +202,7 @@ export function DnsSettingsSection() {
           />
           <StatusFact
             label={t('admin.certificates.title')}
-            to="#certificates"
+            to="/certificates"
             loading={!loaded}
             value={summaryProvider === null ? '—' : formatCount(certificates?.count ?? 0)}
             detail={
@@ -263,8 +263,6 @@ export function DnsSettingsSection() {
         </section>
       )}
 
-      {stored !== null && <CertificatesCard connected={provider !== null} />}
-
       {stored !== null && (
         <ConnectDialog
           key={connecting}
@@ -289,6 +287,20 @@ export function DnsSettingsSection() {
         }}
         onClose={() => setDisconnecting(false)}
       />
+    </Page>
+  )
+}
+
+/** Certificates, ordered through the DNS provider: its own page, needing a provider to order any. */
+export function CertificatesSection() {
+  const t = useT()
+  const settings = useAdminLoad(getSettings)
+  const provider = settings.data?.dns?.value.provider
+  return (
+    <Page width="form">
+      <PageHeader title={t('admin.certificates.title')} lead={t('admin.certificates.description')} />
+      {settings.error !== null && <AdminLoadError error={settings.error} fallback="admin.settings.loadFailed" onRetry={settings.reload} />}
+      {settings.data !== null && <CertificatesCard connected={isProvider(provider)} />}
     </Page>
   )
 }

@@ -17,10 +17,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/importer"
-	"github.com/eigenpost/webmail/backend/internal/secrets"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/admin/server/importer"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/secrets"
 )
 
 const importUsage = `usage:
@@ -323,7 +323,7 @@ func readPasswordsFile(path string) (map[string]string, error) {
 
 // optionalRunner keeps a missing runner a nil interface, which the routes
 // read as no bundled server.
-func optionalRunner(r *importer.Runner) api.ImportRunner {
+func optionalRunner(r *importer.Runner) adminapi.ImportRunner {
 	if r == nil {
 		return nil
 	}

@@ -12,6 +12,7 @@ import { DataCell, DataRow, DataTable, Pager, RefreshButton, SearchField } from 
 import { matches, usePaged } from '@/list-state'
 import { useAdminLoad } from '@/use-admin'
 import { signInFailed } from '@/sign-in-result'
+import { useRouteDomain } from '@/domains-state'
 import { useT, type Translate, type TranslationKey } from '@/i18n'
 
 /** Every result the mail server records, in words; one it may add later reads as a plain failure. */
@@ -133,7 +134,9 @@ export function SignInsSection() {
   const [params, setParams] = useSearchParams()
   const all = params.get('show') === 'all'
   const [search, setSearch] = useState('')
-  const load = useCallback(() => listSignIns(all ? 'all' : 'failed'), [all])
+  // A domain's own Sign-in log is the server's, for its addresses only.
+  const domain = useRouteDomain() ?? undefined
+  const load = useCallback(() => listSignIns(all ? 'all' : 'failed', domain), [all, domain])
   const signIns = useAdminLoad(load)
   const { data, error, reload } = signIns
   const rows = (data ?? []).filter((signIn) => matches(search, signIn.address, signIn.remoteIp, signIn.userAgent))
@@ -141,7 +144,7 @@ export function SignInsSection() {
 
   return (
     <Page width="wide">
-      <PageHeader title={t('admin.section.signIns')} lead={t('admin.signIns.lead')} count={data?.length}>
+      <PageHeader title={t('admin.page.signInLog')} lead={t('admin.signIns.lead')} count={data?.length}>
         <RefreshButton loadedAt={signIns.loadedAt} loading={signIns.loading} onRefresh={reload} />
       </PageHeader>
 

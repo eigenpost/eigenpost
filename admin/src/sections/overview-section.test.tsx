@@ -51,12 +51,12 @@ describe('Overview', () => {
     renderPage(<OverviewSection />, '/')
 
     const domainItem = await screen.findByRole('link', { name: /example\.org: 4 checks failing/ })
-    expect(domainItem).toHaveAttribute('href', '/domains/example.org/checks')
-    expect(screen.getByRole('link', { name: 'Problem: 2 messages failing to send' })).toHaveAttribute('href', '/outgoing')
+    expect(domainItem).toHaveAttribute('href', '/domains/example.org/health')
+    expect(screen.getByRole('link', { name: 'Problem: 2 messages failing to send' })).toHaveAttribute('href', '/queue')
     expect(screen.getByRole('link', { name: 'Problem: Listed on zen.example.com' })).toHaveAttribute('href', '/deliverability')
-    expect(screen.getByRole('link', { name: 'Warning: 30 failed sign-ins in the last hour' })).toHaveAttribute('href', '/sign-ins?show=failed')
+    expect(screen.getByRole('link', { name: 'Warning: 30 failed sign-ins in the last hour' })).toHaveAttribute('href', '/sign-in-log?show=failed')
     // An administrator without two-factor is one too; someone who isn't an administrator isn't.
-    expect(await screen.findByRole('link', { name: 'Warning: bob@example.org: two-factor off' })).toHaveAttribute('href', '/users?role=administrators&q=bob%40example.org')
+    expect(await screen.findByRole('link', { name: 'Warning: bob@example.org: two-factor off' })).toHaveAttribute('href', '/people/administrators?q=bob%40example.org')
     expect(screen.queryByText(/carol@example.org/)).not.toBeInTheDocument()
     expect(within(attentionList()).getAllByRole('link')).toHaveLength(5)
   })
@@ -69,7 +69,7 @@ describe('Overview', () => {
     const tile = (name: string) => within(counts).getByRole('link', { name })
     expect(tile('Domains, 2')).toHaveAttribute('href', '/domains')
     expect(tile('Mailboxes, 7')).toHaveAttribute('href', '/domains')
-    expect(tile('Administrators, 2')).toHaveAttribute('href', '/users?role=administrators')
+    expect(tile('Administrators, 2')).toHaveAttribute('href', '/people/administrators')
     expect(within(counts).getAllByRole('link')).toHaveLength(3)
   })
 

@@ -40,8 +40,7 @@ external account.
 
 ## The setting
 
-Each service is a `service:<name>` rule of the [`access`](access.md) setting. The `externalAccounts` key of earlier
-releases is no longer read ([access.md](access.md#older-values)).
+Each service is a `service:<name>` rule of the [`access`](access.md) setting.
 
 A failed MX lookup (other than "no such domain") counts as no service, so DNS trouble never shuts anyone out.
 

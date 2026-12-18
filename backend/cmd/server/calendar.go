@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/calendar"
-	"github.com/eigenpost/webmail/backend/internal/config"
-	"github.com/eigenpost/webmail/backend/internal/imap"
-	"github.com/eigenpost/webmail/backend/internal/provider"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // calendarDialPolicy dials calendar servers: a host the configuration names (a mail host, or
@@ -56,7 +56,7 @@ const googleCalDAV = "https://apidata.googleusercontent.com/caldav/v2/"
 // else whatever the IMAP host's well-known address leads to. A Google account's calendars
 // are Google's, reached with its access token once the grant holds calendar access;
 // Microsoft's aren't supported.
-func calendarOpener(service *calendar.Service, creds mailCredentials, src calendarSources) api.CalendarOpener {
+func calendarOpener(service *calendar.Service, creds mailCredentials, src calendarSources) webmailapi.CalendarOpener {
 	return func(ctx context.Context, accountID string) (*calendar.Client, error) {
 		account, ok := requestAccount(ctx, accountID)
 		if !ok {

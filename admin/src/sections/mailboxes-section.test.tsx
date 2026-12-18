@@ -24,9 +24,9 @@ import {
   setMailboxSystem,
 } from '@eigenpost/api'
 import type { AdminMailbox, AdminMailboxDetail } from '@eigenpost/api/types'
-import { MailboxesSection } from '@/sections/mailboxes-section'
+import { InvitationsSection, MailboxesSection } from '@/sections/mailboxes-section'
 import { MailboxPage } from '@/sections/mailbox-page'
-import { pageLocation, renderPage } from '@/test-render'
+import { domain, pageLocation, renderPage } from '@/test-render'
 
 vi.mock('@eigenpost/api', () => import('@/test-api').then((m) => m.mockedApi()))
 
@@ -49,7 +49,7 @@ function fill(label: string, value: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(listDomains).mockResolvedValue([{ domain: 'example.org', ready: true, checkedAt: null, mailboxes: 0, disabled: false, catchAll: null, checking: false, signInAt: '' }])
+  vi.mocked(listDomains).mockResolvedValue([domain('example.org', { checkedAt: null })])
   vi.mocked(listMailboxes).mockResolvedValue([])
   vi.mocked(listInvitations).mockResolvedValue({ invitations: [], domains: ['example.org'] })
 })
@@ -96,7 +96,7 @@ describe('Mailboxes: invitations', () => {
     vi.mocked(listInvitations).mockResolvedValue({ invitations: [pending], domains: ['example.org'] })
     vi.mocked(resendInvitation).mockResolvedValue(undefined)
     vi.mocked(cancelInvitation).mockResolvedValue(undefined)
-    render()
+    renderPage(<InvitationsSection />, '/domains/example.org/invitations', { route: '/domains/:domain/invitations' })
     expect(await screen.findByText('carol@example.org')).toBeInTheDocument()
     expect(screen.getByText('Invited')).toBeInTheDocument()
 
@@ -178,19 +178,18 @@ describe('Mailboxes: the list', () => {
     expect(setMailboxDisabled).toHaveBeenCalledWith('bob@example.org', true)
   })
 
-  it('shows only invitations under Invited', async () => {
+  it('shows invitations on their own page, apart from the mailboxes', async () => {
     vi.mocked(listMailboxes).mockResolvedValue([mailbox('alice@example.org')])
     vi.mocked(listInvitations).mockResolvedValue({ invitations: [pending], domains: ['example.org'] })
-    renderAt('/domains/example.org/mailboxes?show=invited')
-    const list = await table()
+    renderPage(<InvitationsSection />, '/domains/example.org/invitations', { route: '/domains/:domain/invitations' })
+    const list = await screen.findByRole('table', { name: 'Mailboxes' })
     expect(within(list).getByText('carol@example.org')).toBeInTheDocument()
     expect(within(list).queryByText('alice@example.org')).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Invited (1)' })).toHaveAttribute('aria-checked', 'true')
   })
 })
 
 describe('Mailboxes: a system mailbox from New mailbox', () => {
-  it('creates it with no password and opens its Access tab', async () => {
+  it('creates it with no password and opens its Sending tab', async () => {
     vi.mocked(addSystemMailbox).mockResolvedValue(mailbox('alerts@example.org', { system: true }))
     render()
     const dialog = await openNewMailbox()
@@ -199,7 +198,7 @@ describe('Mailboxes: a system mailbox from New mailbox', () => {
     expect(within(dialog).queryByLabelText('Password')).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add mailbox' }))
     await waitFor(() => expect(addSystemMailbox).toHaveBeenCalledWith('alerts@example.org'))
-    await waitFor(() => expect(pageLocation().pathname).toBe('/domains/example.org/mailboxes/alerts%40example.org/access'))
+    await waitFor(() => expect(pageLocation().pathname).toBe('/domains/example.org/mailboxes/alerts%40example.org/sending'))
   })
 })
 
@@ -265,7 +264,7 @@ describe('Mailbox page', () => {
   it('makes a system mailbox only once the address is typed', async () => {
     const user = setup()
     vi.mocked(setMailboxSystem).mockResolvedValue(undefined)
-    renderMailbox('access')
+    renderMailbox('sending')
     await user.click(await screen.findByRole('button', { name: 'Make system mailbox…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Make bob@example.org a system mailbox?' })
     const confirm = within(dialog).getByRole('button', { name: 'Make system mailbox' })
@@ -280,7 +279,7 @@ describe('Mailbox page', () => {
     vi.mocked(getMailbox).mockImplementation(async (address) => detail(address, { system: true, setPasswordLinks: false }))
     vi.mocked(listSendKeys).mockResolvedValue([])
     vi.mocked(setMailboxSystem).mockResolvedValue(undefined)
-    renderMailbox('access')
+    renderMailbox('sending')
     const allow = await screen.findByRole('button', { name: 'Allow password sign-in…' })
     for (const reset of screen.getAllByRole('button', { name: /Reset password/ })) {
       expect(reset).toHaveAttribute('aria-disabled', 'true')
@@ -297,7 +296,7 @@ describe('Mailbox page', () => {
     vi.mocked(getMailbox).mockImplementation(async (address) => detail(address, { system: true, setPasswordLinks: false }))
     vi.mocked(listSendKeys).mockResolvedValue([])
     vi.mocked(createSendKey).mockResolvedValue({ id: 'k1', name: 'website', createdAt: '2026-12-09T10:00:00Z', lastUsedAt: null, key: 'epsk_test_key' })
-    renderMailbox('access')
+    renderMailbox('sending')
     await user.type(await screen.findByRole('combobox', { name: /New send key/ }), 'website{Enter}')
     await waitFor(() => expect(createSendKey).toHaveBeenCalledWith('bob@example.org', 'website'))
     const dialog = await screen.findByRole('dialog', { name: 'website' })
@@ -310,7 +309,7 @@ describe('Mailbox page', () => {
   it('mails a set-password link to the address given', async () => {
     const user = setup()
     vi.mocked(sendSetPasswordLink).mockResolvedValue(undefined)
-    renderMailbox('access')
+    renderMailbox('security')
     await user.click(await screen.findByRole('button', { name: 'Send set-password link…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Set-password link for bob@example.org' })
     await user.type(within(dialog).getByLabelText('Send to'), 'bob@example.net')

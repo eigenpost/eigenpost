@@ -84,6 +84,12 @@ export function SettingCard({
     return (
       <section id={anchor} aria-label={title} className="flex scroll-mt-6 flex-col gap-6">
         {description !== undefined && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
+        {unset && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <StatusBadge tone={warnUnset ? 'warning' : 'neutral'}>{t('admin.source.none')}</StatusBadge>
+            {showEffect && effect}
+          </p>
+        )}
         {children}
         {failure}
         {/* The page is the setting, often longer than the screen: Save stays in reach at its foot, pinned past the page padding so nothing shows under it. */}

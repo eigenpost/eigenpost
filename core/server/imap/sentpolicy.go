@@ -1,0 +1,68 @@
+package imap
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/emersion/go-imap/v2"
+)
+
+// gmailCapability is advertised only by Gmail / Google Workspace IMAP. Gmail
+// stores every message submitted over authenticated SMTP in "[Gmail]/Sent
+// Mail" itself.
+const gmailCapability = "X-GM-EXT-1"
+
+// microsoftHosts are the IMAP hosts of Microsoft 365 / Outlook.com, whose
+// server saves mail submitted over authenticated SMTP to Sent Items by
+// itself. Microsoft advertises no capability for this, so a host list is the
+// only reliable signal.
+var microsoftHosts = []string{
+	"outlook.office365.com",
+	"imap-mail.outlook.com",
+	"outlook.office.com",
+}
+
+// MicrosoftHost reports whether host is a Microsoft 365 / Outlook.com IMAP
+// host, case-insensitively.
+func MicrosoftHost(host string) bool {
+	for _, h := range microsoftHosts {
+		if strings.EqualFold(strings.TrimSuffix(host, "."), h) {
+			return true
+		}
+	}
+	return false
+}
+
+// ServerFilesSentMail reports whether the provider stores submitted mail in
+// Sent by itself. Implements Engine.ServerFilesSentMail.
+func (s *Session) ServerFilesSentMail(ctx context.Context) (bool, error) {
+	if MicrosoftHost(s.Host) {
+		return true, nil
+	}
+
+	caps, err := s.Capabilities(ctx)
+	if err != nil {
+		return false, err
+	}
+	return hasCapability(caps, gmailCapability), nil
+}
+
+// SaveSentCopy stores raw in the Sent folder (created if missing) as read.
+// Implements Engine.SaveSentCopy. The new UID isn't needed by any caller,
+// so no Message-ID fallback search is made.
+func (s *Session) SaveSentCopy(ctx context.Context, raw []byte) error {
+	folder, err := s.EnsureSpecialFolder(ctx, SpecialFolderSent)
+	if err != nil {
+		return fmt.Errorf("imap: save sent copy: %w", err)
+	}
+
+	if _, err := s.appendMessage(ctx, folder, raw, []imap.Flag{imap.FlagSeen}, ""); err != nil {
+		// Re-resolve next time, in case the cached Sent folder is gone.
+		s.forgetSpecialFolder(SpecialFolderSent)
+		return fmt.Errorf("imap: save sent copy: %w", err)
+	}
+
+	s.logger().Debug("imap: saved sent copy", "accountID", s.AccountID, "folder", folder)
+	return nil
+}

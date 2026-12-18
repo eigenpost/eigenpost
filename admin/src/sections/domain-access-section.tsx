@@ -1,16 +1,15 @@
 /**
- * A domain's Access page. Its question: what accounts its people may add, Default (the Access page's answer, no list
- * of its own) or one of the same add answers, which gives the domain its own list: that alone decides for its people,
- * even where the default says otherwise. Under an own answer, one list names what differs from it. Folded below, the webmail
- * addresses its people may sign in at besides its own, rarely needed. Both are part of the one `access` setting, so
- * a save sends the rules and every other domain back as they are. Above them, whether its mailboxes need a second
- * factor, changed on its own.
+ * A domain's sign-in pages, each one part of the one `access` setting, so a save sends the rules and every other
+ * domain back as they are. Where they sign in: the webmail addresses its people may sign in at besides its own.
+ * Accounts they can add: Default (the server's answer, no list of its own) or one of the same add answers, which
+ * gives the domain its own list, deciding for its people whatever the default says. Blocked: what its people can't
+ * add, and which of its addresses can't sign in. Two-factor: whether its mailboxes need a second factor.
  */
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { LinkIcon } from 'lucide-react'
 import { getSettings, listProviders } from '@eigenpost/api'
-import type { AccessAddRule, AccessDomain, AccessSetting, AdminDomain, Setting } from '@eigenpost/api/types'
+import type { AccessAddRule, AccessSetting, AdminDomain, Setting } from '@eigenpost/api/types'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { AdminLoadError, PageHeader } from '@/sections/admin-shared'
 import { SaveButton, SettingCard } from '@/sections/settings-card'
@@ -25,20 +24,36 @@ import { useAdminLoad } from '@/use-admin'
 import { BlockEntries } from '@/sections/blocklist-section'
 import { useAdministratorAddress } from '@/setup/setup-address'
 import { DomainSecondFactor } from '@/sections/domain-second-factor'
-import { useT } from '@/i18n'
+import { domainEntry, webmailAddress, withDomainEntry } from '@/access-domain'
+import { ServerDefault } from '@/sections/page-parts'
+import { useT, type TranslationKey } from '@/i18n'
 
-/** A webmail address as stored: `https://` and a host alone; null when what's typed isn't one. */
-function webmailAddress(typed: string): string | null {
-  const text = typed.trim().toLowerCase()
-  if (text === '') return null
-  const full = text.includes('://') ? text : `https://${text}`
-  if (!URL.canParse(full)) return null
-  const url = new URL(full)
-  if (url.protocol !== 'https:' || url.hostname === '' || url.pathname !== '/' || url.search !== '' || url.hash !== '') return null
-  return url.origin
+/** One part of a domain's sign-in settings, each a page of its own; the three share one stored setting. */
+export type DomainAccessPart = 'signInAt' | 'add' | 'block'
+
+const TITLES: Record<DomainAccessPart, TranslationKey> = {
+  signInAt: 'admin.page.signInAt',
+  add: 'admin.page.accountsTheyCanAdd',
+  block: 'admin.page.blocked',
 }
 
-export function DomainAccessSection() {
+export const SignInAtSection = () => <DomainAccessSection part="signInAt" />
+export const DomainAddAccountsSection = () => <DomainAccessSection part="add" />
+export const DomainBlockedSection = () => <DomainAccessSection part="block" />
+
+/** Whether a domain's mailboxes need a second factor. */
+export function DomainTwoFactorSection() {
+  const t = useT()
+  const name = useRouteDomain() ?? ''
+  return (
+    <div className="flex w-full max-w-3xl flex-col gap-8">
+      <PageHeader title={t('admin.page.twoFactor')} lead={t('admin.page.twoFactorLead')} />
+      {name !== '' && <DomainSecondFactor domain={name} />}
+    </div>
+  )
+}
+
+function DomainAccessSection({ part }: { part: DomainAccessPart }) {
   const t = useT()
   const name = useRouteDomain() ?? ''
   const domains = useDomains()
@@ -50,8 +65,7 @@ export function DomainAccessSection() {
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-8">
-      <PageHeader title={t('admin.section.domainAccess')} lead={t('admin.domainAccess.lead')} />
-      {name !== '' && <DomainSecondFactor domain={name} />}
+      <PageHeader title={t(TITLES[part])} />
       {error !== null && <AdminLoadError error={error} fallback="admin.settings.loadFailed" onRetry={reload} />}
       {error === null && (access === null || domain === null) && (
         <div role="status">
@@ -61,18 +75,17 @@ export function DomainAccessSection() {
       )}
       {access !== null && domain !== null && (
         // Keyed by what was saved, so a save starts the page afresh from the answer.
-        <DomainAccess key={`${name}-${JSON.stringify(access.value.domains)}`} domain={domain} setting={access} onSaved={setSaved} />
+        <DomainAccess key={`${name}-${JSON.stringify(access.value.domains)}`} part={part} domain={domain} setting={access} onSaved={setSaved} />
       )}
     </div>
   )
 }
 
-function DomainAccess({ domain, setting, onSaved }: { domain: AdminDomain; setting: Setting<AccessSetting>; onSaved: (setting: Setting<AccessSetting>) => void }) {
+function DomainAccess({ part, domain, setting, onSaved }: { part: DomainAccessPart; domain: AdminDomain; setting: Setting<AccessSetting>; onSaved: (setting: Setting<AccessSetting>) => void }) {
   const t = useT()
   const id = useId()
   const title = t('admin.domainAccess.title')
-  const others = (setting.value.domains ?? []).filter((entry) => entry.domain !== domain.domain)
-  const stored: AccessDomain = (setting.value.domains ?? []).find((entry) => entry.domain === domain.domain) ?? { domain: domain.domain, signInAt: [], add: null, blocklist: [] }
+  const stored = domainEntry(setting.value, domain.domain)
   const storedBlock = stored.blocklist ?? []
   const [signInAt, setSignInAt] = useState<string[]>(stored.signInAt)
   const [add, setAdd] = useState<AccessAddRule[] | null>(stored.add)
@@ -116,10 +129,7 @@ function DomainAccess({ domain, setting, onSaved }: { domain: AdminDomain; setti
   }
 
   function submit() {
-    const entry: AccessDomain = { domain: domain.domain, signInAt, add, blocklist: block }
-    // A domain with nothing of its own is left out, as if never set.
-    const kept = signInAt.length === 0 && add === null && block.length === 0 ? [] : [entry]
-    void save({ rules: setting.value.rules, domains: [...others, ...kept], blocklist: setting.value.blocklist ?? [] })
+    void save(withDomainEntry(setting.value, { ...stored, signInAt, add, blocklist: block }, bundled === true))
   }
 
   // Microsoft accounts can't connect at all until its sign-in is set up; until the providers are known, nothing is said.
@@ -146,20 +156,24 @@ function DomainAccess({ domain, setting, onSaved }: { domain: AdminDomain; setti
         footer={<SaveButton busy={busy} dirty={dirty} reason={pending ? t('admin.access.entryPending') : locked !== null ? t('admin.settings.locksYouOut') : undefined} />}
         bare
       >
-        {/* Signing in comes before adding, so where they sign in is asked first. */}
+        {part === 'signInAt' && (
         <section aria-labelledby={`${id}-sign-in`} className="flex flex-col gap-3">
           <h2 id={`${id}-sign-in`} className="text-base font-semibold">
             {t('admin.domainAccess.signInQuestion', { domain: domain.domain })}
           </h2>
           <SignInAt own={domain.signInAt} addresses={signInAt} draft={addressDraft} onDraft={setAddressDraft} onChange={setSignInAt} busy={busy} />
         </section>
+        )}
 
+        {part === 'add' && (
+        <>
+        <ServerDefault to="/add-accounts">{byDefault === null ? t('admin.domainAccess.defaultMixed') : answerLabel[byDefault]}</ServerDefault>
         <AnswerGroup<AddAnswer | 'same'>
           question={t('admin.domainAccess.addQuestion', { domain: domain.domain })}
           value={answer}
           disabled={busy}
           options={[
-            { value: 'same', label: t('admin.domainAccess.same'), detail: byDefault === null ? t('admin.domainAccess.defaultMixed') : answerLabel[byDefault] },
+            { value: 'same', label: t('admin.inherit.useDefault') },
             { value: 'any', label: answerLabel.any, detail: t('admin.access.answer.anyDetail') },
             { value: 'organization', label: answerLabel.organization, unavailable: bundled === false ? t('admin.access.noOwnDomains') : undefined, content: ownList },
             { value: 'nothing', label: answerLabel.nothing, detail: t('admin.access.answer.nothingDetail'), content: ownList },
@@ -169,13 +183,16 @@ function DomainAccess({ domain, setting, onSaved }: { domain: AdminDomain; setti
           {microsoftBlocked && effective !== 'nothing' && (
             <p className="max-w-prose text-[0.8rem] text-muted-foreground">
               {t('admin.access.microsoftNotSetUp')}{' '}
-              <Link to="/settings/sign-in-providers#microsoft" className="text-foreground underline underline-offset-4">
+              <Link to="/sign-in-providers#microsoft" className="text-foreground underline underline-offset-4">
                 {t('admin.access.setUpNow')}
               </Link>
             </p>
           )}
         </AnswerGroup>
+        </>
+        )}
 
+        {part === 'block' && (
         <section aria-labelledby={`${id}-block`} className="flex flex-col gap-3">
           <h2 id={`${id}-block`} className="text-base font-semibold">
             {t('admin.section.blocklist')}
@@ -183,6 +200,7 @@ function DomainAccess({ domain, setting, onSaved }: { domain: AdminDomain; setti
           <p className="-mt-2 max-w-prose text-[0.8rem] text-muted-foreground">{t('admin.domainAccess.blocklistLead', { domain: domain.domain })}</p>
           <BlockEntries list={block} onChange={setBlock} draft={blockDraft} onDraft={setBlockDraft} busy={busy} locked={locked} address={address} level="h3" />
         </section>
+        )}
 
       </SettingCard>
     </form>

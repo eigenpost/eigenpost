@@ -3,4 +3,4 @@
 @source ".";
 /* The sign-in pieces and brand logo come from @eigenpost/session; without this their classes, such as the
    logo's dark-mode swap, never reach the stylesheet. */
-@source "../../packages/session/src";
+@source "../../core/packages/session/src";

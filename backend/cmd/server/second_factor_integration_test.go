@@ -35,10 +35,12 @@ import (
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/identity"
-	"github.com/eigenpost/webmail/backend/internal/imap"
+	"github.com/eigenpost/webmail/admin/server/adminapi"
+	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // The page the tests sign in from: one of the test mox's identity client's
@@ -115,8 +117,8 @@ func newFactorRig(t *testing.T, required bool) *factorRig {
 		return protect(api.RequireAccountOwnership(r.store.GetMailAccount)(h))
 	}
 	sources := calendarSources{operator: r.cfg, servesBundled: r.resolver.ServesBundled, user: r.store.GetUserByID}
-	appPasswords := owned(api.NewAppPasswordHandlers(api.AppPasswords{Service: tokens, Grants: svc, CalDAV: sources.deviceCalDAV}))
-	for _, route := range api.AppPasswordRoutes {
+	appPasswords := owned(webmailapi.NewAppPasswordHandlers(webmailapi.AppPasswords{Service: tokens, Grants: svc, CalDAV: sources.deviceCalDAV}))
+	for _, route := range webmailapi.AppPasswordRoutes {
 		mux.Handle(route, appPasswords)
 	}
 	// A mail route: behind the same checks as every one, it lists the
@@ -137,8 +139,8 @@ func newFactorRig(t *testing.T, required bool) *factorRig {
 			t.Errorf("answer folders: %v", err)
 		}
 	})))
-	admin := protect(api.NewMailAdminHandlers(api.MailAdmin{Auth: svc, Server: r.bundled.server(), Background: t.Context()}))
-	for _, route := range api.MailAdminRoutes() {
+	admin := protect(adminapi.NewMailAdminHandlers(adminapi.MailAdmin{Auth: svc, Server: r.bundled.server(), Background: t.Context()}))
+	for _, route := range adminapi.MailAdminRoutes() {
 		mux.Handle(route, admin)
 	}
 

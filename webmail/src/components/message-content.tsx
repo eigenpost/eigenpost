@@ -1,0 +1,604 @@
+/**
+ * One open message's body as the reading pane shows it:
+ * the loading and error states, the remote-content bar, the body (HTML in a sandboxed
+ * frame, or plain text), the attachments and the raw source, from `useMessageContent`.
+ *
+ * HTML goes through `lib/sanitize-mail.ts` and into a sandboxed `srcdoc` frame without
+ * scripts, under a CSP that blocks remote loads until "Load images".
+ */
+import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { CalendarPlusIcon, ChevronDownIcon, DownloadIcon, ExternalLinkIcon, FileArchiveIcon, FileIcon, FileTextIcon, ImageIcon, XIcon } from 'lucide-react'
+import { ActionMenu } from '@/components/action-menu'
+import { AddToCalendarDialog, type CalendarFileSource } from '@/components/calendar/add-to-calendar-dialog'
+import { SubscriptionDialog } from '@/components/calendar-settings-dialogs'
+import { CalendarContext } from '@/context/calendar-context'
+import { fetchMessagePart } from '@/lib/api'
+import { calendarLinkKind } from '@/lib/calendar-link'
+import { UnavailableIf, UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@eigenpost/ui/components/dropdown-menu'
+import { useT } from '@/i18n'
+import { formatSize } from '@eigenpost/i18n/format-number'
+import { buildMailDocument, type MailTheme } from '@/lib/sanitize-mail'
+import { useMailColours } from '@/hooks/use-mail-colours'
+import { approxDecodedSize, attachmentName, viewableType } from '@/lib/message-parts'
+import { isAttachedMessage } from '@/lib/attachment-actions'
+import type { MessagePart } from '@eigenpost/api/types'
+import { usePreference } from '@/hooks/use-preference'
+import type { MessageContent } from '@/hooks/use-message-content'
+import { linkify } from '@/lib/linkify'
+import { quoteBlocks } from '@/lib/quote-blocks'
+import { splitHtmlQuote, splitPlainQuote } from '@/lib/quoted-history'
+import { Button } from '@eigenpost/ui/components/button'
+import { Notice } from '@eigenpost/ui/components/notice'
+import { useOfflineReason } from '@/context/connection-context'
+import { Skeleton } from '@eigenpost/ui/components/skeleton'
+import { cn } from '@eigenpost/ui/lib/utils'
+
+/** Takes a link the reading pane handles itself (a calendar link); true when it did. */
+type LinkHandler = (href: string, text: string) => boolean
+
+/** A plain-text body with its URLs and addresses as links opening a new tab. Each line
+ * takes the direction of its own first letter (`unicode-bidi: plaintext`), so a reply in
+ * Arabic above an English quote reads right in both. */
+function PlainTextBody({ text, onLink }: { text: string; onLink?: LinkHandler }) {
+  const blocks = useMemo(() => quoteBlocks(text), [text])
+  const font = usePreference('plainTextFont')
+  return (
+    // 15 px in rem so the text size preference scales it.
+    <div
+      dir="auto"
+      className={cn(
+        'max-w-[72ch] text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-break-word [unicode-bidi:plaintext]',
+        font === 'monospace' && 'font-mono',
+      )}
+    >
+      {blocks.map((block, index) => (
+        <QuotedRun key={index} depth={block.depth} text={block.text} onLink={onLink} />
+      ))}
+    </div>
+  )
+}
+
+/** One run of lines at `depth`: inside one bar per quote level, its links live. */
+function QuotedRun({ depth, text, onLink }: { depth: number; text: string; onLink?: LinkHandler }) {
+  const pieces = useMemo(() => linkify(text), [text])
+  let content: ReactNode = <LinkedText pieces={pieces} onLink={onLink} />
+  for (let level = 0; level < depth; level++) {
+    content = (
+      <div dir="auto" className="border-s-2 border-border ps-3 text-muted-foreground [unicode-bidi:plaintext]">
+        {content}
+      </div>
+    )
+  }
+  // Unquoted text flows in the body itself; quoted runs are blocks of their own.
+  return content
+}
+
+function LinkedText({ pieces, onLink }: { pieces: ReturnType<typeof linkify>; onLink?: LinkHandler }) {
+  return (
+    <>
+      {pieces.map((piece, index) =>
+        piece.kind === 'text' ? (
+          <Fragment key={index}>{piece.text}</Fragment>
+        ) : (
+          <a
+            key={index}
+            href={piece.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-brand-text underline underline-offset-2"
+            onClick={(event) => {
+              if (onLink?.(piece.href, piece.text) === true) event.preventDefault()
+            }}
+          >
+            {piece.text}
+          </a>
+        ),
+      )}
+    </>
+  )
+}
+
+/** The icon for an attachment's type, shown on a neutral tile: the icon alone tells
+ * the type. */
+function attachmentIcon(mimeType: string, filename: string | null): typeof FileIcon {
+  const name = (filename ?? '').toLowerCase()
+  if (mimeType === 'application/pdf' || name.endsWith('.pdf')) return FileTextIcon
+  if (
+    mimeType.includes('zip') ||
+    mimeType.includes('compressed') ||
+    mimeType.includes('tar') ||
+    /\.(zip|rar|7z|tar|gz)$/.test(name)
+  ) {
+    return FileArchiveIcon
+  }
+  if (mimeType.startsWith('image/')) return ImageIcon
+  if (mimeType.startsWith('text/') || mimeType.includes('word') || mimeType.includes('document')) return FileTextIcon
+  return FileIcon
+}
+
+/** A calendar file by its type or name. */
+function isCalendarFile(part: MessagePart): boolean {
+  return part.type === 'text/calendar' || part.type === 'application/ics' || /\.ics$/i.test(part.filename ?? '')
+}
+
+/** Mail built at a fixed width wider than the frame (a 600 or 742 pixel newsletter table, often
+ * kept by a forward) is scaled down to fit, as phone mail apps do: no CSS limit can shrink a table
+ * whose cells have pixel widths. The width is measured at full size each time, so a wider pane
+ * scales it back up. Below a quarter it would be unreadable, so it scrolls sideways instead.
+ * Calls `onFitted` after each fit, for a frame that follows its mail's height. */
+function useFitToWidth(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: string, onFitted?: (doc: Document) => void) {
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame) return
+    let observer: ResizeObserver | undefined
+    const start = () => {
+      const doc = frame.contentDocument
+      const body = doc?.body
+      if (!doc || !body) return
+      const fit = () => {
+        body.style.removeProperty('zoom')
+        const available = doc.documentElement.clientWidth
+        const natural = doc.documentElement.scrollWidth
+        if (natural > available + 1 && available > 0) {
+          body.style.setProperty('zoom', String(Math.max(available / natural, 0.25)))
+        }
+        onFitted?.(doc)
+      }
+      fit()
+      observer?.disconnect()
+      if (typeof ResizeObserver === 'undefined') return
+      // The frame for a narrower or wider pane, the body for images that arrive late.
+      observer = new ResizeObserver(fit)
+      observer.observe(frame)
+      observer.observe(body)
+    }
+    frame.addEventListener('load', start)
+    return () => {
+      frame.removeEventListener('load', start)
+      observer?.disconnect()
+    }
+  }, [frameRef, srcDoc, onFitted])
+}
+
+/** Hands each link clicked in the frame to `onLink`, which can take it instead of the new tab. The
+ * frame runs no scripts, so the listener sits on its document from here. */
+function useFrameLinks(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: string, onLink?: LinkHandler) {
+  const handle = useEffectEvent((href: string, text: string) => onLink?.(href, text) === true)
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame) return
+    let doc: Document | null = null
+    const onClick = (event: MouseEvent) => {
+      const view = doc?.defaultView
+      if (!view || !(event.target instanceof view.Element)) return
+      const anchor = event.target.closest('a[href]')
+      if (anchor !== null && handle(anchor.getAttribute('href') ?? '', anchor.textContent)) event.preventDefault()
+    }
+    const start = () => {
+      doc?.removeEventListener('click', onClick)
+      doc = frame.contentDocument
+      doc?.addEventListener('click', onClick)
+    }
+    frame.addEventListener('load', start)
+    return () => {
+      frame.removeEventListener('load', start)
+      doc?.removeEventListener('click', onClick)
+    }
+  }, [frameRef, srcDoc])
+}
+
+/** The message's HTML in a frame as tall as its mail, so the pane scrolls its messages as one.
+ * Links (forced to `target="_blank"`) open a normal tab through `allow-popups-to-escape-sandbox`.
+ * Like compose's quote it has the app's origin but no scripts (`allow-same-origin` without
+ * `allow-scripts`), so nothing in it runs and its size can be read to fit the mail. Its canvas is
+ * transparent, and its scheme matches its document's (light, or dark for mail drawn in the theme's
+ * colours); a mismatch makes browsers paint an opaque canvas behind the frame. */
+function FittedMailFrame({
+  srcDoc,
+  dark,
+  adapt,
+  onLink,
+}: {
+  srcDoc: string
+  dark: boolean
+  adapt: MailTheme | null
+  onLink?: LinkHandler
+}) {
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  const ready = useMailColours(frameRef, srcDoc, adapt)
+  const [height, setHeight] = useState(0)
+  const t = useT()
+  const followHeight = useCallback((doc: Document) => {
+    const body = doc.body
+    // The frame grows to fit the mail, so it never scrolls down itself: a few empty pixels past
+    // the mail's last line would otherwise show a second scrollbar inside the pane's. Important,
+    // to win over the frame's own rule that lets mail too wide scroll sideways, which it still does.
+    doc.documentElement.style.setProperty('overflow-y', 'hidden', 'important')
+    // The body's drawn box and its own margins. Not the document's height, which never drops below
+    // the frame's, so a mail that gets shorter (a wider pane) would keep the empty space. A mail
+    // scaled to fit is measured by its drawn box, which is shorter than its laid-out height.
+    const style = doc.defaultView?.getComputedStyle(body)
+    const margins = style ? Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom) : 0
+    const drawn = body.style.getPropertyValue('zoom') === '' ? body.scrollHeight : body.getBoundingClientRect().height
+    setHeight(Math.ceil(drawn + (Number.isFinite(margins) ? margins : 0)))
+  }, [])
+  useFitToWidth(frameRef, srcDoc, followHeight)
+  useFrameLinks(frameRef, srcDoc, onLink)
+  return (
+    <iframe
+      ref={frameRef}
+      title={t('reading.content.frameTitle')}
+      srcDoc={srcDoc}
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      style={{ height: height > 0 ? `${height}px` : '8rem' }}
+      className={cn('block w-full border-0 bg-transparent', dark ? 'scheme-dark' : 'scheme-light', !ready && 'invisible')}
+    />
+  )
+}
+
+/** Shown when the sanitizer held back remote content. `trustAction` is the slot for
+ * "Always from…". */
+function RemoteContentBar({ onLoad, trustAction }: { onLoad: () => void; trustAction?: ReactNode }) {
+  const t = useT()
+  return (
+    <Notice
+      tone="neutral"
+      className="mx-3 mt-3 py-2"
+      action={
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <Button type="button" variant="outline" size="xs" onClick={onLoad}>
+            {t('reading.content.loadImages')}
+          </Button>
+          {trustAction}
+        </div>
+      }
+    >
+      {t('reading.content.remoteHidden')}
+    </Notice>
+  )
+}
+
+/** "Always from… ▾": trusts the sender's address, or anyone at their organisation's domain, which a
+ * free-mail domain can't be. */
+function TrustMenu({
+  sender,
+  domain,
+  freeMail,
+  saving,
+  onTrust,
+}: {
+  sender: string
+  domain: string | undefined
+  freeMail: boolean
+  saving: boolean
+  onTrust: (entry: string) => void
+}) {
+  const t = useT()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="xs" disabled={saving} />}>
+        {t('reading.content.alwaysFrom')}
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto">
+        <DropdownMenuItem onClick={() => onTrust(sender)}>
+          <bdi className="truncate">{sender}</bdi>
+        </DropdownMenuItem>
+        {domain !== undefined &&
+          (freeMail ? (
+            <UnavailableMenuItem reason={t('reading.content.freeMailDomain', { domain })}>
+              {t('reading.content.anyoneAt', { domain })}
+            </UnavailableMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={() => onTrust(`@${domain}`)}>{t('reading.content.anyoneAt', { domain })}</DropdownMenuItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** The quote toggle under a message's own words. */
+function QuoteToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const t = useT()
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="xs"
+      aria-label={shown ? t('reading.content.hideQuote') : t('reading.content.showQuote')}
+      aria-expanded={shown}
+      onClick={onToggle}
+      // Looks pressed while the quote shows. On touch it stays this small light pill, and an
+      // invisible margin around it makes the 44 px target.
+      className="relative h-5 px-2 tracking-widest after:absolute after:-inset-x-2 after:-inset-y-3 pointer-coarse:h-5 aria-expanded:bg-foreground/15 aria-expanded:text-foreground"
+    >
+      •••
+    </Button>
+  )
+}
+
+export interface MessageBodyProps {
+  content: MessageContent
+  /** The message's trailing quote repeats another message of its conversation: it
+   * hides behind `•••`. */
+  foldQuote?: boolean
+  /** Opens an attached message (`.eml`) in place; without it, one downloads. */
+  onOpenMessage?: (part: MessagePart) => void
+}
+
+/** The loading and error states, the remote-content bar, the body, the attachments and
+ * the raw source of `content`. */
+export function MessageBody({ content, foldQuote = false, onOpenMessage }: MessageBodyProps) {
+  const { state, sanitized, attachments, showRemoteBar, sender, trustingFor, openKey, showRaw, raw } = content
+  const [quoteShown, setQuoteShown] = useState(false)
+  const [calendarFile, setCalendarFile] = useState<CalendarFileSource | null>(null)
+  const [subscribeUrl, setSubscribeUrl] = useState<string | null>(null)
+  // Read without the throwing hook: a message in its own window has no calendar, and its links open as links.
+  const calendar = useContext(CalendarContext)
+  const t = useT()
+  const offlineReason = useOfflineReason()
+  const offline = offlineReason !== undefined
+  const htmlSplit = useMemo(
+    () => (foldQuote && sanitized !== null ? splitHtmlQuote(sanitized.html) : null),
+    [foldQuote, sanitized],
+  )
+  const textBody = state.status === 'done' && state.body.kind === 'text' ? state.body.text : null
+  const textSplit = useMemo(
+    () => (foldQuote && textBody !== null ? splitPlainQuote(textBody) : null),
+    [foldQuote, textBody],
+  )
+  const openCalendarLink: LinkHandler | undefined =
+    calendar === null
+      ? undefined
+      : (href, text) => {
+          const kind = calendarLinkKind(href, text)
+          if (kind === 'subscribe') setSubscribeUrl(href)
+          else if (kind === 'add') setCalendarFile({ url: href })
+          return kind !== null
+        }
+  // An `.ics` attachment adds to the calendar, unless it is the invitation the card above answers.
+  const partSource = content.source
+  const hasInvitation = state.status === 'done' && (state.structure.invitation ?? null) !== null
+  const addAttachment =
+    calendar === null || partSource === null || hasInvitation
+      ? undefined
+      : (part: MessagePart) =>
+          setCalendarFile({
+            file: async () => {
+              const { bytes } = await fetchMessagePart(partSource.accountId, partSource.folder, partSource.uid, part.path, partSource.uidValidity)
+              return new Blob([bytes], { type: 'text/calendar' })
+            },
+          })
+
+  // The document shown: without its trailing quote while that is folded.
+  const shownDocument = useMemo(() => {
+    if (sanitized === null) return null
+    if (htmlSplit === null || quoteShown) return sanitized.document
+    return buildMailDocument(htmlSplit.body, { remote: content.allowRemote, theme: sanitized.theme, ownDark: sanitized.ownDark })
+  }, [sanitized, htmlSplit, quoteShown, content.allowRemote])
+
+  return (
+    <>
+      {state.status === 'loading' && !state.checking && (
+        <div className="flex min-h-0 flex-1 flex-col gap-4 p-3" role="status">
+          <span className="sr-only">{t('reading.message.loading')}</span>
+          {/* Two loose "paragraphs" of varied-width bars — reads as body text still
+              streaming in, rather than a single uniform block. */}
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-5/6" />
+            <Skeleton className="h-3 w-full" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-2/3" />
+          </div>
+        </div>
+      )}
+
+      {/* Offline, a fetch that got no answer means the message isn't kept on this device:
+          a plain state, not an error. */}
+      {state.status === 'error' && offline && state.code === 'imap_unavailable' && (
+        <div className="min-h-0 flex-1 p-3 text-sm text-muted-foreground" role="status">
+          {t('reading.message.notAvailableOffline')}
+        </div>
+      )}
+
+      {state.status === 'error' && !(offline && state.code === 'imap_unavailable') && (
+        <div className="min-h-0 flex-1 p-3 text-sm text-destructive" role="alert">
+          {state.code === 'imap_unavailable'
+            ? t('reading.message.serverUnreachable')
+            : state.code === 'reauth_required'
+              ? t('reading.message.passwordChanged')
+              : state.code === 'not_found'
+                ? t('reading.message.notFound')
+                : t('reading.message.loadFailed')}
+        </div>
+      )}
+
+      {state.status === 'done' && (
+        <>
+          {showRemoteBar && (
+            <RemoteContentBar
+              onLoad={content.loadImages}
+              trustAction={
+                sender !== null && (
+                  <TrustMenu
+                    sender={sender}
+                    domain={state.structure.senderDomain}
+                    freeMail={state.structure.senderFreeMail === true}
+                    saving={trustingFor === openKey}
+                    onTrust={(entry) => void content.trustSender(entry)}
+                  />
+                )
+              }
+            />
+          )}
+          {/* The frame's 8px body padding plus `p-1` lines the mail's text up with the header's. */}
+          <div className={cn(state.body.kind === 'html' && sanitized !== null ? 'p-1' : 'p-3')}>
+            {state.body.kind === 'html' && sanitized !== null && shownDocument !== null ? (
+              <>
+                <FittedMailFrame srcDoc={shownDocument} dark={sanitized.dark} adapt={sanitized.adapt} onLink={openCalendarLink} />
+                {htmlSplit !== null && (
+                  <div className="px-2 pb-2">
+                    <QuoteToggle shown={quoteShown} onToggle={() => setQuoteShown((shown) => !shown)} />
+                  </div>
+                )}
+              </>
+            ) : state.body.kind === 'text' ? (
+              textSplit !== null ? (
+                <div className="flex flex-col items-start gap-2">
+                  <PlainTextBody text={textSplit.body} onLink={openCalendarLink} />
+                  <QuoteToggle shown={quoteShown} onToggle={() => setQuoteShown((shown) => !shown)} />
+                  {quoteShown && <PlainTextBody text={textSplit.quote} onLink={openCalendarLink} />}
+                </div>
+              ) : (
+                <PlainTextBody text={state.body.text} onLink={openCalendarLink} />
+              )
+            ) : attachments.length > 0 ? null : (
+              <p className="text-sm text-muted-foreground">{t('reading.content.noContent')}</p>
+            )}
+          </div>
+
+          {attachments.length > 0 && (
+            <div className="flex flex-col gap-1.5 border-t p-3">
+              <div className="flex min-h-6 items-center justify-between gap-2">
+                <h3 className="text-xs font-medium text-muted-foreground">
+                  {t('reading.content.attachments', { count: attachments.length })}
+                </h3>
+                {attachments.filter((part) => part.role === 'attachment').length >= 2 && (
+                  <UnavailableIf reason={offlineReason}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => void content.saveAllAttachments()}
+                      className="text-muted-foreground"
+                    >
+                      <DownloadIcon />
+                      {t('reading.content.downloadAll')}
+                    </Button>
+                  </UnavailableIf>
+                )}
+              </div>
+              <ul className="flex flex-wrap gap-2">
+                {attachments.map((part) => {
+                  const Icon = attachmentIcon(part.type, part.filename ?? null)
+                  const name = attachmentName(part)
+                  // An attached message opens in place, safe types in a tab (each with a separate
+                  // Download); the rest download.
+                  const inPlace = onOpenMessage !== undefined && isAttachedMessage(part)
+                  const adds = addAttachment !== undefined && isCalendarFile(part)
+                  const opens = adds || inPlace || viewableType(part.type) !== null
+                  const open = () =>
+                    adds ? addAttachment(part) : inPlace ? onOpenMessage(part) : void content.openAttachment(part)
+                  return (
+                    <ActionMenu
+                      key={part.path}
+                      groups={[
+                        opens
+                          ? [
+                              adds
+                                ? { id: 'add', label: t('calendar.add.title'), icon: <CalendarPlusIcon />, run: open, unavailableReason: offlineReason }
+                                : { id: 'open', label: t('reading.content.open'), icon: <ExternalLinkIcon className="rtl:-scale-x-100" />, run: open, unavailableReason: offlineReason },
+                              { id: 'download', label: t('reading.content.download'), icon: <DownloadIcon />, run: () => void content.saveAttachment(part), unavailableReason: offlineReason },
+                            ]
+                          : [],
+                      ]}
+                    >
+                    <li className="flex w-56 items-center rounded-lg border bg-muted/40 hover:bg-muted/70">
+                      {/* Buttons, not links: the part URL needs the `Authorization`
+                          header (see `downloadAuthorizedFile` in `@eigenpost/api`). The parts
+                          aren't kept on this device, so offline they wait. */}
+                      <UnavailableIf reason={offlineReason}>
+                        <button
+                          type="button"
+                          onClick={() => (opens ? open() : void content.saveAttachment(part))}
+                          aria-label={
+                            adds
+                              ? t('calendar.add.named', { name })
+                              : opens
+                                ? t('reading.content.openNamed', { name })
+                                : t('reading.content.downloadNamed', { name })
+                          }
+                          className="flex min-w-0 flex-1 items-center gap-2.5 p-2 text-start"
+                        >
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
+                            <Icon className="size-4" aria-hidden="true" />
+                          </span>
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span dir="auto" className="truncate text-sm font-medium text-foreground">
+                              {name}
+                            </span>
+                            <span className="text-xs text-muted-foreground">{formatSize(approxDecodedSize(part))}</span>
+                          </span>
+                          {!opens && (
+                            <DownloadIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+                          )}
+                        </button>
+                      </UnavailableIf>
+                      {opens && (
+                        <UnavailableIf reason={offlineReason}>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={t('reading.content.downloadNamed', { name })}
+                            onClick={() => void content.saveAttachment(part)}
+                            className="me-1.5 text-muted-foreground"
+                          >
+                            <DownloadIcon />
+                          </Button>
+                        </UnavailableIf>
+                      )}
+                    </li>
+                    </ActionMenu>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+
+          {showRaw && (
+            <div className="border-t">
+              <div className="flex items-center justify-between gap-2 border-b p-1.5 ps-3">
+                <span className="text-xs font-medium text-muted-foreground">{t('reading.content.rawSource')}</span>
+                <Button type="button" variant="ghost" size="icon-sm" onClick={content.closeRaw} aria-label={t('reading.content.closeRaw')}>
+                  <XIcon />
+                </Button>
+              </div>
+              {raw?.key === openKey && raw.text !== null ? (
+                <pre dir="auto" className="max-h-96 overflow-auto p-3 text-xs whitespace-pre-wrap wrap-break-word">{raw.text}</pre>
+              ) : raw?.key === openKey && raw.failed ? (
+                <p role="alert" className="p-3 text-sm text-destructive">
+                  {t('reading.content.rawFailed')}
+                </p>
+              ) : (
+                <div role="status" className="p-3">
+                  <span className="sr-only">{t('reading.content.loadingSource')}</span>
+                  <Skeleton className="h-3 w-2/3" />
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {calendarFile !== null && <AddToCalendarDialog source={calendarFile} onClose={() => setCalendarFile(null)} />}
+      {subscribeUrl !== null && calendar !== null && (
+        <SubscriptionDialog
+          subscription={null}
+          url={subscribeUrl}
+          onClose={() => setSubscribeUrl(null)}
+          onSaved={(subscription) => {
+            setSubscribeUrl(null)
+            calendar.subscriptionSaved(subscription)
+            calendar.eventsChanged()
+          }}
+        />
+      )}
+    </>
+  )
+}

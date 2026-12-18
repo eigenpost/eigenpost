@@ -18,7 +18,7 @@ import { DataCell, DataRow, DataTable, Pager, RowMenu, SearchField, UnavailableI
 import { matches, usePaged } from '@/list-state'
 import { useAdminLoad } from '@/use-admin'
 import { domainOf } from '@/patterns'
-import { mailboxPath } from '@/domains-state'
+import { mailboxPath, useRouteDomain } from '@/domains-state'
 import { formatDay } from '@/format'
 import { useT, type TranslationKey } from '@/i18n'
 import { UserSessionsDialog } from '@/sections/user-sessions-dialog'
@@ -52,14 +52,18 @@ const ALL_DOMAINS = '*'
 type Role = 'all' | 'administrators' | 'members'
 const ROLES: readonly Role[] = ['all', 'administrators', 'members']
 
-export function UsersSection() {
+export const AdministratorsSection = () => <UsersSection administrators />
+
+/** Everyone who has signed in; on a domain's page, only its people; with `administrators`, only those. */
+export function UsersSection({ administrators = false }: { administrators?: boolean }) {
   const t = useT()
   const notify = useNotify()
   const { session, setUnauthenticated } = useSession()
   const selfId = session.status === 'authenticated' ? session.userId : null
   const [params, setParams] = useSearchParams()
-  const domain = params.get('domain')?.toLowerCase() || null
-  const role: Role = ROLES.find((item) => item === params.get('role')) ?? 'all'
+  const routeDomain = useRouteDomain()
+  const domain = routeDomain ?? (params.get('domain')?.toLowerCase() || null)
+  const role: Role = administrators ? 'administrators' : (ROLES.find((item) => item === params.get('role')) ?? 'all')
   // A link may name someone (?q=), as the Overview's two-factor row does.
   const [search, setSearch] = useState(() => params.get('q') ?? '')
   const { data, error, reload } = useAdminLoad(listUsers)
@@ -124,7 +128,7 @@ export function UsersSection() {
 
   return (
     <Page width="wide">
-      <PageHeader title={t('admin.section.users')} lead={t('admin.users.lead')} count={data !== null ? inDomain.length : undefined} />
+      <PageHeader title={t(administrators ? 'admin.page.administrators' : 'admin.page.people')} lead={t('admin.users.lead')} count={data !== null ? inDomain.length : undefined} />
 
       {error !== null && <AdminLoadError error={error} fallback="admin.users.loadFailed" onRetry={reload} />}
       {data === null && error === null && <AdminListSkeleton rows={3} />}
@@ -132,12 +136,15 @@ export function UsersSection() {
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <SearchField label={t('admin.users.search')} value={search} onChange={setSearch} />
+            {!administrators && (
             <Segmented
               label={t('admin.users.role')}
               value={role}
               options={ROLES.map((value) => ({ value, label: t(`admin.users.roles.${value}`, { count: counts[value] }) }))}
               onChange={(value) => setParam('role', value === 'all' ? null : value)}
             />
+            )}
+            {routeDomain === null && (
             <div className="w-full sm:w-56">
               <SearchableSelect
                 label={t('admin.domain')}
@@ -148,12 +155,13 @@ export function UsersSection() {
                 onChange={(value) => setParam('domain', value === ALL_DOMAINS ? null : value)}
               />
             </div>
+            )}
           </div>
           {rows.length === 0 ? (
             <EmptyLine>{search ? t('admin.noMatch') : t('admin.users.none')}</EmptyLine>
           ) : (
             <DataTable
-              label={t('admin.section.users')}
+              label={t('admin.page.people')}
               columns={COLUMNS}
               heads={[t('admin.address'), t('admin.users.role'), t('admin.users.twoFactor'), t('admin.users.joined'), <span key="actions" className="sr-only">{t('admin.actions')}</span>]}
             >
@@ -228,7 +236,7 @@ function UserRow({ user, self, onAct, onSessions }: { user: AdminUser; self: boo
             <DropdownMenuItem onClick={() => onAct('grant')}>{t('admin.users.grant')}</DropdownMenuItem>
           )}
           {user.twoFactorOnServer ? (
-            <DropdownMenuItem render={<Link to={mailboxPath(user.address, 'access')} />}>{t('admin.factors.resetAction')}</DropdownMenuItem>
+            <DropdownMenuItem render={<Link to={mailboxPath(user.address, 'security')} />}>{t('admin.factors.resetAction')}</DropdownMenuItem>
           ) : user.twoFactor ? (
             <DropdownMenuItem onClick={() => onAct('disable2fa')}>{t('admin.users.disable2fa')}</DropdownMenuItem>
           ) : (

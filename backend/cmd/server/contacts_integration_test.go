@@ -14,10 +14,10 @@ import (
 
 	"github.com/emersion/go-vcard"
 
-	"github.com/eigenpost/webmail/backend/internal/api"
-	"github.com/eigenpost/webmail/backend/internal/auth"
-	"github.com/eigenpost/webmail/backend/internal/contacts"
-	"github.com/eigenpost/webmail/backend/internal/datamove"
+	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/contacts"
+	"github.com/eigenpost/webmail/webmail/server/datamove"
+	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 func TestContactsOnMox_Integration(t *testing.T) {
@@ -38,9 +38,9 @@ func TestContactsOnMox_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	source := contactsSource(r.cfg, r.store, r.keyring, r.pool, newMoxContacts(r.cfg, r.store, r.creds, r.pool, datamove.NewStore(r.pool)))
+	source := contactsSource(r.cfg, r.store, r.keyring, r.pool, newMoxContacts(r.cfg, r.store, r.creds, r.pool, datamove.NewStore(r.pool)), googleContacts{})
 	book, where, err := source(ctx, auth.User{ID: userID})
-	if err != nil || where != api.ContactsOnServer {
+	if err != nil || where.Kind != webmailapi.ContactsOnServer {
 		t.Fatalf("source = %q, %v; want the server's", where, err)
 	}
 	dora, err := book.Save(ctx, contacts.New("Dora", []string{"dora@example.org"}, ""))
