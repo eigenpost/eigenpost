@@ -259,6 +259,76 @@ func TestSendMessage_AttachOriginal(t *testing.T) {
 	}
 }
 
+// TestSendMessage_AttachOriginals: several originals, from two folders, are all
+// attached in order and all marked forwarded; one that is gone stops the send.
+func TestSendMessage_AttachOriginals(t *testing.T) {
+	t.Parallel()
+	const second = "From: dan@example.org\r\nSubject: Invoice\r\n\r\nPlease pay.\r\n"
+	const third = "From: erin@example.org\r\nSubject: Receipt\r\n\r\nThank you.\r\n"
+	body := func(lastUID int) string {
+		return `{"from":"alice@example.com","to":["carol@example.net"],"subject":"","textBody":"",` +
+			`"attachOriginals":[{"folder":"INBOX","uid":43,"uidValidity":7},{"folder":"Work","uid":` + strconv.Itoa(lastUID) +
+			`,"uidValidity":9},{"folder":"INBOX","uid":42,"uidValidity":7}]}`
+	}
+	for _, tt := range []struct {
+		name    string
+		lastUID int
+		status  int
+	}{
+		{"all attached and marked", 5, http.StatusOK},
+		{"one is gone: nothing sent", 6, http.StatusNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := imaptest.NewServer(t, imaptest.WithFolders([]imaptest.Folder{
+				{Name: "INBOX", Delimiter: "/", UIDValidity: 7, RealFetch: true, Messages: []imaptest.Message{
+					{UID: 42, Subject: "Re: Lunch / plans", Body: attachedOriginal},
+					{UID: 43, Subject: "Invoice", Body: second},
+				}},
+				{Name: "Work", Delimiter: "/", UIDValidity: 9, RealFetch: true, Messages: []imaptest.Message{
+					{UID: 5, Subject: "Receipt", Body: third},
+				}},
+				{Name: "Sent", Delimiter: "/", UIDValidity: 3, RealFetch: true, Attributes: []string{`\Sent`}},
+			}))
+			defer srv.Close()
+			resolve, _ := poolResolver(t, srv, pool.Config{})
+			mta := newCaptureSMTP(t)
+			h := NewSmtpHandlers(&smtp.Client{}, fixedConfigResolver(mta.config(t)), resolve, NewAccountLocks())
+
+			rec := doDraftRequest(t, h, http.MethodPost, "/api/v1/accounts/acct1/messages", body(tt.lastUID))
+			if rec.Code != tt.status {
+				t.Fatalf("status %d body %s, want %d", rec.Code, rec.Body, tt.status)
+			}
+			_, delivered := mta.snapshot()
+			forwarded := tt.status == http.StatusOK
+			for _, stored := range append(srv.MessagesIn("INBOX"), srv.MessagesIn("Work")...) {
+				if got := slices.Contains(stored.Flags, "$Forwarded"); got != forwarded {
+					t.Errorf("uid %d flags = %v, want $Forwarded: %v", stored.UID, stored.Flags, forwarded)
+				}
+			}
+			if !forwarded {
+				if len(delivered) != 0 {
+					t.Fatalf("SMTP server got %d messages, want 0", len(delivered))
+				}
+				return
+			}
+			sent := srv.MessagesIn("Sent")
+			if len(delivered) != 1 || len(sent) != 1 {
+				t.Fatalf("delivered %d, in Sent %d, want 1 and 1", len(delivered), len(sent))
+			}
+			for where, raw := range map[string]string{"delivered": string(delivered[0]), "Sent": sent[0].Body} {
+				last := -1
+				for _, original := range []string{second, third, attachedOriginal} {
+					at := strings.Index(raw, original)
+					if at <= last {
+						t.Fatalf("%s message: an original is missing, changed or out of order:\n%s", where, raw)
+					}
+					last = at
+				}
+			}
+		})
+	}
+}
+
 // TestDrafts_AttachOriginal: a saved draft carries the original, a
 // replaced one keeps it, and a stale or missing original saves nothing.
 func TestDrafts_AttachOriginal(t *testing.T) {
@@ -342,10 +412,16 @@ func TestAttachOriginal_Invalid(t *testing.T) {
 	for _, route := range routes {
 		for _, tt := range invalid {
 			t.Run(route.method+" "+route.path+": "+tt.name, func(t *testing.T) {
-				body := `{"from":"alice@example.com","to":["bob@example.org"],"textBody":"x","attachOriginal":` + tt.ref + `}`
-				rec := doDraftRequest(t, route.handler, route.method, route.path, body)
-				if got := apitest.DecodeBody(t, rec); rec.Code != http.StatusBadRequest || got["error"] != "invalid_request" {
-					t.Fatalf("status %d body %v, want 400 invalid_request", rec.Code, got)
+				for _, field := range []string{
+					`"attachOriginal":` + tt.ref,
+					`"attachOriginals":[{"folder":"INBOX","uid":42,"uidValidity":7},` + tt.ref + `]`,
+					`"attachOriginals":[` + strings.Repeat(`{"folder":"INBOX","uid":42,"uidValidity":7},`, maxAttachOriginals) + `{"folder":"INBOX","uid":42,"uidValidity":7}]`,
+				} {
+					body := `{"from":"alice@example.com","to":["bob@example.org"],"textBody":"x",` + field + `}`
+					rec := doDraftRequest(t, route.handler, route.method, route.path, body)
+					if got := apitest.DecodeBody(t, rec); rec.Code != http.StatusBadRequest || got["error"] != "invalid_request" {
+						t.Fatalf("status %d body %v, want 400 invalid_request", rec.Code, got)
+					}
 				}
 			})
 		}

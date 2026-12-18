@@ -611,7 +611,7 @@ describe('reply and forward', () => {
     expect(values.inReplyTo).toBe('<orig-1@example.net>')
     expect(values.references).toEqual(['<root-1@example.net>', '<orig-1@example.net>'])
     expect(values.origin).toEqual({ folder: 'INBOX', uid: 42, uidValidity: 7, action: 'reply' })
-    expect(values.attachOriginal).toBeUndefined()
+    expect(values.attachOriginals).toBeUndefined()
   })
 
   it('a reply to mail the user sent goes to the original To', async () => {
@@ -703,7 +703,7 @@ describe('reply and forward', () => {
     expect(values.inReplyTo).toBe('<orig-3@example.net>')
     expect(values.references).toEqual(['<orig-3@example.net>'])
     expect(values.origin).toEqual({ folder: 'INBOX', uid: 42, uidValidity: 7, action: 'forward' })
-    expect(values.attachOriginal).toBeUndefined()
+    expect(values.attachOriginals).toBeUndefined()
   })
 
   it('Forward as attachment starts empty but the subject and names the original without fetching it', async () => {
@@ -714,7 +714,7 @@ describe('reply and forward', () => {
     expect(values.subject).toBe('WG: Lunch')
     expect(values.body).toBe('')
     expect(values.attachments).toBeUndefined()
-    expect(values.attachOriginal).toEqual({ folder: 'INBOX', uid: 42, uidValidity: 7, filename: 'WG: Lunch.eml' })
+    expect(values.attachOriginals).toEqual([{ folder: 'INBOX', uid: 42, uidValidity: 7, filename: 'WG: Lunch.eml' }])
     expect(values.origin).toEqual({ folder: 'INBOX', uid: 42, uidValidity: 7, action: 'forward' })
     expect(values.inReplyTo).toBe('<orig-4@example.net>')
     expect(requested()).toEqual(['structure', 'parts/1'])

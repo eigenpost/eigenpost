@@ -94,7 +94,7 @@ const folders: Folder[] = ['INBOX', 'Archive', 'Projects', 'Sent', 'Trash'].map(
   uidNext: 1,
 }))
 
-function renderList({ keywords = true } = {}) {
+function renderList({ keywords = true, onForwardSelected }: { keywords?: boolean; onForwardSelected?: () => void } = {}) {
   const handle = createRef<MessageListHandle>()
   render(
     <MessageList
@@ -107,6 +107,7 @@ function renderList({ keywords = true } = {}) {
       folders={keywords ? folders : folders.map((folder) => ({ ...folder, keywords: false }))}
       conversations
       ownAddresses={['alice@example.com']}
+      onForwardSelected={onForwardSelected}
     />,
     { wrapper: Providers },
   )
@@ -469,6 +470,22 @@ describe('Mute', () => {
 
     await waitFor(() => expect(mockedBulk).toHaveBeenCalledWith('test', setFlags(['$Muted'], [])))
     expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  })
+
+  it('Forward as attachment takes every message of a ticked conversation', async () => {
+    const onForwardSelected = vi.fn()
+    renderList({ onForwardSelected })
+    await screen.findByText('Plan')
+
+    fireEvent.click(within(muteRow()).getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Forward as attachment' }))
+
+    expect(onForwardSelected).toHaveBeenCalledExactlyOnceWith({
+      attachOriginals: [
+        { ...ref('Sent', 4, 3), filename: 'Plan.eml' },
+        { ...ref('INBOX', 30), filename: 'Plan.eml' },
+      ],
+    })
   })
 
   it('M acts on the ticked conversations first, else the row asked for', async () => {

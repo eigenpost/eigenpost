@@ -32,6 +32,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useReducer, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import {
+  ATTACH_ORIGINALS_MAX,
   BULK_ACTION_MAX_TARGETS,
   bulkMessageAction,
   isUidValidityChanged,
@@ -55,6 +56,8 @@ import { useTouch } from '@eigenpost/ui/hooks/use-touch'
 import { useMarkAllRead } from '@/hooks/use-mark-all-read'
 import { useEnsureFolder } from '@/hooks/use-ensure-folder'
 import { startMessagesDrag } from '@/lib/drag'
+import { decodeEncodedWords } from '@/lib/mime'
+import { forwardSubject } from '@/lib/reply'
 import { whileDragging } from '@/lib/drag-cancel'
 import { useT } from '@/i18n'
 import { ConfirmDeleteDialog, ConfirmPermanentDeleteDialog, LargeBulkActionDialog } from './bulk-actions'
@@ -108,6 +111,7 @@ import {
   FolderInputIcon,
   MailIcon,
   MailOpenIcon,
+  PaperclipIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   Trash2Icon,
@@ -171,6 +175,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     highlightKey = null,
     onSelectMessage,
     onComposeFrom,
+    onForwardSelected,
     openBeside,
     specialFolders,
     folders,
@@ -1438,7 +1443,54 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           unavailableReason: filterLikeThis.unavailableReason,
         }
 
+  // Forward as attachment for the ticked rows: a conversation brings all its messages.
+  const selectedOriginals = Array.from(selection.values()).flatMap((target) => {
+    const row = findSelectedRow(target)
+    const uidValidity = row?.uidValidity ?? (target.folder === folder ? list.uidValidity : null)
+    if (!row || uidValidity === null) return []
+    const filename = `${decodeEncodedWords(row.message.envelope.subject).trim() || t('reading.messageContent.fileName')}.eml`
+    const refs = row.conversation?.members ?? [{ folder: target.folder, uid: target.uid, uidValidity }]
+    return refs.map((ref) => ({ folder: ref.folder, uid: ref.uid, uidValidity: ref.uidValidity, filename, row }))
+  })
+  const forwardForSelection =
+    onForwardSelected === undefined || selectedOriginals.length === 0
+      ? null
+      : {
+          run: () => {
+            const [first] = selectedOriginals
+            const { folder, uid, uidValidity } = first
+            onForwardSelected({
+              // One message is the open message's own Forward as attachment.
+              ...(selectedOriginals.length === 1
+                ? {
+                    subject: forwardSubject(decodeEncodedWords(first.row.message.envelope.subject)),
+                    origin: { folder, uid, uidValidity, action: 'forward' as const },
+                    openedAs: 'forwardAttachment' as const,
+                  }
+                : {}),
+              attachOriginals: selectedOriginals.map(({ folder, uid, uidValidity, filename }) => ({ folder, uid, uidValidity, filename })),
+            })
+            clearSelections()
+          },
+          unavailableReason:
+            selectedOriginals.length > ATTACH_ORIGINALS_MAX
+              ? t('list.notices.maxMessages', { count: ATTACH_ORIGINALS_MAX })
+              : undefined,
+        }
+
   const selectionMenu: RowMenuAction[] = needingServer([
+    ...(forwardForSelection
+      ? [
+          {
+            id: 'forwardAttachment' as const,
+            group: 0,
+            label: t('reading.actions.forwardAttachment'),
+            icon: <PaperclipIcon />,
+            run: forwardForSelection.run,
+            unavailableReason: forwardForSelection.unavailableReason,
+          },
+        ]
+      : []),
     ...(readTargets.length > 0
       ? [
           {
@@ -1550,6 +1602,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     isViewingTrash,
     spam: spamForSelection,
     block: blockForSelection,
+    forward: forwardForSelection,
     mute: muteForSelection,
     moveDestinations,
     handleBulkAction,

@@ -25,7 +25,7 @@ After you archive or delete the open message, the next one opens. Change that in
 1. Select the sender's picture on each row; it turns into a tick box (or press **X** on the row).
    Shift-click, or **Shift** + ↑/↓, ticks a range.
 2. Use the bar that replaces the list's title: **Archive**, **Delete**, **Mark as read**,
-   **Move to**, and more.
+   **Move to**, and more. **Forward as attachment** puts them all in one new message.
 
 The box at the top selects every message shown. Right-clicking a ticked row offers the same
 actions.

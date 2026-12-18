@@ -449,8 +449,9 @@ export interface SendMessageRequest {
   references?: string[]
   /** Send only: the message replied to or forwarded, marked after the send. */
   origin?: MessageOrigin
-  /** Send and drafts: the original attached whole as `message/rfc822` (forward as attachment). */
-  attachOriginal?: MessageRef
+  /** Send and drafts: messages attached whole as `message/rfc822` (forward as attachment), at most
+   * `ATTACH_ORIGINALS_MAX`. */
+  attachOriginals?: MessageRef[]
   /** PUT /drafts/{uid}, or send with `draftUid`: part paths of that draft to keep. */
   keepAttachments?: string[]
 }

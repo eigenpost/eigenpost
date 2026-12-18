@@ -130,9 +130,9 @@ export interface ComposeInitialValues {
   /** The message this compose answers or forwards: sent with Send only, never with
    * Save draft. */
   origin?: MessageOrigin
-  /** Forward as attachment: the original, attached server-side (never downloaded).
-   * Shown as a chip named `filename`; removing the chip drops it. */
-  attachOriginal?: OriginalAttachment
+  /** Forward as attachment: the originals, attached server-side (never downloaded). Each
+   * is a chip named `filename`; removing the chip drops it. */
+  attachOriginals?: OriginalAttachment[]
   /** Which button on `origin`'s message opened this compose: that message and button open
    * it only once. */
   openedAs?: 'reply' | 'replyAll' | 'forward' | 'forwardAttachment'
@@ -156,7 +156,7 @@ export interface ComposeQuote extends QuotedOriginal {
   inlineFiles: { file: File; contentId: string }[]
 }
 
-/** The original attached whole, as compose shows it. */
+/** An original attached whole, as compose shows it. */
 export interface OriginalAttachment extends MessageRef {
   filename: string
 }
@@ -302,7 +302,7 @@ export function ComposeView({
   const [attachments, setAttachments] = useState<File[]>(initial.attachments)
   // A reopened draft's attachments, kept on the server by part path.
   const [kept, setKept] = useState<DraftAttachmentItem[]>(() => initialValues?.draft?.kept ?? [])
-  const [original, setOriginal] = useState<OriginalAttachment | null>(initialValues?.attachOriginal ?? null)
+  const [originals, setOriginals] = useState<OriginalAttachment[]>(initialValues?.attachOriginals ?? [])
   // Reply-All pre-fills `cc`, so the field should already be visible rather than
   // hidden behind the manual "Cc" toggle the user would otherwise have to click.
   const [showCc, setShowCc] = useState(() => Boolean(initialValues?.cc))
@@ -327,7 +327,7 @@ export function ComposeView({
     attachments.length !== initial.attachments.length ||
     attachments.some((file, index) => file !== initial.attachments[index]) ||
     kept.length !== (initialValues?.draft?.kept.length ?? 0) ||
-    original !== (initialValues?.attachOriginal ?? null)
+    originals.length !== (initialValues?.attachOriginals?.length ?? 0)
   // Each attached file as one stable autosave item (the hook keys part paths by it).
   const fileItems = useRef(new WeakMap<File, DraftAttachmentItem>())
   // Each embedded picture as one file and Content-ID, reused while it stays in the body.
@@ -361,7 +361,7 @@ export function ComposeView({
       return
     }
     if (edited) markChanged()
-  }, [form, bodyHtml, attachments, kept, original, edited, markChanged])
+  }, [form, bodyHtml, attachments, kept, originals, edited, markChanged])
 
   const title = form.subject.trim() || t('compose.newMessage')
   const madeBy = initialValues?.draft?.madeBy
@@ -591,7 +591,7 @@ export function ComposeView({
     reset()
     setForm(initialFormState)
     setAttachments([])
-    setOriginal(null)
+    setOriginals([])
     onClose()
   }
 
@@ -722,7 +722,7 @@ export function ComposeView({
    * or text of their own in the body (not just the signature or quote it started with). */
   function worthKeeping(): boolean {
     if (form.to.trim() || form.cc.trim() || form.bcc.trim() || form.subject.trim()) return true
-    if (attachments.length > 0 || kept.length > 0 || original !== null) return true
+    if (attachments.length > 0 || kept.length > 0 || originals.length > 0) return true
     const words = (value: string) => value.replace(/\s+/g, ' ').trim()
     const now = words(rich ? htmlToText(liveHtml()) : form.body)
     return now !== '' && now !== words(rich ? htmlToText(initial.html) : initial.form.body)
@@ -739,8 +739,8 @@ export function ComposeView({
       ...(rich ? { htmlBody: html, textBody: htmlToText(html) } : { textBody: form.body }),
       inReplyTo: initialValues?.inReplyTo,
       references: initialValues?.references,
-      attachOriginal:
-        original === null ? undefined : { folder: original.folder, uid: original.uid, uidValidity: original.uidValidity },
+      attachOriginals:
+        originals.length === 0 ? undefined : originals.map(({ folder, uid, uidValidity }) => ({ folder, uid, uidValidity })),
     }
   }
 
@@ -948,8 +948,8 @@ export function ComposeView({
                   onValueChange={(next) => {
                     if (typeof next === 'string') changeSender(next)
                   }}
-                  // A forward-as-attachment's original lives in this account.
-                  disabled={sending || original !== null}
+                  // A forward-as-attachment's originals live in this account.
+                  disabled={sending || originals.length > 0}
                 >
                   <SelectTrigger
                     id={`${formId}-from`}
@@ -1121,10 +1121,13 @@ export function ComposeView({
               )}
             </div>
 
-            {(attachments.length > 0 || original !== null || kept.some((item) => item.contentId === undefined)) && (
+            {(attachments.length > 0 || originals.length > 0 || kept.some((item) => item.contentId === undefined)) && (
               <ul className="flex flex-wrap gap-2 pt-1" aria-label={t('compose.attachments')}>
-                {original !== null && (
-                  <li className="flex items-center gap-2 rounded-lg border bg-muted/30 py-1.5 ps-2 pe-1.5">
+                {originals.map((original) => (
+                  <li
+                    key={`original-${original.folder}-${original.uid}`}
+                    className="flex items-center gap-2 rounded-lg border bg-muted/30 py-1.5 ps-2 pe-1.5"
+                  >
                     <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-brand-text">
                       <MailIcon className="size-4" aria-hidden="true" />
                     </span>
@@ -1135,7 +1138,7 @@ export function ComposeView({
                       type="button"
                       variant="ghost"
                       size="icon-xs"
-                      onClick={() => setOriginal(null)}
+                      onClick={() => setOriginals((current) => current.filter((item) => item !== original))}
                       disabled={sending}
                       aria-label={t('compose.removeAttachment', { name: original.filename })}
                       className="ms-1 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
@@ -1143,7 +1146,7 @@ export function ComposeView({
                       <XIcon />
                     </Button>
                   </li>
-                )}
+                ))}
                 {kept
                   .filter((item) => item.contentId === undefined)
                   .map((item) => (

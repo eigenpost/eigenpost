@@ -42,9 +42,13 @@ type composeRequestBody struct {
 	// draft endpoints reject it (rejectSendOnlyFields).
 	Origin *composeOrigin `json:"origin,omitempty"`
 
-	// AttachOriginal is a message to attach whole as message/rfc822
+	// AttachOriginals are messages to attach whole, each as message/rfc822
 	// (forward as attachment).
-	// Accepted by send and drafts; checked by validateAttachOriginal.
+	// Accepted by send and drafts; checked by checkAttachOriginals.
+	AttachOriginals []composeAttachOriginal `json:"attachOriginals,omitempty"`
+
+	// AttachOriginal is the same for one message, as tabs opened before the
+	// list existed send it. checkAttachOriginals moves it into the list.
 	AttachOriginal *composeAttachOriginal `json:"attachOriginal,omitempty"`
 
 	// KeepAttachments names parts of the draft being replaced (PUT) or
@@ -61,18 +65,30 @@ type composeAttachOriginal struct {
 	UIDValidity uint32 `json:"uidValidity"`
 }
 
-// validateAttachOriginal returns why a is invalid, or "" when it is absent
-// or valid: a folder and a positive uid and uidValidity, as validateOrigin.
-func validateAttachOriginal(a *composeAttachOriginal) string {
-	switch {
-	case a == nil:
-		return ""
-	case a.Folder == "":
-		return "attachOriginal.folder is required"
-	case a.UID == 0:
-		return "attachOriginal.uid must be positive"
-	case a.UIDValidity == 0:
-		return "attachOriginal.uidValidity must be positive"
+// maxAttachOriginals bounds one request's attachOriginals: each is fetched
+// on its own, twice for a send.
+const maxAttachOriginals = 100
+
+// checkAttachOriginals moves attachOriginal into attachOriginals and returns
+// why the list is invalid, or "": each needs a folder and a positive uid and
+// uidValidity, as validateOrigin.
+func checkAttachOriginals(req *composeRequestBody) string {
+	if req.AttachOriginal != nil {
+		req.AttachOriginals = append([]composeAttachOriginal{*req.AttachOriginal}, req.AttachOriginals...)
+		req.AttachOriginal = nil
+	}
+	if len(req.AttachOriginals) > maxAttachOriginals {
+		return fmt.Sprintf("attachOriginals takes at most %d messages", maxAttachOriginals)
+	}
+	for i, a := range req.AttachOriginals {
+		switch {
+		case a.Folder == "":
+			return fmt.Sprintf("attachOriginals[%d].folder is required", i)
+		case a.UID == 0:
+			return fmt.Sprintf("attachOriginals[%d].uid must be positive", i)
+		case a.UIDValidity == 0:
+			return fmt.Sprintf("attachOriginals[%d].uidValidity must be positive", i)
+		}
 	}
 	return ""
 }
@@ -167,7 +183,7 @@ func validateRecipients(req *composeRequestBody) (field, reason string) {
 
 // decodeComposeBody decodes r's JSON body into dst, enforcing
 // maxComposeRequestBytes, and checks the threading fields (validateThreading,
-// which also trims references), attachOriginal and the recipients. On failure it writes the error response
+// which also trims references), attachOriginals and the recipients. On failure it writes the error response
 // itself -- 413 payload_too_large or 400 invalid_request -- and returns false.
 func decodeComposeBody(w http.ResponseWriter, r *http.Request, dst *composeRequestBody) bool {
 	return decodeComposeInto(w, r, dst, dst)
@@ -182,7 +198,7 @@ func decodeComposeInto(w http.ResponseWriter, r *http.Request, dst any, req *com
 	}
 	reason := validateThreading(req)
 	if reason == "" {
-		reason = validateAttachOriginal(req.AttachOriginal)
+		reason = checkAttachOriginals(req)
 	}
 	if reason != "" {
 		api.WriteJSON(w, http.StatusBadRequest, map[string]any{
@@ -227,8 +243,8 @@ func rejectKeepAttachments(w http.ResponseWriter, req *composeRequestBody) bool 
 // toDraft maps the request body onto the draft it describes. Each
 // attachment's base64 content is wrapped in a streaming decoder rather than
 // decoded up front; an invalid encoding surfaces when the content is read.
-// attachOriginal is not included: the handlers add it (attach_original.go)
-// once the original is checked.
+// attachOriginals are not included: the handlers add them (attach_original.go)
+// once they are checked.
 func toDraft(req composeRequestBody) compose.Draft {
 	d := compose.Draft{
 		From:       req.From,

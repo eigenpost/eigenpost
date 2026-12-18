@@ -482,12 +482,14 @@ export function useMessageContent({
       body: '',
       ...threadValues(original, 'forward'),
       openedAs: 'forwardAttachment',
-      attachOriginal: {
-        folder,
-        uid,
-        uidValidity,
-        filename: `${original.subject?.trim() || t('reading.messageContent.fileName')}.eml`,
-      },
+      attachOriginals: [
+        {
+          folder,
+          uid,
+          uidValidity,
+          filename: `${original.subject?.trim() || t('reading.messageContent.fileName')}.eml`,
+        },
+      ],
     })
   }
 

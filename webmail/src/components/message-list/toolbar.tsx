@@ -15,6 +15,7 @@ import {
   MailIcon,
   MailOpenIcon,
   MoreVerticalIcon,
+  PaperclipIcon,
   SearchIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
@@ -55,6 +56,11 @@ import type { FolderLink } from './list'
 /** Read, flag, spam and move stay out while the bar is narrow. */
 const SHOWN_WHEN_ROOMY = 'hidden @min-[22rem]:inline-flex'
 const HIDDEN_WHEN_ROOMY = '@min-[22rem]:hidden'
+/** Block sender and Forward as attachment need more room still; until then they sit in a More
+ * of their own, which takes the place of one button. */
+const SHOWN_WHEN_WIDE = 'hidden @min-[25rem]:inline-flex'
+const ROOMY_NOT_WIDE = 'hidden @min-[22rem]:inline-flex @min-[25rem]:hidden'
+const NEEDS_WIDE = ['block', 'forward']
 
 
 export interface SelectionBarProps {
@@ -83,6 +89,8 @@ export interface SelectionBarProps {
   mute?: { muted: boolean; run: () => void; unavailableReason?: string } | null
   /** Block sender (Block senders for several) for the ticked rows' senders; `null` without filters here. */
   block?: { several: boolean; run: () => void; unavailableReason?: string } | null
+  /** Forward as attachment: every ticked message, attached to one new message. */
+  forward?: { run: () => void; unavailableReason?: string } | null
   moveDestinations: Folder[]
   handleBulkAction: (kind: BulkActionKind, destFolder?: string) => Promise<void>
   requestBulkAction: (kind: 'move' | 'delete', destFolder?: string) => void
@@ -130,7 +138,7 @@ interface FoldableAction {
   unavailableReason?: string
 }
 
-/** Read, flag and spam, each defined once for the bar, More and the touch sheet. Offline, every
+/** Read, flag, spam, block and forward, each defined once for the bar, More and the touch sheet. Offline, every
  * one shows the offline reason unless it already has its own. */
 function useFoldingActions({
   showReadToggle,
@@ -138,6 +146,7 @@ function useFoldingActions({
   toolbarIsFlagged,
   spam,
   block,
+  forward,
   handleBulkAction,
 }: SelectionActionsProps): FoldableAction[] {
   const t = useT()
@@ -176,7 +185,16 @@ function useFoldingActions({
         unavailableReason: block.unavailableReason,
       }
     : null
-  return [readAction, flagAction, spamAction, blockAction]
+  const forwardAction: FoldableAction | null = forward
+    ? {
+        key: 'forward',
+        label: t('reading.actions.forwardAttachment'),
+        icon: <PaperclipIcon />,
+        run: forward.run,
+        unavailableReason: forward.unavailableReason,
+      }
+    : null
+  return [readAction, flagAction, spamAction, blockAction, forwardAction]
     .filter((action) => action !== null)
     .map((action) => (action.unavailableReason === undefined && offlineReason !== undefined ? { ...action, unavailableReason: offlineReason } : action))
 }
@@ -184,7 +202,7 @@ function useFoldingActions({
 /** Replaces the header's title row while one or more rows are ticked: select all (with
  * everything ticked, a click clears the selection), the count and the bulk actions. Archive, delete (or restore) always show; read,
  * flag, mute, spam and move show while the bar's own container is at least 22rem wide and fold into
- * More below that. On touch the actions sit in `SelectionBottomBar` instead, where the thumb is,
+ * More below that; block and forward as attachment need 25rem. On touch the actions sit in `SelectionBottomBar` instead, where the thumb is,
  * and this keeps select all, the count and a close button. */
 export function SelectionBar(props: SelectionBarProps) {
   const {
@@ -212,6 +230,9 @@ export function SelectionBar(props: SelectionBarProps) {
   function moveTo(value: string) {
     requestBulkAction('move', value)
   }
+
+  const needsWide = folding.filter((action) => NEEDS_WIDE.includes(action.key))
+  const shownWhen = (action: FoldableAction) => (NEEDS_WIDE.includes(action.key) ? SHOWN_WHEN_WIDE : SHOWN_WHEN_ROOMY)
 
   function moreItem(action: FoldableAction) {
     return action.unavailableReason !== undefined ? (
@@ -291,7 +312,7 @@ export function SelectionBar(props: SelectionBarProps) {
           action.unavailableReason !== undefined ? (
             // The reason takes the tooltip's place; the label stays the accessible name.
             <Unavailable key={action.key} reason={action.unavailableReason}>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={action.label} className={SHOWN_WHEN_ROOMY}>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={action.label} className={shownWhen(action)}>
                 {action.icon}
               </Button>
             </Unavailable>
@@ -301,7 +322,7 @@ export function SelectionBar(props: SelectionBarProps) {
               label={action.label}
               disabled={bulkPending}
               onClick={action.run}
-              className={SHOWN_WHEN_ROOMY}
+              className={shownWhen(action)}
             >
               {action.icon}
             </ToolbarIconButton>
@@ -389,6 +410,7 @@ export function SelectionBar(props: SelectionBarProps) {
             </ToolbarIconButton>
           )
         )}
+        {needsWide.length > 0 && moreMenu(ROOMY_NOT_WIDE, needsWide.map(moreItem))}
         {moreMenu(
           HIDDEN_WHEN_ROOMY,
           <>
@@ -495,7 +517,8 @@ export function SelectionBottomBar(props: SelectionActionsProps) {
       onPick: (value) => requestBulkAction('move', value),
     })
   }
-  const menuGroups = [marks, filing].filter((group) => group.length > 0)
+  const answering = folding.filter((action) => action.key === 'forward').map(asPane)
+  const menuGroups = [answering, marks, filing].filter((group) => group.length > 0)
 
   return (
     <PaneBottomBar

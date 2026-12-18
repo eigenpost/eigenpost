@@ -989,7 +989,7 @@ describe('api.ts', () => {
         inReplyTo: '<a@example.net>',
         references: ['<r1@example.net>', '<a@example.net>'],
         origin: { ...ref, action: 'forward' as const },
-        attachOriginal: ref,
+        attachOriginals: [ref],
       }
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ...fullAcceptResponse(), originMarked: true }))
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(201, { uid: 3, folder: 'Drafts' }))
@@ -1005,12 +1005,12 @@ describe('api.ts', () => {
         inReplyTo: '<a@example.net>',
         references: ['<r1@example.net>', '<a@example.net>'],
         origin: { folder: 'INBOX', uid: 42, uidValidity: 7, action: 'forward' },
-        attachOriginal: ref,
+        attachOriginals: [ref],
       })
       expect(draftBody).toMatchObject({
         inReplyTo: '<a@example.net>',
         references: ['<r1@example.net>', '<a@example.net>'],
-        attachOriginal: ref,
+        attachOriginals: [ref],
       })
       expect(draftBody).not.toHaveProperty('origin')
     })

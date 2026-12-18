@@ -141,6 +141,8 @@ func handleScheduleMessage(store ScheduleStore, sender ScheduleSender, resolveCo
 				UID:         uid,
 				SendAt:      sendAt,
 			}
+			// shortcut: a scheduled forward of several messages marks none of them forwarded;
+			// store the list with the row if people miss the marks.
 			if o := req.Origin; o != nil {
 				row.Origin = &schedule.Origin{Folder: o.Folder, UID: o.UID, UIDValidity: o.UIDValidity, Kind: o.Action}
 			}
