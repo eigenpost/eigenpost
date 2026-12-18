@@ -146,7 +146,7 @@ webmail: "https://mail.example.com"
 	}
 	rules := accessRules(cfg, resolver, nil)
 	signIn := func(address string) bool { return rules.SignIn(context.Background(), address, "") }
-	store := settings.NewStore(cfg, secretstest.Keyring(t))
+	store := settings.NewStore(cfg, secretstest.Keyring(t), secretstest.Keyring(t))
 	if err := store.Open(context.Background(), &memRows{rows: map[string]settings.Row{}}); err != nil {
 		t.Fatal(err)
 	}

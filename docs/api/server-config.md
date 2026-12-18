@@ -337,7 +337,9 @@ refuses to start and names the field and line, as it does for `logo`.
 
 ## Keys for stored secrets
 
-Stored secrets (mail passwords, two-factor secrets, the push key) are sealed with a Tink keyset.
+Stored secrets (mail passwords, two-factor secrets, the push key) are sealed with a Tink keyset. The admin's own
+(the DNS token, the certificate account key, import passwords) are sealed with a second, `admin-keyset.json` in the
+same folder, which the server makes on start when it's missing. `add`, `rotate` and `retire` act on both.
 
 | Setting | Meaning |
 |---|---|
@@ -352,7 +354,7 @@ All four run as `server keys <command>` in the backend image, against the config
 | Command | Does | Output |
 |---|---|---|
 | `keys init --out <file>` | Writes a keyset holding the current master key (RAW) and a new primary key (TINK). It refuses to overwrite an existing file. | The new key IDs |
-| `keys add` | Adds a new primary key to the keyset file. The old keys stay for reading. | The new primary ID |
+| `keys add` | Adds a new primary key to each keyset file. The old keys stay for reading. | `primary <id>` and `admin primary <id>` |
 | `keys rotate` | Re-seals every stored secret under the primary key with its associated data, in batches of 500, one transaction per batch. It can be run again safely. | The count per table and column, and how many were already current |
 | `keys retire <id>` | Removes a key from the file. It refuses while any value is still sealed by it, naming the table and column. | `retired <id>` or the refusal |
 
@@ -380,6 +382,9 @@ the server's primary key, and it's counted as current on the next run.
 | TOTP secret | `two_factor_credentials.totp_secret_encrypted:<user id>` |
 | Pending TOTP secret | `two_factor_credentials.pending_secret_encrypted:<user id>` |
 | VAPID private key | `push_keys.private_key_encrypted:1` (the table holds one row) |
+| DNS provider's token (admin keyset) | `operator_settings.sealed:dns` |
+| Certificate account key (admin keyset) | `acme_accounts.key_sealed:<directory URL>` |
+| Import password (admin keyset) | `import_mailboxes.password_sealed:<address>` |
 
 ### Test vectors: keys
 

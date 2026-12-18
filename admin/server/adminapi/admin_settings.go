@@ -30,21 +30,23 @@ import (
 // "smtp" or "sieve", "" when all did.
 type ServerTester func(ctx context.Context, server config.Server) string
 
-// KeyInfo is one key of the secrets keyset.
+// KeyInfo is one key of the keysets stored secrets are sealed with.
 type KeyInfo struct {
 	ID        string
 	CreatedAt time.Time
 	Active    bool
+	// Admin says it is the admin's keyset's, not the webmail's.
+	Admin bool
 }
 
-// KeysAdmin lists and rotates the secrets keyset.
+// KeysAdmin lists and rotates the keysets.
 type KeysAdmin interface {
 	List(ctx context.Context) ([]KeyInfo, error)
 	// Resealing reports whether stored secrets are being sealed again.
 	Resealing() bool
 	ResealFailed() bool
-	// Rotate adds a new active key and seals every stored secret with it in
-	// the background. It returns the new key's id.
+	// Rotate adds a new active key to each keyset and seals every stored
+	// secret again in the background. It returns the webmail's new key's id.
 	Rotate(ctx context.Context) (string, error)
 }
 
@@ -490,7 +492,11 @@ func (d SettingsAdmin) listKeys(w http.ResponseWriter, r *http.Request, _ string
 	}
 	out := make([]map[string]any, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, map[string]any{"id": k.ID, "createdAt": rfc3339(k.CreatedAt), "active": k.Active})
+		keyset := "webmail"
+		if k.Admin {
+			keyset = "admin"
+		}
+		out = append(out, map[string]any{"id": k.ID, "createdAt": rfc3339(k.CreatedAt), "active": k.Active, "keyset": keyset})
 	}
 	api.WriteJSON(w, http.StatusOK, map[string]any{"keys": out, "resealing": d.Keys.Resealing(), "resealFailed": d.Keys.ResealFailed()})
 }

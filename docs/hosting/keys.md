@@ -8,6 +8,11 @@ doesn't exist, the backend makes it on its first start, as `init` below does, an
 **Back the keyset up with the database.** A database without its keyset can't open any stored
 password or two-factor secret: everyone would have to enter their passwords again.
 
+The admin app's own secrets (the DNS provider's token, the certificate account, the passwords an import gave)
+have a second keyset, `keys/admin-keyset.json`, which the backend makes itself at its first start. Back up the
+whole `keys` folder. Without this file those secrets are entered again; mail and sign-in go on.
+The commands below act on both, and print the second's new key as `admin primary <id>`.
+
 The admin app shows the keys under Settings and rotates them there: a new primary that seals from
 then on, with no restart, and every stored value re-sealed in the background. That writes the file, so
 the backend needs the `keys` folder writable. The `keys` tool below does the same from the command

@@ -2073,7 +2073,8 @@ export interface MailServerTestResult {
 
 /** `GET /api/v1/admin/keys`. */
 export interface KeysState {
-  keys: Array<{ id: string; createdAt: string; active: boolean }>
+  /** `keyset`: which secrets it seals, the admin's own or the webmail's. Each keyset has one active key. */
+  keys: Array<{ id: string; createdAt: string; active: boolean; keyset: 'webmail' | 'admin' }>
   /** Stored secrets are being sealed with the new key. */
   resealing: boolean
   /** The last resealing pass stopped before finishing: some secrets are still sealed with an older key. Rotating again clears it. */

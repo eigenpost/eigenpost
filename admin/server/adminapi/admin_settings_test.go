@@ -88,7 +88,7 @@ func newSettingsStore(t *testing.T, yaml string) (*config.Config, *settings.Stor
 		t.Fatal(err)
 	}
 	rows := &memSettingRows{rows: map[string]settings.Row{}}
-	store := settings.NewStore(cfg, prefixSealer{})
+	store := settings.NewStore(cfg, prefixSealer{}, prefixSealer{})
 	if err := store.Open(context.Background(), rows); err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +471,7 @@ func TestSettingsAdminKeys(t *testing.T) {
 	if len(keys) != 2 || out["resealing"] != false {
 		t.Fatalf("keys = %v", out)
 	}
-	if k := keys[1].(map[string]any); k["id"] != "2002" || k["active"] != true || k["createdAt"] != "2026-06-01T00:00:00Z" {
+	if k := keys[1].(map[string]any); k["id"] != "2002" || k["active"] != true || k["createdAt"] != "2026-06-01T00:00:00Z" || k["keyset"] != "webmail" {
 		t.Errorf("key = %v", k)
 	}
 	if status, _ := f.do(adminID, "POST", "/api/v1/admin/keys/rotate", ""); status != http.StatusAccepted {

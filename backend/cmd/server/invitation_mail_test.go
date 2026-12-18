@@ -125,7 +125,7 @@ func invitationMailer(t *testing.T, sink *senderSink) (*systemMailer, *settings.
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := settings.NewStore(cfg, secretstest.Keyring(t))
+	store := settings.NewStore(cfg, secretstest.Keyring(t), secretstest.Keyring(t))
 	if err := store.Open(context.Background(), &memRows{rows: map[string]settings.Row{}}); err != nil {
 		t.Fatal(err)
 	}
