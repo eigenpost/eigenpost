@@ -14,6 +14,7 @@ vi.mock('@/lib/api', async () => {
 
 import { fetchPreviews, listMessages, listMessagesByUid } from '@/lib/api'
 import { connectLiveFolder } from '@/lib/event-stream'
+import { mailArrived } from '@/lib/mail-arrivals'
 import { RECONNECTING_AFTER_MS, useLiveFolder, type LiveFolderHandlers } from '@/hooks/use-live-folder'
 
 function row(uid: number, flags: string[] = [], date = '2026-10-11T10:00:00Z'): MessageSummary {
@@ -93,6 +94,41 @@ describe('useLiveFolder', () => {
     const inserted = handlers.onInsert.mock.calls.flatMap(([rows]) => rows.map((r) => r.uid))
     expect(inserted).toHaveLength(200)
     expect(new Set(inserted)).toEqual(new Set(uids))
+  })
+
+  const arrived = (uid: number, extra = {}) => ({
+    accountId: 'acct',
+    folder: 'Inbox',
+    uid,
+    uidValidity: 7,
+    from: { name: 'Bob', email: 'bob@example.net' },
+    subject: 'Hello',
+    ...extra,
+  })
+
+  it('inserts the message a notification names, and not again when the stream names it', async () => {
+    answerByUid()
+    vi.mocked(fetchPreviews).mockResolvedValue({})
+    renderHook(() => useLiveFolder('acct', 'INBOX', handlers))
+
+    act(() => mailArrived([arrived(9), arrived(5, { accountId: 'other' }), arrived(6, { folder: 'Work' })]))
+    await waitFor(() => expect(handlers.onInsert).toHaveBeenCalledWith([row(9)], 7))
+    emit('new', { folder: 'INBOX', uids: [9] })
+    emit('new', { folder: 'INBOX', uids: [10, 9] })
+    await waitFor(() => expect(handlers.onInsert).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(listMessagesByUid).mock.calls.map((c) => c[2])).toEqual([[9], [10]])
+  })
+
+  it('asks again for a notified message that was not there yet', async () => {
+    vi.mocked(fetchPreviews).mockResolvedValue({})
+    vi.mocked(listMessagesByUid).mockResolvedValueOnce({ messages: [], uidValidity: 7 })
+    renderHook(() => useLiveFolder('acct', 'INBOX', handlers))
+
+    await act(async () => mailArrived([arrived(9)]))
+    expect(handlers.onInsert).not.toHaveBeenCalled()
+    answerByUid()
+    emit('new', { folder: 'INBOX', uids: [9] })
+    await waitFor(() => expect(handlers.onInsert).toHaveBeenCalledWith([row(9)], 7))
   })
 
   it('inserts a new message with an old date', async () => {

@@ -173,6 +173,19 @@ export function conversationListRow(folder: string, row: ConversationRow, uidVal
   }
 }
 
+/** A message as a conversation of its own, until the server says which one it belongs to. */
+export function conversationOfOne(folder: string, message: MessageSummary, uidValidity = 0): ConversationRow {
+  return {
+    latest: message,
+    count: 1,
+    participants: message.envelope.from.map(({ name, email }) => ({ name, address: email })),
+    unread: !message.flags.includes('\\Seen'),
+    flagged: message.flags.includes('\\Flagged'),
+    hasAttachments: message.hasAttachments,
+    members: [{ folder, uid: message.uid, uidValidity }],
+  }
+}
+
 /** The row's message with its preview state (`ListState.previews`) applied. */
 export function displayMessage(previews: ListState['previews'], row: ListRow): MessageSummary {
   const key = keyOf(row)
@@ -425,7 +438,13 @@ export function listReducer(state: ListState, event: ListEvent): ListState {
     case 'liveNew': {
       if (event.generation !== undefined && event.generation !== state.generation) return state
       if (event.rows.some((row) => changesUidValidity(state, row.uidValidity))) return staleList(state)
-      const present = new Set(state.rows.map(keyOf))
+      // A conversation may already hold it, led by a later message.
+      const present = new Set(
+        state.rows.flatMap((row) => [
+          keyOf(row),
+          ...(row.conversation?.members.map((member) => rowKey(member.folder, member.uid)) ?? []),
+        ]),
+      )
       const rows = [...state.rows]
       const added: ListRow[] = []
       for (const row of event.rows) {

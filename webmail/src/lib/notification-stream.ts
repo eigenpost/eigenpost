@@ -61,7 +61,7 @@ function parseJson(data: string, event: string): unknown {
   }
 }
 
-function parseMessage(value: unknown): ArrivedMessage | null {
+export function parseMessage(value: unknown): ArrivedMessage | null {
   if (!isRecord(value)) return null
   const { accountId, folder, uid, uidValidity, from, subject } = value
   if (typeof accountId !== 'string' || typeof folder !== 'string') return null

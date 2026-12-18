@@ -132,6 +132,29 @@ describe('MessageList with conversations', () => {
     expect(listMessages).not.toHaveBeenCalled()
   })
 
+  it('shows a new message before the reloaded page answers, then that page', async () => {
+    const handle = renderList()
+    await screen.findByText('Re: Plan')
+    let answer = (_: ConversationListResponse) => {}
+    mockedListConversations.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    const reply = { ...latest(31, 'Re: Re: Plan'), envelope: { ...latest(31, 'Re: Re: Plan').envelope, date: '2026-10-28T10:00:00Z' } }
+    act(() => handle.current?.applyLive.insert([reply], 7))
+    expect(screen.getByRole('checkbox', { name: /Re: Re: Plan/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+
+    const joined = { ...plan, latest: reply, count: 4, members: [...plan.members, ref('INBOX', 31)] }
+    act(() => answer(page([joined, lunch])))
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+    // Named again later, it is already in its conversation.
+    act(() => handle.current?.applyLive.insert([latest(25, 'Plan')], 7))
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
   it('shows a partial first page at once, and the complete one when it comes', async () => {
     let complete = (_: ConversationListResponse) => {}
     mockedListConversations.mockImplementation((_account, _folder, window) =>
