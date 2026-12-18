@@ -296,6 +296,8 @@ describe('MessageList', () => {
 
     const scroller = screen.getByText('Newest').closest('[data-slot="scroll-area-viewport"]')
     expect(scroller).not.toBeNull()
+    // Positioned, so the spinner's hidden label far down can't make the page itself scroll (jsdom has no layout).
+    expect(scroller).toHaveClass('relative')
     // Chrome makes a scroller a Tab stop unless it opts out; jsdom doesn't model that, so the
     // opt-out itself is what's checked. The rows carry focus.
     expect(scroller).toHaveAttribute('tabindex', '-1')
