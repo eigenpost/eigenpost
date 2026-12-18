@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useBlockSenderAction, useFilterLikeThisAction } from '@/components/filter-like-this-action'
 import { FilterLikeThisProvider } from '@/components/filter-like-this-provider'
 import { AppConnectionContext, type AppConnectionValue } from '@/context/connection-context'
+import { useFilterLikeThis } from '@/context/filter-like-this-context'
 import type { FiltersResponse, Folder, Rule } from '@eigenpost/api/types'
 import { NotifyContext } from '@eigenpost/ui/lib/notify'
 import type { UseFoldersResult } from '@/hooks/use-folders'
@@ -238,6 +239,29 @@ describe('Block sender', () => {
 
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ text: 'alice@example.com is already blocked' })))
     expect(putFilters).not.toHaveBeenCalled()
+  })
+
+  it('blocks several senders in one change, skipping one already blocked, and Undo takes them all back', async () => {
+    const blocked = { ...rule('x'), conditions: [{ field: 'from' as const, op: 'is' as const, value: 'carol@example.com' }], actions: [{ type: 'delete' as const }] }
+    vi.mocked(getFilters).mockResolvedValue(response([blocked]))
+    vi.mocked(putFilters).mockResolvedValue(response([]))
+    const { result } = renderHook(() => useFilterLikeThis(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NotifyContext value={notify}>
+          <FilterLikeThisProvider accountId="test">{children}</FilterLikeThisProvider>
+        </NotifyContext>
+      ),
+    })
+    result.current?.block([{ email: 'Alice@example.com' }, { email: 'bob@example.com' }, { email: 'alice@example.com' }, { email: 'carol@example.com' }])
+
+    await waitFor(() => expect(putFilters).toHaveBeenCalledTimes(1))
+    const blocks = (value: string) => expect.objectContaining({ conditions: [{ field: 'from', op: 'is', value }], actions: [{ type: 'delete' }] })
+    expect(putFilters).toHaveBeenCalledWith('test', [blocked, blocks('alice@example.com'), blocks('bob@example.com')])
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ tone: 'success', text: 'Blocked alice@example.com and bob@example.com' })))
+
+    vi.mocked(getFilters).mockResolvedValue(response([blocked, { ...blocked, id: 'a', conditions: [{ field: 'from', op: 'is', value: 'alice@example.com' }] }, { ...blocked, id: 'b', conditions: [{ field: 'from', op: 'is', value: 'bob@example.com' }] }]))
+    notify.mock.calls[0][0].action.onAction()
+    await waitFor(() => expect(putFilters).toHaveBeenLastCalledWith('test', [blocked]))
   })
 
   it('matches by containing the address where the provider cannot match it whole', async () => {

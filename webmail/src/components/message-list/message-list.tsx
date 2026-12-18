@@ -48,6 +48,7 @@ import type {
   ScheduledItem,
 } from '@eigenpost/api/types'
 import { needingServer, useOfflineReason } from '@/context/connection-context'
+import { useFilterLikeThis } from '@/context/filter-like-this-context'
 import { useNotify, useUndoKey, type NotifyInput } from '@eigenpost/ui/lib/notify'
 import { usePreference } from '@/hooks/use-preference'
 import { useTouch } from '@eigenpost/ui/hooks/use-touch'
@@ -99,6 +100,7 @@ import {
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  BanIcon,
   BellIcon,
   BellOffIcon,
   FlagIcon,
@@ -1354,6 +1356,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
 
   const bulkModeActive = selection.size > 0
   const touch = useTouch()
+  const filterLikeThis = useFilterLikeThis()
   // Sent and Drafts have no read/unread toggle (`folderIgnoresReadState`).
   const readTargets = Array.from(selection.values()).filter((t) => !ignoresReadState(t.folder))
 
@@ -1417,6 +1420,23 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       if (dest) requestBulkAction('move', dest)
     })
   }
+
+  // Block sender for the ticked rows: every sender once, in one rule change.
+  const selectedSenders = [
+    ...new Set(
+      Array.from(selection.values())
+        .map((target) => findSelectedRow(target)?.message.envelope.from[0]?.email.trim().toLowerCase() ?? '')
+        .filter((email) => email !== ''),
+    ),
+  ]
+  const blockForSelection =
+    filterLikeThis === null || selectedSenders.length === 0
+      ? null
+      : {
+          several: selectedSenders.length > 1,
+          run: () => filterLikeThis.block(selectedSenders.map((email) => ({ email }))),
+          unavailableReason: filterLikeThis.unavailableReason,
+        }
 
   const selectionMenu: RowMenuAction[] = needingServer([
     ...(readTargets.length > 0
@@ -1490,6 +1510,18 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           },
         ]
       : []),
+    ...(blockForSelection
+      ? [
+          {
+            id: 'blockSender' as const,
+            group: 2,
+            label: blockForSelection.several ? t('list.actions.blockSenders') : t('list.actions.blockSender'),
+            icon: <BanIcon />,
+            run: blockForSelection.run,
+            unavailableReason: blockForSelection.unavailableReason,
+          },
+        ]
+      : []),
     ...(isViewingTrash
       ? [
           {
@@ -1517,6 +1549,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     isViewingArchive,
     isViewingTrash,
     spam: spamForSelection,
+    block: blockForSelection,
     mute: muteForSelection,
     moveDestinations,
     handleBulkAction,

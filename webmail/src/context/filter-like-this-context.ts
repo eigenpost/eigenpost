@@ -10,8 +10,8 @@ export interface FilterLikeThisValue {
   unavailableReason: string | undefined
   /** Opens a new rule for mail from `sender`. */
   open: (sender: { email: string }) => void
-  /** Adds a rule sending mail from `sender` to Trash, unless one already does. */
-  block: (sender: { email: string }) => void
+  /** Adds rules sending mail from each of `senders` to Trash, skipping any already blocked. */
+  block: (senders: { email: string }[]) => void
 }
 
 export const FilterLikeThisContext = createContext<FilterLikeThisValue | null>(null)

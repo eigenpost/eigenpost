@@ -21,7 +21,7 @@ export function useBlockSenderAction(sender: { email: string } | null | undefine
   const filterLikeThis = useFilterLikeThis()
   const email = sender?.email.trim() ?? ''
   if (filterLikeThis === null || email === '') return null
-  return paneCommand('blockSender', t('reading.actions.blockSender'), <BanIcon />, () => filterLikeThis.block({ email }), {
+  return paneCommand('blockSender', t('reading.actions.blockSender'), <BanIcon />, () => filterLikeThis.block([{ email }]), {
     unavailableReason: filterLikeThis.unavailableReason,
   })
 }

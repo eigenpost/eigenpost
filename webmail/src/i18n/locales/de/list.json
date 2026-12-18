@@ -7,6 +7,7 @@
   "list.actions.openBesideNarrow": "Braucht ein breiteres Fenster",
   "list.actions.filterLike": "Ähnliche E-Mails filtern",
   "list.actions.blockSender": "Absender blockieren",
+  "list.actions.blockSenders": "Absender blockieren",
   "list.actions.markRead": "Als gelesen markieren",
   "list.actions.markUnread": "Als ungelesen markieren",
   "list.actions.flag": "Markieren",

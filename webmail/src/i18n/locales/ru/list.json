@@ -135,6 +135,7 @@
   "list.row.noRecipients": "(нет получателей)",
   "list.actions.filterLike": "Фильтровать похожие письма",
   "list.actions.blockSender": "Заблокировать отправителя",
+  "list.actions.blockSenders": "Заблокировать отправителей",
   "list.filters.button": "Фильтры",
   "list.filters.buttonCount": "Фильтры ({{count}})",
   "list.filters.title": "Фильтры",

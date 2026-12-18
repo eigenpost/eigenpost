@@ -695,7 +695,7 @@ export function MessageListBody({
         group: 3,
         label: t('list.actions.blockSender'),
         icon: <BanIcon />,
-        run: () => filterLikeThis.block({ email: sender }),
+        run: () => filterLikeThis.block([{ email: sender }]),
         unavailableReason: filterLikeThis.unavailableReason,
       })
     }
