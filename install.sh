@@ -400,6 +400,16 @@ snapshot() {
 	# mox can, in its data folder, where the messages are linked; from there it moves into the snapshot.
 	mox=$(running mox)
 	if [ -n "$mox" ]; then
+		# A backup makes the spam filter of an account that has none yet, and mox before v0.0.15.12 copies it
+		# unfinished: put back, it would refuse that account's mail. The next backup copies it whole.
+		for a in "$DIR"/mox/data/accounts/*/; do
+			[ -d "$a" ] || continue
+			[ -f "${a}junkfilter.db" ] && continue
+			"$ENGINE" exec "$mox" mox backup "/mox/data/tmp/eigenpost-snapshot-$stamp" </dev/null >/dev/null ||
+				snapshot_failed "mox's backup of its data"
+			rm -rf "$DIR/mox/data/tmp/eigenpost-snapshot-$stamp"
+			break
+		done
 		"$ENGINE" exec "$mox" mox backup "/mox/data/tmp/eigenpost-snapshot-$stamp" </dev/null ||
 			snapshot_failed "mox's backup of its data"
 		mv "$DIR/mox/data/tmp/eigenpost-snapshot-$stamp" "$SNAP/mox" || snapshot_failed "moving mox's backup"
