@@ -32,10 +32,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// server is what the halves share: one process runs both for now. newServer fills it, mountSignIn,
+// server is what the halves share; one process runs both, or one of them. newServer fills it, mountSignIn,
 // mountAdmin and mountWebmail add their routes and background work, and serve runs it.
 type server struct {
 	logger         *slog.Logger
+	admin, webmail bool // the halves this process runs
 	keys           keyrings
 	operatorConfig *config.Config
 	mux            *http.ServeMux
@@ -70,7 +71,7 @@ type server struct {
 	accessCheck      api.AccessCheck
 	sieveFinder      *auth.SieveFinder
 	notices          *changes.Notices // carries the changes one service makes to the others on the same database
-	setupState       *setup.Service   // the browser setup of a new install
+	setupState       *setup.Service   // the browser setup of a new install; nil without the admin half
 	providerSet      *provider.Set
 	providerSettings *provider.Store
 	providerHandlers *api.ProviderHandlers
@@ -89,8 +90,8 @@ type server struct {
 
 // newServer reads the keys, the configuration and the database, and sets up what both halves use.
 // Without a database it runs degraded: only the pages and /healthz.
-func newServer(logger *slog.Logger) *server {
-	s := &server{logger: logger}
+func newServer(logger *slog.Logger, admin, webmail bool) *server {
+	s := &server{logger: logger, admin: admin, webmail: webmail}
 
 	// The keyset seals every stored secret. Without it nothing stored can be
 	// read or written, so the server doesn't start. A new install makes its
@@ -198,10 +199,6 @@ func newServer(logger *slog.Logger) *server {
 	// Work that outlives its request, such as mailing a reset link, stops with the server.
 	s.jobs, s.stopJobs = context.WithCancel(context.Background())
 	go s.resolver.KeepBundledFresh(s.jobs)
-	// Delivery history shows only what the bundled server keeps, which is
-	// nothing for a mailbox until this sets it.
-	go s.bundled.keepHistory(s.jobs, s.logger)
-	go s.bundled.relaxDKIM(s.jobs, s.logger)
 	authOpts := []auth.ServiceOption{
 		auth.WithServerResolver(s.resolver), auth.WithDialPolicy(s.dialFor), auth.WithAccess(s.rules),
 		// Failed sign-ins and wrong two-factor codes are slowed per address
@@ -291,7 +288,6 @@ func newServer(logger *slog.Logger) *server {
 	}
 	s.notices = changes.New(s.dbPool, s.logger)
 	s.closer.notices = s.notices
-	s.notices.On(changes.Account, s.closer.closeAccount)
 	s.notices.On(changes.User, s.closer.closeUser)
 	s.notices.On(changes.Domains, func(ctx context.Context, _ string) error { return s.resolver.Refresh(ctx) })
 	s.notices.On(changes.Settings, func(ctx context.Context, _ string) error { return s.operatorSettings.Reload(ctx) })
@@ -303,23 +299,29 @@ func newServer(logger *slog.Logger) *server {
 	if err := s.operatorSettings.Open(context.Background(), &settings.PostgresRows{Pool: s.dbPool}); err != nil {
 		s.logger.Error("could not read the admin app's settings; the operator file's are used", "error", err)
 	}
-	var setupOpts []setup.Option
-	if _, err := config.NormalizeAddress(os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL")); err == nil {
-		setupOpts = append(setupOpts, setup.WithBootstrapAdmin())
-	}
-	setupCtx, setupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	s.setupState, err = setup.Start(setupCtx, &setup.PostgresStore{Pool: s.dbPool}, dataDir(keysetPath), s.logger, setupOpts...)
-	setupCancel()
-	if err != nil {
-		s.logger.Error("could not read the setup's state", "error", err)
-		os.Exit(1)
+	// Setup is the admin app's, with its one code.
+	if s.admin {
+		var setupOpts []setup.Option
+		if _, err := config.NormalizeAddress(os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL")); err == nil {
+			setupOpts = append(setupOpts, setup.WithBootstrapAdmin())
+		}
+		setupCtx, setupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		s.setupState, err = setup.Start(setupCtx, &setup.PostgresStore{Pool: s.dbPool}, dataDir(keysetPath), s.logger, setupOpts...)
+		setupCancel()
+		if err != nil {
+			s.logger.Error("could not read the setup's state", "error", err)
+			os.Exit(1)
+		}
 	}
 
 	// dbPool is closed explicitly at the end of main, after the HTTP
 	// server and the IMAP pool: a defer would be skipped by os.Exit.
 	s.statuses.store, s.statuses.keyring = s.store, s.keys.webmail.Keyring
 	if idStore != nil {
-		idStore.store = s.store
+		if err := idStore.useDatabase(s.store, s.dbPool); err != nil {
+			s.logger.Error("could not set up the bundled mail server's identity service", "error", err)
+			os.Exit(1)
+		}
 	}
 	s.bundled.serverMail().useDatabase(s.dbPool)
 	// Brands live in the admin app; the operator file's are copied in once.

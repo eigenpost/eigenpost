@@ -89,7 +89,10 @@ func newFactorRig(t *testing.T, required bool) *factorRig {
 	if tokens == nil {
 		t.Fatal("no identity tokens")
 	}
-	idStore.store = r.store
+	if err := idStore.useDatabase(r.store, r.pool); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(idStore.locks.Close)
 	r.tokens, r.creds.identity = tokens, tokens
 	svc := r.service(true)
 

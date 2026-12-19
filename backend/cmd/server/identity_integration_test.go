@@ -147,7 +147,10 @@ func newIdentityRig(t *testing.T) *identityRig {
 		t.Fatal("no identity tokens with the identity service named and its secret set")
 	}
 	store := auth.NewPostgresStore(pool)
-	idStore.store = store
+	if err := idStore.useDatabase(store, pool); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(idStore.locks.Close)
 	b, _ := cfg.Bundled()
 	client, err := identity.NewClient(b.Identity.URL, clientID, secret)
 	if err != nil {
@@ -593,4 +596,34 @@ func TestIdentity_Integration_PasswordAccountMoves(t *testing.T) {
 		t.Fatalf("connect with the stored session: %v", err)
 	}
 	r.requireTokenRow(t, account.ID)
+}
+
+// Two services on one database renew the same mailbox's token at once, again and again: mox ends a
+// session whose refresh token is used twice, so each must wait for the other.
+func TestIdentity_Integration_TwoServicesRenewOneSession(t *testing.T) {
+	r := newIdentityRig(t)
+	login, account := r.login(t, r.service(true), r.password)
+	other, otherStore, err := r.bundled.identityTokens(quiet, r.keyring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := otherStore.useDatabase(r.store, r.pool); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(otherStore.locks.Close)
+
+	ctx := context.Background()
+	for round := range 10 {
+		errs := make(chan error, 2)
+		for _, service := range []*identity.Tokens{r.tokens, other} {
+			service.Renew(account.ID)
+			go func() {
+				_, err := service.Token(ctx, login.Session.UserID, account.ID)
+				errs <- err
+			}()
+		}
+		if err := errors.Join(<-errs, <-errs); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+	}
 }

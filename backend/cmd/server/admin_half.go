@@ -17,8 +17,13 @@ import (
 )
 
 // mountAdmin serves the admin app's routes and runs its background work: DNS, certificates, the
-// version check and the daily pruning.
+// version check, the daily pruning and what every mailbox and domain on the bundled server keeps to.
 func (s *server) mountAdmin() {
+	// Delivery history shows only what the bundled server keeps, which is
+	// nothing for a mailbox until this sets it.
+	go s.bundled.keepHistory(s.jobs, s.logger)
+	go s.bundled.relaxDKIM(s.jobs, s.logger)
+
 	// --- Administrator recovery wiring ---
 	//
 	// Both admin endpoints need only RequireAccessToken, same reasoning

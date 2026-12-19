@@ -65,6 +65,9 @@ type Tokens struct {
 	// visitor names who a request comes from, for a password traded during
 	// it; nil or a zero answer sends none.
 	visitor func(ctx context.Context) (netip.Addr, string)
+	// lock keeps the other processes on the same store from renewing an account meanwhile;
+	// nil when there are none.
+	lock func(ctx context.Context, accountID string) (unlock func(), err error)
 
 	mu       sync.Mutex
 	accounts map[string]*accountTokens
@@ -111,6 +114,13 @@ type TokensOption func(*Tokens)
 // during that request.
 func WithVisitor(visitor func(ctx context.Context) (netip.Addr, string)) TokensOption {
 	return func(t *Tokens) { t.visitor = visitor }
+}
+
+// WithLock has each renewal hold lock's lock on its account, from reading the refresh token to
+// saving the next: two processes renewing at once would spend it twice, and the service would end
+// the session.
+func WithLock(lock func(ctx context.Context, accountID string) (unlock func(), err error)) TokensOption {
+	return func(t *Tokens) { t.lock = lock }
 }
 
 // WithLogger logs to logger instead of the default.
@@ -272,6 +282,13 @@ func (t *Tokens) renew(ctx context.Context, userID, accountID string, a *account
 // fetch renews from what the account holds and saves the outcome. Logs name
 // the account and what happened, never a token or password.
 func (t *Tokens) fetch(ctx context.Context, userID, accountID string, a *accountTokens, generation uint64) (string, time.Time, bool, error) {
+	if t.lock != nil {
+		unlock, err := t.lock(ctx, accountID)
+		if err != nil {
+			return "", time.Time{}, false, fmt.Errorf("identity: waiting for the account's renewal elsewhere: %w: %w", ErrUnavailable, err)
+		}
+		defer unlock()
+	}
 	held, err := t.store.Load(ctx, userID, accountID)
 	if err != nil {
 		return "", time.Time{}, false, fmt.Errorf("identity: reading the account's sign-in: %w: %w", ErrUnavailable, err)
