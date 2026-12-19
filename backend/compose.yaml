@@ -1,73 +1,137 @@
-# The backend with hot reload (air) on :8080. `make up` runs `migrate` first.
+# Auth, the webmail and the admin app with hot reload (air), behind one address, :8080, as a server's own
+# proxy puts them. `make up` runs `migrate` first.
 name: eigenpost-backend
 
+x-go: &go
+  image: eigenpost-go
+  build:
+    context: ../docker
+    dockerfile: go.Dockerfile
+  networks: [eigenpost]
+
+# What every service is told. Each adds its own user of the database, and the secrets only it has.
+x-env: &env
+  EIGENPOST_ADDR: ":8080"
+  EIGENPOST_AUTH_URL: http://auth-api:8080
+  # The dev keyset, which `migrate` makes on the first start. It lives in the gitignored .dev/ folder and
+  # holds only throwaway keys.
+  EIGENPOST_KEYSET_FILE: /run/eigenpost-keys/keyset.json
+  EIGENPOST_COOKIE_SECURE: "false"
+  # Access lists and mail servers; read at start. `make local-up` picks eigenpost.local.yaml.
+  EIGENPOST_CONFIG: /src/backend/${EIGENPOST_DEV_CONFIG:-eigenpost.dev.yaml}
+  # The local add-on's identity client (local/local.sh passes it with eigenpost.local.yaml).
+  EIGENPOST_IDENTITY_CLIENT_SECRET: ${EIGENPOST_DEV_IDENTITY_SECRET:-}
+  # The local add-on's CA (local/local.sh writes it) and the dev mox's self-signed certificate
+  # (mail/compose.yaml copies it), beside the system's, so the services check the mox they talk to as they
+  # check a real one. A folder that doesn't exist yet is skipped.
+  SSL_CERT_DIR: /etc/ssl/certs:/run/dev/local/ca:/run/dev/mox-ca
+
+# Invitations, and the administrator who sends them: what auth and the admin app need.
+x-people: &people
+  # The dev Stalwart's key (mail/compose.yaml). Read at start, so restart both after the mail stack.
+  EIGENPOST_MAIL_ADMIN_KEY_FILE: /run/stalwart/mail-admin-key
+  # The dev administrator.
+  EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: test@example.com
+
 services:
-  # The server's own `migrate` command, from the source, as production runs it from the image.
+  # The services' own `migrate` command, from the source, as production runs it from the image. It makes
+  # each service's user of the database too.
   migrate:
+    <<: *go
     profiles: [tools]
-    image: eigenpost-go
-    build:
-      context: ../docker
-      dockerfile: go.Dockerfile
     environment:
       EIGENPOST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost?sslmode=disable
+      EIGENPOST_AUTH_DATABASE_URL: postgres://eigenpost_auth:auth@postgres:5432/eigenpost?sslmode=disable
+      EIGENPOST_WEBMAIL_DATABASE_URL: postgres://eigenpost_webmail:webmail@postgres:5432/eigenpost?sslmode=disable
+      EIGENPOST_ADMIN_DATABASE_URL: postgres://eigenpost_admin:admin@postgres:5432/eigenpost?sslmode=disable
+      # Throwaway dev key: in the keyset it opens this stack's disposable data sealed before the keyset existed.
+      EIGENPOST_MASTER_KEY: n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=
     volumes:
       # The repository: the Go module is at its root.
       - ..:/src
+      - ../.dev/keys:/run/eigenpost-keys
+      - ../.dev/admin-keys:/run/eigenpost-admin-keys
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
-    networks: [eigenpost]
-    command: ["go", "run", "./backend/cmd/server", "migrate"]
+    command:
+      - sh
+      - -ec
+      - |
+        go build -buildvcs=false -o /tmp/admin-api ./admin/server/cmd/admin-api
+        [ -f /run/eigenpost-keys/keyset.json ] || /tmp/admin-api keys init --out /run/eigenpost-keys/keyset.json
+        # The admin's keyset was beside the other while one program ran everything.
+        [ ! -f /run/eigenpost-keys/admin-keyset.json ] || mv /run/eigenpost-keys/admin-keyset.json /run/eigenpost-admin-keys/
+        /tmp/admin-api migrate
 
-  backend:
-    image: eigenpost-go
-    build:
-      context: ../docker
-      dockerfile: go.Dockerfile
+  auth-api:
+    <<: *go
     environment:
-      EIGENPOST_ADDR: ":8080"
-      EIGENPOST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost?sslmode=disable
-      # Throwaway dev key; it signs access tokens and, in the keyset, opens this stack's disposable
-      # data sealed before the keyset existed.
-      EIGENPOST_MASTER_KEY: n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=
-      # The dev keyset, made from the key above on the first start (command below). It lives in
-      # the gitignored .dev/ folder and holds only throwaway keys.
-      EIGENPOST_KEYSET_FILE: /run/eigenpost-keys/keyset.json
-      EIGENPOST_COOKIE_SECURE: "false"
-      # Access lists and mail servers; read at start. `make local-up` picks eigenpost.local.yaml.
-      EIGENPOST_CONFIG: /src/backend/${EIGENPOST_DEV_CONFIG:-eigenpost.dev.yaml}
-      # The page and its modules come from Vite, through this server (core/server/web/devproxy.go).
-      EIGENPOST_DEV_FRONTEND: http://frontend:5173
-      # The admin app's pages, for admin.hosts, from its own Vite dev server.
-      EIGENPOST_DEV_ADMIN_FRONTEND: http://admin:5174
-      # Invitations: the dev Stalwart's key (mail/compose.yaml). Read at start, so restart the
-      # backend after the mail stack.
-      EIGENPOST_MAIL_ADMIN_KEY_FILE: /run/stalwart/mail-admin-key
-      # The dev administrator: invitations and recovery in Settings.
-      EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: test@example.com
-      # The local add-on's identity client (local/local.sh passes it with eigenpost.local.yaml).
-      EIGENPOST_IDENTITY_CLIENT_SECRET: ${EIGENPOST_DEV_IDENTITY_SECRET:-}
-      # The local add-on's CA (local/local.sh writes it) and the dev mox's self-signed certificate
-      # (mail/compose.yaml copies it), beside the system's, so the webmail checks the mox it talks to as it
-      # checks a real one. A folder that doesn't exist yet is skipped.
-      SSL_CERT_DIR: /etc/ssl/certs:/run/dev/local/ca:/run/dev/mox-ca
+      <<: [*env, *people]
+      SERVICE: auth
+      EIGENPOST_DATABASE_URL: postgres://eigenpost_auth:auth@postgres:5432/eigenpost?sslmode=disable
+      # Its access token key, which no other service may read.
+      EIGENPOST_DATA_DIR: /data
     volumes:
       - ..:/src
-      - ../.dev:/run/dev:ro
+      - ../.dev/local:/run/dev/local:ro
+      - ../.dev/mox-ca:/run/dev/mox-ca:ro
       - ../.dev/stalwart:/run/stalwart:ro
-      - ../.dev/keys:/run/eigenpost-keys
+      - ../.dev/keys:/run/eigenpost-keys:ro
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
-      - air-tmp:/src/backend/tmp
+      - auth-tmp:/src/backend/tmp
+      - auth-data:/data
+    command: ["air", "-c", "backend/.air.toml"]
+
+  webmail-api:
+    <<: *go
+    environment:
+      <<: *env
+      SERVICE: webmail
+      EIGENPOST_DATABASE_URL: postgres://eigenpost_webmail:webmail@postgres:5432/eigenpost?sslmode=disable
+      # The page and its modules come from Vite, through this service (core/server/web/devproxy.go).
+      EIGENPOST_DEV_FRONTEND: http://frontend:5173
+    volumes:
+      - ..:/src
+      - ../.dev/local:/run/dev/local:ro
+      - ../.dev/mox-ca:/run/dev/mox-ca:ro
+      - ../.dev/keys:/run/eigenpost-keys:ro
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+      - webmail-tmp:/src/backend/tmp
+    command: ["air", "-c", "backend/.air.toml"]
+
+  admin-api:
+    <<: *go
+    environment:
+      <<: [*env, *people]
+      SERVICE: admin
+      EIGENPOST_DATABASE_URL: postgres://eigenpost_admin:admin@postgres:5432/eigenpost?sslmode=disable
+      EIGENPOST_ADMIN_KEYSET_FILE: /run/eigenpost-admin-keys/admin-keyset.json
+      # The admin app's pages, from its own Vite dev server.
+      EIGENPOST_DEV_ADMIN_FRONTEND: http://admin:5174
+    volumes:
+      - ..:/src
+      - ../.dev/local:/run/dev/local:ro
+      - ../.dev/mox-ca:/run/dev/mox-ca:ro
+      - ../.dev/stalwart:/run/stalwart:ro
+      - ../.dev/keys:/run/eigenpost-keys
+      - ../.dev/admin-keys:/run/eigenpost-admin-keys
+      # The dev mox's administrator password, which the operator files name where only the admin finds it.
+      - ./dev-mox-admin-password:/run/eigenpost-admin/mox-admin-password:ro
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+      - admin-tmp:/src/backend/tmp
+    command: ["air", "-c", "backend/.air.toml"]
+
+  # http://localhost:8080 is the webmail, http://admin.localhost:8080 the admin app.
+  web:
+    image: caddy:2.10.2-alpine
+    volumes:
+      - ./dev.Caddyfile:/etc/caddy/Caddyfile:ro
     ports:
       - "8080:8080"
     networks: [eigenpost]
-    command:
-      - sh
-      - -c
-      - |
-        [ -f "$$EIGENPOST_KEYSET_FILE" ] || go run ./backend/cmd/server keys init --out "$$EIGENPOST_KEYSET_FILE"
-        exec air -c backend/.air.toml
 
 networks:
   eigenpost:
@@ -75,7 +139,10 @@ networks:
     external: true
 
 volumes:
-  air-tmp:
+  auth-data:
+  auth-tmp:
+  webmail-tmp:
+  admin-tmp:
   # Shared Go caches, created by make.
   go-mod:
     name: eigenpost-go-mod

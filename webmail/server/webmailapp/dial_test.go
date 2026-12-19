@@ -184,7 +184,7 @@ func requestContextFor(t *testing.T, enc *auth.TokenSigner, account auth.MailAcc
 		return account, nil
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { ctx = r.Context() }))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts/"+account.ID+"/sieve/scripts", nil)
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}

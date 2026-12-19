@@ -609,7 +609,7 @@ func (e *EndedSessions) Got() []string {
 
 func AccessTokenFor(t *testing.T, enc *auth.TokenSigner, userID, signIn string) string {
 	t.Helper()
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: userID, ExpiresAt: time.Now().Add(auth.AccessTokenTTL), SignIn: signIn})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: userID, ExpiresAt: time.Now().Add(auth.AccessTokenTTL), SignIn: signIn})
 	if err != nil {
 		t.Fatalf("MintAccessToken: %v", err)
 	}

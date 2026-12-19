@@ -1,7 +1,8 @@
-# Optional HTTPS in front of the backend, for a server with no proxy of its own
-# (compose.prod.yaml's `caddy` profile; docs/hosting/install.md). The backend serves the app and sets the
-# page's headers; Caddy only gets the certificate, adds HSTS and compresses API replies.
-# EIGENPOST_SITE is the public address, e.g. mail.example.com; "localhost" uses Caddy's own CA.
+# Optional HTTPS in front of the webmail and the admin app, for a server with no proxy of its own
+# (compose.prod.yaml's `caddy` profile; docs/hosting/install.md). They serve their apps and set the
+# pages' headers; Caddy only gets the certificates, adds HSTS and compresses API replies.
+# EIGENPOST_SITE is the webmail's public address, e.g. mail.example.com, and EIGENPOST_ADMIN_SITE the admin
+# app's, e.g. admin.example.com; "localhost" uses Caddy's own CA.
 {
 	# Optional: behind Cloudflare. Uncomment and paste Cloudflare's current ranges
 	# (https://www.cloudflare.com/ips/) so Caddy passes the real client IP on.
@@ -11,7 +12,7 @@
 	# }
 }
 
-{$EIGENPOST_SITE} {
+(eigenpost) {
 	encode zstd gzip
 
 	header {
@@ -20,5 +21,13 @@
 	}
 
 	# Caddy replaces any X-Forwarded-For from untrusted clients with the real one.
-	reverse_proxy backend:8080
+	reverse_proxy {args[0]}:8080
+}
+
+{$EIGENPOST_SITE} {
+	import eigenpost webmail
+}
+
+{$EIGENPOST_ADMIN_SITE} {
+	import eigenpost admin
 }

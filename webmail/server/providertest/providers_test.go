@@ -160,7 +160,7 @@ type harness struct {
 	p         provider
 	recipient provider // whose mailbox receives test sends; p itself when only one provider is configured
 	srv       *httptest.Server
-	// pool lends the handlers' sessions, as in backend/cmd/server.
+	// pool lends the handlers' sessions, as in webmail-api.
 	pool     *pool.Pool
 	observer *imap.Session
 	runTag   string

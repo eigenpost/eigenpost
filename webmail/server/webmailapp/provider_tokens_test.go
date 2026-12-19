@@ -279,7 +279,7 @@ servers:
 	handler := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(func(context.Context, string, string) (auth.MailAccount, error) {
 		return account, nil
 	})(mux))
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestBundledAccountSieveConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	account := auth.MailAccount{ID: "acct-1", OwnerUserID: "user-a", IMAPHost: "MOX.", IMAPUsername: "alice@example.org", IMAPSecretEncrypted: sealed}
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}

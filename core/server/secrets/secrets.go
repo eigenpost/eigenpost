@@ -367,7 +367,7 @@ func AdminPath() string {
 func FromEnv() (*Keyring, error) {
 	path := Path()
 	if path == "" {
-		return nil, fmt.Errorf("secrets: neither %s nor %s is set; create the keyset with `server keys init --out <file>`", KeysetFileEnvVar, DataDirEnvVar)
+		return nil, fmt.Errorf("secrets: neither %s nor %s is set; create the keyset with `admin-api keys init --out <file>`", KeysetFileEnvVar, DataDirEnvVar)
 	}
 	return LoadFile(path)
 }

@@ -26,11 +26,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// server is what the halves share; one process runs both, or one of them. New fills it, MountSignIn,
-// Mount and Mount add their routes and background work, and serve runs it.
+// Server is what the services share; a process runs one of them. New fills it, the service's own
+// package mounts its routes and background work, and Serve runs it.
 type Server struct {
 	Logger *slog.Logger
-	Parts
+	Service
 	Keys           Keyrings
 	OperatorConfig *config.Config
 	Mux            *http.ServeMux
@@ -70,7 +70,7 @@ type Server struct {
 	Grants           *provider.Tokens
 	Creds            MailCredentials
 
-	// What the halves add as they start. Each may be nil.
+	// What the service adds as it starts. Each may be nil.
 	SignedIn       func(userID string)    // after a sign-in on the bundled mox
 	ChoicesChanged func(userID string)    // a person's preferences or accounts changed, here or elsewhere
 	AccountChanged func(accountID string) // an account's sign-in changed or it is gone, here or elsewhere
@@ -81,17 +81,17 @@ type Server struct {
 	SievePool      *sieve.Pool               // keeps each account's ManageSieve connection between calls
 }
 
-// New reads the keys, the configuration and the database, and sets up what both halves use.
+// New reads the keys, the configuration and the database, and sets up what every service uses.
 // Without a database it runs degraded: only the pages and /healthz.
 // afterDatabase runs once the database is open, before anything stored is read.
-func New(logger *slog.Logger, parts Parts, afterDatabase func(*Server)) *Server {
-	s := &Server{Logger: logger, Parts: parts}
+func New(logger *slog.Logger, service Service, afterDatabase func(*Server)) *Server {
+	s := &Server{Logger: logger, Service: service}
 
 	// The keysets seal every stored secret. Without them nothing stored can be
 	// read or written, so the server doesn't start. A new install makes its
 	// own on the first start.
 	var err error
-	s.Keys, err = loadOwnKeyrings(s.Logger, parts)
+	s.Keys, err = loadOwnKeyrings(s.Logger, service)
 	if err != nil {
 		s.Logger.Error("could not load the keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)", "error", err)
 		os.Exit(1)
@@ -102,7 +102,7 @@ func New(logger *slog.Logger, parts Parts, afterDatabase func(*Server)) *Server 
 	// Read once, before anything else: an invalid file stops start-up.
 	// OperatorConfig is immutable; the resolver, the dial policy and the
 	// access checks take it.
-	s.OperatorConfig, err = loadOwnConfig(s.Logger, os.Getenv("EIGENPOST_CONFIG"), parts.Admin)
+	s.OperatorConfig, err = loadOwnConfig(s.Logger, os.Getenv("EIGENPOST_CONFIG"), service == Admin)
 	if err != nil {
 		s.Logger.Error("invalid operator configuration (EIGENPOST_CONFIG)", "error", err)
 		os.Exit(1)
@@ -219,7 +219,7 @@ func New(logger *slog.Logger, parts Parts, afterDatabase func(*Server)) *Server 
 	// the looks and languages handed to it.
 	s.Bundled.UseServerMail(s.OperatorConfig, s.Brands.Given, s.Logger)
 	s.SystemMail.Server = s.Bundled.ServerMail()
-	if parts.Admin {
+	if service == Admin {
 		s.Brands.OnChange(s.Bundled.ServerMail().HandOverLooks)
 	}
 
@@ -264,7 +264,7 @@ func New(logger *slog.Logger, parts Parts, afterDatabase func(*Server)) *Server 
 
 	// SieveFinder fills in missing Sieve settings at sign-in, add-account
 	// and an account's first Sieve request.
-	s.Tokens, err = loadTokens(s.Logger, parts)
+	s.Tokens, err = loadTokens(s.Logger, service)
 	if err != nil {
 		s.Logger.Error("could not load the access token key", "error", err)
 		os.Exit(1)
@@ -326,13 +326,13 @@ func New(logger *slog.Logger, parts Parts, afterDatabase func(*Server)) *Server 
 		}
 	}
 	s.Bundled.ServerMail().useDatabase(s.DBPool)
-	if parts.Admin {
+	if service == Admin {
 		go s.Bundled.ServerMail().handOverLanguages("")
 	}
 	// Brands live in the admin app; the operator file's are copied in once.
 	if err := s.Brands.Open(context.Background(), &brand.PostgresRows{Pool: s.DBPool}); err != nil {
 		s.Logger.Error("could not read the brands; none is shown until a restart reads them", "error", err)
-	} else if parts.Admin {
+	} else if service == Admin {
 		if err := s.Brands.CopyFileBrands(context.Background(), s.Logger); err != nil {
 			s.Logger.Error("could not copy the operator file's brands into the admin app", "error", err)
 		}

@@ -20,7 +20,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: webmail-api [migrate]")
 		os.Exit(2)
 	}
-	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Parts{Webmail: true}, nil)
+	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Webmail, nil)
 	if s.DBPool != nil {
 		s.PassToAuth()
 		webmailapp.Mount(s)

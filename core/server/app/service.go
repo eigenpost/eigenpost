@@ -11,8 +11,14 @@ import (
 	"github.com/eigenpost/webmail/core/server/auth"
 )
 
-// Parts are the services this process is: one of them, or all in the single server.
-type Parts struct{ Auth, Admin, Webmail bool }
+// Service is the one this process is.
+type Service string
+
+const (
+	Auth    Service = "auth"
+	Admin   Service = auth.AppAdmin
+	Webmail Service = auth.AppWebmail
+)
 
 // AuthURLEnv is where the webmail and the admin app reach auth, such as
 // http://auth:8080.
@@ -31,17 +37,6 @@ func authURL() (*url.URL, error) {
 	return u, nil
 }
 
-// app is the one app this process serves, "" for auth and the single server.
-func (p Parts) app() string {
-	switch p {
-	case Parts{Admin: true}:
-		return auth.AppAdmin
-	case Parts{Webmail: true}:
-		return auth.AppWebmail
-	}
-	return ""
-}
-
 // PassToAuth has auth answer its routes asked for here, and returns where it is.
 func (s *Server) PassToAuth() *url.URL {
 	target, err := authURL()
@@ -49,7 +44,7 @@ func (s *Server) PassToAuth() *url.URL {
 		s.Logger.Error("cannot reach auth", "error", err)
 		os.Exit(1)
 	}
-	proxy := api.PassToAuth(target, s.app())
+	proxy := api.PassToAuth(target, string(s.Service))
 	for _, route := range api.AuthRoutes {
 		s.Mux.Handle(route, proxy)
 	}
@@ -58,12 +53,8 @@ func (s *Server) PassToAuth() *url.URL {
 
 // handler is the routes behind what this process knows of each request.
 func (s *Server) handler(secure func(http.Handler) http.Handler) http.Handler {
-	if s.Parts == (Parts{Auth: true}) {
+	if s.Service == Auth {
 		return api.FromServices(s.Mux) // the service that passes the answer on adds the rest
 	}
-	var h http.Handler = s.Mux
-	if app := s.app(); app != "" {
-		h = api.ForApp(app, h)
-	}
-	return secure(api.WithClientAddress(s.OperatorConfig.TrustedProxies(), h))
+	return secure(api.WithClientAddress(s.OperatorConfig.TrustedProxies(), api.ForApp(string(s.Service), s.Mux)))
 }

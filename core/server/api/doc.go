@@ -1,4 +1,4 @@
-// Package api implements the part of Eigenpost's REST contract both halves share, and the helpers
+// Package api implements the part of Eigenpost's REST contract the services share, and the helpers
 // their handlers write with.
 //
 // auth_handlers.go, accounts_handlers.go, twofactor_handlers.go, factors.go and

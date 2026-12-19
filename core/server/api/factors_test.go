@@ -192,7 +192,7 @@ func TestSetupGateLetsOnlyTheFactorRoutesThrough(t *testing.T) {
 		{true, "/api/v1/auth/2fa/enroll", 403},
 		{false, "/api/v1/accounts", 200},
 	} {
-		token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "u1", ExpiresAt: time.Now().Add(time.Minute), SecondFactorSetup: tc.setup, SignIn: "bob@example.org"})
+		token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "u1", ExpiresAt: time.Now().Add(time.Minute), SecondFactorSetup: tc.setup, SignIn: "bob@example.org"})
 		if err != nil {
 			t.Fatal(err)
 		}

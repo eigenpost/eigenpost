@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package backend
 
 // Auth, the admin app and the webmail as three processes on one database: auth-api, admin-api and
 // webmail-api, with the operator file they all read, and each with its own keys and its own user of the database.

@@ -48,7 +48,3 @@ pnpm-debug.log*
 # --- Claude / Specify local state ---
 .claude/settings.local.json
 .impeccable/
-
-# A server binary built in place by `go build` inside cmd/server.
-backend/cmd/server/server
-/backend/server

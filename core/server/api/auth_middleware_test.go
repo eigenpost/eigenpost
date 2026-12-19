@@ -126,6 +126,7 @@ func TestRequireAccessToken_ExpiredToken(t *testing.T) {
 		t.Fatalf("NewTokenSigner: %v", err)
 	}
 	token, err := enc.MintAccessToken(auth.AccessTokenClaims{
+		App:       auth.AppWebmail,
 		UserID:    "user-1",
 		ExpiresAt: time.Now().Add(-time.Minute),
 	})
@@ -154,6 +155,7 @@ func TestRequireAccessToken_ValidTokenAttachesUser(t *testing.T) {
 		t.Fatalf("NewTokenSigner: %v", err)
 	}
 	token, err := enc.MintAccessToken(auth.AccessTokenClaims{
+		App:             auth.AppWebmail,
 		UserID:          "user-1",
 		IsAdministrator: true,
 		ExpiresAt:       time.Now().Add(auth.AccessTokenTTL),
@@ -222,6 +224,7 @@ func TestRequireAccessToken_BearerTokenAloneIsSufficient(t *testing.T) {
 		t.Fatalf("NewTokenSigner: %v", err)
 	}
 	token, err := enc.MintAccessToken(auth.AccessTokenClaims{
+		App:       auth.AppWebmail,
 		UserID:    "user-1",
 		ExpiresAt: time.Now().Add(auth.AccessTokenTTL),
 	})

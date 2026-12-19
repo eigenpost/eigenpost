@@ -51,7 +51,7 @@ func notificationsBehindToken(t *testing.T, events NotificationEvents, heartbeat
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -542,7 +542,7 @@ func TestHandleListAccounts_AddressThroughAccessToken(t *testing.T) {
 	}
 	h := RequireAccessToken(enc, AccessCheck{})(NewAccountsHandlers(svc))
 
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour), SignIn: signIn})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour), SignIn: signIn})
 	if err != nil {
 		t.Fatalf("MintAccessToken: %v", err)
 	}

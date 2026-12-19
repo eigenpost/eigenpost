@@ -1,36 +1,84 @@
 # A throwaway, never-set-up Eigenpost for walking first-run setup: its own empty database (eigenpost_walk on the
-# dev Postgres) and its own data folder, the dev page servers and the dev mox. `make walk-setup` starts it
-# fresh at http://localhost:8081 and prints the setup code; `make walk-setup-down` removes it.
+# dev Postgres) and its own keys, the dev page servers and the dev mox. `make walk-setup` starts it fresh, with
+# the admin app at http://localhost:8081 and the webmail at http://localhost:8082, and prints the setup code;
+# `make walk-setup-down` removes it.
 name: eigenpost-walk
 
+x-go: &go
+  image: eigenpost-go
+  networks: [eigenpost]
+
+x-env: &env
+  EIGENPOST_ADDR: ":8080"
+  EIGENPOST_AUTH_URL: http://walk-auth:8080
+  EIGENPOST_KEYSET_FILE: /keys/keyset.json
+  EIGENPOST_COOKIE_SECURE: "false"
+  EIGENPOST_CONFIG: /src/backend/eigenpost.walk.yaml
+  # The dev mox's self-signed certificate (mail/compose.yaml), beside the system's.
+  SSL_CERT_DIR: /etc/ssl/certs:/run/dev/mox-ca
+
 services:
-  walk:
-    image: eigenpost-go
+  walk-migrate:
+    <<: *go
     environment:
-      EIGENPOST_ADDR: ":8080"
       EIGENPOST_DATABASE_URL: postgres://eigenpost:eigenpost@postgres:5432/eigenpost_walk?sslmode=disable
-      EIGENPOST_DATA_DIR: /data
+      EIGENPOST_AUTH_DATABASE_URL: postgres://eigenpost_auth:auth@postgres:5432/eigenpost_walk?sslmode=disable
+      EIGENPOST_WEBMAIL_DATABASE_URL: postgres://eigenpost_webmail:webmail@postgres:5432/eigenpost_walk?sslmode=disable
+      EIGENPOST_ADMIN_DATABASE_URL: postgres://eigenpost_admin:admin@postgres:5432/eigenpost_walk?sslmode=disable
       # Throwaway, like the dev stack's.
       EIGENPOST_MASTER_KEY: n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=
-      EIGENPOST_KEYSET_FILE: /data/keyset.json
-      EIGENPOST_COOKIE_SECURE: "false"
-      EIGENPOST_CONFIG: /src/backend/eigenpost.walk.yaml
+    volumes: &source
+      - ..:/src:ro
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+      - keys:/keys
+      - ../.dev/mox-ca:/run/dev/mox-ca:ro
+    command: ["sh", "-ec", "[ -f /keys/keyset.json ] || go run ./admin/server/cmd/admin-api keys init --out /keys/keyset.json; go run ./admin/server/cmd/admin-api migrate"]
+
+  walk-auth:
+    <<: *go
+    environment:
+      <<: *env
+      EIGENPOST_DATABASE_URL: postgres://eigenpost_auth:auth@postgres:5432/eigenpost_walk?sslmode=disable
+      EIGENPOST_DATA_DIR: /data
+    volumes: *source
+    tmpfs: [/data]
+    depends_on: &migrated
+      walk-migrate: {condition: service_completed_successfully}
+    command: ["go", "run", "./auth/server/cmd/auth-api"]
+
+  walk-webmail:
+    <<: *go
+    environment:
+      <<: *env
+      EIGENPOST_DATABASE_URL: postgres://eigenpost_webmail:webmail@postgres:5432/eigenpost_walk?sslmode=disable
       EIGENPOST_DEV_FRONTEND: http://frontend:5173
+    volumes: *source
+    ports:
+      - "8082:8080"
+    depends_on: *migrated
+    command: ["go", "run", "./webmail/server/cmd/webmail-api"]
+
+  walk-admin:
+    <<: *go
+    environment:
+      <<: *env
+      EIGENPOST_DATABASE_URL: postgres://eigenpost_admin:admin@postgres:5432/eigenpost_walk?sslmode=disable
+      EIGENPOST_DATA_DIR: /data
+      EIGENPOST_ADMIN_KEYSET_FILE: /data/admin-keyset.json
       EIGENPOST_DEV_ADMIN_FRONTEND: http://admin:5174
     volumes:
       - ..:/src:ro
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
-    tmpfs:
-      - /data
+      - keys:/keys
+      - ../.dev/mox-ca:/run/dev/mox-ca:ro
+      - ./dev-mox-admin-password:/run/eigenpost-admin/mox-admin-password:ro
+    tmpfs: [/data]
     ports:
       - "8081:8080"
-    networks: [eigenpost]
-    command:
-      - sh
-      - -c
-      - |
-        go run ./backend/cmd/server migrate && exec go run ./backend/cmd/server
+    depends_on: *migrated
+    command: ["go", "run", "./admin/server/cmd/admin-api"]
 
 networks:
   eigenpost:
@@ -38,6 +86,7 @@ networks:
     external: true
 
 volumes:
+  keys:
   go-mod:
     name: eigenpost-go-mod
     external: true

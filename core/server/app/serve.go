@@ -39,7 +39,7 @@ func (s *Server) Serve() {
 	s.Mux.Handle("GET /apple-touch-icon.png", brandHandler)
 	var webmail, adminSite http.Handler
 	var err error
-	if s.Webmail {
+	if s.Service == Webmail {
 		webmail, err = siteHandler(s.Logger, "the frontend", "EIGENPOST_WEB_DIR", "EIGENPOST_DEV_FRONTEND", webDir, devFrontend, s.pagePolicy...)
 		if err != nil {
 			s.Logger.Error("cannot serve the frontend", "error", err)
@@ -49,7 +49,7 @@ func (s *Server) Serve() {
 	// The admin app, on its own hosts: a session there is its own, since the
 	// session cookie names no domain. The hosts can change in the admin app,
 	// and setup shows it on every host, so it's served whenever it's built.
-	if s.Admin {
+	if s.Service == Admin {
 		adminSite, err = siteHandler(s.Logger, "the admin app", "EIGENPOST_ADMIN_WEB_DIR", "EIGENPOST_DEV_ADMIN_FRONTEND",
 			os.Getenv("EIGENPOST_ADMIN_WEB_DIR"), os.Getenv("EIGENPOST_DEV_ADMIN_FRONTEND"), s.pagePolicy...)
 		if err != nil {
@@ -57,7 +57,7 @@ func (s *Server) Serve() {
 			os.Exit(1)
 		}
 	}
-	if s.Admin && adminSite == nil && (len(s.OperatorConfig.AdminHosts()) > 0 || (s.SetupNeeded != nil && s.SetupNeeded())) {
+	if s.Service == Admin && adminSite == nil && (len(s.OperatorConfig.AdminHosts()) > 0 || (s.SetupNeeded != nil && s.SetupNeeded())) {
 		s.Logger.Warn("the admin app has hosts or setup to show, but neither EIGENPOST_ADMIN_WEB_DIR nor EIGENPOST_DEV_ADMIN_FRONTEND is set: it has no pages", "hosts", s.OperatorConfig.AdminHosts())
 	}
 	if webmail != nil || adminSite != nil {

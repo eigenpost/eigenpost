@@ -107,7 +107,7 @@ func TestRequireAccessToken_TouchesSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(auth.AccessTokenTTL)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-1", ExpiresAt: time.Now().Add(auth.AccessTokenTTL)})
 	if err != nil {
 		t.Fatal(err)
 	}

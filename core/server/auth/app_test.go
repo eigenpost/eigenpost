@@ -57,7 +57,7 @@ func TestSessionIsGoodAtItsAppAlone(t *testing.T) {
 	}{
 		{"made at the webmail", webmail, webmail, admin},
 		{"made at the admin app", admin, admin, webmail},
-		{"made before sessions named one", context.Background(), webmail, admin},
+		{"made by a request that names none", context.Background(), webmail, admin},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			login, err := svc.Login(tc.made, sampleLoginRequest())
@@ -69,9 +69,6 @@ func TestSessionIsGoodAtItsAppAlone(t *testing.T) {
 			}
 			if _, err := svc.CurrentUser(tc.bad, login.Session.Token); !errors.Is(err, ErrUnauthenticated) {
 				t.Errorf("at the other: %v, want ErrUnauthenticated", err)
-			}
-			if _, err := svc.CurrentUser(context.Background(), login.Session.Token); err != nil {
-				t.Errorf("in a process that serves both: %v", err)
 			}
 		})
 	}

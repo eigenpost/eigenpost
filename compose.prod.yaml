@@ -5,15 +5,50 @@
 #
 # Run it with `--env-file .env.prod` (as the Makefile's PROD=1 does): Compose reads the port and
 # COMPOSE_PROFILES below only from the shell or --env-file, never from env_file.
-# The backend serves the app on EIGENPOST_PUBLISH (default 127.0.0.1:8090) for the server's own
-# proxy. On a server without one, COMPOSE_PROFILES=caddy adds Caddy on 80/443 for HTTPS.
-# The webmail runs the published image, EIGENPOST_VERSION of ghcr.io/eigenpost/webmail (latest if
-# unset); EIGENPOST_IMAGE names another, such as one built here.
+# Three services, one image each: the webmail on EIGENPOST_PUBLISH (default 127.0.0.1:8090) and the admin app
+# on EIGENPOST_ADMIN_PUBLISH (127.0.0.1:8091), for the server's own proxy, and auth, which only those two
+# reach. On a server without a proxy, COMPOSE_PROFILES=caddy adds Caddy on 80/443 for HTTPS.
+# Each service is given its own user of the database and only the secrets it needs.
+# They run the published images, EIGENPOST_VERSION of ghcr.io/eigenpost/auth, webmail and admin (latest if
+# unset); EIGENPOST_IMAGES names another place, such as ones built here.
 # The project names the certificate volumes, so it never changes.
 name: eigenpost-prod
 
-x-image: &image
-  image: ${EIGENPOST_IMAGE:-ghcr.io/eigenpost/webmail}:${EIGENPOST_VERSION:-latest}
+x-auth: &auth
+  image: ${EIGENPOST_IMAGES:-ghcr.io/eigenpost/}auth:${EIGENPOST_VERSION:-latest}
+x-webmail: &webmail
+  image: ${EIGENPOST_IMAGES:-ghcr.io/eigenpost/}webmail:${EIGENPOST_VERSION:-latest}
+x-admin: &admin
+  image: ${EIGENPOST_IMAGES:-ghcr.io/eigenpost/}admin:${EIGENPOST_VERSION:-latest}
+
+# A mail server on this same machine: its name often maps to 127.0.1.1 in the host's
+# /etc/hosts, and Docker's DNS hands that to the container, which then dials itself.
+x-mail-host: &mail-host
+  extra_hosts:
+    - "${EIGENPOST_LOCAL_MAIL_HOST:-mail.invalid}:host-gateway"
+
+x-env: &env
+  EIGENPOST_ADDR: ":8080"
+  EIGENPOST_AUTH_URL: http://auth:8080
+  EIGENPOST_CONFIG: /etc/eigenpost/eigenpost.yaml
+  EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
+  EIGENPOST_COOKIE_SECURE: ${EIGENPOST_COOKIE_SECURE:-true}
+  EIGENPOST_IDENTITY_CLIENT_SECRET: ${EIGENPOST_IDENTITY_CLIENT_SECRET:-}
+  EIGENPOST_TURNSTILE_SECRET: ${EIGENPOST_TURNSTILE_SECRET:-}
+
+# What auth and the admin app both need: Eigenpost's own mail, invitations and the first administrator.
+x-people: &people
+  EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: ${EIGENPOST_BOOTSTRAP_ADMIN_EMAIL:-}
+  EIGENPOST_SYSTEM_MAIL_SECRET: ${EIGENPOST_SYSTEM_MAIL_SECRET:-}
+  EIGENPOST_INVITATION_MAIL_SECRET: ${EIGENPOST_INVITATION_MAIL_SECRET:-}
+  EIGENPOST_MAIL_ADMIN_KEY: ${EIGENPOST_MAIL_ADMIN_KEY:-}
+
+x-admin-env: &admin-env
+  <<: [*env, *people]
+  EIGENPOST_DATABASE_URL: &admin-db postgres://eigenpost_admin:${ADMIN_DB_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
+  EIGENPOST_ADMIN_KEYSET_FILE: /etc/eigenpost-admin-keys/admin-keyset.json
+  EIGENPOST_MASTER_KEY: ${EIGENPOST_MASTER_KEY:?}
+  EIGENPOST_DNS_TOKEN: ${EIGENPOST_DNS_TOKEN:-}
 
 # Docker keeps logs forever by default, which fills a small server's disk.
 x-logging: &logging
@@ -25,7 +60,10 @@ services:
   postgres:
     <<: *logging
     image: postgres:16-alpine
-    env_file: .env.prod
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -34,43 +72,70 @@ services:
       retries: 30
     restart: unless-stopped
 
-  # Brings the database up to the webmail's version, from the same image, then exits; the backend
-  # starts only after it succeeds.
+  # Brings the database up to this version and makes each service's user of it, then exits; the services
+  # start only after it succeeds. Only this has the owner's password.
   migrate:
-    <<: [*logging, *image]
-    env_file: .env.prod
+    <<: [*logging, *admin]
+    environment:
+      EIGENPOST_DATABASE_URL: postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
+      EIGENPOST_AUTH_DATABASE_URL: &auth-db postgres://eigenpost_auth:${AUTH_DB_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
+      EIGENPOST_WEBMAIL_DATABASE_URL: &webmail-db postgres://eigenpost_webmail:${WEBMAIL_DB_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
+      EIGENPOST_ADMIN_DATABASE_URL: *admin-db
     command: ["migrate"]
     depends_on:
       postgres: {condition: service_healthy}
 
-  backend:
-    <<: [*logging, *image]
-    env_file: .env.prod
+  # Signing in, sessions and people. Published nowhere: the other two pass on what people ask of it.
+  auth:
+    <<: [*logging, *auth, *mail-host]
     environment:
-      EIGENPOST_ADDR: ":8080"
-      EIGENPOST_CONFIG: /etc/eigenpost/eigenpost.yaml
-      EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
+      <<: [*env, *people]
+      EIGENPOST_DATABASE_URL: *auth-db
+      EIGENPOST_DATA_DIR: /data
     volumes:
       - ./config:/etc/eigenpost:ro
-      # The keys that seal stored passwords; back them up with the database. Writable: the server makes
-      # them on first start and the admin app rotates them.
-      - ./keys:/etc/eigenpost-keys
-    # Loopback by default: Docker-published ports skip the host firewall.
-    ports:
-      - "${EIGENPOST_PUBLISH:-127.0.0.1:8090}:8080"
-    # A mail server on this same machine: its name often maps to 127.0.1.1 in the host's
-    # /etc/hosts, and Docker's DNS hands that to the container, which then dials itself.
-    extra_hosts:
-      - "${EIGENPOST_LOCAL_MAIL_HOST:-mail.invalid}:host-gateway"
-    depends_on:
+      - ./keys:/etc/eigenpost-keys:ro
+      # The key it signs access tokens with. No other service may have it.
+      - ./auth-keys:/data
+    depends_on: &migrated
       migrate: {condition: service_completed_successfully}
     restart: unless-stopped
 
-  # `make ... PROD=1` edits config/eigenpost.yaml through this one-off container (the running backend
-  # mounts it read-only), then restarts the backend.
+  webmail:
+    <<: [*logging, *webmail, *mail-host]
+    environment:
+      <<: *env
+      EIGENPOST_DATABASE_URL: *webmail-db
+      EIGENPOST_IMAP_POOL_PER_ACCOUNT: ${EIGENPOST_IMAP_POOL_PER_ACCOUNT:-4}
+    volumes:
+      - ./config:/etc/eigenpost:ro
+      - ./keys:/etc/eigenpost-keys:ro
+    # Loopback by default: Docker-published ports skip the host firewall.
+    ports:
+      - "${EIGENPOST_PUBLISH:-127.0.0.1:8090}:8080"
+    depends_on: *migrated
+    restart: unless-stopped
+
+  admin:
+    <<: [*logging, *admin, *mail-host]
+    environment: *admin-env
+    volumes: &admin-volumes
+      - ./config:/etc/eigenpost:ro
+      # The keys that seal stored passwords; back them up with the database. Writable: the admin app makes
+      # them on first start and rotates them.
+      - ./keys:/etc/eigenpost-keys
+      # What seals the admin app's own secrets. No other service may have it.
+      - ./admin-keys:/etc/eigenpost-admin-keys
+    ports:
+      - "${EIGENPOST_ADMIN_PUBLISH:-127.0.0.1:8091}:8080"
+    depends_on: *migrated
+    restart: unless-stopped
+
+  # `make ... PROD=1` edits config/eigenpost.yaml through this one-off container (the services mount it
+  # read-only); restart them after.
   config:
     profiles: [tools]
-    <<: *image
+    <<: *admin
     environment:
       EIGENPOST_CONFIG: /etc/eigenpost/eigenpost.yaml
     volumes:
@@ -78,38 +143,31 @@ services:
     entrypoint: ["/eigenpost", "config"]
     user: "0:0"
 
-  # `make invite ... PROD=1` and friends: the operator's invitations, one-off, with the backend's settings.
+  # `make invite ... PROD=1` and friends: the operator's invitations, one-off, with the admin app's settings.
   invite:
     profiles: [tools]
-    <<: *image
-    env_file: .env.prod
-    environment:
-      EIGENPOST_CONFIG: /etc/eigenpost/eigenpost.yaml
-      EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
-    volumes:
-      - ./config:/etc/eigenpost:ro
-      - ./keys:/etc/eigenpost-keys:ro
-    extra_hosts:
-      - "${EIGENPOST_LOCAL_MAIL_HOST:-mail.invalid}:host-gateway"
+    <<: [*admin, *mail-host]
+    environment: *admin-env
+    volumes: *admin-volumes
     entrypoint: ["/eigenpost"]
 
-  # `make keys-init|keys-add|keys-rotate|keys-retire PROD=1`: the only one that may write the keys.
+  # `make keys-init|keys-add|keys-rotate|keys-retire PROD=1`.
   keys:
     profiles: [tools]
-    <<: *image
-    env_file: .env.prod
-    environment:
-      EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
-    volumes:
-      - ./keys:/etc/eigenpost-keys
+    <<: *admin
+    environment: *admin-env
+    volumes: *admin-volumes
     entrypoint: ["/eigenpost", "keys"]
 
-  # Only on a server with no proxy of its own: gets the certificate and forwards to the backend.
+  # Only on a server with no proxy of its own: gets the certificates and forwards to the webmail
+  # and the admin app.
   caddy:
     <<: *logging
     profiles: [caddy]
     image: caddy:2.10.2-alpine
-    env_file: .env.prod
+    environment:
+      EIGENPOST_SITE: ${EIGENPOST_SITE:-}
+      EIGENPOST_ADMIN_SITE: ${EIGENPOST_ADMIN_SITE:-}
     ports:
       - "80:80"
       - "443:443"
@@ -118,7 +176,7 @@ services:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on: [backend]
+    depends_on: [webmail, admin]
     restart: unless-stopped
 
 # A fixed subnet, so a mail server can trust it for the client address.

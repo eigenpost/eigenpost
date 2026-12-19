@@ -82,7 +82,7 @@ func TestSieveResolver_ConcurrentRequests(t *testing.T) {
 
 	manager := &listOnlyManager{}
 	h := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(lookup)(webmailapi.NewSieveHandlers(manager, sieveConfigResolver(app.MailCredentials{Keyring: keyring}, directDial, sieveSources{}))))
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestResolvers_WithoutOwnershipCheck(t *testing.T) {
 		return other, nil
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { ctx = r.Context() }))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts/acct2/sieve/scripts", nil)
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}

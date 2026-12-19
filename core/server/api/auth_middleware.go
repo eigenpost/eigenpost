@@ -107,7 +107,7 @@ func RequireAccessToken(tokens *auth.TokenSigner, check AccessCheck) func(http.H
 			token := strings.TrimPrefix(header, bearerPrefix)
 
 			claims, err := tokens.VerifyAccessToken(token, time.Now())
-			if app := auth.AppFrom(r.Context()); err != nil || app != "" && claims.App != app {
+			if err != nil || claims.App != auth.AppFrom(r.Context()) {
 				WriteJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthenticated"})
 				return
 			}

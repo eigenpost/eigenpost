@@ -16,15 +16,16 @@ func WithApp(ctx context.Context, app string) context.Context {
 	return context.WithValue(ctx, appKey{}, app)
 }
 
-// AppFrom is the app ctx's request is to, "" in a process that serves both,
-// where a session is good at either.
+// AppFrom is the app ctx's request is to; one that names none is the
+// webmail's, the one that is allowed less.
 func AppFrom(ctx context.Context) string {
-	app, _ := ctx.Value(appKey{}).(string)
-	return app
+	if app, ok := ctx.Value(appKey{}).(string); ok {
+		return app
+	}
+	return AppWebmail
 }
 
 // goodAt reports whether what was made in app may be used by ctx's request.
 func goodAt(ctx context.Context, app string) bool {
-	here := AppFrom(ctx)
-	return here == "" || here == app
+	return AppFrom(ctx) == app
 }

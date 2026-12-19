@@ -52,7 +52,7 @@ func TestLoadExampleFile(t *testing.T) {
 }
 
 func TestLoadDevFile(t *testing.T) {
-	c, err := Load(filepath.Join("..", "..", "..", "backend", "eigenpost.dev.yaml"))
+	c, err := LoadWebmail(filepath.Join("..", "..", "..", "backend", "eigenpost.dev.yaml"))
 	if err != nil {
 		t.Fatalf("Load dev: %v", err)
 	}

@@ -65,10 +65,10 @@ func LoadWebmailKeyring() (Keyrings, error) {
 	return Keyrings{Webmail: k, Admin: k}, nil
 }
 
-// loadOwnKeyrings is the keysets of the process that runs these halves, made
-// first where the admin runs, when they don't exist yet.
-func loadOwnKeyrings(logger *slog.Logger, parts Parts) (Keyrings, error) {
-	if !parts.Admin {
+// loadOwnKeyrings is the keysets of service, which the admin makes first when
+// they don't exist yet.
+func loadOwnKeyrings(logger *slog.Logger, service Service) (Keyrings, error) {
+	if service != Admin {
 		return LoadWebmailKeyring()
 	}
 	if _, err := ensureKeyset(logger); err != nil {
@@ -78,7 +78,7 @@ func loadOwnKeyrings(logger *slog.Logger, parts Parts) (Keyrings, error) {
 		return Keyrings{}, err
 	}
 	k, err := LoadKeyrings()
-	if err == nil && !parts.Webmail && k.Admin.Keyring == k.Webmail.Keyring {
+	if err == nil && k.Admin.Keyring == k.Webmail.Keyring {
 		return Keyrings{}, fmt.Errorf("the admin service needs a keyset of its own: make %s writable", filepath.Dir(secrets.AdminPath()))
 	}
 	return k, err

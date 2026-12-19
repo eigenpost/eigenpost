@@ -23,7 +23,7 @@ const migrateUsage = `usage:
                    users EIGENPOST_AUTH_DATABASE_URL, EIGENPOST_WEBMAIL_DATABASE_URL and
                    EIGENPOST_ADMIN_DATABASE_URL name, when set`
 
-// RunMigrateCommand runs `server migrate` and returns the exit status. The stack runs it before
+// RunMigrateCommand runs `admin-api migrate` and returns the exit status. The stack runs it before
 // every start of the server, so a database left behind by an upgrade is brought up first.
 func RunMigrateCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {

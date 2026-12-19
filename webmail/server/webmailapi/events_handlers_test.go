@@ -263,7 +263,7 @@ func TestEvents_TokenExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestEvents_OtherUsersAccount(t *testing.T) {
 	fake := newFakeLiveEvents()
 	h := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(owns)(NewEventsHandler(fake, staticLiveResolver)))
 
-	tokenB, _ := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-b", ExpiresAt: time.Now().Add(time.Hour)})
+	tokenB, _ := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-b", ExpiresAt: time.Now().Add(time.Hour)})
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/v1/accounts/{accountID}/events", h)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts/acct1/events?folder=INBOX", nil)

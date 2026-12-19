@@ -31,7 +31,7 @@ bundled:
   smtp: {host: "mail.example.test", port: 587, tls: "starttls"}
   sieve: {host: "mail.example.test", port: 4190, tls: "starttls"}
   admin: "https://mail.example.test:1443/admin/"
-  adminPasswordFile: dev-mox-admin-password
+  adminPasswordFile: /run/eigenpost-admin/mox-admin-password
   # Mailboxes here sign in with tokens; the client is the one local/mox-start.sh adds.
   identity:
     url: "https://mail.example.test:1443/identity/"
