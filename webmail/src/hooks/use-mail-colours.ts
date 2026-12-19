@@ -5,12 +5,12 @@
  */
 import { useEffect, useState, type RefObject } from 'react'
 import { adaptMailColours } from '@/lib/mail-colours'
-import type { MailTheme } from '@/lib/sanitize-mail'
+import type { MailRecolour } from '@/lib/sanitize-mail'
 
 export function useMailColours(
   frameRef: RefObject<HTMLIFrameElement | null>,
   srcDoc: string,
-  adapt: MailTheme | null,
+  adapt: MailRecolour | null,
 ): boolean {
   // The document recoloured last; shown once it is the current one.
   const [doneFor, setDoneFor] = useState<string | null>(null)
