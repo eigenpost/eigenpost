@@ -34,16 +34,15 @@ before the password is even looked at. Most people see nothing; Cloudflare asks 
      siteKey: 0x4AAAAAAA...
    ```
 
-3. Put the secret key in `.env.prod` as `EIGENPOST_TURNSTILE_SECRET`, and restart the backend.
+3. Put the secret key in `.env.prod` as `EIGENPOST_TURNSTILE_SECRET`, and restart the services.
 
-To turn it off, remove both and restart. One without the other stops the backend at start, so a half-done setup
+To turn it off, remove both and restart. One without the other stops the services at start, so a half-done setup
 can't go unnoticed.
 
 **Adding a domain later:** add its webmail host to the widget's hostnames first. A host missing there can't load the
 check, and sign-in on it waits forever.
 
-If Cloudflare can't be reached, sign-in carries on without the check (the limits and bans still apply) and the
-backend logs a warning. A refused token always fails.
+If Cloudflare can't be reached, sign-in carries on without the check (the limits and bans still apply) and auth logs a warning. A refused token always fails.
 
 ## Bans at the firewall
 
@@ -52,7 +51,7 @@ below read the logs, so first send them to the system journal with a tag. In the
 
 ```yaml
 services:
-  backend:
+  auth:
     logging:
       driver: journald
       options: {tag: eigenpost-webmail}

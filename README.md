@@ -18,11 +18,11 @@ sets up all of it on one server.
 
 ## Develop
 
-A Go backend speaks IMAP, SMTP and ManageSieve to the mail servers; a React frontend talks to it over one REST
-API. With Docker, no Go, Node or Postgres needed:
+Three Go services, auth, the webmail and the admin app, speak IMAP, SMTP and ManageSieve to the mail servers; the two
+React apps talk to them over one REST API. With Docker, no Go, Node or Postgres needed:
 
 ```sh
-make up      # database, mail, backend and frontend, with hot reload
+make up      # database, mail, the services and their pages, with hot reload
 make seed    # sample folders and mail
 ```
 

@@ -1,20 +1,19 @@
 # Eigenpost webmail architecture notes
 
 How each area works and the traps in it, one section per area. Read the section for an area before changing
-it. The REST API the backend and frontend share is described in [api/](api/README.md).
+it. The REST API the services and the apps share is described in [api/](api/README.md).
 
 ## Layout
 
-The repository is split by what will become separate services: the webmail, the admin app, and the core both
-use. One Go module at the root holds all the Go code.
+The repository is split by service: auth, the webmail, the admin app, and the core they all use. One Go module at the root holds all the Go code.
 
 | Folder | Holds |
 |---|---|
-| `core/` | Go shared by both halves under `core/server/` (sign-in and sessions, config, settings, secrets, identity, mail protocols, mail-server administration, migrations, the shared REST handlers in `api`, the start-up both share in `app`), and the npm packages under `core/packages/` (`@eigenpost/ui`, `api`, `i18n`, `session`) |
+| `core/` | Go the services share under `core/server/` (sign-in and sessions, config, settings, secrets, identity, mail protocols, mail-server administration, migrations, the shared REST handlers in `api`, the start-up they share in `app`), and the npm packages under `core/packages/` (`@eigenpost/ui`, `api`, `i18n`, `session`) |
 | `webmail/` | The webmail's React app at its root, its Go under `webmail/server/` (`webmailapp` starts it; `webmailapi` and the mail, calendar, push and assistant packages) |
 | `admin/` | The admin app's React app at its root, its Go under `admin/server/` (`adminapp` starts it; `adminapi`, DNS, certificates, imports, setup) |
 | `auth/` | Auth's Go under `auth/server/` (`authapp` mounts its routes); its screens are in `core/packages/session`, shown by both apps |
-| `backend/` | `cmd/server`, which runs all three in one process (until the stacks run the services), the seed and translation tools, and the dev and test stacks |
+| `backend/` | The seed and translation tools, the dev and test stacks, and the test that runs all three services |
 
 `auth/`, `admin/` and `webmail/` never import one another, in Go or TypeScript; all may import `core/`, which
 imports none of them. `scripts/check-boundaries.sh` checks it, in `make lint` and CI. `auth/server/cmd/auth-api`,
@@ -35,8 +34,17 @@ factors, recovery, and the accounts and preferences people add. `webmail-api` an
 - **Setup signs the first administrator in through auth** as well (`api.SetupLogin`).
 
 **A mailbox's sign-in is renewed under a lock** (`identity.WithLock`): mox ends a session whose refresh token is used
-twice, and both services renew. Shared start-up (`core/server/app`) names nothing of either half: they fill its hooks
-(`ChoicesChanged`, `AccountChanged`, `StopSending`…) as they mount.
+twice, and every service renews. Shared start-up (`core/server/app`) names nothing of any one service: each fills its
+hooks (`ChoicesChanged`, `AccountChanged`, `StopSending`…) as it mounts.
+
+**Each service has its own user of the database** (`core/server/app/database_users.go`), made by `migrate`. A new table
+is closed to auth and the webmail until it is listed there. The webmail's user must never be able to become someone
+else: no new people or sessions, and in `mail_accounts` no change to whose an account is, its address or its server,
+which a sign-in finds the person by.
+
+**A rotated key needs no restart.** The admin app adds it to the keyset file and seals everything with it; the others
+read the file again when a value doesn't open (`secrets.Keyring.Open`). So they mount the folder, not the file: a
+rotation replaces the file.
 
 ## Message list
 
@@ -103,8 +111,8 @@ private/loopback addresses); keep it that way for any new protocol code. 5xx bod
 details go to the log only.
 
 Production runs `compose.prod.yaml` and the images from `docker/`; the [hosting guide](hosting/) covers
-setting it up. The backend image carries the built frontend and serves it itself (`core/server/web`,
-`EIGENPOST_WEB_DIR`) on one loopback port behind the server's own proxy; the bundled Caddy
+setting it up. The webmail and the admin image each carry their built app and serve it themselves (`core/server/web`)
+on a loopback port behind the server's own proxy; the bundled Caddy
 (`COMPOSE_PROFILES=caddy`) only adds HTTPS on a bare server. All screens use the dashboard's shadcn look
 ([`webmail/DESIGN.md`](../webmail/DESIGN.md)).
 
@@ -754,7 +762,7 @@ Traps:
 ## Google and Microsoft accounts (spec 046)
 
 Accounts at Google and Microsoft hold a provider grant (a refresh token, sealed in
-`mail_accounts.provider_grant_encrypted`) instead of passwords; `sign_in_kind` says which. The backend runs the
+`mail_accounts.provider_grant_encrypted`) instead of passwords; `sign_in_kind` says which. Auth runs the
 OAuth code flow (`core/server/provider`, routes in `core/server/api/provider_handlers.go`): PKCE, state and nonce in a
 sealed, 10-minute `eigenpost_provider_flow` cookie, which also carries the user id since the session cookie is
 SameSite=Strict and doesn't come back on the provider's redirect. The address comes from the ID token and is
@@ -782,7 +790,7 @@ use XOAUTH2 and CalDAV `Bearer`, all from one `identity.Tokens` source, as for G
 
 - **Rotation is unforgiving:** every refresh replaces the refresh token, and sending a spent one ends the session
   (`reused`). So one renewal per account at a time, never retried, and a rotated token that failed to save is kept
-  in memory for the next renewal. This holds within one process: **never run two backends on one database.**
+  in memory for the next renewal. The services share the renewals through a lock in the database (`identity.WithLock`).
 - **Moving existing accounts:** a password account on the bundled host trades its stored password once, at its
   next token request, and becomes `eigenpost` with its passwords deleted; the write is conditional on the password
   being unchanged, else the new session is ended.

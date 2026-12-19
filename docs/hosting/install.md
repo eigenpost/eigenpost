@@ -1,13 +1,12 @@
 # Install
 
-This puts Eigenpost webmail on one machine, behind HTTPS, at `webmail.example.com`, for mailboxes on
-`mail.example.com`. Replace both with your own names.
+This puts Eigenpost webmail on one machine, behind HTTPS, at `webmail.example.com`, with the admin app at
+`admin.example.com`, for mailboxes on `mail.example.com`. Replace them with your own names.
 
 ## Compose commands
 
-Every command passes the compose file and `--env-file .env.prod`. Compose reads the published port,
-the image version and the profiles only from there, not from the services' `env_file`. Set a shell
-alias once, for the engine you run:
+Every command passes the compose file and `--env-file .env.prod`. Compose reads every setting
+from there and gives each service only its own. Set a shell alias once, for the engine you run:
 
 ```sh
 # Docker
@@ -22,8 +21,8 @@ checkout of the repository, its `make ... PROD=1` targets run the same commands 
 
 ## 1. Get the files
 
-One image holds the program, `ghcr.io/eigenpost/webmail`, with the database migrations built in. The rest
-are a few files from the release you run. Download them from
+Three images hold the program, `ghcr.io/eigenpost/auth`, `webmail` and `admin`, always at the same version. The
+rest are a few files from the release you run. Download them from
 the release tag, here `v0.5.1` (or take them from the release's source archive):
 
 ```sh
@@ -39,22 +38,24 @@ Run everything below from this folder. `compose.prod.yaml` mounts these from it:
 
 | Path | Mounted into | What it needs |
 |---|---|---|
-| `.env.prod` | every service, as `env_file` | Your settings; step 2. |
-| `config/` | `backend` (read-only), `config`, `invite` | `eigenpost.yaml`, and any brand images it names; step 2. A folder, not a file, so the `config` tool can replace the file. |
-| `keys/` | `backend`, `invite` (read-only), `keys` | `keyset.json`, made in step 3, and `admin-keyset.json`, made at the first start. Owned by user 65532. |
+| `.env.prod` | none: Compose reads it | Your settings; step 2. |
+| `config/` | every service (read-only), `config` | `eigenpost.yaml`, and any brand images it names; step 2. A folder, not a file, so the `config` tool can replace the file. |
+| `keys/` | `admin` and its tools; `auth` and `webmail` (read-only) | `keyset.json`, made in step 3. Owned by user 65532. |
+| `admin-keys/` | `admin` and its tools | `admin-keyset.json`, made at the first start. Owned by user 65532. |
+| `auth-keys/` | `auth` | `access-token-key`, made at the first start. Owned by user 65532. |
 | `docker/Caddyfile` | `caddy` | Only with `COMPOSE_PROFILES=caddy`. Unchanged, unless you put Cloudflare in front ([Network](network.md#behind-cloudflare-optional)). |
 
 The database and Caddy's certificates live in named volumes (`pgdata`, `caddy-data`, `caddy-config`).
 
-### From a checkout, with your own image
+### From a checkout, with your own images
 
-To run an image you built, clone the repository, check out the release, and build it:
+To run images you built, clone the repository, check out the release, and build them:
 
 ```sh
-docker build -f docker/backend.Dockerfile -t eigenpost-webmail:0.5.1 .
+for s in auth webmail admin; do docker build -f docker/Dockerfile --build-arg SERVICE=$s -t eigenpost-$s:0.5.1 .; done
 ```
 
-Then set `EIGENPOST_IMAGE=eigenpost-webmail` in `.env.prod`. The tag must match `EIGENPOST_VERSION`.
+Then set `EIGENPOST_IMAGES=eigenpost-` in `.env.prod`. The tag must match `EIGENPOST_VERSION`.
 
 ## 2. Settings
 
@@ -66,12 +67,14 @@ chmod 600 .env.prod
 Fill in `.env.prod` ([every setting](configuration.md#environment-envprod)):
 
 - `EIGENPOST_VERSION`: the release you downloaded the files from, without the `v` (`0.5.1`).
-- `POSTGRES_PASSWORD`: a long random password (`openssl rand -hex 24`). Put the same one in
-  `EIGENPOST_DATABASE_URL`.
+- `POSTGRES_PASSWORD`, `AUTH_DB_PASSWORD`, `WEBMAIL_DB_PASSWORD` and `ADMIN_DB_PASSWORD`: four different long random
+  passwords, each from `openssl rand -hex 24`.
 - `EIGENPOST_MASTER_KEY`: `openssl rand -base64 32`. Set it once and keep it.
 - HTTPS, one of:
-  - **Your own proxy:** leave `EIGENPOST_PUBLISH=127.0.0.1:8090`, or pick another free loopback port.
-  - **The bundled Caddy:** uncomment `COMPOSE_PROFILES=caddy` and set `EIGENPOST_SITE=webmail.example.com`.
+  - **Your own proxy:** leave `EIGENPOST_PUBLISH=127.0.0.1:8090` and `EIGENPOST_ADMIN_PUBLISH=127.0.0.1:8091`, or
+    pick other free loopback ports.
+  - **The bundled Caddy:** uncomment `COMPOSE_PROFILES=caddy` and set `EIGENPOST_SITE=webmail.example.com` and
+    `EIGENPOST_ADMIN_SITE=admin.example.com`.
     Open ports 80 and 443 (443 over UDP too, for HTTP/3).
 
 Then the operator file:
@@ -89,21 +92,23 @@ servers:
     imap:  {host: "mail.example.com", port: 993,  tls: "tls"}
     smtp:  {host: "mail.example.com", port: 465,  tls: "tls"}
     sieve: {host: "mail.example.com", port: 4190, tls: "starttls"}   # optional
+admin:
+  hosts: ["admin.example.com"]
 trustProxy: ["172.16.0.0/12"]
 ```
 
 Delete the example's other entries you don't use. [Configuration](configuration.md#operator-file-configeigenpostyaml)
-explains each key. An unknown key or a bad value stops the backend, and the log names the line.
+explains each key. An unknown key or a bad value stops the services, and the log names the line.
 
 ## 3. The keyset
 
-Stored passwords are sealed with the keys in `keys/keyset.json`. The backend won't start without it.
-The image runs as user 65532, which must own the folder:
+Stored passwords are sealed with the keys in `keys/keyset.json`. The services won't start without it.
+The images run as user 65532, which must own the key folders:
 
 ```sh
-mkdir -m 700 keys
-sudo chown 65532:65532 keys              # Docker, or rootful Podman
-podman unshare chown 65532:65532 keys    # rootless Podman instead
+mkdir -m 700 keys admin-keys auth-keys
+sudo chown 65532:65532 keys admin-keys auth-keys              # Docker, or rootful Podman
+podman unshare chown 65532:65532 keys admin-keys auth-keys    # rootless Podman instead
 ```
 
 Pull the images and create the keyset:
@@ -120,30 +125,37 @@ explains them. `init` refuses to overwrite a keyset that exists.
 
 ```sh
 eigenpost up -d
-eigenpost logs -f backend
+eigenpost logs -f auth webmail admin
 ```
 
-`migrate` creates the database tables and exits, then the backend starts. The log is JSON; look for
+`migrate` creates the database tables and exits, then the services start. The logs are JSON; look for
 `operator configuration loaded` and any `operator configuration:` warnings, such as open sign-in.
 
 Check it answers:
 
 ```sh
-curl -fsS http://127.0.0.1:8090/healthz     # prints ok
+curl -fsS http://127.0.0.1:8090/healthz     # the webmail: prints ok
+curl -fsS http://127.0.0.1:8091/healthz     # the admin app: prints ok
 ```
 
 With the bundled Caddy, skip to [step 6](#6-first-sign-in).
 
 ## 5. Reverse proxy
 
-Point the site at `EIGENPOST_PUBLISH`. The proxy handles HTTPS and HSTS; the backend sets the page's
-other headers, its content security policy included. For Caddy:
+Point the webmail's site at `EIGENPOST_PUBLISH` and the admin app's at `EIGENPOST_ADMIN_PUBLISH`. The proxy handles
+HTTPS and HSTS; they set the pages' other headers, its content security policy included. For Caddy:
 
 ```caddyfile
 webmail.example.com {
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8090
+}
+
+admin.example.com {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8091
 }
 ```
 
@@ -154,7 +166,7 @@ Any other proxy must:
   paths, or the whole site);
 - allow long-lived requests on that stream (nginx: a `proxy_read_timeout` of several minutes).
 
-For nginx, the core of it:
+For nginx, the core of the webmail's site; the admin app's is the same with port 8091:
 
 ```nginx
 location / {
@@ -167,10 +179,10 @@ location / {
 }
 ```
 
-`trustProxy` in `config/eigenpost.yaml` must cover the address the proxy reaches the backend from, so
+`trustProxy` in `config/eigenpost.yaml` must cover the address the proxy reaches them from, so
 failed sign-ins are counted per real client. `172.16.0.0/12` covers Eigenpost's own network
 (`EIGENPOST_SUBNET`, `172.30.0.0/24`), which is where the bundled Caddy, and with Docker a host proxy
-through the published loopback port, reach the backend from. More in [Network](network.md).
+through the published loopback ports, reach them from. More in [Network](network.md).
 
 ## 6. First sign-in
 
@@ -183,18 +195,18 @@ through the published loopback port, reach the backend from. More in [Network](n
 
    ```sh
    echo 'EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=alice@example.com' >> .env.prod
-   eigenpost up -d backend
+   eigenpost up -d
    ```
 
-   The log says `promoted matching User to administrator`. Administrators see Settings → Invitations
-   and sign in at every webmail address.
+   The log says `promoted matching User to administrator`. Administrators sign in at
+   `https://admin.example.com`.
 
 If sign-in fails with "Mail server not responding" and the mail server runs on this same machine, see
 [Network](network.md#a-mail-server-on-the-same-machine).
 
 ## Podman notes
 
-- The image is a standard OCI image; `podman pull ghcr.io/eigenpost/webmail:0.5.1` needs no sign-in.
+- The images are standard OCI images; `podman pull ghcr.io/eigenpost/webmail:0.5.1` needs no sign-in.
 - `podman compose` runs an installed compose provider, `docker-compose` or `podman-compose`. The file
   uses `depends_on` conditions and `extra_hosts: host-gateway`; use a provider recent enough for both.
 - Rootless Podman can't bind ports below 1024. The default `127.0.0.1:8090` is fine. The bundled Caddy

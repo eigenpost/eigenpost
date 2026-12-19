@@ -1,6 +1,6 @@
 # Upgrading
 
-Each release publishes `ghcr.io/eigenpost/webmail:<version>` and moves `latest`. Pin the version in
+Each release publishes `ghcr.io/eigenpost/auth`, `webmail` and `admin` at its version and moves `latest`. Pin the version in
 `EIGENPOST_VERSION`, so the machine changes only when you say. Read the release notes first.
 The admin app's Overview says when a new version is out, and each administrator gets one mail about it
 (Settings › Admin app › Updates turns the check off).
@@ -20,7 +20,7 @@ The admin app's Overview says when a new version is out, and each administrator 
    eigenpost up -d
    ```
 
-`migrate` runs that version's migrations before the backend starts. If one fails, the backend doesn't
+`migrate` runs that version's migrations before the services start. If one fails, they don't
 start, and `eigenpost logs migrate` says why. Sessions survive, so people stay signed in. A tab left open
 across the upgrade keeps working, and asks for a reload when it needs a file the upgrade replaced.
 
