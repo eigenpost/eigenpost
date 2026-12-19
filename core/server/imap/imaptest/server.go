@@ -106,6 +106,9 @@ type Server struct {
 	// snapshotViews freezes each connection's view of its selected folder at
 	// SELECT time (WithSnapshotViews).
 	snapshotViews bool
+	// frozenStatus keeps a selected folder's STATUS as of SELECT
+	// (WithFrozenStatus).
+	frozenStatus bool
 	// stallBody makes a BODY[] literal stop halfway (WithStallMidBody).
 	stallBody bool
 	// bodyChunkDelay is the pause between the small chunks a BODY[]
@@ -498,6 +501,7 @@ func (s *Server) handleConn(conn net.Conn) {
 			folder := s.resolveFolder(firstToken(rest))
 			cs.selected = folder.Name
 			s.takeSnapshot(cs, folder)
+			_, cs.unseen = statusCounts(folder)
 			writeLine(w, fmt.Sprintf("* %d EXISTS", selectExists(folder)))
 			writeLine(w, "* 0 RECENT")
 			writeLine(w, fmt.Sprintf(`* OK [UIDVALIDITY %d] UIDs valid`, folder.UIDValidity))
@@ -510,8 +514,13 @@ func (s *Server) handleConn(conn net.Conn) {
 			writeLine(w, tag+" OK [READ-WRITE] "+cmdUpper+" completed")
 			w.Flush()
 
+		case "UNSELECT":
+			cs.selected, cs.view = "", nil
+			writeLine(w, tag+" OK UNSELECT completed")
+			w.Flush()
+
 		case "STATUS":
-			s.handleStatus(w, tag, rest)
+			s.handleStatus(cs, w, tag, rest)
 
 		case "FETCH":
 			s.handleFetch(cs, w, tag, cmdUpper, rest)
@@ -739,7 +748,7 @@ func (s *Server) handleList(w *bufio.Writer, tag, rest string) {
 // handleStatus writes an untagged STATUS response reporting the configured
 // (or default) MESSAGES/UNSEEN/UIDVALIDITY for the folder named in rest,
 // followed by a tagged OK.
-func (s *Server) handleStatus(w *bufio.Writer, tag, rest string) {
+func (s *Server) handleStatus(cs *connState, w *bufio.Writer, tag, rest string) {
 	name := firstToken(rest)
 	folder := s.resolveFolder(name)
 	if folder.StatusNonExistent {
@@ -747,17 +756,12 @@ func (s *Server) handleStatus(w *bufio.Writer, tag, rest string) {
 		w.Flush()
 		return
 	}
-	exists, unseen := folder.Exists, folder.Unseen
-	if folder.RealFetch {
-		exists, unseen = uint32(len(folder.Messages)), 0
-		for _, m := range folder.Messages {
-			if !containsFold(m.Flags, `\Seen`) {
-				unseen++
-			}
-		}
-	}
+	exists, unseen := statusCounts(folder)
 	s.mu.Lock()
 	live := s.liveStatusUIDNext
+	if s.frozenStatus && cs.selected == folder.Name {
+		unseen = cs.unseen
+	}
 	s.mu.Unlock()
 	uidNext := ""
 	switch {
@@ -770,6 +774,19 @@ func (s *Server) handleStatus(w *bufio.Writer, tag, rest string) {
 		folder.Name, exists, unseen, folder.UIDValidity, uidNext))
 	writeLine(w, tag+" OK STATUS completed")
 	w.Flush()
+}
+
+// statusCounts is folder's message and unseen counts.
+func statusCounts(folder Folder) (exists, unseen uint32) {
+	if !folder.RealFetch {
+		return folder.Exists, folder.Unseen
+	}
+	for _, m := range folder.Messages {
+		if !containsFold(m.Flags, `\Seen`) {
+			unseen++
+		}
+	}
+	return uint32(len(folder.Messages)), unseen
 }
 
 // resolveFolder looks up the configured folder matching name (as it would
