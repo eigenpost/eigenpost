@@ -10,7 +10,7 @@ import (
 )
 
 // NewAccountAccessHandlers serves a person's own password endpoints, which need
-// a signed-in caller (see the wiring in backend/cmd/server/main.go).
+// a signed-in caller (see the wiring in core/server/app).
 func NewAccountAccessHandlers(service auth.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/auth/password", handlePasswordSupported(service))

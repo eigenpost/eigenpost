@@ -60,7 +60,7 @@ func (m *memTrustedSenders) RemoveTrustedSender(ctx context.Context, userID, add
 	return nil
 }
 
-// trustedSendersServer mounts the routes as backend/cmd/server/main.go does,
+// trustedSendersServer mounts the routes as webmail/server/webmailapp does,
 // behind RequireAccessToken, and returns a request helper for a token.
 func trustedSendersServer(t *testing.T, store TrustedSenderStore, check api.AccessCheck) (*auth.TokenSigner, func(token, method, path, body string) *httptest.ResponseRecorder) {
 	t.Helper()

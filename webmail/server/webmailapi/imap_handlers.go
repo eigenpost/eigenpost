@@ -13,7 +13,7 @@ import (
 // ImapResolver maps a request's {accountID} path value to the live
 // imap.Engine that should serve it (matching
 // NewSmtpHandlers/NewSieveHandlers's resolveConfig-closure shape).
-// backend/cmd/server/main.go's real resolver
+// webmail/server/webmailapp's real resolver
 // decrypts that specific Mail Account's stored connection settings and
 // leases a logged-in session from the connection pool. The
 // resolver returns the imap.Engine interface (not a concrete type) to keep
@@ -25,7 +25,7 @@ type ImapResolver func(ctx context.Context, accountID string) (imap.Engine, erro
 // NewImapHandlers builds an http.Handler serving the mail REST endpoints
 // from docs/api/, backed by resolve. Per-
 // account Engine resolution (accountID -> live Session/Engine) is now a
-// per-request concern (backend/cmd/server/main.go) rather than one
+// per-request concern (webmail/server/webmailapp) rather than one
 // Engine fixed at construction time -- see ImapResolver's doc comment.
 func NewImapHandlers(resolve ImapResolver, opts ...ImapHandlersOption) http.Handler {
 	cfg := imapHandlersConfig{}

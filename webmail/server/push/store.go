@@ -5,14 +5,11 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// PrivateKeyColumn is where the sealed VAPID private key lives. The table
-// holds one row, id 1.
-var PrivateKeyColumn = secrets.Column{Table: "push_keys", Name: "private_key_encrypted", IDColumn: "id"}
 
 // keysRowID is the one row of push_keys.
 const keysRowID = "1"
@@ -40,7 +37,7 @@ func (s *Store) GetOrCreateKeys(ctx context.Context, keys *secrets.Keyring, gene
 	if err != nil {
 		return nil, nil, fmt.Errorf("push: generate keys: %w", err)
 	}
-	sealed, err := keys.Seal(newPriv, PrivateKeyColumn.AD(keysRowID))
+	sealed, err := keys.Seal(newPriv, auth.PushPrivateKeyColumn.AD(keysRowID))
 	if err != nil {
 		return nil, nil, fmt.Errorf("push: encrypt private key: %w", err)
 	}
@@ -68,7 +65,7 @@ func (s *Store) loadKeys(ctx context.Context, keys *secrets.Keyring) (pub, priv 
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("push: load keys: %w", err)
 	}
-	priv, err = keys.Open(sealed, PrivateKeyColumn.AD(keysRowID))
+	priv, err = keys.Open(sealed, auth.PushPrivateKeyColumn.AD(keysRowID))
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("push: decrypt private key: %w", err)
 	}

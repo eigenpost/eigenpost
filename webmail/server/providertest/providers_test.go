@@ -153,7 +153,7 @@ func TestProviders(t *testing.T) {
 	}
 }
 
-// harness drives the real HTTP handlers (the same ones backend/cmd/server mounts,
+// harness drives the real HTTP handlers (the same ones webmail/server/webmailapp mounts,
 // minus auth) against one provider, and keeps a separate "observer" IMAP
 // session to check what actually landed in the mailbox.
 type harness struct {
@@ -171,7 +171,7 @@ func newHarness(t *testing.T, p, recipient provider) *harness {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
 
-	// The same settings backend/cmd/server reads.
+	// The same settings webmail/server/webmailapp reads.
 	poolCfg, err := pool.ConfigFromEnv()
 	if err != nil {
 		t.Fatalf("pool settings: %v", err)
@@ -205,7 +205,7 @@ func newHarness(t *testing.T, p, recipient provider) *harness {
 	mux.Handle("PUT /api/v1/accounts/{accountID}/drafts/{uid}", drafts)
 	mux.Handle("DELETE /api/v1/accounts/{accountID}/drafts/{uid}", drafts)
 	mux.Handle("POST /api/v1/accounts/{accountID}/messages", webmailapi.NewSmtpHandlers(&smtp.Client{}, resolveSMTP, resolve, locks))
-	// Live events, as backend/cmd/server mounts them (without auth).
+	// Live events, as webmail/server/webmailapp mounts them (without auth).
 	hub := live.NewHub(live.Config{}, imapPool, nil)
 	t.Cleanup(hub.Close) // runs before the pool's cleanup
 	mux.Handle("GET /api/v1/accounts/{accountID}/events", webmailapi.NewEventsHandler(hub, func(context.Context, string) (string, imap.SessionConfig, error) {

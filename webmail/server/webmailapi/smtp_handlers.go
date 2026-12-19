@@ -23,7 +23,7 @@ type SmtpConfigResolver func(ctx context.Context, accountID string) (smtp.SMTPCo
 // docs/api/compose-and-drafts.md#send, backed by
 // the given Sender. resolveConfig maps the {accountID} path value to the
 // smtp.SMTPConfig Sender.Send should use, mirroring how NewImapHandlers
-// takes a live Engine (backend/cmd/server/main.go wires a real per-account
+// takes a live Engine (webmail/server/webmailapp wires a real per-account
 // resolver; at the handler layer this is just a closure).
 //
 // resolveIMAP and locks serve the steps after a

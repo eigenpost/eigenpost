@@ -517,7 +517,7 @@ type Store interface {
 	// PromoteAdministratorByAddress sets IsAdministrator = true for the User
 	// who signs in with exactly this normalised address; sign-in addresses are
 	// unique, and a login name isn't (two domains can both have an "alice").
-	// It is backend/cmd/server/main.go's EIGENPOST_BOOTSTRAP_ADMIN_EMAIL startup mechanism,
+	// It is core/server/app's EIGENPOST_BOOTSTRAP_ADMIN_EMAIL startup mechanism,
 	// deliberately absent from Service's interface so no HTTP-reachable path can
 	// grant the role. Idempotent. Returns promoted=false (no error) if nobody
 	// has signed in with this address yet.

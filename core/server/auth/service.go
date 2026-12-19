@@ -519,7 +519,7 @@ type imapConnectFunc func(ctx context.Context, cfg imap.SessionConfig) error
 // connect-and-login-then-close through core/server/imap's own Session.Connect.
 // It never keeps the connection open -- Login only needs to
 // know whether the credentials are valid, not to serve subsequent IMAP
-// traffic (that is backend/cmd/server/main.go's per-request resolver's job).
+// traffic (that is core/server/app's per-request resolver's job).
 func defaultIMAPConnect(ctx context.Context, cfg imap.SessionConfig) error {
 	sess := &imap.Session{}
 	if err := sess.Connect(ctx, cfg); err != nil {

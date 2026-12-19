@@ -47,7 +47,7 @@ type Manager interface {
 // SieveConfig carries the connection/auth parameters for one account's
 // ManageSieve endpoint, structurally parallel to imap.SessionConfig/
 // smtp.SMTPConfig: same TLSMode enum, same credential
-// shape, so the account-config resolver (backend/cmd/server/main.go) can source all
+// shape, so the account-config resolver (webmail/server/webmailapp) can source all
 // three from one consistent shape.
 type SieveConfig struct {
 	AccountID string

@@ -1,15 +1,32 @@
-// Command admin-api is where the admin half will run as a service of its own: the dashboard's
-// domains, mailboxes, people, brands, settings, invitations and setup. It can't yet: the halves still
-// share one keyset and hear each other's changes (settings, brands, account choices) only inside one
-// process, so backend/cmd/server runs both. Until then this command only says so.
+// Command admin-api is the admin app as a service of its own: setup, domains, mailboxes, brands,
+// settings, DNS and certificates, and the operator's commands. The webmail is webmail-api, on the same
+// database; each hears what the other changes.
 package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
+
+	"github.com/eigenpost/webmail/admin/server/adminapp"
+	"github.com/eigenpost/webmail/admin/server/setup"
+	"github.com/eigenpost/webmail/core/server/app"
 )
 
 func main() {
-	fmt.Fprintln(os.Stderr, "admin-api: the admin app runs inside the eigenpost server (backend/cmd/server) for now; start that instead")
-	os.Exit(2)
+	if len(os.Args) > 1 {
+		status, ok := adminapp.RunCommand(os.Args[1:])
+		if !ok {
+			fmt.Fprintln(os.Stderr, "usage: admin-api [config|keys|migrate|invite|invites|dns|import] ...")
+			os.Exit(2)
+		}
+		os.Exit(status)
+	}
+	var state *setup.Service
+	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), true, false, func(s *app.Server) { state = adminapp.Open(s) })
+	if s.DBPool != nil {
+		s.MountSignIn()
+		adminapp.Mount(s, state)
+	}
+	s.Serve()
 }

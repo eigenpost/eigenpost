@@ -45,7 +45,7 @@ type addressJSON struct {
 //	GET /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/parts/{partPath...}
 //
 // Per-account Engine resolution (accountID -> live Session/Engine) is a
-// real, per-request concern wired in backend/cmd/server/main.go; at
+// real, per-request concern wired in webmail/server/webmailapp; at
 // this handler-test layer, fixedImapResolver wraps a single fakeEngine so
 // existing tests can ignore accountID entirely, while
 // TestImapResolverError_MapsThroughWriteImapError exercises the resolver's
@@ -53,7 +53,7 @@ type addressJSON struct {
 
 // fixedImapResolver returns an ImapResolver that always resolves to engine,
 // regardless of accountID -- the account-ownership/ID-to-Engine mapping
-// itself is backend/cmd/server/main.go's concern, not this handler layer's.
+// itself is webmail/server/webmailapp's concern, not this handler layer's.
 func fixedImapResolver(engine imap.Engine) ImapResolver {
 	return func(ctx context.Context, accountID string) (imap.Engine, error) {
 		return engine, nil

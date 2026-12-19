@@ -17,7 +17,7 @@ import (
 // PUT /api/v1/accounts/{accountID}/credentials and
 // PUT /api/v1/accounts/{accountID}/password. Every handler requires an
 // authenticated caller (UserFromContext, set by RequireAccessToken -- see
-// backend/cmd/server/main.go's wiring); userID scoping for all
+// core/server/app's wiring); userID scoping for all
 // four is enforced by auth.Service itself, not
 // re-derived here.
 func NewAccountsHandlers(service auth.Service, opts ...AccountsOption) http.Handler {
