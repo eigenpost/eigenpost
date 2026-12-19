@@ -182,7 +182,7 @@ jobs:
       - name: Test
         run: make test-integration TEST_BUILD=
 
-  # The production image builds and runs: migrate, keys, the server and the page.
+  # The production images build and run: migrate, the keys, both services and their pages.
   image:
     runs-on: ubuntu-latest
     steps:
@@ -191,10 +191,20 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/backend.Dockerfile
+          file: docker/Dockerfile
+          build-args: SERVICE=webmail
           load: true
           tags: eigenpost-webmail:check
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=webmail
+          cache-to: type=gha,mode=max,scope=webmail
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: SERVICE=admin
+          load: true
+          tags: eigenpost-admin:check
+          cache-from: type=gha,scope=admin
+          cache-to: type=gha,mode=max,scope=admin
       - name: Run
-        run: docker/image-smoke.sh eigenpost-webmail:check
+        run: docker/image-smoke.sh eigenpost-webmail:check eigenpost-admin:check

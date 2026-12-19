@@ -180,10 +180,11 @@ MOX_SRC ?= ../mox
 mox-image:
 	docker build -t eigenpost-mox:sieve $(MOX_SRC)
 
-# Builds the production image and starts it as the stack does, on an empty Postgres.
+# Builds the two production images and starts them as the stack does, on an empty Postgres.
 test-image:
-	docker build -f docker/backend.Dockerfile -t eigenpost-webmail:check .
-	docker/image-smoke.sh eigenpost-webmail:check
+	docker build -f docker/Dockerfile --build-arg SERVICE=webmail -t eigenpost-webmail:check .
+	docker build -f docker/Dockerfile --build-arg SERVICE=admin -t eigenpost-admin:check .
+	docker/image-smoke.sh eigenpost-webmail:check eigenpost-admin:check
 
 # Real providers (backend/.env.providers, from providers.env.example). Sends and deletes real mail.
 test-providers:
