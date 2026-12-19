@@ -1,5 +1,6 @@
-# A version tag publishes ghcr.io/eigenpost/webmail, which carries its own database migrations, for x86
-# and ARM, tagged with the version and latest, then its release page from .github/releases/<version>.md.
+# A version tag publishes ghcr.io/eigenpost/webmail and ghcr.io/eigenpost/admin, which carry the database
+# migrations, for x86 and ARM, tagged with the version and latest, then the release page from
+# .github/releases/<version>.md.
 # The tag goes on main, after the checks passed there.
 name: release
 
@@ -47,6 +48,9 @@ jobs:
   image:
     needs: mox-published
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [webmail, admin]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,7 +64,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.service }}
           tags: |
             type=semver,pattern={{version}},value=${{ inputs.tag }}
             type=raw,value=latest
@@ -68,13 +72,15 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/backend.Dockerfile
+          file: docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.service }}
 
   # The release page, from the notes written for this version; a tag without them fails here, after the
   # image, so the missing page shows.
