@@ -93,6 +93,12 @@ func EnsureAdminKeyset(logger *slog.Logger) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("admin keyset file %s can't be read: %w", path, err)
 	}
+	// A new one would leave what the old one sealed unreadable.
+	if old := filepath.Join(filepath.Dir(secrets.Path()), secrets.AdminKeysetName); old != path {
+		if _, err := os.Stat(old); err == nil {
+			return fmt.Errorf("the admin keyset is still at %s: move it to %s", old, path)
+		}
+	}
 	h, err := secrets.Generate()
 	if err != nil {
 		return err

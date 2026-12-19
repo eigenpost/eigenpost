@@ -282,6 +282,21 @@ func TestKeysetFile(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("replace left %d files behind", len(entries))
 	}
+
+	// Another service added the key and sealed with it: this one reads it on the way.
+	sealed, err := k2.Seal([]byte("hunter3"), imapColumn.AD("A"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := k.Open(sealed, imapColumn.AD("A")); err != nil || string(got) != "hunter3" {
+		t.Fatalf("Open with a key added to the file = %q, %v", got, err)
+	}
+	if k.PrimaryID() != newID {
+		t.Fatalf("still sealing with %d, want %d", k.PrimaryID(), newID)
+	}
+	if _, err := k.Open(sealed, imapColumn.AD("B")); !errors.Is(err, ErrOpen) {
+		t.Fatalf("Open in another row: err = %v, want ErrOpen", err)
+	}
 }
 
 func TestKeysetFileErrors(t *testing.T) {
