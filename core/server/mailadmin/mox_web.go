@@ -13,8 +13,8 @@ import (
 // The web handlers the install writes in mox's domains.conf: the webmail's,
 // named eigenpost, one per admin app host, named eigenpost-admin-<host>, and
 // one per domain's own web address, named eigenpost-webmail-<host>. Each
-// forwards every path to the webmail, which tells the hosts apart, and mox
-// fetches each host's certificate. All are stored names:
+// forwards every path to the webmail or, an admin host's, to the admin app, and
+// mox fetches each host's certificate. All are stored names:
 // installed mox configurations hold them.
 const (
 	webmailHandler       = "eigenpost"
@@ -65,7 +65,8 @@ func (h webHandler) serves(host string) bool {
 }
 
 // SetAdminHosts makes mox's web server serve exactly hosts as the admin
-// app's: a handler like the webmail's for each new one, first in the list as
+// app's: a handler like another admin host's, or the webmail's when there is
+// none, for each new one, first in the list as
 // the install puts them, and none for a host no longer listed. Handlers
 // Eigenpost didn't write are left as they are. mox saves the change only if
 // nothing else changed its configuration meanwhile. An IP address gets no
@@ -124,18 +125,20 @@ func (m *Mox) setHosts(ctx context.Context, prefix string, hosts []string) error
 		}
 	}
 
-	var template json.RawMessage
+	var template, webmail json.RawMessage
 	have := map[string]bool{}
 	kept := make([]json.RawMessage, 0, len(handlers))
 	changed := false
 	for i, raw := range handlers {
 		h := parsed[i]
 		host, ours := strings.CutPrefix(h.LogName, prefix)
-		switch {
-		case h.LogName == webmailHandler:
-			template = h.WebForward
-		case h.ours() && template == nil && len(h.WebForward) > 0 && string(h.WebForward) != "null":
-			template = h.WebForward
+		if len(h.WebForward) > 0 && string(h.WebForward) != "null" {
+			switch {
+			case h.LogName == webmailHandler:
+				webmail = h.WebForward
+			case ours && template == nil:
+				template = h.WebForward
+			}
 		}
 		if ours && !slices.Contains(hosts, host) {
 			changed = true
@@ -146,12 +149,15 @@ func (m *Mox) setHosts(ctx context.Context, prefix string, hosts []string) error
 		}
 		kept = append(kept, raw)
 	}
+	if template == nil || prefix == webmailHandlerPrefix && webmail != nil {
+		template = webmail
+	}
 	var added []json.RawMessage
 	for _, host := range hosts {
 		if _, err := netip.ParseAddr(host); err == nil || have[host] {
 			continue
 		}
-		if template == nil || string(template) == "null" {
+		if template == nil {
 			return ErrNoWebmailSite
 		}
 		raw, err := json.Marshal(map[string]any{
