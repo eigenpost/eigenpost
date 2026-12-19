@@ -99,9 +99,43 @@ func buildSnippet(raw []byte, src snippetSource) string {
 	if src.html {
 		text = stripHTML(cutHTMLQuote(text))
 	} else {
-		text = cutPlainQuote(text)
+		text = cleanPlainText(cutPlainQuote(text))
 	}
-	return truncateSnippet(cutAttribution(collapseWhitespace(text)))
+	return truncateSnippet(cutAttribution(collapseWhitespace(rulePattern.ReplaceAllString(text, " "))))
+}
+
+// What a newsletter's plain-text body holds besides words: senders generate
+// it from the HTML one, and half of a preview went to tracking links.
+var (
+	// markdownLinkPattern is "[text](link)".
+	markdownLinkPattern = regexp.MustCompile(`(?i)\[([^\]\[]*)\]\(\s*https?://[^\s)]*\s*\)?`)
+	// asidePattern is a link in brackets after the words it belongs to.
+	asidePattern = regexp.MustCompile(`(?i)<\s*https?://[^\s>]*\s*>?|\(\s*https?://[^\s)]*\s*\)?|\[\s*https?://[^\s\]]*\s*\]?`)
+	// barePattern is a link in the text itself, its host captured.
+	barePattern = regexp.MustCompile(`(?i)\bhttps?://(?:www\.)?([^\s/?#<>()\[\]"']+)[^\s<>()\[\]"']*`)
+	// markupPattern is an HTML tag, cut off or not, left in a plain-text body.
+	markupPattern = regexp.MustCompile(`(?is)</?(?:a|b|body|br|center|div|font|h[1-6]|head|html|i|img|li|meta|p|span|strong|style|table|tbody|td|th|title|tr|u|ul)(?:\s[^<>]*)?(?:/?>|$)`)
+	// attributePattern is a tag with an attribute: the body holds real HTML,
+	// not someone writing about a "<b>".
+	attributePattern = regexp.MustCompile(`(?i)<[a-z][a-z0-9]*\s[^<>]*=`)
+	// rulePattern is a line drawn with characters.
+	rulePattern = regexp.MustCompile(`[-=_*~#+—–─═]{4,}`)
+)
+
+// cleanPlainText leaves a plain-text body's words: links in brackets go, a
+// link in the text becomes its host, and stray HTML tags go. A body with
+// nothing else keeps its text as it is.
+func cleanPlainText(s string) string {
+	out := markdownLinkPattern.ReplaceAllString(s, "$1 ")
+	out = asidePattern.ReplaceAllString(out, " ")
+	out = barePattern.ReplaceAllString(out, "$1")
+	if attributePattern.MatchString(out) {
+		out = markupPattern.ReplaceAllString(out, " ")
+	}
+	if strings.TrimSpace(out) == "" {
+		return s
+	}
+	return out
 }
 
 // The quoted history a reply carries starts at these: a preview shows the message's own

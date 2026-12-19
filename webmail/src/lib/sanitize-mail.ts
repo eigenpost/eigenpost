@@ -343,12 +343,32 @@ function capInlineMaxWidth(css: string): string {
   return css.replace(/(^|[;\s])max-width\s*:\s*([\d.]+px)/gi, `$1max-width:min($2,${FRAME_WIDTH})`)
 }
 
+/** A size in pixels, from the inline style or the attribute; null for none, `auto` or a percentage. */
+function pixels(node: Element, side: 'width' | 'height'): number | null {
+  const style = new RegExp(`(?:^|[;\\s])${side}\\s*:\\s*([^;]+)`, 'i').exec(node.getAttribute('style') ?? '')
+  const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*(?:!important)?\s*$/i.exec(style?.[1] ?? node.getAttribute(side) ?? '')
+  return match === null ? null : Number(match[1])
+}
+
+/** The blank image is square, so an image as wide as a banner would leave a gap as tall: it gets the
+ * height the mail gives it, in proportion to its width, or none when the mail gives none. */
+function sizeBlankImage(node: Element) {
+  const width = pixels(node, 'width')
+  const height = pixels(node, 'height')
+  const size = height === null ? 'height:0' : width ? `aspect-ratio:${width}/${height}` : `height:${height}px`
+  const style = (node.getAttribute('style') ?? '').replace(/;\s*$/, '')
+  node.setAttribute('style', `${style === '' ? '' : `${style};`}${size}!important`)
+}
+
 /** A blocked remote image becomes an empty box of its own size: no broken-image icon
  * and no alt text. Its `src`, `srcset` and `alt` stay in `data-eigenpost-*`. */
 function blankBlockedImage(node: Element) {
   if (active.allowRemote) return
   if (!node.hasAttribute(`${HELD}src`) && !node.hasAttribute(`${HELD}srcset`)) return
-  if (!node.hasAttribute('src') && !node.hasAttribute('srcset')) node.setAttribute('src', BLANK_IMAGE)
+  if (!node.hasAttribute('src') && !node.hasAttribute('srcset')) {
+    node.setAttribute('src', BLANK_IMAGE)
+    sizeBlankImage(node)
+  }
   const alt = node.getAttribute('alt')
   if (alt !== null) {
     node.setAttribute(`${HELD}alt`, alt)
@@ -600,8 +620,8 @@ export interface MailTheme {
 
 /** How the frame recolours a mail once it is loaded. */
 export interface MailRecolour extends MailTheme {
-  /** The mail has its own dark design: only text that can't be read on it changes. */
-  textOnly?: boolean
+  /** The mail has its own dark design: only what can't be read in it changes. */
+  ownDark?: boolean
 }
 
 /** How a mail is drawn under the app's theme (null `appTheme` is light mode). */
@@ -619,7 +639,7 @@ export interface MailAppearance {
 
 export function mailAppearance(sanitizedHtml: string, appTheme: MailTheme | null): MailAppearance {
   if (appTheme === null) return { theme: null, ownDark: false, dark: false, adapt: null }
-  if (hasDarkStyles(sanitizedHtml)) return { theme: null, ownDark: true, dark: true, adapt: { ...appTheme, textOnly: true } }
+  if (hasDarkStyles(sanitizedHtml)) return { theme: null, ownDark: true, dark: true, adapt: { ...appTheme, ownDark: true } }
   if (setsColours(sanitizedHtml)) return { theme: null, ownDark: false, dark: true, adapt: appTheme }
   return { theme: appTheme, ownDark: false, dark: true, adapt: null }
 }

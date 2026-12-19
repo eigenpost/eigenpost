@@ -4,7 +4,8 @@
  * dark (white becomes the app's background, light tints stay a shade apart), dark text goes light,
  * vivid colours keep their hue, and every text colour is checked against the background it ends up
  * on. Dark areas, images and anything over a background image are left as the sender made them.
- * Mail with a dark design of its own (`textOnly`) keeps its backgrounds and borders too.
+ * Mail with a dark design of its own (`ownDark`) keeps it, except what the design forgot: senders
+ * often turn the text light and leave a card white, or the page dark and leave a text black.
  *
  * It reads the colours the browser computed in the mail's frame, so a colour from a stylesheet, an
  * attribute (`bgcolor`, `<font color>`) or an inline style is handled the same way. All colours are
@@ -39,6 +40,10 @@ const PANEL_STEP = 0.1
 const VIVID_LIGHTNESS = 0.5
 /** WCAG AA for body text. */
 const MIN_CONTRAST = 4.5
+/** Below this, light text on a light background is no design, not even a pale button. */
+const LOST_CONTRAST = 2
+/** What stands for an empty preview line: blanks and characters that draw nothing. */
+const BLANK = /^[\s\p{Default_Ignorable_Code_Point}]*$/u
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
@@ -178,6 +183,8 @@ function darkText(colour: Rgb, wasOnLight: boolean, background: Rgb): Rgb {
 }
 
 const SKIPPED = new Set(['IMG', 'PICTURE', 'VIDEO', 'SVG', 'CANVAS', 'SOURCE', 'BR', 'WBR', 'STYLE', 'HEAD', 'META', 'TITLE'])
+/** Wins over `color` for the letters; some senders set both. */
+const TEXT_FILL = '-webkit-text-fill-color'
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
 
 interface Read {
@@ -187,6 +194,15 @@ interface Read {
   borders: (Rgb | null)[]
   /** The nearest solid background behind it, as the sender drew it. */
   behind: Rgb
+  /** The element that draws `behind`, null for the bare page. */
+  surface: Read | null
+  /** The surface around that one, on the element that draws it. */
+  outer: Read | null
+  /** An image sits right on it, more than a tracking pixel. */
+  holdsImage: boolean
+  /** It has text of its own that shows, unlike a hidden preview line. */
+  showsText: boolean
+  hidden: boolean
   overImage: boolean
 }
 
@@ -197,6 +213,50 @@ function drawsImage(value: string): boolean {
   if (/url\(/i.test(value)) return true
   const colours = value.match(/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b|oklch\([^)]*\)/gi) ?? []
   return colours.length === 0 ? !/transparent/i.test(value) : colours.some((colour) => (parseColour(colour)?.a ?? 1) > 0)
+}
+
+/** An image sized to count opens or to hold space, not to be seen. */
+function isPixel(image: Element): boolean {
+  return ['width', 'height'].some((side) => Number.parseFloat(image.getAttribute(side) ?? '') <= 2)
+}
+
+/** Whether an element hides what is in it, as mail hides its preview line. */
+function hides(style: CSSStyleDeclaration): boolean {
+  return (
+    style.display === 'none' ||
+    style.visibility === 'hidden' ||
+    style.opacity === '0' ||
+    Number.parseFloat(style.fontSize) <= 2 ||
+    (style.overflow === 'hidden' && (style.maxHeight === '0px' || style.height === '0px'))
+  )
+}
+
+/** The boxes a mail's dark design left light, with their new colour: those under text it turned
+ * light, and those that only frame dark ones (the margins beside a dark middle). A light box with
+ * text that reads, or an image made for it, is meant to be light. */
+function forgottenSurfaces(reads: Read[], page: Lch): Map<Read, Rgb> {
+  const isLight = (colour: Rgb | null): colour is Rgb => colour !== null && rgbToLch(colour).l > DARK_ENOUGH
+  const lost = new Map<Read, Rgb>()
+  const used = new Set<Read>()
+  const frames = new Set<Read>()
+  for (const { element, surface, outer, background, text, showsText, overImage, holdsImage } of reads) {
+    if (surface === null) continue
+    if (holdsImage || overImage) used.add(surface)
+    // The box's own first sight of what it stands on: a dark box on a light one.
+    if (surface.element === element && outer !== null && isLight(outer.background) && !isLight(background)) frames.add(outer)
+    if (!isLight(surface.background) || text === null || !showsText || overImage) continue
+    if (!isLight(text) || contrast(text, surface.background) >= LOST_CONTRAST) {
+      used.add(surface)
+      continue
+    }
+    // White would become the page itself: a card keeps standing apart from it.
+    const card = rgbToLch(surface.background).l >= WHITE ? lchToRgb({ ...page, l: page.l + PANEL_STEP, c: 0 }, surface.background.a) : null
+    lost.set(surface, card ?? darkBackground(surface.background, page))
+  }
+  for (const frame of frames) {
+    if (!used.has(frame) && !lost.has(frame)) lost.set(frame, lchToRgb({ ...page, c: 0 }, 1))
+  }
+  return lost
 }
 
 /** The attribute that marks a document already recoloured, so a second pass leaves it alone. */
@@ -219,10 +279,12 @@ export function adaptMailColours(doc: Document, theme: MailRecolour): void {
     const style = view.getComputedStyle(element)
     const background = parseColour(style.backgroundColor)
     const solid = background !== null && background.a >= 0.5 ? background : null
+    const hidden = (parent?.hidden ?? false) || hides(style)
     const read: Read = {
       element,
       background: background !== null && background.a > 0 ? background : null,
-      text: parseColour(style.color),
+      // What paints the letters, where the sender sets it apart from `color`.
+      text: parseColour(style.getPropertyValue(TEXT_FILL)) ?? parseColour(style.color),
       borders: SIDES.map((side) => {
         const width = Number.parseFloat(style.getPropertyValue(`border-${side}-width`))
         const kind = style.getPropertyValue(`border-${side}-style`)
@@ -230,29 +292,38 @@ export function adaptMailColours(doc: Document, theme: MailRecolour): void {
         return parseColour(style.getPropertyValue(`border-${side}-color`))
       }),
       behind: solid ?? parent?.behind ?? white,
+      surface: parent?.surface ?? null,
+      outer: parent?.surface ?? null,
+      holdsImage: !hidden && Array.from(element.children).some((child) => child.tagName === 'IMG' && !isPixel(child)),
+      showsText: !hidden && Array.from(element.childNodes).some((node) => node.nodeType === 3 && !BLANK.test(node.nodeValue ?? '')),
+      hidden,
       overImage: (parent?.overImage ?? false) || drawsImage(style.backgroundImage),
     }
+    if (solid !== null) read.surface = read
     reads.set(element, read)
     order.push(read)
     for (const child of Array.from(element.children)) visit(child, read)
   }
   visit(root, null)
 
+  const forgotten = theme.ownDark ? forgottenSurfaces(order, page) : new Map<Read, Rgb>()
   for (const read of order) {
     if (read.overImage) continue
     const { element } = read
-    if (read.background !== null && !theme.textOnly) {
-      element.style.setProperty('background-color', css(darkBackground(read.background, page)), 'important')
-    }
-    const behind = read.behind === white ? pageColour : theme.textOnly ? read.behind : darkBackground(read.behind, page)
+    const background = theme.ownDark ? forgotten.get(read) : read.background === null ? undefined : darkBackground(read.background, page)
+    if (background !== undefined) element.style.setProperty('background-color', css(background), 'important')
+    const drawn = theme.ownDark ? read.behind : darkBackground(read.behind, page)
+    const behind = read.surface === null ? pageColour : (forgotten.get(read.surface) ?? drawn)
     if (read.text !== null && read.text.a > 0) {
       // In a dark design, near-black text that can't be read is text the design forgot.
-      const wasOnLight = theme.textOnly
+      const wasOnLight = theme.ownDark
         ? rgbToLch(read.text).l <= DARK_ENOUGH && contrast(read.text, behind) < MIN_CONTRAST
         : rgbToLch(read.behind).l > DARK_ENOUGH
-      element.style.setProperty('color', css(darkText(read.text, wasOnLight, behind)), 'important')
+      const text = css(darkText(read.text, wasOnLight, behind))
+      element.style.setProperty('color', text, 'important')
+      element.style.setProperty(TEXT_FILL, text, 'important')
     }
-    if (theme.textOnly) continue
+    if (theme.ownDark) continue
     read.borders.forEach((colour, index) => {
       if (colour === null || colour.a === 0) return
       element.style.setProperty(`border-${SIDES[index]}-color`, css(darkBackground(colour, page)), 'important')
