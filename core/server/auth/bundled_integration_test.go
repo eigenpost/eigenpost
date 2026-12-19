@@ -36,7 +36,7 @@ func TestBundledInvitation_Integration(t *testing.T) {
 	}
 
 	// As the running server does it: with the webmail's own key.
-	webmail, err := moxClient.Webmail()
+	webmail, err := moxClient.Webmail(moxClient.NewWebmailKey)
 	if err != nil {
 		t.Fatal(err)
 	}

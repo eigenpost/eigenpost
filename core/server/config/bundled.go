@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -186,10 +187,7 @@ func (c *Config) loadBundledPassword(dir string) error {
 	if c.bundled == nil {
 		return nil
 	}
-	path := c.bundled.AdminPasswordFile
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
-	}
+	path := c.bundledPasswordPath(dir)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fieldErr("bundled.adminPasswordFile", 0, "can't be read: %v", err)
@@ -200,6 +198,26 @@ func (c *Config) loadBundledPassword(dir string) error {
 	}
 	c.bundled.AdminPassword = Secret(password)
 	return nil
+}
+
+// refuseBundledPassword fails where the administration password can be read.
+func (c *Config) refuseBundledPassword(dir string) error {
+	if c.bundled == nil {
+		return nil
+	}
+	path := c.bundledPasswordPath(dir)
+	f, err := os.Open(path)
+	if err != nil {
+		return nil // what is wanted: the webmail can't read it
+	}
+	return errors.Join(fieldErr("bundled.adminPasswordFile", 0, "%s is the admin service's: the webmail must not be able to read it", path), f.Close())
+}
+
+func (c *Config) bundledPasswordPath(dir string) string {
+	if filepath.IsAbs(c.bundled.AdminPasswordFile) {
+		return c.bundled.AdminPasswordFile
+	}
+	return filepath.Join(dir, c.bundled.AdminPasswordFile)
 }
 
 // bundledHost reports whether h, already normalised, is the bundled server's

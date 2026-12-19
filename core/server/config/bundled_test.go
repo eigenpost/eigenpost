@@ -153,6 +153,21 @@ func TestBundledPasswordFile(t *testing.T) {
 	}
 }
 
+// The webmail running alone starts without the password, and not with it.
+func TestLoadWebmail(t *testing.T) {
+	c, err := LoadWebmail(writeProviderConfig(t, bundledYAML, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, ok := c.Bundled(); !ok || b.AdminPassword != "" {
+		t.Errorf("Bundled = %v, want the server and no password", ok)
+	}
+	_, err = LoadWebmail(writeProviderConfig(t, bundledYAML, map[string]string{"mox-admin": "admin-secret-1"}))
+	if err == nil || !strings.Contains(err.Error(), "bundled.adminPasswordFile") || strings.Contains(err.Error(), "admin-secret-1") {
+		t.Errorf("LoadWebmail with the password: %v, want an error naming the setting alone", err)
+	}
+}
+
 // However the bundled settings are printed, the password stays out.
 func TestBundledPasswordNeverPrinted(t *testing.T) {
 	c, err := Load(writeProviderConfig(t, bundledYAML, map[string]string{"mox-admin": "admin-secret-1"}))

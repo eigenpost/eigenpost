@@ -88,19 +88,11 @@ type Server struct {
 func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) *Server {
 	s := &Server{Logger: logger, Admin: admin, Webmail: webmail}
 
-	// The keyset seals every stored secret. Without it nothing stored can be
+	// The keysets seal every stored secret. Without them nothing stored can be
 	// read or written, so the server doesn't start. A new install makes its
 	// own on the first start.
-	if _, err := ensureKeyset(s.Logger); err != nil {
-		s.Logger.Error("could not make the keyset (EIGENPOST_KEYSET_FILE, EIGENPOST_DATA_DIR)", "error", err)
-		os.Exit(1)
-	}
-	if err := EnsureAdminKeyset(s.Logger); err != nil {
-		s.Logger.Error("could not make the admin's keyset", "error", err)
-		os.Exit(1)
-	}
 	var err error
-	s.Keys, err = LoadKeyrings()
+	s.Keys, err = loadOwnKeyrings(s.Logger, admin, webmail)
 	if err != nil {
 		s.Logger.Error("could not load the keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)", "error", err)
 		os.Exit(1)
@@ -111,7 +103,7 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	// Read once, before anything else: an invalid file stops start-up.
 	// OperatorConfig is immutable; the resolver, the dial policy and the
 	// access checks take it.
-	s.OperatorConfig, err = LoadOperatorConfig(s.Logger, os.Getenv("EIGENPOST_CONFIG"))
+	s.OperatorConfig, err = loadOwnConfig(s.Logger, os.Getenv("EIGENPOST_CONFIG"), admin)
 	if err != nil {
 		s.Logger.Error("invalid operator configuration (EIGENPOST_CONFIG)", "error", err)
 		os.Exit(1)
@@ -127,18 +119,17 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	// every sign-in, and one dial policy for every mail-server connection:
 	// hosts the configuration doesn't name go through the guarded dialer.
 	// The bundled mail server's domains are routed to it ahead of `default` and
-	// discovery, from a list read now and every few minutes after.
+	// discovery, from a list read once the database is up and every few minutes after.
 	s.Bundled, err = NewBundled(s.OperatorConfig)
 	if err != nil {
 		s.Logger.Error("could not set up the bundled mail server", "error", err)
 		os.Exit(1)
 	}
-	if err := s.Bundled.LimitWebmail(); err != nil {
+	if err := s.Bundled.LimitWebmail(s.Keys.Webmail.Keyring); err != nil {
 		s.Logger.Error("could not set up the bundled mail server", "error", err)
 		os.Exit(1)
 	}
 	s.Resolver = discovery.New(s.OperatorConfig, append([]discovery.Option{discovery.WithLogger(s.Logger)}, s.Bundled.ResolverOptions()...)...)
-	s.Bundled.FirstRefresh(s.Resolver, s.Logger)
 	s.DialFor = DialPolicy(s.OperatorConfig, discovery.NewSafeDialer(nil).DialContext)
 	// Who may sign in and be added: the stored access rules, or before the
 	// database is up those read from the operator file's older lists.
@@ -194,7 +185,6 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 
 	// Work that outlives its request, such as mailing a reset link, stops with the server.
 	s.Jobs, s.stopJobs = context.WithCancel(context.Background())
-	go s.Resolver.KeepBundledFresh(s.Jobs)
 	authOpts := []auth.ServiceOption{
 		auth.WithServerResolver(s.Resolver), auth.WithDialPolicy(s.DialFor), auth.WithAccess(s.Rules),
 		// Failed sign-ins and wrong two-factor codes are slowed per address
@@ -284,6 +274,9 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	}
 	s.Notices = changes.New(s.DBPool, s.Logger)
 	s.Closer.notices = s.Notices
+	s.Bundled.UseDatabase(s.DBPool, s.Notices)
+	s.Bundled.FirstRefresh(s.Resolver, s.Logger)
+	go s.Resolver.KeepBundledFresh(s.Jobs)
 	s.Notices.On(changes.User, s.Closer.closeUser)
 	s.Notices.On(changes.Domains, func(ctx context.Context, _ string) error { return s.Resolver.Refresh(ctx) })
 	s.Notices.On(changes.Settings, func(ctx context.Context, _ string) error { return s.OperatorSettings.Reload(ctx) })

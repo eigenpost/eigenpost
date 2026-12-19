@@ -6,8 +6,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/webmail/core/server/settings"
 )
 
 // KeyFile is a keyring and the file it was read from.
@@ -43,6 +45,43 @@ func LoadKeyrings() (Keyrings, error) {
 	}
 	k.Admin = KeyFile{admin, path}
 	return k, nil
+}
+
+// LoadWebmailKeyring is LoadKeyrings for the webmail running alone, which must
+// not have the admin's secrets: having one is an error. Its own keyset stands in
+// for the admin's, which opens nothing of the admin's.
+func LoadWebmailKeyring() (Keyrings, error) {
+	if os.Getenv(settings.DNSTokenEnv) != "" {
+		return Keyrings{}, fmt.Errorf("%s is the admin service's: the webmail must not have it", settings.DNSTokenEnv)
+	}
+	if f, err := os.Open(secrets.AdminPath()); err == nil {
+		return Keyrings{}, errors.Join(fmt.Errorf("%s is the admin service's: the webmail must not be able to read it", secrets.AdminPath()), f.Close())
+	}
+	webmail, err := secrets.FromEnv()
+	if err != nil {
+		return Keyrings{}, fmt.Errorf("%w (the admin service makes the keyset at its first start)", err)
+	}
+	k := KeyFile{webmail, secrets.Path()}
+	return Keyrings{Webmail: k, Admin: k}, nil
+}
+
+// loadOwnKeyrings is the keysets of the process that runs these halves, made
+// first where the admin runs, when they don't exist yet.
+func loadOwnKeyrings(logger *slog.Logger, admin, webmail bool) (Keyrings, error) {
+	if !admin {
+		return LoadWebmailKeyring()
+	}
+	if _, err := ensureKeyset(logger); err != nil {
+		return Keyrings{}, err
+	}
+	if err := EnsureAdminKeyset(logger); err != nil {
+		return Keyrings{}, err
+	}
+	k, err := LoadKeyrings()
+	if err == nil && !webmail && k.Admin.Keyring == k.Webmail.Keyring {
+		return Keyrings{}, fmt.Errorf("the admin service needs a keyset of its own: make %s writable", filepath.Dir(secrets.AdminPath()))
+	}
+	return k, err
 }
 
 // EnsureAdminKeyset makes the admin's keyset when it doesn't exist yet. Where

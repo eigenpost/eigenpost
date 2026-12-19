@@ -814,7 +814,17 @@ webmail opens itself stay with its keyset even though the admin app sets them: t
 ("Forgot password"), the human check's secret (sign-in) and the Google and Microsoft app secrets (renewing
 access). Admin code holds both keysets. `sealedColumns` (`admin/server/adminapp/keys.go`) says which seals what.
 The server makes the admin's at its first start and moves those values to it before anything reads them
-(`moveAdminSecrets`); where it can't write the folder, the webmail's keyset goes on sealing everything.
+(`moveAdminSecrets`); where it can't write the folder, the webmail's keyset goes on sealing everything, except
+that `admin-api` then doesn't start.
+
+**`webmail-api` refuses the admin's secrets.** It doesn't start when it can read `admin-keyset.json` or the file
+`bundled.adminPasswordFile` names, or when `EIGENPOST_DNS_TOKEN` is set (`loadOwnKeyrings`, `config.LoadWebmail`).
+It doesn't make a keyset either: it needs the one `admin-api` made.
+
+**The webmail's key at mox** (`core/server/app/webmail_key.go`) does only what the webmail needs. Mox has one at a time
+and a new one ends the one before, so every service shares it: whoever has the administrator password makes it and
+keeps it in `webmail_mail_key`, sealed with the webmail's keyset. When mox refuses it, `webmail-api` asks for another
+(topic `mailkey`), and the new one is announced as `domains`.
 
 - **Bound to their place.** Associated data is `<table>.<column>:<row id>`, so a value copied to another
   row or column doesn't open. The password a verification grant holds uses `grant:<user id>`. Account ids

@@ -15,16 +15,19 @@ import (
 	"github.com/eigenpost/webmail/core/server/discovery"
 	"github.com/eigenpost/webmail/core/server/identity"
 	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Bundled is the mail server installed beside Eigenpost, when the operator
 // file names one.
 type Bundled struct {
 	Config config.Bundled
-	Mox    *mailadmin.Mox
-	// webmail is the client for everything the webmail does, mox itself until
-	// LimitWebmail.
+	Mox    *mailadmin.Mox // nil in the webmail alone, which has no administrator password
+	// Webmail is the client for everything the webmail does, Mox itself until
+	// LimitWebmail, and key where its key comes from after.
 	Webmail *mailadmin.Mox
+	key     *webmailKey
 	// identity is its identity service as Eigenpost's client, and mail the
 	// system mail it makes; nil without the service.
 	identity *identity.Client
@@ -45,18 +48,37 @@ func NewBundled(cfg *config.Config) (*Bundled, error) {
 }
 
 // LimitWebmail has everything the webmail does sign in with a key of its own,
-// which can do no more than that, instead of the administrator password. Only the
-// running server calls it: making a key ends the previous one.
-func (b *Bundled) LimitWebmail() error {
+// which can do no more than that, instead of the administrator password. It needs
+// UseDatabase before its first call.
+func (b *Bundled) LimitWebmail(keyring *secrets.Keyring) error {
 	if b == nil {
 		return nil
 	}
-	webmail, err := b.Mox.Webmail()
+	b.key = &webmailKey{url: b.Config.AdminURL, keyring: keyring}
+	var err error
+	if b.Config.AdminPassword == "" {
+		b.Mox = nil
+		b.Webmail, err = mailadmin.NewWebmail(b.Config.AdminURL, b.key.another)
+	} else {
+		b.key.admin = b.Mox
+		b.Webmail, err = b.Mox.Webmail(b.key.another)
+	}
 	if err != nil {
 		return fmt.Errorf("bundled server: %w", err)
 	}
-	b.Webmail = webmail
 	return nil
+}
+
+// UseDatabase keeps the webmail's key in db. Where the administrator password is,
+// a key the mail server takes is seen to at each start and whenever another service asks.
+func (b *Bundled) UseDatabase(db *pgxpool.Pool, notices *changes.Notices) {
+	if b == nil {
+		return
+	}
+	b.key.pool, b.key.notices = db, notices
+	if b.key.admin != nil {
+		notices.On(changes.MailKey, func(ctx context.Context, _ string) error { return b.key.check(ctx) })
+	}
 }
 
 // UseServerMail has the bundled server make Eigenpost's own mail when it has
