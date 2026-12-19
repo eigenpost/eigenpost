@@ -1,9 +1,9 @@
-# Eigenpost's server bundle: mox, the webmail and its database on one machine. install.sh copies this file
+# Eigenpost's server bundle: mox, the webmail, the admin app, auth and their database on one machine. install.sh copies this file
 # into the install folder and writes .env beside it; run it from there with that .env.
 #
 # Everything uses the host's network. mox needs the machine's real addresses for mail (the address a
-# message comes from decides spam checks and SPF), and on the host's network the webmail and the
-# database can listen on the loopback interface alone, where mox's private side is too. Nothing but mox
+# message comes from decides spam checks and SPF), and on the host's network everything else
+# can listen on the loopback interface alone, where mox's private side is too. Nothing but mox
 # listens on a public address.
 name: eigenpost
 
@@ -13,12 +13,57 @@ x-logging: &logging
     driver: json-file
     options: {max-size: 10m, max-file: "5"}
 
-x-webmail: &webmail
-  image: ${WEBMAIL_IMAGE}
+# auth, the webmail and the admin app are one image each. Each gets its own user of the database and only
+# the secrets it needs.
+x-service: &service
   network_mode: host
-  environment: &webmail-env
-    EIGENPOST_DATABASE_URL: ${EIGENPOST_DATABASE_URL}
+  # mox answers its admin interface only to its own name, so they reach mox by the mail host's name,
+  # here on loopback rather than the public address where nothing private listens.
+  extra_hosts:
+    - "${EIGENPOST_MAIL_HOST}:127.0.0.1"
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+    # They read mox's domains at start; before then their people would go to discovery.
+    mox: {condition: service_healthy}
+  restart: unless-stopped
+
+x-env: &env
+  EIGENPOST_AUTH_URL: http://127.0.0.1:8092
+  EIGENPOST_CONFIG: /etc/eigenpost/eigenpost.yaml
+  EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
+  EIGENPOST_COOKIE_SECURE: "true"
+  # Trades people's passwords for tokens at mox's identity service, and renews them.
+  EIGENPOST_IDENTITY_CLIENT_SECRET: ${EIGENPOST_IDENTITY_CLIENT_SECRET:-}
+  # The Turnstile widget's secret; with turnstile.siteKey in the operator file, sign-in needs the human check.
+  EIGENPOST_TURNSTILE_SECRET: ${EIGENPOST_TURNSTILE_SECRET:-}
+  # Extra certificate authorities beside the system's, as a test gives them; empty is none.
+  SSL_CERT_FILE: ${EIGENPOST_WEBMAIL_CA:-}
+
+# What auth and the admin app both need.
+x-people: &people
+  # Set only by an unattended install, which skips the browser setup.
+  EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: ${EIGENPOST_BOOTSTRAP_ADMIN_EMAIL:-}
+  # The system mailbox's secret, when the operator file's systemMail signs in with one.
+  EIGENPOST_SYSTEM_MAIL_SECRET: ${EIGENPOST_SYSTEM_MAIL_SECRET:-}
+
+x-admin: &admin
+  image: ${ADMIN_IMAGE}
+  environment: &admin-env
+    <<: [*env, *people]
+    EIGENPOST_ADDR: 127.0.0.1:8091
+    EIGENPOST_DATABASE_URL: &admin-db postgres://eigenpost_admin:${ADMIN_DB_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-eigenpost}?sslmode=disable
     EIGENPOST_MASTER_KEY: ${EIGENPOST_MASTER_KEY}
+    EIGENPOST_ADMIN_KEYSET_FILE: /etc/eigenpost-admin-keys/admin-keyset.json
+    # A new install's one-time setup code goes there.
+    EIGENPOST_DATA_DIR: /etc/eigenpost-admin-keys
+    # The DNS provider's API token, when the operator file's dns names one (install.sh --dns).
+    EIGENPOST_DNS_TOKEN: ${EIGENPOST_DNS_TOKEN:-}
+  volumes:
+    - ./config:/etc/eigenpost:ro
+    # Writable: the admin app rotates the keys.
+    - ./keys:/etc/eigenpost-keys
+    # Its own keys and mox's admin password. No other service may have them.
+    - ./admin-keys:/etc/eigenpost-admin-keys
 
 services:
   postgres:
@@ -88,54 +133,53 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # Brings the database up to the webmail's version, then exits; the webmail starts only after it.
+  # Brings the database up to this version and makes each service's user of it, then exits; the services
+  # start only after it. Only this has the owner's password.
   migrate:
-    <<: [*logging, *webmail]
+    <<: *logging
+    image: ${ADMIN_IMAGE}
+    network_mode: host
     command: ["migrate"]
+    environment:
+      EIGENPOST_DATABASE_URL: ${EIGENPOST_DATABASE_URL}
+      EIGENPOST_AUTH_DATABASE_URL: &auth-db postgres://eigenpost_auth:${AUTH_DB_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-eigenpost}?sslmode=disable
+      EIGENPOST_WEBMAIL_DATABASE_URL: &webmail-db postgres://eigenpost_webmail:${WEBMAIL_DB_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-eigenpost}?sslmode=disable
+      EIGENPOST_ADMIN_DATABASE_URL: *admin-db
     depends_on:
       postgres: {condition: service_healthy}
 
-  backend:
-    <<: [*logging, *webmail]
+  # Signing in, sessions and people. Only the webmail and the admin app ask it anything.
+  auth:
+    <<: [*logging, *service]
+    image: ${AUTH_IMAGE}
     environment:
-      <<: *webmail-env
-      EIGENPOST_CONFIG: /etc/eigenpost/eigenpost.yaml
-      EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
-      EIGENPOST_ADDR: 127.0.0.1:8090
-      EIGENPOST_COOKIE_SECURE: "true"
-      # Set only by an unattended install; the webmail then skips the browser setup.
-      EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: ${EIGENPOST_BOOTSTRAP_ADMIN_EMAIL:-}
-      # Trades people's passwords for tokens at mox's identity service; empty with a mox without one.
-      EIGENPOST_IDENTITY_CLIENT_SECRET: ${EIGENPOST_IDENTITY_CLIENT_SECRET:-}
-      # The system mailbox's secret, when the operator file's systemMail signs in with one.
-      EIGENPOST_SYSTEM_MAIL_SECRET: ${EIGENPOST_SYSTEM_MAIL_SECRET:-}
-      # The Turnstile widget's secret; with turnstile.siteKey in the operator file, sign-in needs the human check.
-      EIGENPOST_TURNSTILE_SECRET: ${EIGENPOST_TURNSTILE_SECRET:-}
-      # The DNS provider's API token, when the operator file's dns names one (install.sh --dns).
-      EIGENPOST_DNS_TOKEN: ${EIGENPOST_DNS_TOKEN:-}
-      # Extra certificate authorities beside the system's, as a test gives them; empty is none.
-      SSL_CERT_FILE: ${EIGENPOST_WEBMAIL_CA:-}
+      <<: [*env, *people]
+      EIGENPOST_ADDR: 127.0.0.1:8092
+      EIGENPOST_DATABASE_URL: *auth-db
+      EIGENPOST_DATA_DIR: /data
     volumes:
       - ./config:/etc/eigenpost:ro
-      # Writable: the admin app rotates the keys.
-      - ./keys:/etc/eigenpost-keys
-    # mox answers its admin interface only to its own name, so the webmail reaches mox by the mail
-    # host's name, here on loopback rather than the public address where nothing private listens.
-    extra_hosts:
-      - "${EIGENPOST_MAIL_HOST}:127.0.0.1"
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-      # The webmail reads mox's domains at start; before then their people would go to discovery.
-      mox: {condition: service_healthy}
-    restart: unless-stopped
+      - ./keys:/etc/eigenpost-keys:ro
+      # The key it signs access tokens with. No other service may have it.
+      - ./auth-keys:/data
 
-  # `docker compose run --rm keys init|add|rotate|retire`: the only service that writes the keys.
+  webmail:
+    <<: [*logging, *service]
+    image: ${WEBMAIL_IMAGE}
+    environment:
+      <<: *env
+      EIGENPOST_ADDR: 127.0.0.1:8090
+      EIGENPOST_DATABASE_URL: *webmail-db
+    volumes:
+      - ./config:/etc/eigenpost:ro
+      - ./keys:/etc/eigenpost-keys:ro
+
+  admin:
+    <<: [*logging, *service, *admin]
+
+  # `docker compose run --rm keys init|add|rotate|retire`.
   keys:
-    <<: *webmail
+    <<: *admin
+    network_mode: host
     profiles: [tools]
     entrypoint: ["/eigenpost", "keys"]
-    environment:
-      <<: *webmail-env
-      EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
-    volumes:
-      - ./keys:/etc/eigenpost-keys

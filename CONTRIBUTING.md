@@ -18,22 +18,26 @@ It checks, in order:
   `Host`, the visitor's address in `X-Forwarded-For`) and a `--redirect` keeps the path. Sites on the mail
   host, an admin host or a port the mail server uses, and non-HTTP URLs, are refused before anything is written.
 - **Setup:** the printed link refuses without its code, then creates the first administrator, the sign-in
-  rules and two admin hosts (one on another domain), which get certificates; the code then answers 404.
+  rules and a second admin host on another domain, which get certificates; the code then answers 404.
 - **Admin:** the administrator adds a mailbox through the admin API; its person is refused on the admin
   hosts and signs in to the webmail.
 - **Mail:** both directions, with DKIM, SPF and DMARC passing; a filter files a message at delivery
   without a new-mail event for the inbox; a forward keeps its DKIM signature; an auto-reply goes out once
   for two messages.
 - **Upgrade:** a re-run keeps every generated file and the people and mail.
-- **Rollback:** an upgrade whose webmail breaks the database and never starts undoes itself; an upgrade
+- **Rollback:** an upgrade whose services break the database and never start undoes itself; an upgrade
   that went through comes back with `--rollback`.
 - **Certificates by DNS:** the unattended server's administrator orders `*.example.org`; it is proved
   through the fake Cloudflare and mox serves it.
 - **Re-runs:** the unattended server adds an admin host and changes its sites, keeping its DNS provider and
   publishing the new records; its person stays signed in.
+- **Services:** auth, the webmail and the admin app each get only their own secrets.
 - **Secrets:** neither the mail server's admin password, the webmail's secret nor the DNS token shows in a log.
 
-It needs the webmail image built from the webmail's current branch (`make webmail-image
+`PREVIOUS=<folder>`, an earlier release's bundle, first installs the unattended server with that one and its
+images, then upgrades it to this version, takes it back with `--rollback` and upgrades it again.
+
+It needs the three Eigenpost images built from the webmail repository's current branch (`make webmail-images
 WEBMAIL_SRC=../webmail`) and Eigenpost's mox (`make mox-image MOX_SRC=../mox`).
 
 `make test-pinned` runs the same test with the images `images/Dockerfile` pins, pulled as published.

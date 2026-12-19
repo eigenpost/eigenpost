@@ -5,9 +5,8 @@ The decisions behind `install.sh`, for whoever changes it. Operators need only t
 ## mox serves the web itself; no Caddy
 
 mox owns ports 80 and 443, gets its certificates over ACME itself, and its web server forwards every
-request for the mail host and the admin hosts to the webmail's backend on `127.0.0.1:8090` (one
-`WebHandlers` entry per host in `domains.conf`). The backend serves the admin app on the admin hosts and
-the webmail on the mail host, by the request's host. mox gets each handler's host its certificate at the
+request for the mail host to the webmail on `127.0.0.1:8090` and for the admin hosts to the admin app on
+`127.0.0.1:8091` (one `WebHandlers` entry per host in `domains.conf`). mox gets each handler's host its certificate at the
 first request, so an admin host on any domain needs only its DNS record.
 mox already needs 443 for its own ACME validation, MTA-STS and autoconfig, so a second server in front
 would have to hand those back to it. mox's forwarder keeps the `Host` header, sets `X-Forwarded-For`,
@@ -21,7 +20,7 @@ drops Caddy from the bundle.
 A server that gets Eigenpost often already serves web sites on 80 and 443. Rather than a second proxy in
 front of mox, each becomes a handler named `site-<host>` in mox's web server: a `WebForward` or a
 `WebRedirect`. Redirects are handlers rather than mox's `WebDomainRedirects`, because mox hands its web
-server's settings out without those, so the webmail's save of the admin hosts would drop them. mox gets
+server's settings out without those, so the admin app's save of its hosts would drop them. mox gets
 each host its certificate like the admin hosts'.
 `sites.conf` is the install's list, so a re-run knows them after mox or the admin app rewrote
 `domains.conf`; the install compares each site's entry with what `domains.conf` holds and rewrites only
@@ -30,11 +29,11 @@ the ones that differ, keeping the file's owner so mox can still read it.
 ## Everything on the host's network
 
 mox needs the machine's real addresses: the address a message arrives from decides SPF and spam checks,
-and outgoing mail must leave from the address in the SPF record. On the host's network the webmail and
+and outgoing mail must leave from the address in the SPF record. On the host's network the services and
 Postgres can then listen on loopback alone, so nothing but mox faces the internet, no host firewall
 stands between them (a bridge network would need rules on hosts with a default-deny firewall), and no
-subnet needs choosing. Postgres takes `127.0.0.1:5432` and the webmail `127.0.0.1:8090`; a fresh server
-has neither in use.
+subnet needs choosing. Postgres takes `127.0.0.1:5432`, the webmail `8090`, the admin app `8091` and auth `8092`;
+a fresh server has none of them in use.
 
 ## mox's private side is loopback only
 
@@ -42,8 +41,8 @@ mox has two listeners. `public`, on the server's addresses: SMTP 25, submission 
 ManageSieve 4190 with STARTTLS, and the web on 80 and 443. `internal`, on `127.0.0.1` only: plain IMAP
 143, submission 587 and ManageSieve 4190 for the webmail, and the admin and account interfaces and the
 identity service on 1080. The admin interface is never on a public address. mox
-answers its admin interface only to its own host name, `localhost` or an address, so the webmail's
-container maps the mail host's name to `127.0.0.1` (`extra_hosts`) and reaches mox as
+answers its admin interface only to its own host name, `localhost` or an address, so the services'
+containers map the mail host's name to `127.0.0.1` (`extra_hosts`) and reach mox as
 `http://<mail host>:1080/admin/`. Plain IMAP and submission never leave the machine, and they work
 before the first certificate arrives.
 
@@ -84,38 +83,63 @@ key, so records published from then on match the certificate in use. mox lists t
 DNSSEC-signed domain. The install never replaces the keys: a new key needs its new TLSA record published,
 and the old one's TTL passed, before mox uses it.
 
+## Three services, each with its own secrets
+
+`auth` (signing in, sessions, people), `webmail` and `admin` are one image each, at one version. The webmail and
+the admin app pass on what is asked of auth. A service gets only what it needs, so a break-in at the webmail,
+which shows mail from strangers, doesn't open the server:
+
+| | auth | webmail | admin |
+|---|---|---|---|
+| `keys/` (stored passwords and tokens) | read | read | write |
+| `admin-keys/` (the DNS token's key, mox's admin password, the setup code) | | | write |
+| `auth-keys/` (what signs access tokens) | write | | |
+| `EIGENPOST_MASTER_KEY`, `EIGENPOST_DNS_TOKEN` | | | yes |
+| its own database user, made by `migrate` | yes | yes | yes |
+
+The database owner's password goes to `migrate` alone. All run as user 65532, so the folders a container is
+given, not file modes, keep them apart.
+
 ## The admin password
 
-One random password in two forms: the webmail reads it in plain from `config/mox-admin-password` (only
-the webmail's user can read it), and mox reads its bcrypt hash, written by `mox setadminpassword`.
+One random password in two forms: the admin app reads it in plain from `admin-keys/mox-admin-password`, and
+mox reads its bcrypt hash, written by `mox setadminpassword`.
 
 ## The first administrator, set up in the browser
 
-The install names no administrator. On its first start the webmail finds no one, writes a one-time
-code to its keys folder (`keys/setup-code`, readable by root and the webmail only) and its log, and
-serves only setup until it finishes. The install asks the webmail whether setup is still to do and, if
-so, prints the link with that code. Setup then makes the first mailbox on mox, and the admin hosts go
-into mox's web server as copies of the install's forward for the mail host, which is why the install
-always writes that forward. The webmail finds these handlers by name, so their names change only
-together with the webmail's.
+The install names no administrator. On its first start the admin app finds no one, writes a one-time
+code to its own folder (`admin-keys/setup-code`) and its log, and
+serves only setup until it finishes. The install asks the admin app whether setup is still to do and, if
+so, prints the link with that code, on the admin host, which an install always has. Setup then makes the
+first mailbox on mox, and the admin hosts it adds go into mox's web server as copies of the install's
+forward for its admin host. The admin app finds these handlers by name, so their names change only
+together with the admin app's.
 
-With `--admin`, the address goes to the webmail as `EIGENPOST_BOOTSTRAP_ADMIN_EMAIL`, which skips setup;
-the webmail makes that person administrator at their first sign-in.
+With `--admin`, the address goes to auth and the admin app as `EIGENPOST_BOOTSTRAP_ADMIN_EMAIL`, which skips setup;
+auth makes that person administrator at their first sign-in.
 
 ## Keys
 
-The webmail makes its keyset (`keys/keyset.json`) at its first start; the folder is writable for it so
-the admin app can rotate them. `docker compose run --rm keys …` keeps working.
+The install makes the keyset (`keys/keyset.json`) and the admin app its own (`admin-keys/admin-keyset.json`)
+at its first start; both folders are writable for it so it can rotate them. `docker compose run --rm keys …` keeps working.
 
 ## What a re-run changes
 
 Only the image lines of `.env` (the versions are the bundle's) and `compose.yaml` (the bundle's own
 file), and, when `--admin-host` names a new host, the admin hosts in `.env`, `admin.hosts` in
-`config/eigenpost.yaml` and a new handler in mox's `domains.conf`; the webmail then restarts to read it.
+`config/eigenpost.yaml` and a new handler in mox's `domains.conf`; the services then restart to read it.
 Every other file is written only when it is missing: `.env`'s secrets, mox's configuration and
 keys, the webmail's operator file. A marker keeps an unattended install's first mailbox password from
-being set twice. Admin hosts set in the admin app live in mox's `domains.conf` and the webmail's
+being set twice. Admin hosts set in the admin app live in mox's `domains.conf` and the
 database; a re-run reads them from `domains.conf` to print their records.
+
+## From 0.19 to 1.0
+
+Until 1.0 one service, `backend`, was all three. The run that finds such an install moves the admin's keyset
+and mox's admin password from `keys/` and `config/` to `admin-keys/`, points `adminPasswordFile` there and the
+admin hosts' handlers at port 8091, and makes the database users' passwords; `migrate` makes the users. An
+install without an admin host gets `admin.<domain>`, since the mail host no longer opens the admin app.
+`--rollback` puts all of it back where 0.19 reads it. `PREVIOUS` in `test/run.sh` tests the whole road.
 
 ## Trusting a test CA
 

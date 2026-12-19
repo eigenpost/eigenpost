@@ -1,19 +1,19 @@
 #!/bin/sh
-# Installs Eigenpost on one fresh Linux server: the mox mail server, the webmail and its database.
-# mox owns ports 80 and 443 itself, gets its certificates over ACME, and forwards the mail host's web
-# requests to the webmail on the loopback interface.
+# Installs Eigenpost on one fresh Linux server: the mox mail server, the webmail, the admin app, auth
+# and their database. mox owns ports 80 and 443 itself, gets its certificates over ACME, and forwards the
+# mail host's web requests to the webmail and the admin hosts' to the admin app, on the loopback interface.
 #
-# Run as root. It asks two things, the mail domain and the mail host, or takes them as flags:
+# Run as root. It asks three things, the mail domain, the mail host and the admin app's host, or takes
+# them as flags:
 #   sh install.sh --domain example.com [--mail-host mail.example.com] [--dir /opt/eigenpost]
-#                 [--ip 192.0.2.10] [--public-ip 198.51.100.7] [--yes]
+#                 [--admin-host admin.example.com] [--ip 192.0.2.10] [--public-ip 198.51.100.7] [--yes]
 # At the end it prints the DNS records and a one-time setup link; the browser does the rest (the first
-# administrator, who may sign in, the admin app's addresses).
+# administrator and who may sign in).
 #
 # With a DNS provider's API token, the records are published instead of printed:
 #   EIGENPOST_DNS_TOKEN=... sh install.sh --dns cloudflare --domain example.com
 #
-# An unattended install names the administrator and the admin app's hosts outright and skips the
-# browser setup:
+# An unattended install names the administrator outright and skips the browser setup:
 #   sh install.sh --yes --domain example.com --admin alice@example.com [--admin-host admin.example.com]...
 #
 # Other web sites on this server keep working through mox's web server, which now owns 80 and 443:
@@ -28,7 +28,8 @@
 # For tests, these environment variables replace the real internet:
 #   EIGENPOST_ACME_DIRECTORY   the certificate authority's ACME directory (default Let's Encrypt)
 #   EIGENPOST_EXTRA_CA         a PEM file of extra certificate authorities mox and the webmail trust
-#   EIGENPOST_WEBMAIL_IMAGE    the webmail image to run instead of the pinned one
+#   EIGENPOST_AUTH_IMAGE, EIGENPOST_WEBMAIL_IMAGE, EIGENPOST_ADMIN_IMAGE
+#                              the images to run instead of the pinned ones
 #   EIGENPOST_MOX_IMAGE        the mox image to run instead of the pinned one
 #   EIGENPOST_RESOLVER_IMAGE   the resolver image to run instead of the pinned one
 #   EIGENPOST_PORT25_CHECK     host[:port] the outbound port 25 check connects to
@@ -109,13 +110,14 @@ Usage: install.sh [--domain example.com] [--mail-host mail.example.com] [--dir /
   --public-ip   the public address, when the server sits behind a one-to-one NAT
   --yes         never ask; fail when an answer is missing
 
-Without --admin, the install prints a one-time setup link, and the first administrator, who may sign in
-and the admin app's addresses are set in the browser. For an unattended install:
+  --admin-host  a host name for the admin app, on any domain (default admin.<domain>); repeat for
+                more. On a re-run, each one given is added to those already there
+
+Without --admin, the install prints a one-time setup link, and the first administrator and who may sign
+in are set in the browser. For an unattended install:
 
   --admin       the administrator's address in the domain; it becomes the first mailbox, with a
                 password printed once, and the browser setup is skipped. A new install only
-  --admin-host  a host name for the admin app, on any domain (with --admin, default admin.<domain>);
-                repeat for more. On a re-run, each one given is added to those already there
 
 Other web sites on this server, served through mox, which owns ports 80 and 443 (each gets its
 certificate through mox and its DNS record printed at the end):
@@ -205,7 +207,9 @@ pin() {
 	sed -n "s/^FROM \([^ ]*\) AS $1\$/\1/p" "$PINS"
 }
 MOX_IMAGE_PIN=$(pin mox)
+AUTH_IMAGE_PIN=$(pin auth)
 WEBMAIL_IMAGE_PIN=$(pin webmail)
+ADMIN_IMAGE_PIN=$(pin admin)
 POSTGRES_IMAGE_PIN=$(pin postgres)
 RESOLVER_IMAGE_PIN=$(pin resolver)
 
@@ -258,7 +262,9 @@ set_env_value() {
 # it runs, then verified (mox/data). A snapshot is whole once it has its "complete" file.
 BACKUPS=$DIR/backups
 SNAPSHOTS_KEPT=3
-SNAPSHOT_FILES='.env compose.yaml sites.conf config keys'
+SNAPSHOT_FILES='.env compose.yaml sites.conf config keys admin-keys auth-keys'
+# Each service's image, by its name in .env.
+IMAGE_KEYS='MOX_IMAGE AUTH_IMAGE WEBMAIL_IMAGE ADMIN_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE'
 SNAP=
 # Set once the snapshot is made: a failure from then on undoes the upgrade.
 ARMED=
@@ -340,8 +346,7 @@ snapshots() {
 		if [ -f "${d}complete" ]; then printf '%s\n' "${d%/}"; fi
 	done
 }
-# An image ref the snapshot $1 recorded for $2 (MOX_IMAGE, WEBMAIL_IMAGE, POSTGRES_IMAGE, RESOLVER_IMAGE); $3 = 3 for
-# its image ID.
+# An image ref the snapshot $1 recorded for $2, one of IMAGE_KEYS; $3 = 3 for its image ID.
 snapshot_image() { awk -v k="$2" -v f="${3:-2}" '$1 == k { print $f }' "$1/images"; }
 
 snapshot_failed() {
@@ -377,7 +382,7 @@ snapshot() {
 	done
 	cp -a "$DIR/mox/config" "$SNAP/files/mox-config" || snapshot_failed "copying $DIR/mox/config"
 
-	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE; do
+	for key in $IMAGE_KEYS; do
 		ref=$(env_value "$key")
 		[ -n "$ref" ] || continue
 		id=$("$ENGINE" image inspect --format '{{.Id}}' "$ref") || snapshot_failed "the image $ref, which runs now, is not on this server"
@@ -436,7 +441,7 @@ remove_old_images() {
 		"$ENGINE" ps -aq --filter "label=com.docker.compose.project.working_dir=$DIR" |
 			xargs -r "$ENGINE" inspect --format '{{.Image}}'
 	)
-	for key in MOX_IMAGE WEBMAIL_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE; do
+	for key in $IMAGE_KEYS; do
 		ref=$(env_value "$key")
 		[ -n "$ref" ] || continue
 		repo=${ref%%@*}
@@ -477,15 +482,19 @@ remove_unnamed_services() {
 			printf '%s\n' "$named" | grep -qx "$service" || "$ENGINE" rm -f "$id" >/dev/null || return 1
 		done
 }
-# The install's files from snapshot $1, keys/ too with $2 = keys (the keys go with the database). What
+# The install's files from snapshot $1, the keys too with $2 = keys (the keys go with the database). What
 # they replace goes to $REPLACED.
 put_back_files() {
 	mkdir -p "$REPLACED" || return 1
 	for f in $SNAPSHOT_FILES; do
-		[ "$f" != keys ] || [ "${2:-}" = keys ] || continue
+		case $f in keys | *-keys) [ "${2:-}" = keys ] || continue ;; esac
 		if [ -e "$DIR/$f" ]; then mv "$DIR/$f" "$REPLACED/$f" || return 1; fi
 		if [ -e "$1/files/$f" ]; then cp -a "$1/files/$f" "$DIR/$f" || return 1; fi
 	done
+	# 0.19 looks for the admin's keys beside the others; the upgrade to 1.0 had moved them.
+	if [ "${2:-}" != keys ] && [ ! -e "$1/files/admin-keys" ] && [ -f "$DIR/admin-keys/admin-keyset.json" ]; then
+		mv "$DIR/admin-keys/admin-keyset.json" "$DIR/keys/admin-keyset.json" || return 1
+	fi
 }
 put_back_mox_config() {
 	mkdir -p "$REPLACED/mox" || return 1
@@ -546,7 +555,8 @@ put_back_database() {
 		say "The database as it was is still named $ASIDE_DB"
 	return 1
 }
-# Starts the install from its files and waits, two minutes for each, until mox and the webmail answer.
+# Starts the install from its files and waits, two minutes for each, until mox, the webmail and, from 1.0,
+# the admin app answer.
 start_install() {
 	compose up -d --remove-orphans || return 1
 	tries=0
@@ -555,11 +565,15 @@ start_install() {
 		[ "$tries" -lt 60 ] || return 1
 		sleep 2
 	done
-	tries=0
-	until compose exec -T mox wget -q -O /dev/null http://127.0.0.1:8090/healthz >/dev/null 2>&1; do
-		tries=$((tries + 1))
-		[ "$tries" -lt 60 ] || return 1
-		sleep 2
+	ports=8090
+	if compose config --services | grep -qx admin; then ports="8090 8091"; fi
+	for port in $ports; do
+		tries=0
+		until compose exec -T mox wget -q -O /dev/null "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; do
+			tries=$((tries + 1))
+			[ "$tries" -lt 60 ] || return 1
+			sleep 2
+		done
 	done
 }
 restore_failed() {
@@ -763,12 +777,18 @@ ask() {
 
 [ -n "$DOMAIN" ] || DOMAIN=$(ask "Mail domain (example.com)" "")
 [ -n "$MAIL_HOST" ] || MAIL_HOST=$(ask "Mail server host name" "mail.$DOMAIN")
-# The admin app's hosts given to the install: those of earlier runs, then any new ones. Without them
-# the admin app's addresses are set in the admin app. An unattended install with an administrator
-# gets admin.<domain> when it names none.
+DOMAINS_CONF=$DIR/mox/config/domains.conf
+# The admin app's hosts mox serves, those set in the admin app among them. The admin app finds their
+# handlers by the name eigenpost-admin-<host>.
+CONF_ADMIN_HOSTS=
+if [ -f "$DOMAINS_CONF" ]; then
+	CONF_ADMIN_HOSTS=$(sed -n 's/^[[:space:]]*LogName: eigenpost-admin-//p' "$DOMAINS_CONF" | tr '\n' ' ')
+fi
+# The admin app's hosts given to the install: those of earlier runs, then any new ones. The admin app
+# answers nowhere else, so there is always one.
 KEPT_ADMIN_HOSTS=$(env_value EIGENPOST_ADMIN_HOSTS | tr ',' ' ')
-if [ -n "$ADMIN" ] && ! [ -f "$DIR/.env" ] && [ -z "$(printf '%s' "$ADMIN_HOSTS" | tr -d ' ')" ]; then
-	ADMIN_HOSTS="admin.$DOMAIN"
+if [ -z "$(printf '%s' "$ADMIN_HOSTS$KEPT_ADMIN_HOSTS$CONF_ADMIN_HOSTS" | tr -d ' ')" ]; then
+	ADMIN_HOSTS=$(ask "Admin app host name" "admin.$DOMAIN")
 fi
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
@@ -814,7 +834,6 @@ POSTMASTER=postmaster@$DOMAIN
 # their own web server or as a redirect. sites.conf keeps them across runs: one "forward|redirect host
 # URL" per line.
 SITES_FILE=$DIR/sites.conf
-DOMAINS_CONF=$DIR/mox/config/domains.conf
 
 # Sets URL_BASE (scheme://host[:port]), URL_PATH (at least /) and URL_TARGET (the host alone) from
 # the URL in $3, the $1 for host $2; dies when it isn't a plain http or https URL.
@@ -868,7 +887,7 @@ check_site() {
 		case $URL_TARGET in
 		127.0.0.1 | localhost)
 			case $port in
-			143 | 587 | 1080 | 4190 | 5432 | 8090) die "forward $host: port $port is the mail server's or the webmail's own" ;;
+			143 | 587 | 1080 | 4190 | 5432 | 8090 | 8091 | 8092) die "forward $host: port $port is the mail server's or Eigenpost's own" ;;
 			esac
 			;;
 		esac
@@ -879,13 +898,6 @@ check_site() {
 	*) die "$SITES_FILE: unknown kind $kind; use forward or redirect" ;;
 	esac
 }
-
-# The admin app's hosts mox serves, those set in the admin app among them. The webmail finds their
-# handlers by the name eigenpost-admin-<host>.
-CONF_ADMIN_HOSTS=
-if [ -f "$DOMAINS_CONF" ]; then
-	CONF_ADMIN_HOSTS=$(sed -n 's/^[[:space:]]*LogName: eigenpost-admin-//p' "$DOMAINS_CONF" | tr '\n' ' ')
-fi
 
 # The sites of earlier runs, then the flags': a host given again takes its new URL.
 SITES=
@@ -942,11 +954,16 @@ is_private() {
 say "Domain:         $DOMAIN"
 say "Mail host:      $MAIL_HOST"
 say "Administrator:  ${ADMIN:-set up in the browser}"
-say "Admin app:      ${ADMIN_HOSTS:-set up in the browser}"
+say "Admin app:      ${ADMIN_HOSTS:-$CONF_ADMIN_HOSTS}"
 say "Sites:          ${SITE_HOSTS:-none}"
 say "Addresses:      $IPS${PUBLIC_IP:+ (public $PUBLIC_IP)}"
 say "Folder:         $DIR"
 say "Engine:         $ENGINE"
+
+# Until 1.0 one service, backend, was all three.
+if [ -f "$DIR/compose.override.yaml" ] && grep -q '^  backend:' "$DIR/compose.override.yaml"; then
+	die "$DIR/compose.override.yaml changes the service backend, which is now three: auth, webmail and admin. Give each what it needs there, then run this again. Nothing was changed"
+fi
 
 # An upgrade saves what it is about to change, and from then on a failure puts it back. A new install,
 # or one that never finished starting, has nothing to go back to.
@@ -965,7 +982,7 @@ fi
 # --- Files ----------------------------------------------------------------------------------------
 
 umask 077
-mkdir -p "$DIR/config" "$DIR/keys" "$DIR/mox/config/dkim" "$DIR/mox/data" "$DIR/postgres"
+mkdir -p "$DIR/config" "$DIR/keys" "$DIR/admin-keys" "$DIR/auth-keys" "$DIR/mox/config/dkim" "$DIR/mox/data" "$DIR/postgres"
 # The sites file is written only when sites are given, so hand edits and comments stay otherwise.
 if [ -n "$NEW_SITES" ]; then
 	{
@@ -987,7 +1004,9 @@ chmod 644 "$DIR/compose.yaml"
 
 rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
+AUTH_IMAGE=${EIGENPOST_AUTH_IMAGE:-$AUTH_IMAGE_PIN}
 WEBMAIL_IMAGE=${EIGENPOST_WEBMAIL_IMAGE:-$WEBMAIL_IMAGE_PIN}
+ADMIN_IMAGE=${EIGENPOST_ADMIN_IMAGE:-$ADMIN_IMAGE_PIN}
 MOX_IMAGE=${EIGENPOST_MOX_IMAGE:-$MOX_IMAGE_PIN}
 RESOLVER_IMAGE=${EIGENPOST_RESOLVER_IMAGE:-$RESOLVER_IMAGE_PIN}
 
@@ -998,13 +1017,18 @@ if [ -f "$DIR/.env" ]; then
 	# generated.
 	sed -i \
 		-e "s|^MOX_IMAGE=.*|MOX_IMAGE=$MOX_IMAGE|" \
+		-e "s|^AUTH_IMAGE=.*|AUTH_IMAGE=$AUTH_IMAGE|" \
 		-e "s|^WEBMAIL_IMAGE=.*|WEBMAIL_IMAGE=$WEBMAIL_IMAGE|" \
+		-e "s|^ADMIN_IMAGE=.*|ADMIN_IMAGE=$ADMIN_IMAGE|" \
 		-e "s|^POSTGRES_IMAGE=.*|POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN|" \
 		-e "s|^RESOLVER_IMAGE=.*|RESOLVER_IMAGE=$RESOLVER_IMAGE|" \
 		-e "s|^EIGENPOST_ADMIN_HOSTS=.*|EIGENPOST_ADMIN_HOSTS=$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')|" \
 		"$DIR/.env"
 	# Installs from before the resolver have no line for it.
 	grep -q '^RESOLVER_IMAGE=' "$DIR/.env" || sed -i "/^POSTGRES_IMAGE=/a RESOLVER_IMAGE=$RESOLVER_IMAGE" "$DIR/.env"
+	# Those from before 1.0 have one image for all three services.
+	grep -q '^AUTH_IMAGE=' "$DIR/.env" ||
+		sed -i "/^WEBMAIL_IMAGE=/a AUTH_IMAGE=$AUTH_IMAGE\nADMIN_IMAGE=$ADMIN_IMAGE" "$DIR/.env"
 	grep -q '^EIGENPOST_ADMIN_HOSTS=' "$DIR/.env" ||
 		printf 'EIGENPOST_ADMIN_HOSTS=%s\n' "$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')" >>"$DIR/.env"
 else
@@ -1014,7 +1038,9 @@ else
 # Written once by install.sh. Back it up with the rest of this folder; the master key and keys/ are
 # needed to read the stored passwords. Re-running install.sh changes only the image lines.
 MOX_IMAGE=$MOX_IMAGE
+AUTH_IMAGE=$AUTH_IMAGE
 WEBMAIL_IMAGE=$WEBMAIL_IMAGE
+ADMIN_IMAGE=$ADMIN_IMAGE
 POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN
 RESOLVER_IMAGE=$RESOLVER_IMAGE
 
@@ -1030,12 +1056,17 @@ POSTGRES_PASSWORD=$db_password
 EIGENPOST_DATABASE_URL=postgres://eigenpost:$db_password@127.0.0.1:5432/eigenpost?sslmode=disable
 EIGENPOST_MASTER_KEY=$master_key
 EOF
-	# Naming the administrator outright tells the webmail to skip the browser setup.
+	# Naming the administrator outright tells the admin app to skip the browser setup.
 	if [ -n "$ADMIN" ]; then
 		printf '\n# The first administrator, named by --admin; the browser setup is skipped.\nEIGENPOST_BOOTSTRAP_ADMIN_EMAIL=%s\n' "$ADMIN" >>"$DIR/.env"
 	fi
 	say "$DIR/.env written"
 fi
+# migrate makes each service's database user, with these passwords.
+for service in AUTH WEBMAIL ADMIN; do
+	[ -n "$(env_value "${service}_DB_PASSWORD")" ] ||
+		set_env_value "${service}_DB_PASSWORD" "$(rand_hex 24)" "The password of one service's own user of the database."
+done
 if [ -n "$DNS_PROVIDER" ] && [ "$(env_value EIGENPOST_DNS_TOKEN)" != "$DNS_TOKEN" ]; then
 	set_env_value EIGENPOST_DNS_TOKEN "$DNS_TOKEN" "The DNS provider's API token (--dns); eigenpost.yaml's dns names the provider."
 	say "$DIR/.env: DNS provider's token set"
@@ -1057,7 +1088,8 @@ database_up() {
 }
 
 step "Images"
-for image in "$(env_value MOX_IMAGE)" "$(env_value WEBMAIL_IMAGE)" "$(env_value POSTGRES_IMAGE)" "$(env_value RESOLVER_IMAGE)"; do
+for key in $IMAGE_KEYS; do
+	image=$(env_value "$key")
 	if "$ENGINE" image inspect "$image" >/dev/null 2>&1; then
 		say "$image present"
 	else
@@ -1364,15 +1396,15 @@ else
 	say "mox.conf written"
 fi
 
-# A web handler that forwards host $1 to the webmail. mox gets each handler's host a certificate at its
-# first request.
+# A web handler named $2 that forwards host $1 to port $3 here: the webmail's or the admin app's. mox
+# gets each handler's host a certificate at its first request.
 web_handler() {
 	say "${T}-"
 	say "${T}${T}LogName: $2"
 	say "${T}${T}Domain: $1"
 	say "${T}${T}PathRegexp: ^/"
 	say "${T}${T}WebForward:"
-	say "${T}${T}${T}URL: http://127.0.0.1:8090/"
+	say "${T}${T}${T}URL: http://127.0.0.1:$3/"
 	say "${T}${T}${T}ResponseHeaders:"
 	say "${T}${T}${T}${T}Strict-Transport-Security: max-age=31536000"
 }
@@ -1436,22 +1468,22 @@ else
 		say "Accounts:"
 		account "$POSTMASTER"
 		if [ -n "$ADMIN" ] && [ "$ADMIN" != "$POSTMASTER" ]; then account "$ADMIN"; fi
-		say "# The mail host's and the admin hosts' web requests go to the webmail, which tells the apps"
-		say "# apart by host; mox answers ACME, MTA-STS and autoconfig itself, before these handlers."
+		say "# The mail host's web requests go to the webmail, the admin hosts' to the admin app; mox answers"
+		say "# ACME, MTA-STS and autoconfig itself, before these handlers."
 		say "# Handlers named site-<host> are the other web sites, from sites.conf."
 		say "WebHandlers:"
-		# The webmail copies this handler, named eigenpost, for the admin hosts it adds.
-		web_handler "$MAIL_HOST" eigenpost
+		# The admin app copies this handler, named eigenpost, for the web addresses it adds to the webmail.
+		web_handler "$MAIL_HOST" eigenpost 8090
 	} >"$MOXCONF/domains.conf"
 	say "domains.conf written"
 fi
 # Admin hosts get their handlers here, on the first run as on later ones that add a host. A new one
 # goes first in the list; mox reloads domains.conf when it changes. eigenpost-admin-<host> is the
-# name the webmail also gives the handlers it adds.
+# name the admin app also gives the handlers it adds.
 for host in $ADMIN_HOSTS; do
 	grep -qF "LogName: eigenpost-admin-$host" "$MOXCONF/domains.conf" && continue
 	grep -q '^WebHandlers:$' "$MOXCONF/domains.conf" || say "WebHandlers:" >>"$MOXCONF/domains.conf"
-	web_handler "$host" "eigenpost-admin-$host" >"$MOXCONF/handler.tmp"
+	web_handler "$host" "eigenpost-admin-$host" 8091 >"$MOXCONF/handler.tmp"
 	sed -i "/^WebHandlers:\$/r $MOXCONF/handler.tmp" "$MOXCONF/domains.conf"
 	rm "$MOXCONF/handler.tmp"
 	say "admin host $host added to mox"
@@ -1497,6 +1529,20 @@ replace_file() {
 	chmod "$(stat -c %a "$2")" "$1"
 	mv "$1" "$2"
 }
+
+# Until 1.0 the webmail's address answered for the admin hosts too.
+awk '
+	/^\t-$/ { admin = 0 }
+	/^\t\tLogName: eigenpost-admin-/ { admin = 1 }
+	admin && $0 == "\t\t\tURL: http://127.0.0.1:8090/" { sub(/8090/, "8091") }
+	{ print }
+' "$DOMAINS_CONF" >"$MOXCONF/domains.conf.new"
+if cmp -s "$DOMAINS_CONF" "$MOXCONF/domains.conf.new"; then
+	rm "$MOXCONF/domains.conf.new"
+else
+	replace_file "$MOXCONF/domains.conf.new" "$DOMAINS_CONF"
+	say "domains.conf: the admin hosts go to the admin app"
+fi
 
 # The web handler domains.conf should hold for site $1 ("kind|host|URL"), named site-<host>. Redirects
 # are handlers too, not mox's WebDomainRedirects: the webmail saves mox's web server without those when
@@ -1574,29 +1620,39 @@ for site in $SITES; do
 	say "site $host set in mox: $what"
 done
 
-# One administrator password, two forms: the webmail reads it in plain, mox reads its bcrypt hash.
+# One administrator password, two forms: the admin app reads it in plain, mox reads its bcrypt hash.
+# Until 1.0 it was in config/, and the admin's keys in keys/, which the other services read.
 if [ -f "$DIR/config/mox-admin-password" ]; then
+	mv "$DIR/config/mox-admin-password" "$DIR/admin-keys/mox-admin-password"
+	say "mox administrator password moved to admin-keys/"
+fi
+if [ -f "$DIR/keys/admin-keyset.json" ]; then
+	mv "$DIR/keys/admin-keyset.json" "$DIR/admin-keys/admin-keyset.json"
+	say "admin-keyset.json moved to admin-keys/"
+fi
+rm -f "$DIR/keys/setup-code"
+if [ -f "$DIR/admin-keys/mox-admin-password" ]; then
 	say "mox administrator password kept"
 else
 	admin_pw=$(rand_hex 24)
 	printf '%s\n' "$admin_pw" | moxrun mox mox setadminpassword >/dev/null
-	printf '%s' "$admin_pw" >"$DIR/config/mox-admin-password"
+	printf '%s' "$admin_pw" >"$DIR/admin-keys/mox-admin-password"
 	unset admin_pw
 	say "mox administrator password written"
 fi
-# The webmail runs as user 65532; only it reads its folders.
-chown 65532:65532 "$DIR/config" "$DIR/config/mox-admin-password" "$DIR/keys"
-chmod 400 "$DIR/config/mox-admin-password"
+# The services run as user 65532; each gets only the folders compose.yaml gives it.
+chown 65532:65532 "$DIR/config" "$DIR/keys" "$DIR/admin-keys" "$DIR/auth-keys" "$DIR/admin-keys/mox-admin-password"
+chmod 400 "$DIR/admin-keys/mox-admin-password"
 
-# --- The webmail ----------------------------------------------------------------------------------
+# --- The services' settings -----------------------------------------------------------------------
 
-step "Webmail"
+step "Eigenpost"
 # The operator file's settings for this install's own mail server and web; with $1 signin, who may sign
 # in too.
 install_yaml() {
 	cat <<EOF
 # Written once by install.sh. Every key: docs/hosting/configuration.md in the webmail repository.
-# Edits apply when the webmail restarts.
+# Edits apply when the services restart: docker compose restart auth webmail admin
 
 EOF
 	if [ "${1:-}" = signin ]; then
@@ -1611,14 +1667,14 @@ EOF
 # The address people open, for the links Eigenpost mails.
 webmail: "https://$MAIL_HOST"
 
-# mox, on this machine's loopback interface. The webmail container maps the mail host's name to
+# mox, on this machine's loopback interface. The containers map the mail host's name to
 # 127.0.0.1, since mox answers its admin interface only to its own name, localhost or an address.
 bundled:
   imap:  {host: "$MAIL_HOST", port: 143, tls: "none"}
   smtp:  {host: "$MAIL_HOST", port: 587, tls: "none"}
   sieve: {host: "$MAIL_HOST", port: 4190, tls: "none"}
   admin: "http://$MAIL_HOST:1080/admin/"
-  adminPasswordFile: mox-admin-password
+  adminPasswordFile: /etc/eigenpost-admin-keys/mox-admin-password
 
 # mox forwards the web requests from loopback and passes the client's address along.
 trustProxy: ["127.0.0.1/32"]
@@ -1638,7 +1694,11 @@ hosts_yaml=$(for host in $ADMIN_HOSTS; do printf '"%s", ' "$host"; done | sed 's
 config_changed=
 if [ -f "$DIR/config/eigenpost.yaml" ]; then
 	say "eigenpost.yaml kept"
-	# A host added on this run goes into the admin app's list, the only line a re-run may change.
+	if grep -qxE '  adminPasswordFile: "?mox-admin-password"?' "$DIR/config/eigenpost.yaml"; then
+		sed -i 's|^  adminPasswordFile: .*|  adminPasswordFile: /etc/eigenpost-admin-keys/mox-admin-password|' "$DIR/config/eigenpost.yaml"
+		say "eigenpost.yaml: mox's administrator password is read from admin-keys/"
+	fi
+	# A host added on this run goes into the admin app's list.
 	if [ -n "$ADMIN_HOSTS" ] && ! grep -qxF "  hosts: [$hosts_yaml]" "$DIR/config/eigenpost.yaml"; then
 		if grep -q '^admin:$' "$DIR/config/eigenpost.yaml"; then
 			sed -i "/^admin:\$/,/^[^ ]/ s|^  hosts: .*|  hosts: [$hosts_yaml]|" "$DIR/config/eigenpost.yaml"
@@ -1686,19 +1746,23 @@ if [ -n "$DNS_PROVIDER" ]; then
 	chmod 400 "$yaml"
 	say "eigenpost.yaml: DNS records published through $DNS_PROVIDER"
 fi
-# The extra certificate authorities a test gives mox, for the webmail too: its DNS provider and ACME
+# The extra certificate authorities a test gives mox, for the services too: their DNS provider and ACME
 # directory are then the test's.
 if [ -n "$EXTRA_CA" ] && ! [ -f "$DIR/config/extra-ca.pem" ]; then
 	cp "$EXTRA_CA" "$DIR/config/extra-ca.pem"
 	chown 65532:65532 "$DIR/config/extra-ca.pem"
 fi
 if [ -f "$DIR/config/extra-ca.pem" ] && [ -z "$(env_value EIGENPOST_WEBMAIL_CA)" ]; then
-	set_env_value EIGENPOST_WEBMAIL_CA /etc/eigenpost/extra-ca.pem "Extra certificate authorities the webmail trusts beside the system's."
+	set_env_value EIGENPOST_WEBMAIL_CA /etc/eigenpost/extra-ca.pem "Extra certificate authorities the services trust beside the system's."
 fi
 
 # --- Start ----------------------------------------------------------------------------------------
 
 step "Start"
+if ! [ -f "$DIR/keys/keyset.json" ]; then
+	compose run --rm --no-deps -T keys init --out /etc/eigenpost-keys/keyset.json </dev/null >/dev/null
+	say "keys/keyset.json written"
+fi
 # From here the new versions may run, and change the database and mox's data.
 STARTED=1
 compose up -d --remove-orphans
@@ -1716,9 +1780,14 @@ await() {
 	done
 }
 await "mox" compose exec -T mox mox config account list
-await "the webmail" compose exec -T mox wget -q -O /dev/null http://127.0.0.1:8090/healthz
+await_services() {
+	await "auth" compose exec -T mox wget -q -O /dev/null http://127.0.0.1:8092/healthz
+	await "the webmail" compose exec -T mox wget -q -O /dev/null http://127.0.0.1:8090/healthz
+	await "the admin app" compose exec -T mox wget -q -O /dev/null http://127.0.0.1:8091/healthz
+}
+await_services
 
-# The webmail signs people in to mox with tokens from mox's identity service and keeps no password. It
+# Eigenpost signs people in to mox with tokens from mox's identity service and keeps no password. It
 # is the service's client eigenpost-webmail: mox.conf has a hash of the client's secret, .env the secret.
 # The service goes on at mox first, and the webmail is told of it once mox offers the tokens' sign-in
 # (XOAUTH2) on loopback, where the webmail reaches it: the operator file must never name a client mox
@@ -1771,19 +1840,19 @@ if ! sed -n '/^bundled:$/,/^[^ ]/p' "$yaml" | grep -q '^  identity:'; then
 	sed -i "/^bundled:\$/,/^[^ ]/ s|^\(  smtp: .*\)\$|\1\n$identity_yaml|" "$yaml"
 	chown 65532:65532 "$yaml"
 	chmod 400 "$yaml"
-	# Made anew, not restarted: its environment has the secret now.
-	compose up -d --no-deps --force-recreate backend >/dev/null 2>&1
-	await "the webmail" compose exec -T mox wget -q -O /dev/null http://127.0.0.1:8090/healthz
+	# Made anew, not restarted: their environment has the secret now.
+	compose up -d --no-deps --force-recreate auth webmail admin >/dev/null 2>&1
+	await_services
 	config_changed=
 	say "The webmail signs in to mox with tokens: mox.conf, .env and eigenpost.yaml have its client $IDENTITY_CLIENT"
 	unset made identity_secret identity_hash
 fi
-# The webmail reads its operator file at start.
+# The services read the operator file at start.
 if [ -n "$config_changed" ]; then
-	compose restart backend >/dev/null
-	await "the webmail" compose exec -T mox wget -q -O /dev/null http://127.0.0.1:8090/healthz
+	compose restart auth webmail admin >/dev/null
+	await_services
 fi
-say "mox and the webmail are running"
+say "mox, auth, the webmail and the admin app are running"
 
 # The first mailbox's password, for an administrator named outright: set once, shown once, never
 # stored here.
@@ -1795,17 +1864,17 @@ if [ -n "$ADMIN" ] && ! [ -f "$DIR/.first-mailbox" ]; then
 	say "Password set for $ADMIN"
 fi
 
-# Whether the browser setup is still to do, as the webmail says. It writes a new one-time code to its
-# keys folder at every start until setup finishes, and removes it then; it answers only once that is
-# done, so the file read after this is the running webmail's.
-setup_state=$(compose exec -T mox wget -q -O - http://127.0.0.1:8090/api/v1/setup 2>/dev/null) ||
-	die "the webmail did not say whether setup is done; see: $ENGINE compose -f $DIR/compose.yaml logs backend"
+# Whether the browser setup is still to do, as the admin app says. It writes a new one-time code to its
+# own folder at every start until setup finishes, and removes it then; it answers only once that is
+# done, so the file read after this is the running admin app's.
+setup_state=$(compose exec -T mox wget -q -O - http://127.0.0.1:8091/api/v1/setup 2>/dev/null) ||
+	die "the admin app did not say whether setup is done; see: $ENGINE compose -f $DIR/compose.yaml logs admin"
 setup_code=
 case $setup_state in
 *'"needed":true'*)
-	[ -s "$DIR/keys/setup-code" ] ||
-		die "the webmail wrote no setup code; it is in its log: $ENGINE compose -f $DIR/compose.yaml logs backend"
-	setup_code=$(tr -d '[:space:]' <"$DIR/keys/setup-code")
+	[ -s "$DIR/admin-keys/setup-code" ] ||
+		die "the admin app wrote no setup code; it is in its log: $ENGINE compose -f $DIR/compose.yaml logs admin"
+	setup_code=$(tr -d '[:space:]' <"$DIR/admin-keys/setup-code")
 	;;
 esac
 
@@ -1822,7 +1891,7 @@ say ""
 if grep -q '^dns:' "$yaml"; then
 	# Published through the provider: each record and its state; a wrong one is only listed.
 	dns_failed=
-	dns_states=$(compose exec -T backend /eigenpost dns publish) || dns_failed=1
+	dns_states=$(compose exec -T admin /eigenpost dns publish) || dns_failed=1
 	say "$dns_states"
 	say ""
 	if printf '%s\n' "$dns_states" | grep -q '^wrong '; then
@@ -1850,12 +1919,12 @@ else
 	compose exec -T mox mox config dnsrecords "$DOMAIN" ||
 		say "; mox could not print the records now; run: $ENGINE compose -f $DIR/compose.yaml exec mox mox config dnsrecords $DOMAIN"
 	say "END DNS RECORDS"
-	# The same records as zone files, one per zone, written by the webmail into dns/ on this machine.
+	# The same records as zone files, one per zone, written by the admin app into dns/ on this machine.
 	say ""
 	mkdir -p "$DIR/dns"
 	rm -f "$DIR/dns/"*.zone
 	chown 65532:65532 "$DIR/dns"
-	if compose run --rm --no-deps -T -v "$DIR/dns:/dns" backend dns export -o /dns </dev/null >/dev/null &&
+	if compose run --rm --no-deps -T -v "$DIR/dns:/dns" admin dns export -o /dns </dev/null >/dev/null &&
 		ls "$DIR/dns/"*.zone >/dev/null 2>&1; then
 		say "Or import these zone files at your DNS host, each into its zone:"
 		for f in "$DIR/dns/"*.zone; do say "  $f"; done
@@ -1875,7 +1944,7 @@ for site in $SITES; do
 	say "Site:           https://${rest%%|*} (${site%%|*} to ${rest#*|})"
 done
 if [ -n "$setup_code" ]; then
-	say "Set up:         https://$MAIL_HOST/setup?code=$setup_code"
+	say "Set up:         https://${WEB_ADMIN_HOSTS%% *}/setup?code=$setup_code"
 	say "Open it once the records are set. The link is for one setup: it stops working when setup is"
 	say "finished, and a restart replaces its code (run install.sh again to see the new one)."
 elif [ -n "$ADMIN" ]; then

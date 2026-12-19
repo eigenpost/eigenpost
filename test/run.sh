@@ -3,7 +3,7 @@
 # from nothing, the server under test's zone files are imported into the DNS while the other server
 # publishes its own through a fake Cloudflare (--dns cloudflare), Pebble issues the certificates, the
 # server under test is set up through its printed setup link as a browser would (the first administrator,
-# who may sign in, the admin app's addresses), the administrator adds a mailbox through the dashboard's
+# who may sign in, another admin host), the administrator adds a mailbox through the dashboard's
 # API, mail goes out and comes back signed, filters, the auto-reply and forwarding set through the
 # webmail act on mail from outside, web sites that were on the server before keep working through mox (a
 # forward to a service on the server's loopback and redirects), and a second run of the install upgrades
@@ -13,11 +13,15 @@
 # serves. Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
 # phase took.
 #
-# Needs Docker with the compose plugin, the webmail image in $WEBMAIL_IMAGE (default eigenpost-webmail:dev;
-# `make webmail-image` builds it) and Eigenpost's mox in $MOX_IMAGE (default eigenpost-mox:sieve; `make
+# Needs Docker with the compose plugin, Eigenpost's images in $AUTH_IMAGE, $WEBMAIL_IMAGE and $ADMIN_IMAGE
+# (default eigenpost-auth:dev and so on; `make webmail-images` builds them) and Eigenpost's mox in $MOX_IMAGE (default eigenpost-mox:sieve; `make
 # mox-image` builds it). With PINNED set (`make test-pinned`, as CI runs it), the defaults are instead the
 # images that images/Dockerfile pins, as published. Internet is needed only to pull missing images, and
 # to build the test client (test/client) the first time.
+#
+# With PREVIOUS set to the folder of an earlier release's bundle, the outside server is first installed with
+# that one, its own images included, and its re-run is the upgrade to this version: taken back with
+# --rollback, then done again.
 #
 # The simulated internet is the /24 network SIM_NET names by its first three octets (default 203.0.113,
 # a documentation range, so no address in it belongs to anyone), in the compose project SIM_PROJECT
@@ -45,14 +49,19 @@ WORK=$TEST/work/$SIM_PROJECT
 SIM_WORK=$WORK
 # The token the fake Cloudflare takes, and the outside server's install is given.
 SIM_DNS_TOKEN=sim-dns-$(date +%s)
-export SIM_NET SIM_WORK SIM_DNS_TOKEN
+PREVIOUS=${PREVIOUS:+$(cd "$PREVIOUS" && pwd)}
+export SIM_NET SIM_WORK SIM_DNS_TOKEN PREVIOUS
 # The image install.sh pins under the name $1.
 pin() { sed -n "s/^FROM \([^ ]*\) AS $1\$/\1/p" "$ROOT/images/Dockerfile"; }
 if [ -n "${PINNED:-}" ]; then
+	AUTH_IMAGE=${AUTH_IMAGE:-$(pin auth)}
 	WEBMAIL_IMAGE=${WEBMAIL_IMAGE:-$(pin webmail)}
+	ADMIN_IMAGE=${ADMIN_IMAGE:-$(pin admin)}
 	MOX_IMAGE=${MOX_IMAGE:-$(pin mox)}
 fi
+AUTH_IMAGE=${AUTH_IMAGE:-eigenpost-auth:dev}
 WEBMAIL_IMAGE=${WEBMAIL_IMAGE:-eigenpost-webmail:dev}
+ADMIN_IMAGE=${ADMIN_IMAGE:-eigenpost-admin:dev}
 MOX_IMAGE=${MOX_IMAGE:-eigenpost-mox:sieve}
 
 POSTGRES_IMAGE=$(pin postgres)
@@ -104,10 +113,10 @@ cleanup() {
 	phase ""
 	if [ "$status" -ne 0 ]; then
 		log "Logs of the install under test"
-		sim exec -T server sh -c 'cd /opt/eigenpost 2>/dev/null && docker compose logs --tail 60 mox backend' ||
+		sim exec -T server sh -c 'cd /opt/eigenpost 2>/dev/null && docker compose logs --tail 60 mox auth webmail admin' ||
 			log "no install logs to show"
-		log "Logs of the outside server's webmail and of the fake Cloudflare"
-		sim exec -T outside sh -c 'cd /opt/eigenpost 2>/dev/null && docker compose logs --tail 60 backend' ||
+		log "Logs of the outside server's services and of the fake Cloudflare"
+		sim exec -T outside sh -c 'cd /opt/eigenpost 2>/dev/null && docker compose logs --tail 60 auth webmail admin' ||
 			log "no outside logs to show"
 		sim logs --tail 60 cloudflare || log "no fake Cloudflare logs to show"
 	fi
@@ -180,12 +189,20 @@ queue_drained() {
 phase "preflight"
 log "Preflight"
 docker compose version >/dev/null || die "docker compose is needed"
-docker image inspect "$WEBMAIL_IMAGE" >/dev/null 2>&1 || docker pull "$WEBMAIL_IMAGE" ||
-	die "no $WEBMAIL_IMAGE image; build it with: make webmail-image WEBMAIL_SRC=../webmail, or test the pinned one with PINNED=1"
+for image in "$AUTH_IMAGE" "$WEBMAIL_IMAGE" "$ADMIN_IMAGE"; do
+	docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" ||
+		die "no $image image; build it with: make webmail-images WEBMAIL_SRC=../webmail, or test the pinned ones with PINNED=1"
+done
 docker image inspect "$MOX_IMAGE" >/dev/null 2>&1 || docker pull "$MOX_IMAGE" ||
 	die "no $MOX_IMAGE image; build it with: make mox-image MOX_SRC=../mox, or test the pinned one with PINNED=1"
 docker image inspect "$POSTGRES_IMAGE" >/dev/null 2>&1 || docker pull "$POSTGRES_IMAGE"
 docker image inspect "$RESOLVER_IMAGE" >/dev/null 2>&1 || docker pull "$RESOLVER_IMAGE"
+# The earlier release's Eigenpost; its mox, database and resolver are the ones under test.
+PREVIOUS_IMAGE=
+if [ -n "$PREVIOUS" ]; then
+	PREVIOUS_IMAGE=$(sed -n 's/^FROM \([^ ]*\) AS webmail$/\1/p' "$PREVIOUS/images/Dockerfile")
+	docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || docker pull "$PREVIOUS_IMAGE"
+fi
 # A pin by digest doesn't survive docker save and load, so the servers get the pinned image by a tag.
 SIM_RESOLVER_IMAGE=eigenpost-sim/resolver:pinned
 docker tag "$RESOLVER_IMAGE" "$SIM_RESOLVER_IMAGE"
@@ -279,7 +296,8 @@ load_into() {
 phase "the simulated internet"
 log "Starting DNS, Pebble, the fake Cloudflare and two fresh servers, and saving the images for them meanwhile"
 # The images the servers load (they have no internet), saved while the servers start.
-job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$SIM_RESOLVER_IMAGE" "$WEBMAIL_IMAGE" "$CLIENT_IMAGE"
+# shellcheck disable=SC2086 # PREVIOUS_IMAGE is one image or none
+job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$SIM_RESOLVER_IMAGE" "$AUTH_IMAGE" "$WEBMAIL_IMAGE" "$ADMIN_IMAGE" "$CLIENT_IMAGE" $PREVIOUS_IMAGE
 sim up -d dns pebble cloudflare server outside
 # The client, in the background for the whole run: its calls are processes in it.
 sim run -d --name "$CLIENT" --entrypoint tail client -f /dev/null >/dev/null 2>&1 || die "the client did not start"
@@ -336,7 +354,8 @@ pass "test CA trusted, the fake Cloudflare's certificate with it"
 unless_pinned() { [ "$1" = "$(pin "$2")" ] || printf '%s' "$1"; }
 
 # Runs install.sh on server $1, with the remaining arguments, and keeps its output in work/$1-$2.log.
-# It runs the images in $INSTALL_MOX_IMAGE and $INSTALL_WEBMAIL_IMAGE, the ones under test unless set.
+# It runs the mox and webmail images in $INSTALL_MOX_IMAGE and $INSTALL_WEBMAIL_IMAGE, the ones under test
+# unless set.
 install() {
 	box=$1
 	run=$2
@@ -346,6 +365,8 @@ install() {
 	sim exec -T \
 		-e EIGENPOST_ACME_DIRECTORY=https://pebble:14000/dir \
 		-e EIGENPOST_EXTRA_CA=/work/ca.pem \
+		-e EIGENPOST_AUTH_IMAGE="$(unless_pinned "$AUTH_IMAGE" auth)" \
+		-e EIGENPOST_ADMIN_IMAGE="$(unless_pinned "$ADMIN_IMAGE" admin)" \
 		-e EIGENPOST_WEBMAIL_IMAGE="$(unless_pinned "${INSTALL_WEBMAIL_IMAGE:-$WEBMAIL_IMAGE}" webmail)" \
 		-e EIGENPOST_MOX_IMAGE="$(unless_pinned "${INSTALL_MOX_IMAGE:-$MOX_IMAGE}" mox)" \
 		-e EIGENPOST_PORT25_CHECK="$port25" \
@@ -353,7 +374,7 @@ install() {
 		-e EIGENPOST_DNS_TOKEN="${INSTALL_DNS_TOKEN:-}" \
 		-e EIGENPOST_RESOLVER_FORWARD="$SIM_NET.53" \
 		-e EIGENPOST_RESOLVER_IMAGE="$SIM_RESOLVER_IMAGE" \
-		"$box" sh /src/install.sh --yes "$@" >"$WORK/$box-$run.log" 2>&1 || status=$?
+		"$box" sh "${INSTALL_FROM:-/src}/install.sh" --yes "$@" >"$WORK/$box-$run.log" 2>&1 || status=$?
 	cat "$WORK/$box-$run.log"
 	[ "${status:-0}" -eq 0 ] || die "install.sh on $box failed ($status)"
 	# mox looks names up through its own resolver, which asks the simulation's DNS.
@@ -388,7 +409,28 @@ grep -q '^EIGENPOST_IDENTITY_CLIENT_SECRET=epcs_' .env
 [ "$(grep -c '^		eigenpost-webmail:$' mox/config/mox.conf)" = 1 ]
 [ "$(grep -cxF "  identity: {url: \"http://$2:1080/identity/\", clientId: \"eigenpost-webmail\"}" config/eigenpost.yaml)" = 1 ]
 ! test -e mox/config/mox.conf.identity
-docker compose logs backend 2>&1 | grep -q 'mailboxes on the bundled server sign in with tokens'
+docker compose logs 2>&1 | grep -q 'mailboxes on the bundled server sign in with tokens'
+EOF
+}
+# The image the install's service $2 runs on server $1.
+image_of() {
+	sim exec -T "$1" sh -c "cd /opt/eigenpost && docker inspect --format '{{.Config.Image}}' \$(docker compose ps -q $2)"
+}
+# Requires each service on server $1 to have only its own secrets: the containers' environment and folders.
+check_secrets() {
+	sim exec -T "$1" sh -s <<'EOF' || die "$1's services can reach each other's secrets"
+set -e
+cd /opt/eigenpost
+holds() { docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}{{range .Mounts}}{{println .Source}}{{end}}' "$(docker compose ps -q "$1")" | grep -qE "$2"; }
+for s in auth webmail; do if holds $s '^EIGENPOST_(MASTER_KEY|DNS_TOKEN)=|/admin-keys$'; then exit 1; fi; done
+for s in webmail admin; do if holds $s '/auth-keys$'; then exit 1; fi; done
+for s in auth webmail admin; do if holds $s "$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)"; then exit 1; fi; done
+holds admin '/admin-keys$'
+holds auth '/auth-keys$'
+test -s admin-keys/admin-keyset.json
+test -s admin-keys/mox-admin-password
+test -s auth-keys/access-token-key
+if ls keys config | grep -E 'admin|setup-code|access-token-key'; then exit 1; fi
 EOF
 }
 # Requires the install on server $1 to give mox's public listener an RSA and an ECDSA host key for DANE,
@@ -419,7 +461,7 @@ import_zone_files() {
 	done
 }
 password() { sed -n 's/^Password: *//p' "$1"; }
-setup_code() { sed -n 's|^Set up: *https://mail\.example\.com/setup?code=||p' "$1"; }
+setup_code() { sed -n 's|^Set up: *https://admin\.example\.com/setup?code=||p' "$1"; }
 # Adds name $1 with address $2 to zone $3's records, as the operator does for an admin host.
 add_record() {
 	printf '%s. IN A %s\n' "$1" "$2" >>"$WORK/zones/$3.records"
@@ -433,10 +475,17 @@ sim exec -T outside sh -c '! test -e /opt/eigenpost' || die "an install refused 
 pass "--dns without its token, without a provider's setting, or with an unknown provider refused before anything is written"
 
 log "Installing example.org on the outside server, unattended, its records published through Cloudflare"
+if [ -n "$PREVIOUS" ]; then
+	INSTALL_FROM=/previous
+	INSTALL_WEBMAIL_IMAGE=$PREVIOUS_IMAGE
+fi
 INSTALL_DNS_TOKEN=$SIM_DNS_TOKEN install outside 1 "$SIM_NET.10" --domain example.org --admin bob@example.org \
 	--redirect www.example.org=https://example.net/ --dns cloudflare
+INSTALL_FROM=
+INSTALL_WEBMAIL_IMAGE=
 check_identity outside /opt/eigenpost mail.example.org
 check_host_keys outside
+[ -n "$PREVIOUS" ] || check_secrets outside
 grep -q 'Outbound port 25: BLOCKED' "$WORK/outside-1.log" || die "a closed port 25 was not reported"
 BOB_PASSWORD=$(password "$WORK/outside-1.log")
 [ -n "$BOB_PASSWORD" ] || die "no one-time password printed for --admin"
@@ -465,14 +514,15 @@ SETUP_CODE=$(setup_code "$WORK/server-1.log")
 [ -z "$(password "$WORK/server-1.log")" ] || die "a password was printed without --admin"
 sim exec -T server sh -c '! grep -q "^EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=" /opt/eigenpost/.env' ||
 	die "the install named an administrator without --admin"
-[ "$(sim exec -T server cat /opt/eigenpost/keys/setup-code | tr -d '[:space:]')" = "$SETUP_CODE" ] ||
-	die "the printed code is not the webmail's"
+[ "$(sim exec -T server cat /opt/eigenpost/admin-keys/setup-code | tr -d '[:space:]')" = "$SETUP_CODE" ] ||
+	die "the printed code is not the admin app's"
 grep -q '^Site: *https://webmail.example.net (forward to http://127.0.0.1:8888/)$' "$WORK/server-1.log" ||
 	die "the forwarded site is not listed"
 sim exec -T server grep -qx 'redirect www.example.com https://example.org/' /opt/eigenpost/sites.conf ||
 	die "the redirect is not in sites.conf"
 check_identity server /opt/eigenpost mail.example.com
 check_host_keys server
+check_secrets server
 pass "server installed from its domain and two sites; port 25 and reverse DNS reported; setup link printed; mox's identity service on"
 
 # --- 2. The printed records, and certificates -----------------------------------------------------
@@ -481,6 +531,7 @@ log "Importing the server's zone files"
 import_zone_files "$WORK/server-1.log"
 grep -q '^[^ ]*\._domainkey[[:space:]]' "$WORK/zones/example.com.records" || die "no DKIM record in the zone file"
 await_dns mta-sts.example.com "$SIM_NET.10"
+await_dns admin.example.com "$SIM_NET.10"
 await_dns admin.example.org "$SIM_NET.20"
 await_dns mta-sts.example.org "$SIM_NET.20"
 pass "records in DNS: imported from the server's zone files, published by the outside server"
@@ -489,14 +540,14 @@ log "Waiting for certificates from Pebble"
 client wait-https \
 	https://mail.example.com/healthz https://mta-sts.example.com/.well-known/mta-sts.txt \
 	https://mail.example.org/healthz https://mta-sts.example.org/.well-known/mta-sts.txt \
-	https://admin.example.org/healthz
-pass "certificates issued for the mail hosts and the unattended admin host; the backend answers over HTTPS"
+	https://admin.example.com/healthz https://admin.example.org/healthz
+pass "certificates issued for the mail hosts and the admin hosts; the webmail and the admin app answer over HTTPS"
 
 log "Checking which app each host serves"
 client title https://mail.example.org/ "Eigenpost"
 client title https://admin.example.org/ "Eigenpost administration"
-# Until setup finishes, every host opens the admin app's setup.
-client title "https://mail.example.com/setup?code=$SETUP_CODE" "Eigenpost administration"
+client title https://mail.example.com/ "Eigenpost"
+client title "https://admin.example.com/setup?code=$SETUP_CODE" "Eigenpost administration"
 pass "the setup link opens the admin app; the unattended install serves the webmail and the admin app"
 
 log "Checking the sites that were on the server before"
@@ -505,47 +556,44 @@ client redirect "https://www.example.com/some/page?x=1" "https://example.org/som
 pass "webmail.example.net: valid certificate, forwarded to the site on the server's loopback with its Host and the client's address in X-Forwarded-For; www.example.com redirects to example.org keeping the path"
 
 log "Checking that only mox faces the network"
-# The admin and account interfaces, plain IMAP and submission, the webmail and the database.
-client closed mail.example.com 1080 143 587 8090 5432
-pass "admin interface, plain mail ports, webmail and database closed from outside"
+# The admin and account interfaces, plain IMAP and submission, Eigenpost's three services and the database.
+client closed mail.example.com 1080 143 587 8090 8091 8092 5432
+pass "admin interface, plain mail ports, auth, webmail, admin app and database closed from outside"
 client sieve-starttls mail.example.com
 pass "ManageSieve answers from outside on 4190, with STARTTLS and a valid certificate"
 
 # --- 3. Setup in the browser ----------------------------------------------------------------------
 
 log "Setting up through the link, as a browser does"
-client setup-refused
+client_at admin.example.com setup-refused
 ADMIN_PASSWORD=sim-$(date +%s)-admin
-TOKEN=$(client setup "$SETUP_CODE" admin@example.com "$ADMIN_PASSWORD")
-client setup-step signin
-client put-setting "$TOKEN" access '{"rules": [{"match": "example.com", "signIn": true, "addAccount": true}, {"match": "*", "signIn": false, "addAccount": false}], "blocklist": []}'
-client setup-step hosts
-client put-setting "$TOKEN" adminHosts '{"hosts": ["admin.example.com", "manage.example.net"]}'
-client setup-step "done"
+TOKEN=$(client_at admin.example.com setup "$SETUP_CODE" admin@example.com "$ADMIN_PASSWORD")
+client_at admin.example.com setup-step signin
+client_at admin.example.com put-setting "$TOKEN" access '{"rules": [{"match": "example.com", "signIn": true, "addAccount": true}, {"match": "*", "signIn": false, "addAccount": false}], "blocklist": []}'
+client_at admin.example.com setup-step hosts
+client_at admin.example.com put-setting "$TOKEN" adminHosts '{"hosts": ["admin.example.com", "manage.example.net"]}'
+client_at admin.example.com setup-step "done"
 pass "setup refused without the code; code, bundled server, first administrator, sign-in and admin hosts set; saving the hosts ends setup"
 
-log "The admin hosts set in setup get their records, certificates and the admin app"
-add_record admin.example.com "$SIM_NET.10" example.com
+log "The admin host added in setup gets its record, certificate and the admin app"
 add_record manage.example.net "$SIM_NET.10" example.net
-await_dns admin.example.com "$SIM_NET.10"
 await_dns manage.example.net "$SIM_NET.10"
 client wait-https https://admin.example.com/healthz https://manage.example.net/healthz
 client title https://admin.example.com/ "Eigenpost administration"
 client title https://manage.example.net/ "Eigenpost administration"
-pass "admin.example.com and manage.example.net got certificates through mox and serve the admin app"
+pass "manage.example.net got its certificate through mox and serves the admin app, as admin.example.com does"
 
 log "Finishing setup"
-client finish-setup "$TOKEN"
-client setup-closed "$SETUP_CODE"
-sim exec -T server sh -c '! test -e /opt/eigenpost/keys/setup-code' || die "the setup code file outlived setup"
+client_at admin.example.com finish-setup "$TOKEN"
+client_at admin.example.com setup-closed "$SETUP_CODE"
+sim exec -T server sh -c '! test -e /opt/eigenpost/admin-keys/setup-code' || die "the setup code file outlived setup"
 client title https://mail.example.com/ "Eigenpost"
 client title https://admin.example.com/ "Eigenpost administration"
-pass "setup finished: the code answers 404, its file is gone, the mail host serves the webmail again"
+pass "setup finished: the code answers 404, its file is gone"
 
 # --- 3 and 4. The dashboard -----------------------------------------------------------------------
 
 log "Signing in as the administrator on an admin host and adding alice@example.com"
-# The access token from setup is the mail host's; an administrator signs in at the admin host.
 TOKEN=$(client_at admin.example.com login admin@example.com "$ADMIN_PASSWORD")
 ALICE_PASSWORD=sim-$(date +%s)-alice
 client_at admin.example.com add-mailbox "$TOKEN" alice@example.com "$ALICE_PASSWORD"
@@ -633,7 +681,7 @@ phase "upgrades"
 
 # Every file the install generated, the database excepted: mox's domains.conf changed when alice and
 # the admin hosts were added, and must not change again now.
-GENERATED='.env sites.conf config/eigenpost.yaml config/mox-admin-password keys/keyset.json keys/admin-keyset.json mox/config/mox.conf mox/config/domains.conf mox/config/adminpasswd mox/config/dkim/* mox/config/hostkeys/*'
+GENERATED='.env sites.conf config/eigenpost.yaml keys/keyset.json admin-keys/* auth-keys/* mox/config/mox.conf mox/config/domains.conf mox/config/adminpasswd mox/config/dkim/* mox/config/hostkeys/*'
 fingerprint() { sim exec -T server sh -c "cd /opt/eigenpost && sha256sum $GENERATED"; }
 
 log "Running the install again (the upgrade)"
@@ -687,6 +735,29 @@ outside_rerun() {
 		cat /tmp/mox.conf >mox.conf"
 	! sim exec -T outside grep -q HostPrivateKeyFiles /opt/eigenpost/mox/config/mox.conf ||
 		die "the test could not take the host keys out of mox.conf"
+	if [ -n "$PREVIOUS" ]; then
+		log "Upgrading the outside server from $PREVIOUS_IMAGE, then taking it back"
+		install outside upgrade "$SIM_NET.10"
+		check_secrets outside
+		client wait-https https://mail.example.org/healthz https://admin.example.org/healthz
+		client title https://admin.example.org/ "Eigenpost administration"
+		client_at admin.example.org login bob@example.org "$BOB_PASSWORD" >/dev/null
+		client_at mail.example.org account-opens "$(client_at mail.example.org renew "$BOB_COOKIE")" bob@example.org
+		pass "$PREVIOUS_IMAGE upgraded: each service has only its own secrets, bob is still signed in to the webmail and signs in to the admin app"
+		sim exec -T outside sh /src/install.sh --rollback --yes >"$WORK/outside-rollback.log" 2>&1 || {
+			cat "$WORK/outside-rollback.log"
+			die "--rollback to $PREVIOUS_IMAGE failed"
+		}
+		client wait-https https://mail.example.org/healthz https://admin.example.org/healthz
+		[ "$(image_of outside backend)" = "$PREVIOUS_IMAGE" ] ||
+			die "--rollback did not bring $PREVIOUS_IMAGE back"
+		sim exec -T outside sh -c 'cd /opt/eigenpost && test -s keys/admin-keyset.json && test -s config/mox-admin-password && ! test -e admin-keys' ||
+			die "--rollback did not put the keys back where $PREVIOUS_IMAGE reads them"
+		client_at admin.example.org login bob@example.org "$BOB_PASSWORD" >/dev/null
+		client expect mail.example.org bob@example.org "$BOB_PASSWORD" "$OUT_SUBJECT"
+		BOB_COOKIE=$(client_at mail.example.org login-cookie bob@example.org "$BOB_PASSWORD")
+		pass "--rollback brought $PREVIOUS_IMAGE back, its files where it reads them, bob and his mail there"
+	fi
 	# An image an earlier version left: the re-run, an upgrade, removes it and keeps the ones in use.
 	sim exec -T outside sh -s <<'EOF' || die "could not make an old webmail image on outside"
 set -e
@@ -701,7 +772,8 @@ EOF
 		die "the re-run did not exempt loopback in an older mox.conf"
 	[ "$(sim exec -T outside grep -cx 'LoopbackUnlimited: true' /opt/eigenpost/mox/config/mox.conf)" = 1 ] ||
 		die "the re-run's mox.conf does not exempt loopback once"
-	grep -q '^Old images removed: 1$' "$WORK/outside-2.log" || die "the re-run did not say it removed the old image"
+	if [ -z "$PREVIOUS" ]; then
+		grep -q '^Old images removed: 1$' "$WORK/outside-2.log" || die "the re-run did not say it removed the old image"
 	sim exec -T outside sh -s <<'EOF' || die "the re-run did not remove only the old webmail image"
 set -e
 img=$(sed -n 's/^WEBMAIL_IMAGE=//p' /opt/eigenpost/.env)
@@ -709,6 +781,8 @@ repo=${img%%@*}
 if docker image inspect "${repo%:*}:0.0.1-old" >/dev/null 2>&1; then exit 1; fi
 docker image inspect "$img" >/dev/null
 EOF
+	fi
+	check_secrets outside
 	grep -q '^mox.conf: contacts over CardDAV beside calendars$' "$WORK/outside-2.log" ||
 		die "the re-run did not add CardDAV to an older mox.conf"
 	[ "$(sim exec -T outside grep -cE '^		CardDAVHTTPS?:$' /opt/eigenpost/mox/config/mox.conf)" = 2 ] ||
@@ -767,7 +841,7 @@ log "Searching the logs and the install's output for the mail server's admin pas
 # grep -c prints the count whatever it finds; its exit status only says whether it was zero.
 leaks=$(sim exec -T server sh -c \
 	"cd /opt/eigenpost && docker compose logs --no-color >/tmp/logs 2>&1 && cat /work/server-*.log >>/tmp/logs &&
-		echo count=\$(grep -cF -e \"\$(cat config/mox-admin-password)\" -e epcs_ /tmp/logs)")
+		echo count=\$(grep -cF -e \"\$(cat admin-keys/mox-admin-password)\" -e epcs_ /tmp/logs)")
 [ "$leaks" = count=0 ] || die "the secrets search: $leaks"
 ! grep -q epcs_ "$WORK"/*.log || die "an install printed the webmail's secret"
 ! grep -qF "$SIM_DNS_TOKEN" "$WORK"/*.log || die "an install printed the DNS provider's token"

@@ -25,6 +25,7 @@ x-server: &server
   command: ["--host=unix:///var/run/docker.sock"]
   volumes:
     - ..:/src:ro
+    - ${PREVIOUS:-..}:/previous:ro
     - ${SIM_WORK:-./work/eigenpost-sim}:/work
     - ${SIM_WORK:-./work/eigenpost-sim}/resolv.conf:/etc/resolv.conf:ro
 
