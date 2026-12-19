@@ -1,6 +1,7 @@
 /** The cache's stores against docs/api/pages-and-branding.md#test-vectors-local-mail-cache. */
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
+import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ListRow } from '@/components/message-list/list-state'
 import type { MessageStructure } from '@eigenpost/api/types'
@@ -63,6 +64,36 @@ describe('a structure saved by an older version', () => {
       await db.put('structures', { ...entry!, shape: undefined })
     })
     expect(await readStructure(message(1))).toBeNull()
+  })
+})
+
+describe('a database from before 0.19', () => {
+  it('loses its lists, whose previews were full of links, and keeps its messages', async () => {
+    await saveFirstPage('a1', 'INBOX', 'messages', 7, pageRows(1))
+    await saveStructure(message(1), structure)
+    // The same contents under the version before: a database can't be moved back, so copy it.
+    const name = (await databaseNames())[0]!
+    const entries = await readCache(null, async (db) => ({ rows: await db.getAll('rows'), structures: await db.getAll('structures') }))
+    setCacheUser(null)
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    const old = await openDB(name, 2, {
+      upgrade(db) {
+        db.createObjectStore('folders', { keyPath: 'accountId' })
+        db.createObjectStore('rows', { keyPath: ['accountId', 'folder', 'view'] })
+        db.createObjectStore('conversations', { keyPath: ['accountId', 'folder', 'uid', 'uidValidity'] })
+        db.createObjectStore('structures', { keyPath: ['accountId', 'folder', 'uidValidity', 'uid'] })
+        db.createObjectStore('parts', { keyPath: ['accountId', 'folder', 'uidValidity', 'uid', 'path'] })
+        db.createObjectStore('meta', { keyPath: 'key' })
+      },
+    })
+    expect(entries?.rows).toHaveLength(1)
+    await old.put('rows', entries!.rows[0])
+    await old.put('structures', entries!.structures[0])
+    old.close()
+
+    setCacheUser('u1')
+    expect(await readFirstPage('a1', 'INBOX', 'messages')).toBeNull()
+    expect(await readStructure(message(1))).not.toBeNull()
   })
 })
 

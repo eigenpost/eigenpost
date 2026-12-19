@@ -97,15 +97,15 @@ func buildSnippet(raw []byte, src snippetSource) string {
 	data := decodeTransfer(raw, strings.ToLower(strings.TrimSpace(src.part.Encoding)), truncated)
 	text := decodeCharset(paramValue(src.part.Params, "charset"), data, truncated)
 	if src.html {
-		text = stripHTML(cutHTMLQuote(text))
+		text = cleanText(stripHTML(cutHTMLQuote(text)))
 	} else {
-		text = cleanPlainText(cutPlainQuote(text))
+		text = cleanText(html.UnescapeString(cutPlainQuote(text)))
 	}
 	return truncateSnippet(cutAttribution(collapseWhitespace(rulePattern.ReplaceAllString(text, " "))))
 }
 
-// What a newsletter's plain-text body holds besides words: senders generate
-// it from the HTML one, and half of a preview went to tracking links.
+// What a newsletter's body holds besides words: senders generate the
+// plain-text one from the HTML, some with its tags and entities, and half of a preview went to tracking links.
 var (
 	// markdownLinkPattern is "[text](link)".
 	markdownLinkPattern = regexp.MustCompile(`(?i)\[([^\]\[]*)\]\(\s*https?://[^\s)]*\s*\)?`)
@@ -122,10 +122,10 @@ var (
 	rulePattern = regexp.MustCompile(`[-=_*~#+—–─═]{4,}`)
 )
 
-// cleanPlainText leaves a plain-text body's words: links in brackets go, a
+// cleanText leaves a body's words: links in brackets go, a
 // link in the text becomes its host, and stray HTML tags go. A body with
 // nothing else keeps its text as it is.
-func cleanPlainText(s string) string {
+func cleanText(s string) string {
 	out := markdownLinkPattern.ReplaceAllString(s, "$1 ")
 	out = asidePattern.ReplaceAllString(out, " ")
 	out = barePattern.ReplaceAllString(out, "$1")

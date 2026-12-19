@@ -20,6 +20,7 @@ func TestSnippet_PlainTextClutter(t *testing.T) {
 		{"tag cut off", "New Template <table cellpadding=0 style='a:b", "New Template"},
 		{"rules", "Check out your latest matches\n-----------------\n====\nGo", "Check out your latest matches Go"},
 		{"ordinary signs stay", "5 < 6 and <bob@example.com> -- see #12 (soon) [draft] a-b", "5 < 6 and <bob@example.com> -- see #12 (soon) [draft] a-b"},
+		{"entities", "jetzt hei&szlig;t es &lt;table width=1&gt;noch &amp; n&ouml;cher", "jetzt heißt es noch & nöcher"},
 		{"nothing but brackets", "<https://example.com/a>", "<https://example.com/a>"},
 	}
 	for _, tt := range tests {
@@ -30,5 +31,15 @@ func TestSnippet_PlainTextClutter(t *testing.T) {
 				t.Errorf("buildSnippet(%q) = %q, want %q", tt.body, got, tt.want)
 			}
 		})
+	}
+}
+
+// An HTML body whose visible text is itself markup, as a broken template sends.
+func TestSnippet_MarkupAsHTMLText(t *testing.T) {
+	t.Parallel()
+	body := `<p>New Template &lt;table cellpadding=0 style='a:b'&gt; Weekly Deals https://www.example.com/a?b=c</p>`
+	part := &imap.BodyStructureSinglePart{Type: "text", Subtype: "html", Size: uint32(len(body))}
+	if got, want := buildSnippet([]byte(body), snippetSource{path: "1", part: part, html: true}), "New Template Weekly Deals example.com"; got != want {
+		t.Errorf("buildSnippet = %q, want %q", got, want)
 	}
 }
