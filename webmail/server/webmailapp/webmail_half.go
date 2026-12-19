@@ -205,7 +205,7 @@ func Mount(s *app.Server) {
 	pushStore := push.NewStore(s.DBPool)
 	pushConfig := webmailapi.PushConfig{
 		Devices:     pushStore,
-		CurrentUser: s.AuthService.CurrentUser,
+		CurrentUser: s.AuthService.SessionUser,
 		Origin:      pushOrigin(s.OperatorConfig),
 	}
 	switch {

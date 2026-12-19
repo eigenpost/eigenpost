@@ -19,7 +19,7 @@ const (
 )
 
 // What auth and the webmail may do with each table. One a service has in
-// neither list is closed to it, as every new table is until it is listed.
+// no list is closed to it, as every new table is until it is listed.
 var (
 	authWrites = []string{
 		"access_token_key", "account_links", "mail_accounts", "recovery_addresses", "sessions", "sign_ins",
@@ -28,13 +28,27 @@ var (
 	authReads = []string{"brand_assignments", "brands", "domain_checks", "operator_settings", "provider_settings", "signatures", "webmail_mail_key"}
 
 	webmailWrites = []string{
-		"account_links", "assistant_activity", "assistant_connection_accounts", "assistant_connections", "assistant_drafts",
-		"calendar_links", "calendar_subscriptions", "contacts", "data_moves", "device_setup_links", "domain_checks",
-		"import_contacts", "mail_accounts", "oauth_clients", "push_devices", "push_folder_state", "push_keys",
-		"push_reauth_notices", "recovery_addresses", "scheduled_sends", "session_handoffs", "sessions", "sign_ins",
-		"signatures", "trusted_senders", "two_factor_credentials", "two_factor_recovery_codes", "user_preferences", "users",
+		"assistant_activity", "assistant_connection_accounts", "assistant_connections", "assistant_drafts", "calendar_links",
+		"calendar_subscriptions", "contacts", "data_moves", "device_setup_links", "import_contacts", "oauth_clients",
+		"push_devices", "push_folder_state", "push_keys", "push_reauth_notices", "scheduled_sends", "signatures",
+		"trusted_senders",
 	}
-	webmailReads = []string{"access_token_key", "brand_assignments", "brands", "operator_settings", "provider_settings", "webmail_mail_key"}
+	webmailReads = []string{
+		"access_token_key", "brand_assignments", "brands", "domain_checks", "operator_settings", "provider_settings",
+		"user_preferences", "webmail_mail_key",
+	}
+	// webmailPart is what the webmail may do with auth's tables. It must never be enough to become
+	// someone else: no new people or sessions, and no changing whose an account is, its address or
+	// its server, which a sign-in finds the person by.
+	webmailPart = map[string]string{
+		// Locking someone's row, which adding a signature or calendar does, takes the right to change some column.
+		"users":    "SELECT, UPDATE (created_at)",
+		"sessions": "SELECT, DELETE, UPDATE (last_active_at, last_address)",
+		// Its renewed tokens, whether they still work, and the filters' server it finds.
+		"mail_accounts": `SELECT, UPDATE (credential_status, updated_at, sign_in_kind, identity_refresh_encrypted, identity_session_id,
+			provider_grant_encrypted, provider_grant_renewed_at, imap_secret_encrypted, smtp_secret_encrypted,
+			sieve_host, sieve_port, sieve_tls_mode, sieve_username, sieve_secret_encrypted)`,
+	}
 
 	// adminReads are the only tables the admin can't write.
 	adminReads = []string{"access_token_key", versionTable}
@@ -50,9 +64,11 @@ type databaseURLs struct{ auth, webmail, admin string }
 // address's password again, and grants each what its service needs and no more.
 // conn is the owner's, on the schema in use.
 func makeDatabaseUsers(ctx context.Context, conn *pgx.Conn, urls databaseURLs) error {
-	listed := func(writes, reads []string) func(table string) string {
+	listed := func(writes, reads []string, part map[string]string) func(table string) string {
 		return func(table string) string {
 			switch {
+			case part[table] != "":
+				return part[table]
 			case slices.Contains(writes, table):
 				return "SELECT, INSERT, UPDATE, DELETE"
 			case slices.Contains(reads, table), table == versionTable:
@@ -74,8 +90,8 @@ func makeDatabaseUsers(ctx context.Context, conn *pgx.Conn, urls databaseURLs) e
 			env, url string
 			access   func(table string) string
 		}{
-			{AuthDatabaseURLEnv, urls.auth, listed(authWrites, authReads)},
-			{WebmailDatabaseURLEnv, urls.webmail, listed(webmailWrites, webmailReads)},
+			{AuthDatabaseURLEnv, urls.auth, listed(authWrites, authReads, nil)},
+			{WebmailDatabaseURLEnv, urls.webmail, listed(webmailWrites, webmailReads, webmailPart)},
 			{AdminDatabaseURLEnv, urls.admin, func(table string) string {
 				if slices.Contains(adminReads, table) {
 					return "SELECT"

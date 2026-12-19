@@ -82,6 +82,9 @@ func startAt(t *testing.T, address, host string, env []string, program string) h
 				_ = cmd.Process.Kill()
 				<-exited
 			}
+			if strings.Contains(log.String(), "permission denied for") {
+				t.Errorf("%s asked the database for what its user may not do", program)
+			}
 			if t.Failed() {
 				t.Logf("%s logged:\n%s", program, log.String())
 			}

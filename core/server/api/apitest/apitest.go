@@ -166,6 +166,10 @@ func (f *FakeAuthService) Logout(ctx context.Context, token string) error {
 	panic("FakeAuthService: LogoutFunc not set")
 }
 
+func (f *FakeAuthService) SessionUser(ctx context.Context, token string) (auth.User, error) {
+	return f.CurrentUser(ctx, token)
+}
+
 func (f *FakeAuthService) CurrentUser(ctx context.Context, token string) (auth.User, error) {
 	if f.CurrentUserFunc != nil {
 		return f.CurrentUserFunc(token)
