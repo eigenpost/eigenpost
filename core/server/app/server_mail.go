@@ -105,8 +105,7 @@ func (m *ServerMail) HandOverLooks() {
 	}()
 }
 
-// UseDatabase hands the server the language of every person with a mailbox
-// on it, in the background, and keeps pool for later hand-overs.
+// useDatabase has the languages handed over read from pool.
 func (m *ServerMail) useDatabase(pool *pgxpool.Pool) {
 	if m == nil {
 		return
@@ -114,15 +113,11 @@ func (m *ServerMail) useDatabase(pool *pgxpool.Pool) {
 	m.mu.Lock()
 	m.pool = pool
 	m.mu.Unlock()
-	go m.handOverLanguages("")
 }
 
 // languageChanged hands the server userID's language, in the background, as
 // their choices change.
 func (m *ServerMail) languageChanged(userID string) {
-	if m == nil {
-		return
-	}
 	go m.handOverLanguages(userID)
 }
 
@@ -131,6 +126,9 @@ func (m *ServerMail) languageChanged(userID string) {
 // none, so the brand's applies. A failure is logged; the next change or
 // start tries again.
 func (m *ServerMail) handOverLanguages(userID string) {
+	if m == nil {
+		return
+	}
 	m.mu.Lock()
 	pool := m.pool
 	m.mu.Unlock()

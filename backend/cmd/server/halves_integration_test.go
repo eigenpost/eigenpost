@@ -3,7 +3,7 @@
 package main
 
 // The admin app and the webmail as two processes on one database: admin-api and webmail-api, with the
-// operator file and the keys both read.
+// operator file both read, and each with its own keys and its own user of the database.
 
 import (
 	"bytes"
@@ -212,13 +212,45 @@ func ownDatabase(t *testing.T) string {
 	return u.String()
 }
 
+// dropAfter removes the database's users once the test is over. Called before ownDatabase, it runs after
+// the test's database is gone, and with it everything they were given.
+func dropAfter(t *testing.T, users ...string) {
+	t.Helper()
+	t.Cleanup(func() {
+		ctx := context.Background()
+		conn, err := pgx.Connect(ctx, os.Getenv("EIGENPOST_TEST_DATABASE_URL"))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		for _, user := range users {
+			if _, err := conn.Exec(ctx, "DROP ROLE IF EXISTS "+user); err != nil {
+				t.Errorf("drop the test's database user: %v", err)
+			}
+		}
+		if err := conn.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func TestHalves_Integration_TwoProcesses(t *testing.T) {
 	imapHost, imapPort := os.Getenv("EIGENPOST_TEST_IMAP_HOST"), os.Getenv("EIGENPOST_TEST_IMAP_PORT")
 	if imapHost == "" {
 		t.Skip("set EIGENPOST_TEST_IMAP_HOST to a mail server to sign in at")
 	}
 	live := moxtest.Real(t)
+	webmailUser, adminUser := moxtest.Unique("webmail"), moxtest.Unique("admin")
+	dropAfter(t, webmailUser, adminUser)
 	database := ownDatabase(t)
+	as := func(user string) string {
+		u, err := url.Parse(database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.User = url.UserPassword(user, "a-password")
+		return u.String()
+	}
 	dir := t.TempDir()
 	write := func(name, content string) string {
 		path := filepath.Join(dir, name)
@@ -264,12 +296,12 @@ webmail: "http://mail.example.test"
 		t.Fatalf("build the two: %v: %s", err, out)
 	}
 	migrate := exec.Command(filepath.Join(dir, "webmail-api"), "migrate")
-	migrate.Env = env
+	migrate.Env = append(slices.Clone(env), "EIGENPOST_WEBMAIL_DATABASE_URL="+as(webmailUser), "EIGENPOST_ADMIN_DATABASE_URL="+as(adminUser))
 	if out, err := migrate.CombinedOutput(); err != nil {
 		t.Fatalf("migrate: %v: %s", err, out)
 	}
 
-	admin := startHalf(t, "admin.example.test", env, filepath.Join(dir, "admin-api"))
+	admin := startHalf(t, "admin.example.test", append(slices.Clone(env), "EIGENPOST_DATABASE_URL="+as(adminUser)), filepath.Join(dir, "admin-api"))
 
 	// The webmail has no way to the admin's secrets, and doesn't start with one.
 	write("own/eigenpost.yaml", operatorFile)
@@ -289,7 +321,7 @@ webmail: "http://mail.example.test"
 			t.Errorf("with the admin's %s the webmail ended with %v: %s", secret, err, out)
 		}
 	}
-	webmail := startHalf(t, "mail.example.test", append(slices.Clone(env), ownKeys, ownFile), filepath.Join(dir, "webmail-api"))
+	webmail := startHalf(t, "mail.example.test", append(slices.Clone(env), ownKeys, ownFile, "EIGENPOST_DATABASE_URL="+as(webmailUser)), filepath.Join(dir, "webmail-api"))
 
 	// Each has its own pages and routes, and not the other's.
 	if page := string(webmail.must(http.StatusOK, browser{}, "GET", "/", nil)); !strings.Contains(page, "the webmail") {

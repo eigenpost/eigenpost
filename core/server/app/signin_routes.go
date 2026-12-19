@@ -149,11 +149,11 @@ func (s *Server) MountSignIn() {
 	// --- First-administrator bootstrap ---
 	//
 	// IsAdministrator is deliberately not self-service: an operator-set
-	// env var promotes one already-existing User to administrator on
-	// startup. Best-effort and non-fatal, matching this function's
+	// env var promotes one already-existing User to administrator as the
+	// admin starts. Best-effort and non-fatal, matching this function's
 	// existing degrade-gracefully convention -- a failure here must
 	// never prevent the server from starting.
-	if bootstrapAdmin := os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL"); bootstrapAdmin != "" {
+	if bootstrapAdmin := os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL"); bootstrapAdmin != "" && s.Admin {
 		if address, err := config.NormalizeAddress(bootstrapAdmin); err != nil {
 			s.Logger.Warn("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL is not an email address")
 		} else {
