@@ -47,6 +47,8 @@ x-admin-env: &admin-env
   <<: [*env, *people]
   EIGENPOST_DATABASE_URL: &admin-db postgres://eigenpost_admin:${ADMIN_DB_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
   EIGENPOST_ADMIN_KEYSET_FILE: /etc/eigenpost-admin-keys/admin-keyset.json
+  # Where a new install's one-time setup code goes: never in keys/, which the other services read.
+  EIGENPOST_DATA_DIR: /etc/eigenpost-admin-keys
   EIGENPOST_MASTER_KEY: ${EIGENPOST_MASTER_KEY:?}
   EIGENPOST_DNS_TOKEN: ${EIGENPOST_DNS_TOKEN:-}
 

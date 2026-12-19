@@ -41,7 +41,7 @@ Run everything below from this folder. `compose.prod.yaml` mounts these from it:
 | `.env.prod` | none: Compose reads it | Your settings; step 2. |
 | `config/` | every service (read-only), `config` | `eigenpost.yaml`, and any brand images it names; step 2. A folder, not a file, so the `config` tool can replace the file. |
 | `keys/` | `admin` and its tools; `auth` and `webmail` (read-only) | `keyset.json`, made in step 3. Owned by user 65532. |
-| `admin-keys/` | `admin` and its tools | `admin-keyset.json`, made at the first start. Owned by user 65532. |
+| `admin-keys/` | `admin` and its tools | `admin-keyset.json` and a new install's `setup-code`, made at the first start. Owned by user 65532. |
 | `auth-keys/` | `auth` | `access-token-key`, made at the first start. Owned by user 65532. |
 | `docker/Caddyfile` | `caddy` | Only with `COMPOSE_PROFILES=caddy`. Unchanged, unless you put Cloudflare in front ([Network](network.md#behind-cloudflare-optional)). |
 
