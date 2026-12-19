@@ -60,6 +60,31 @@ add)
 	echo "walk-mox: $host and $admin forward to the walk"
 	;;
 remove)
+	# The aliases setup makes for the administrator, who can't go while one leads to them.
+	for alias in abuse postmaster; do
+		if awk -v d="$T$domain:" -v a="$T$T$T$alias:" '$0 == d { in_d = 1; next } /^\t[^\t]/ || /^[^\t]/ { in_d = 0 } in_d && $0 == a { found = 1 } END { exit !found }' "$conf"; then
+			mox -config "$dir/mox.conf" config alias rm "$alias@$domain"
+		fi
+	done
+	# In the order mox allows, as the dashboard removes a domain: the mailboxes, the postmaster's address,
+	# the domain, then the postmaster, which takes the domain's reports until the domain goes.
+	accounts=$(mox -config "$dir/mox.conf" config account list)
+	for account in $accounts; do
+		case $account in
+		"postmaster@$domain") ;;
+		*@"$domain") mox -config "$dir/mox.conf" config account rm "$account" ;;
+		esac
+	done
+	if grep -qxF "$T$domain:" "$conf"; then
+		if grep -qF "$T$T${T}postmaster@$domain:" "$conf"; then
+			mox -config "$dir/mox.conf" config address rm "postmaster@$domain"
+		fi
+		mox -config "$dir/mox.conf" config domain rm "$domain"
+	fi
+	case " $accounts " in
+	*[[:space:]]"postmaster@$domain"[[:space:]]*) mox -config "$dir/mox.conf" config account rm "postmaster@$domain" ;;
+	esac
+	# Last: mox looks at the file about once a second, and a change of its own before that writes back the old sites.
 	# Each handler is a "<tab>-" line and the more indented lines under it; the list ends at the first
 	# line that isn't indented. The WebHandlers key goes too when no handler is left under it.
 	awk '
@@ -89,30 +114,6 @@ remove)
 		replace "$conf.walk-new"
 		echo "walk-mox: the walk's sites are gone"
 	fi
-	# The aliases setup makes for the administrator, who can't go while one leads to them.
-	for alias in abuse postmaster; do
-		if awk -v d="$T$domain:" -v a="$T$T$T$alias:" '$0 == d { in_d = 1; next } /^\t[^\t]/ || /^[^\t]/ { in_d = 0 } in_d && $0 == a { found = 1 } END { exit !found }' "$conf"; then
-			mox -config "$dir/mox.conf" config alias rm "$alias@$domain"
-		fi
-	done
-	# In the order mox allows, as the dashboard removes a domain: the mailboxes, the postmaster's address,
-	# the domain, then the postmaster, which takes the domain's reports until the domain goes.
-	accounts=$(mox -config "$dir/mox.conf" config account list)
-	for account in $accounts; do
-		case $account in
-		"postmaster@$domain") ;;
-		*@"$domain") mox -config "$dir/mox.conf" config account rm "$account" ;;
-		esac
-	done
-	if grep -qxF "$T$domain:" "$conf"; then
-		if grep -qF "$T$T${T}postmaster@$domain:" "$conf"; then
-			mox -config "$dir/mox.conf" config address rm "postmaster@$domain"
-		fi
-		mox -config "$dir/mox.conf" config domain rm "$domain"
-	fi
-	case " $accounts " in
-	*[[:space:]]"postmaster@$domain"[[:space:]]*) mox -config "$dir/mox.conf" config account rm "postmaster@$domain" ;;
-	esac
 	;;
 *)
 	echo "usage: sh -s add|remove <walk-mox.sh" >&2
