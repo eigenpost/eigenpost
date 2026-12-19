@@ -56,8 +56,8 @@ different `SIM_NET` and `SIM_PROJECT` each.
 
 A version tag `vMAJOR.MINOR.PATCH` on a commit of `main` publishes a release
 (`.github/workflows/release.yml`): shellcheck once more, then the release with `eigenpost-server.tar.gz`
-(the same files under a name that stays the same, so the latest has a stable address) and notes naming
-the pinned images.
+(the same files under a name that stays the same, so the latest has a stable address), `release.json` (its
+version, images and checksum, and from which version it upgrades by itself) and notes naming the pinned images.
 
 The version is the installer's own, not any image's, since one release pins several:
 
