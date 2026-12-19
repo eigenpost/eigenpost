@@ -72,6 +72,8 @@ func (c Column) String() string { return c.Table + "." + c.Name }
 // administrator adds a key. It is safe for concurrent use.
 type Keyring struct {
 	current atomic.Pointer[keyring]
+	// path is the file it was read from, "" for none.
+	path string
 }
 
 // keyring is one keyset, ready to use.
@@ -175,18 +177,38 @@ func (k *Keyring) Seal(plaintext, ad []byte) ([]byte, error) {
 
 // Open decrypts ciphertext sealed for ad. A value written before the keyset
 // existed has no associated data, so when nothing opens it with ad, the RAW
-// keys are tried without any.
+// keys are tried without any. When no key opens it the file is read again: the
+// admin service may have added a key to it and sealed everything with that.
 func (k *Keyring) Open(ciphertext, ad []byte) ([]byte, error) {
-	cur := k.current.Load()
-	if plain, err := cur.full.Decrypt(ciphertext, ad); err == nil {
+	if plain, ok := k.current.Load().open(ciphertext, ad); ok {
 		return plain, nil
 	}
-	if cur.raw != nil {
-		if plain, err := cur.raw.Decrypt(ciphertext, nil); err == nil {
-			return plain, nil
+	if k.path == "" {
+		return nil, ErrOpen
+	}
+	file, err := LoadFile(k.path)
+	if err != nil {
+		return nil, errors.Join(ErrOpen, err)
+	}
+	next := file.current.Load()
+	plain, ok := next.open(ciphertext, ad)
+	if !ok {
+		return nil, ErrOpen
+	}
+	k.current.Store(next)
+	return plain, nil
+}
+
+func (k *keyring) open(ciphertext, ad []byte) ([]byte, bool) {
+	if plain, err := k.full.Decrypt(ciphertext, ad); err == nil {
+		return plain, true
+	}
+	if k.raw != nil {
+		if plain, err := k.raw.Decrypt(ciphertext, nil); err == nil {
+			return plain, true
 		}
 	}
-	return nil, ErrOpen
+	return nil, false
 }
 
 // PrimaryID is the ID of the key new values are sealed with.
@@ -321,12 +343,19 @@ func Path() string {
 	return ""
 }
 
-// AdminKeysetName is the admin's keyset, in the same folder.
+// AdminKeysetFileEnvVar names the admin's keyset file, in a folder only the
+// admin service has.
+const AdminKeysetFileEnvVar = "EIGENPOST_ADMIN_KEYSET_FILE"
+
+// AdminKeysetName is the admin's keyset's file name beside the other.
 const AdminKeysetName = "admin-keyset.json"
 
-// AdminPath is where the admin's keyset is: beside the one Path names, "" when
-// that is.
+// AdminPath is where the admin's keyset is: the file EIGENPOST_ADMIN_KEYSET_FILE
+// names, else beside the one Path names, "" when that is.
 func AdminPath() string {
+	if path := os.Getenv(AdminKeysetFileEnvVar); path != "" {
+		return path
+	}
 	path := Path()
 	if path == "" {
 		return ""
@@ -338,7 +367,7 @@ func AdminPath() string {
 func FromEnv() (*Keyring, error) {
 	path := Path()
 	if path == "" {
-		return nil, fmt.Errorf("secrets: neither %s nor %s is set; create the keyset with `server keys init --out <file>`", KeysetFileEnvVar, DataDirEnvVar)
+		return nil, fmt.Errorf("secrets: neither %s nor %s is set; create the keyset with `admin-api keys init --out <file>`", KeysetFileEnvVar, DataDirEnvVar)
 	}
 	return LoadFile(path)
 }
@@ -354,6 +383,7 @@ func LoadFile(path string) (*Keyring, error) {
 		// Tink's error can quote what the file holds; leave it out.
 		return nil, fmt.Errorf("secrets: keyset file %s holds no usable AEAD keyset", path)
 	}
+	k.path = path
 	return k, nil
 }
 

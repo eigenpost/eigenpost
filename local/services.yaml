@@ -1,0 +1,24 @@
+# The dev services beside the local mox: on the pretend internet at fixed addresses, asking its DNS, so the
+# DNS page counts the records the local zones hold. That DNS answers these addresses from the real internet
+# too (local.sh writes the view), so sign-in providers and DNS providers' APIs still resolve.
+services:
+  auth-api:
+    dns: [192.0.2.53]
+    networks:
+      eigenpost: {}
+      internet: {ipv4_address: 192.0.2.20}
+  webmail-api:
+    dns: [192.0.2.53]
+    networks:
+      eigenpost: {}
+      internet: {ipv4_address: 192.0.2.21}
+  admin-api:
+    dns: [192.0.2.53]
+    networks:
+      eigenpost: {}
+      internet: {ipv4_address: 192.0.2.22}
+
+networks:
+  internet:
+    name: eigenpost-local_internet
+    external: true

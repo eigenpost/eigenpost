@@ -14,7 +14,7 @@ authentication, and administrator recovery are implemented against
 endpoints `src/lib/api.ts` wraps.
 
 Set `VITE_API_BASE_URL` (see `.env.development`) to the backend's base URL; defaults to
-`http://localhost:8080` for local development against `backend/cmd/server` (`make up` in the repository
+`http://localhost:8080` for local development against the services (`make up` in the repository
 root starts a backend and a test mail server; see the root README).
 
 ## React + TypeScript + Vite

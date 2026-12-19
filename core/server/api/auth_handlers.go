@@ -31,11 +31,11 @@ func NewAuthHandlers(service auth.Service, secureCookies bool, opts ...AuthHandl
 	}
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /api/v1/auth/login", o.adminOnlyOnAdminHost(handleLogin(service, secureCookies, o.humanCheck)))
-	mux.HandleFunc("POST /api/v1/auth/login/2fa", o.adminOnlyOnAdminHost(handleCompleteTwoFactorLogin(service, secureCookies)))
-	mux.HandleFunc("POST /api/v1/auth/login/2fa/email", o.adminOnlyOnAdminHost(handleSendTwoFactorEmail(service)))
+	mux.HandleFunc("POST /api/v1/auth/login", handleLogin(service, secureCookies, o.humanCheck))
+	mux.HandleFunc("POST /api/v1/auth/login/2fa", handleCompleteTwoFactorLogin(service, secureCookies))
+	mux.HandleFunc("POST /api/v1/auth/login/2fa/email", handleSendTwoFactorEmail(service))
 	mux.HandleFunc("POST /api/v1/auth/login/passkey/options", handlePasskeyOptions(service, secureCookies))
-	mux.HandleFunc("POST /api/v1/auth/login/passkey", o.adminOnlyOnAdminHost(handlePasskeyLogin(service, secureCookies)))
+	mux.HandleFunc("POST /api/v1/auth/login/passkey", handlePasskeyLogin(service, secureCookies))
 	mux.HandleFunc("POST /api/v1/auth/logout", handleLogout(service, secureCookies))
 	mux.HandleFunc("GET /api/v1/auth/session", handleGetSession(service, secureCookies, o.brandFor, o.webmail))
 
@@ -46,10 +46,9 @@ func NewAuthHandlers(service auth.Service, secureCookies bool, opts ...AuthHandl
 type AuthHandlerOption func(*authHandlerOptions)
 
 type authHandlerOptions struct {
-	brandFor    func(address string) *config.Brand
-	webmail     func() string
-	isAdminHost func(host string) bool
-	humanCheck  func() *turnstile.Verifier
+	brandFor   func(address string) *config.Brand
+	webmail    func() string
+	humanCheck func() *turnstile.Verifier
 }
 
 // WithHumanCheck makes signing in with a password need a human-check token
@@ -83,23 +82,6 @@ func currentCheck(check func() *turnstile.Verifier) *turnstile.Verifier {
 		return nil
 	}
 	return check()
-}
-
-// WithAdminHost names the admin app's host: sign-in there admits
-// administrators only.
-func WithAdminHost(isAdminHost func(host string) bool) AuthHandlerOption {
-	return func(o *authHandlerOptions) { o.isAdminHost = isAdminHost }
-}
-
-// adminOnlyOnAdminHost marks a sign-in that came to the admin host as one
-// only administrators may finish.
-func (o authHandlerOptions) adminOnlyOnAdminHost(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if o.isAdminHost != nil && o.isAdminHost(r.Host) {
-			r = r.WithContext(auth.AdministratorsOnly(r.Context()))
-		}
-		next(w, r)
-	}
 }
 
 // writeAdministratorRequired answers a sign-in the admin app refuses.

@@ -72,7 +72,7 @@ bundled:
   smtp:  {host: "mail.example.com", port: 465, tls: "tls"}
   sieve: {host: "mail.example.com", port: 4190, tls: "starttls"}  # optional: its ManageSieve
   admin: "http://mail.example.com:1080/admin/"   # mox's admin interface, on the private network only
-  adminPasswordFile: mox-admin-password          # beside the operator file, or an absolute path
+  adminPasswordFile: /etc/eigenpost-admin-keys/mox-admin-password  # where only the admin app can read it
   calendars: "http://mail.example.com:1080/dav/cal/"  # optional: its CalDAV listener; default: admin's origin + /dav/cal/
   contacts: "http://mail.example.com:1080/dav/card/"  # optional: its CardDAV listener; default: admin's origin + /dav/card/
   identity: {url: "https://mail.example.com:1443/identity/", clientId: "eigenpost-webmail"}  # optional: sign in with tokens

@@ -39,38 +39,41 @@ func (s *hostAwareService) CompleteTwoFactorLogin(ctx context.Context, _, _ stri
 	return s.result(ctx)
 }
 
-// On an admin host, sign-in admits administrators only: anyone else gets
-// 403 administrator_required and no session cookie. Other hosts are as before.
-func TestLoginOnTheAdminHost(t *testing.T) {
+// The admin app's sign-in admits administrators only: anyone else gets 403
+// administrator_required and no session cookie. Setup's first administrator, who
+// isn't one yet, and the webmail's people sign in, whatever the host is.
+func TestLoginAtTheAdminApp(t *testing.T) {
 	t.Parallel()
 	svc := &hostAwareService{FakeAuthService: &apitest.FakeAuthService{}}
-	h := NewAuthHandlers(svc, true, WithAdminHost(func(host string) bool { return host == "admin.example.com" }))
+	h := FromServices(NewAuthHandlers(svc, true))
 	for _, tc := range []struct {
-		path, host, body string
-		status           int
-		code             string
+		path, app, body string
+		status          int
+		code            string
 	}{
-		{"/api/v1/auth/login", "admin.example.com", `{"email":"bob@example.com","password":"p"}`, 403, "administrator_required"},
-		{"/api/v1/auth/login/2fa", "admin.example.com", `{"pendingLoginToken":"t","code":"123456"}`, 403, "administrator_required"},
-		{"/api/v1/auth/login", "mail.example.com", `{"email":"bob@example.com","password":"p"}`, 200, ""},
-		{"/api/v1/auth/login/2fa", "mail.example.com", `{"pendingLoginToken":"t","code":"123456"}`, 200, ""},
+		{"/api/v1/auth/login", auth.AppAdmin, `{"email":"bob@example.com","password":"p"}`, 403, "administrator_required"},
+		{"/api/v1/auth/login/2fa", auth.AppAdmin, `{"pendingLoginToken":"t","code":"123456"}`, 403, "administrator_required"},
+		{"/api/v1/auth/login", appSetup, `{"email":"bob@example.com","password":"p"}`, 200, ""},
+		{"/api/v1/auth/login", auth.AppWebmail, `{"email":"bob@example.com","password":"p"}`, 200, ""},
+		{"/api/v1/auth/login/2fa", auth.AppWebmail, `{"pendingLoginToken":"t","code":"123456"}`, 200, ""},
 	} {
 		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
-		req.Host = tc.host
+		req.Host = "admin.example.com"
+		req.Header.Set(appHeader, tc.app)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != tc.status || (tc.code != "" && !strings.Contains(rec.Body.String(), `"`+tc.code+`"`)) {
-			t.Errorf("%s on %s = %d %s", tc.path, tc.host, rec.Code, rec.Body)
+			t.Errorf("%s by %s = %d %s", tc.path, tc.app, rec.Code, rec.Body)
 		}
 		cookie := rec.Header().Get("Set-Cookie")
 		if tc.status == 403 && cookie != "" {
-			t.Errorf("%s on %s set a cookie: %s", tc.path, tc.host, cookie)
+			t.Errorf("%s by %s set a cookie: %s", tc.path, tc.app, cookie)
 		}
 		if tc.status == 200 && (cookie == "" || strings.Contains(strings.ToLower(cookie), "domain=")) {
-			t.Errorf("%s on %s: session cookie %q, want one without a domain", tc.path, tc.host, cookie)
+			t.Errorf("%s by %s: session cookie %q, want one without a domain", tc.path, tc.app, cookie)
 		}
 	}
-	if want := []bool{true, true, false, false}; !slices.Equal(svc.marked, want) {
+	if want := []bool{true, true, false, false, false}; !slices.Equal(svc.marked, want) {
 		t.Errorf("marked = %v, want %v", svc.marked, want)
 	}
 }

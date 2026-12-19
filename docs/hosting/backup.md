@@ -6,7 +6,7 @@ together:
 | What | Where | Why |
 |---|---|---|
 | The database | the `pgdata` volume | Users, sessions, settings, contacts, scheduled mail, sealed passwords. |
-| The keysets | `keys/` | `keyset.json` opens the sealed passwords, `admin-keyset.json` the DNS token and other admin secrets. A dump without them is no use for those. |
+| The keysets | `keys/`, `admin-keys/` | `keyset.json` opens the sealed passwords, `admin-keyset.json` the DNS token and other admin secrets. A dump without them is no use for those. |
 | `.env.prod` | next to the compose file | `EIGENPOST_MASTER_KEY` and the other secrets. |
 | `config/` | next to the compose file | The operator file and brand images. |
 
@@ -21,7 +21,7 @@ eigenpost exec -T postgres pg_dump -U eigenpost -d eigenpost --format=custom > e
 Copy the keysets, `.env.prod` and `config/` alongside it:
 
 ```sh
-sudo tar -czf eigenpost-files-$(date +%F).tar.gz keys .env.prod config
+sudo tar -czf eigenpost-files-$(date +%F).tar.gz keys admin-keys .env.prod config
 ```
 
 Run both on a schedule and copy the files off the machine. For example, nightly at 03:00 in root's
@@ -29,7 +29,7 @@ crontab, from the install folder (`%` must be escaped in a crontab; `-f` and `--
 since cron has no alias):
 
 ```sh
-0 3 * * * cd /opt/eigenpost && docker compose -f compose.prod.yaml --env-file .env.prod exec -T postgres pg_dump -U eigenpost -d eigenpost --format=custom > backups/eigenpost-$(date +\%F).dump && tar -czf backups/eigenpost-files-$(date +\%F).tar.gz keys .env.prod config
+0 3 * * * cd /opt/eigenpost && docker compose -f compose.prod.yaml --env-file .env.prod exec -T postgres pg_dump -U eigenpost -d eigenpost --format=custom > backups/eigenpost-$(date +\%F).dump && tar -czf backups/eigenpost-files-$(date +\%F).tar.gz keys admin-keys .env.prod config
 ```
 
 ## Restore
@@ -37,17 +37,17 @@ since cron has no alias):
 Restore with `EIGENPOST_VERSION` set to the release you dumped from ([Upgrading](upgrading.md) takes it
 forward from there).
 
-1. Put back `keys/`, `.env.prod` and `config/` from the same backup as the dump.
-2. Stop the backend and start only Postgres: `eigenpost stop backend`, then `eigenpost up -d postgres`.
+1. Put back `keys/`, `admin-keys/`, `.env.prod` and `config/` from the same backup as the dump.
+2. Stop the services and start only Postgres: `eigenpost stop auth webmail admin`, then `eigenpost up -d postgres`.
 3. Replace the database with the dump. Dropping it first also removes tables a newer release added:
 
    ```sh
    eigenpost exec -T postgres dropdb -U eigenpost --force eigenpost
    eigenpost exec -T postgres createdb -U eigenpost eigenpost
-   eigenpost exec -T postgres pg_restore -U eigenpost -d eigenpost --no-owner < eigenpost-2026-01-01.dump
+   eigenpost exec -T postgres pg_restore -U eigenpost -d eigenpost --no-owner --no-privileges < eigenpost-2026-01-01.dump
    ```
 
-4. `eigenpost up -d`. People stay signed in, with the sessions the dump holds.
+4. `eigenpost up -d`, which also gives the services' users their rights again. People stay signed in, with the sessions the dump holds.
 
 ## Test a backup
 
@@ -60,13 +60,14 @@ mkdir restore-test && tar -xzf eigenpost-files-2026-01-01.tar.gz -C restore-test
 docker run -d --name eigenpost-restore-test -e POSTGRES_PASSWORD=test postgres:16-alpine
 until docker exec eigenpost-restore-test pg_isready -U postgres; do sleep 1; done
 docker exec eigenpost-restore-test createdb -U postgres eigenpost
-docker exec -i eigenpost-restore-test pg_restore -U postgres -d eigenpost --no-owner < eigenpost-2026-01-01.dump
+docker exec -i eigenpost-restore-test pg_restore -U postgres -d eigenpost --no-owner --no-privileges < eigenpost-2026-01-01.dump
 docker exec eigenpost-restore-test psql -U postgres -d eigenpost -c 'SELECT count(*) FROM users'
 
 docker run --rm --network container:eigenpost-restore-test --user 0 \
-  -v "$PWD/restore-test/keys:/k:ro" -e EIGENPOST_KEYSET_FILE=/k/keyset.json \
+  -v "$PWD/restore-test:/k:ro" -e EIGENPOST_KEYSET_FILE=/k/keys/keyset.json \
+  -e EIGENPOST_ADMIN_KEYSET_FILE=/k/admin-keys/admin-keyset.json \
   -e EIGENPOST_DATABASE_URL='postgres://postgres:test@localhost:5432/eigenpost?sslmode=disable' \
-  ghcr.io/eigenpost/webmail:0.5.1 keys rotate
+  ghcr.io/eigenpost/admin:0.5.1 keys rotate
 
 docker rm -f eigenpost-restore-test && sudo rm -rf restore-test
 ```

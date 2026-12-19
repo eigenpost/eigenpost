@@ -1,7 +1,7 @@
 # Configuration
 
-Eigenpost reads two kinds of settings, both once at start. Change one, then restart the backend
-(`eigenpost up -d backend`, or `eigenpost restart backend` for the operator file alone).
+Eigenpost reads two kinds of settings, both once at start. Change one, then restart the services
+(`eigenpost up -d`, or `eigenpost restart auth webmail admin` for the operator file alone).
 
 The admin app's **Settings** page holds who may sign in and add mailboxes, assistants (on or off,
 allow and block), the mail servers (`servers` and `default`), `webmail`, `systemMail` (its password
@@ -15,17 +15,19 @@ at once, with no restart; removing it there brings the file's back. The file is 
 
 ### Compose and the stack
 
-Compose reads these from `--env-file .env.prod` to build the stack; the backend never sees them.
+Compose reads these from `--env-file .env.prod` to build the stack; the services never see them.
 
 | Name | Default | What it does |
 |---|---|---|
-| `EIGENPOST_VERSION` | `latest` | The release to run, such as `0.5.1`: the image's tag. Pin it: `latest` moves on every release ([Upgrading](upgrading.md)). |
-| `EIGENPOST_IMAGE` | `ghcr.io/eigenpost/webmail` | The image to run, as `<EIGENPOST_IMAGE>:<EIGENPOST_VERSION>`. Set it to run an image you built ([Install](install.md#from-a-checkout-with-your-own-image)). |
-| `EIGENPOST_PUBLISH` | `127.0.0.1:8090` | Where the host publishes the backend's port, for your own proxy. Keep it on loopback: ports Docker publishes skip the host firewall. |
-| `EIGENPOST_LOCAL_MAIL_HOST` | unset (`mail.invalid`) | The mail server's name, when it runs on this same machine. The backend then reaches it through the host ([Network](network.md#a-mail-server-on-the-same-machine)). |
+| `EIGENPOST_VERSION` | `latest` | The release to run, such as `0.5.1`: the images' tag. Pin it: `latest` moves on every release ([Upgrading](upgrading.md)). |
+| `EIGENPOST_IMAGES` | `ghcr.io/eigenpost/` | What comes before `auth`, `webmail` and `admin` in the images' names. Set it to run images you built ([Install](install.md#from-a-checkout-with-your-own-images)). |
+| `EIGENPOST_ADMIN_PUBLISH` | `127.0.0.1:8091` | As `EIGENPOST_PUBLISH`, for the admin app. |
+| `EIGENPOST_PUBLISH` | `127.0.0.1:8090` | Where the host publishes the webmail's port, for your own proxy. Keep it on loopback: ports Docker publishes skip the host firewall. |
+| `EIGENPOST_LOCAL_MAIL_HOST` | unset (`mail.invalid`) | The mail server's name, when it runs on this same machine. Eigenpost then reaches it through the host ([Network](network.md#a-mail-server-on-the-same-machine)). |
 | `EIGENPOST_SUBNET` | `172.30.0.0/24` | Eigenpost's own container network, fixed so a mail server can trust it for the PROXY protocol. Change it only on a clash; a new value needs `eigenpost down` then `up -d` (the database volume stays). |
 | `COMPOSE_PROFILES` | unset | `caddy` adds the bundled Caddy on ports 80 and 443. |
 | `EIGENPOST_SITE` | none | The bundled Caddy's site address, such as `webmail.example.com`; it gets the certificate for it. `localhost` uses Caddy's own CA, for a test. |
+| `EIGENPOST_ADMIN_SITE` | none | The same for the admin app, such as `admin.example.com`. `admin.hosts` names it too. |
 
 ### Database
 
@@ -34,18 +36,17 @@ Compose reads these from `--env-file .env.prod` to build the stack; the backend 
 | `POSTGRES_USER` | none (`eigenpost` in the example) | The Postgres container's user, created on its first start. |
 | `POSTGRES_DB` | none (`eigenpost` in the example) | The Postgres container's database, created on its first start. |
 | `POSTGRES_PASSWORD` | none | That user's password. Changing it later doesn't change the existing database's password; use `ALTER USER` in `psql`. |
-| `EIGENPOST_DATABASE_URL` | none | How the backend, `migrate` and `keys` reach Postgres: `postgres://eigenpost:<password>@postgres:5432/eigenpost?sslmode=disable`. Without it the backend serves only `/healthz` and the page; no sign-in. |
+| `AUTH_DB_PASSWORD`, `WEBMAIL_DB_PASSWORD`, `ADMIN_DB_PASSWORD` | none | The passwords of the services' own users, which `migrate` makes and keeps in step with these. The webmail's user can't make people or sessions, or read the admin's tables. |
 
 ### Secrets
 
 | Name | Default | What it does |
 |---|---|---|
-| `EIGENPOST_MASTER_KEY` | none | 32 random bytes, base64 (`openssl rand -base64 32`). Signs the short-lived access tokens, and is the old key `keys init` copies into the first keyset. Without a valid one the backend runs without sign-in and logs why. Set it once; a new value makes every access token in flight invalid. |
+| `EIGENPOST_MASTER_KEY` | none | 32 random bytes, base64 (`openssl rand -base64 32`). The old key `keys init` copies into the first keyset. Only the admin app and the `keys` tool get it. |
 | `EIGENPOST_SYSTEM_MAIL_SECRET` | unset | The password, or API key with `auth: token`, of the `systemMail` mailbox. |
 | `EIGENPOST_IDENTITY_CLIENT_SECRET` | unset | The webmail's client secret at the bundled mail server's identity service (`epcs_…`, from `mox config identity client add`), for `bundled.identity`. |
 | `EIGENPOST_INVITATION_MAIL_SECRET` | unset | The password, or API key with `auth: token`, of `systemMail.invitations`. |
 | `EIGENPOST_MAIL_ADMIN_KEY` | unset | The mail server key invitations create mailboxes with. It must be able to do nothing else ([Accounts](accounts.md#invitations)). |
-| `EIGENPOST_MAIL_ADMIN_KEY_FILE` | unset | A file holding that key instead, such as a container secret. Wins over `EIGENPOST_MAIL_ADMIN_KEY`. |
 | `EIGENPOST_DNS_TOKEN` | unset | The [`dns`](#dns) provider's one secret: its API token, Route 53's secret access key, or the TSIG key (base64) for `rfc2136`. The admin app's DNS page, once used, wins over it. |
 | `EIGENPOST_TURNSTILE_SECRET` | unset | The Cloudflare Turnstile widget's secret key. Needs [`turnstile`](#turnstile) set too ([Protecting sign-in](security.md#human-check)). |
 
@@ -64,25 +65,30 @@ All optional; the defaults suit most servers.
 |---|---|---|
 | `EIGENPOST_IMAP_POOL_PER_ACCOUNT` | `4` | Most connections one mailbox may hold at once, the one watching the open folder included. At least 2. Some providers cap connections per mailbox across all of a person's mail apps (Gmail at 15), so keep it small. |
 
-An invalid value stops the backend with the variable's name.
+An invalid value stops the webmail with the variable's name.
 
 ### Set by the compose file or the image
 
-Don't put these in `.env.prod`; `compose.prod.yaml` and the image set them.
+Don't put these in `.env.prod`; `compose.prod.yaml` and the images set them.
 
 | Name | Value | What it does |
 |---|---|---|
-| `EIGENPOST_ADDR` | `:8080` | The address the backend listens on inside the container. |
+| `EIGENPOST_ADDR` | `:8080` | The address a service listens on inside its container. |
+| `EIGENPOST_AUTH_URL` | `http://auth:8080` | Where the webmail and the admin app reach auth. |
+| `EIGENPOST_DATABASE_URL` | from the passwords above | How a service reaches Postgres, as its own user; `migrate` as the owner. |
+| `EIGENPOST_AUTH_DATABASE_URL`, `EIGENPOST_WEBMAIL_DATABASE_URL`, `EIGENPOST_ADMIN_DATABASE_URL` | from the passwords above | For `migrate`: the users to make. |
+| `EIGENPOST_MAIL_ADMIN_KEY_FILE` | unset | A file holding `EIGENPOST_MAIL_ADMIN_KEY` instead, such as a container secret, for auth and the admin app. Wins over it. |
 | `EIGENPOST_CONFIG` | `/etc/eigenpost/eigenpost.yaml` | The operator file, mounted from `./config`. |
-| `EIGENPOST_KEYSET_FILE` | `/etc/eigenpost-keys/keyset.json` | The keyset, mounted from `./keys`. When the file doesn't exist, the backend makes it on start, as `keys init` does, and logs that it did. Unset, it's `keyset.json` in `EIGENPOST_DATA_DIR`. |
-| `EIGENPOST_DATA_DIR` | the keyset's folder | Where the backend keeps its own files: the keyset when `EIGENPOST_KEYSET_FILE` is unset, and `setup-code`, the one-time code of a new install's setup. |
-| `EIGENPOST_WEB_DIR` | `/web` | The built app inside the image, which the backend serves. |
+| `EIGENPOST_KEYSET_FILE` | `/etc/eigenpost-keys/keyset.json` | The keyset, mounted from `./keys`. When the file doesn't exist, the admin app makes it on start, as `keys init` does, and logs that it did. Unset, it's `keyset.json` in `EIGENPOST_DATA_DIR`. |
+| `EIGENPOST_ADMIN_KEYSET_FILE` | `/etc/eigenpost-admin-keys/admin-keyset.json` | The admin app's own keyset. Unset, it's `admin-keyset.json` beside the other. Auth and the webmail don't start when they can read it. |
+| `EIGENPOST_DATA_DIR` | the keyset's folder | Where a service keeps its own files: auth's `access-token-key`, the admin app's `setup-code`, the one-time code of a new install's setup, and the keyset when `EIGENPOST_KEYSET_FILE` is unset. |
+| `EIGENPOST_WEB_DIR`, `EIGENPOST_ADMIN_WEB_DIR` | `/web` | The built app inside the webmail's and the admin's image. |
 | `EIGENPOST_DEV_FRONTEND` | unset | Development only: proxies the page to a Vite dev server instead. Can't be set with `EIGENPOST_WEB_DIR`. |
 
 ## Operator file (`config/eigenpost.yaml`)
 
 Read once at start; edits apply on restart. Unknown keys are an error, and an invalid file stops the
-backend with the key and line. `eigenpost.example.yaml`, from the release, shows every section.
+services with the key and line. `eigenpost.example.yaml`, from the release, shows every section.
 
 ### Address patterns
 
@@ -207,7 +213,7 @@ Failed attempts allowed per address and per client before Eigenpost slows them d
 
 | Key | Default | What it does |
 |---|---|---|
-| `turnstile.siteKey` | unset | The Cloudflare Turnstile widget's site key. With `EIGENPOST_TURNSTILE_SECRET`, sign-in and "Forgot password?" need Cloudflare's token ([Protecting sign-in](security.md#human-check)). One without the other stops the backend at start. |
+| `turnstile.siteKey` | unset | The Cloudflare Turnstile widget's site key. With `EIGENPOST_TURNSTILE_SECRET`, sign-in and "Forgot password?" need Cloudflare's token ([Protecting sign-in](security.md#human-check)). One without the other stops the services at start. |
 
 ### `dns`
 

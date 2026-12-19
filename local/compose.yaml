@@ -1,6 +1,6 @@
 # A pretend internet beside the dev stack, so the bundled server can be tried as it runs for real: mox in
 # real mode at mail.example.test, the DNS that names it, and a test certificate authority. Started after
-# `make up` by `make local-up` (local/local.sh), which also points the dev backend at this mox.
+# `make up` by `make local-up` (local/local.sh), which also points the dev services at this mox.
 #
 # 192.0.2.0/24 is the documentation range, so no address here belongs to anyone.
 name: eigenpost-local
@@ -10,7 +10,7 @@ networks:
     ipam:
       config:
         - subnet: 192.0.2.0/24
-  # The dev stack's network, where the backend reaches mox as mail.example.test.
+  # The dev stack's network, where the services reach mox as mail.example.test.
   eigenpost:
     name: eigenpost
     external: true
@@ -43,7 +43,8 @@ services:
 
   # mox as the install runs it: its public side on 192.0.2.10, the webmail's side (plain IMAP, submission,
   # ManageSieve and the admin interface) on every address, which only the dev network reaches.
-  mox:
+  # Not named mox: on the dev stack's network that is the dev one (mail/compose.yaml).
+  local-mox:
     image: ${EIGENPOST_MOX_IMAGE:-eigenpost-mox:sieve}
     working_dir: /mox
     entrypoint: ["sh", "/local/mox-start.sh"]

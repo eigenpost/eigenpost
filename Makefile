@@ -15,25 +15,25 @@ hooks:
 	git config core.hooksPath .githooks
 
 # --- Dev stacks, one compose project each, on the shared `eigenpost` network ---
-# http://localhost:8080; Greenmail test/testpass on :3143.
+# http://localhost:8080, the admin app at http://admin.localhost:8080; Greenmail test/testpass on :3143.
 
 # The folders the stacks mount from .dev, made as you first: a folder Docker makes for a mount is root's,
 # and the scripts that write there later can't.
 up:
-	mkdir -p .dev/keys .dev/stalwart .dev/local/ca
+	mkdir -p .dev/keys .dev/admin-keys .dev/stalwart .dev/mox-ca .dev/local/ca
 	$(GO_CACHES)
 	$(DB) up --detach --wait
 	$(MAIL) up --detach --wait
 	$(MAIL) run --rm --build seed
 	$(BACKEND) run --rm migrate
-	$(BACKEND) up --detach --build
+	$(BACKEND) up --detach --build --remove-orphans
 	$(FRONTEND) up --detach
 
 # A fresh, never-set-up Eigenpost for walking first-run setup at http://localhost:8081, on its own empty
 # database; needs `make up`. Prints the setup link, code included, once it's ready. Run again to start over. Like an
-# install, the dev mox gets a site for the webmail (webmail.walk.localhost, forwarding to the walk),
-# which setup's admin app addresses are copied from; walk-setup-down removes it, the walk's admin
-# hosts and its walk.example.org mailboxes (backend/walk-mox.sh).
+# install, the dev mox gets a site for the webmail and one for the admin app (webmail. and
+# admin.walk.localhost, forwarding to the walk), which setup's admin app addresses are copied from;
+# walk-setup-down removes them, the walk's admin hosts and its walk.example.org mailboxes (backend/walk-mox.sh).
 WALK_MOX = $(MAIL) exec -T mox sh -s
 
 walk-setup: walk-setup-down
@@ -41,11 +41,11 @@ walk-setup: walk-setup-down
 	$(WALK_MOX) add <backend/walk-mox.sh
 	docker compose -f backend/compose.walk.yaml up --detach
 	@echo "Waiting for the setup code…"
-	@until docker compose -f backend/compose.walk.yaml exec -T walk test -s /data/setup-code 2>/dev/null; do sleep 2; done
-	@printf 'Set up: http://localhost:8081/setup?code=%s\n' "$$(docker compose -f backend/compose.walk.yaml exec -T walk cat /data/setup-code)"
+	@until docker compose -f backend/compose.walk.yaml exec -T walk-admin test -s /data/setup-code 2>/dev/null; do sleep 2; done
+	@printf 'Set up: http://localhost:8081/setup?code=%s\n' "$$(docker compose -f backend/compose.walk.yaml exec -T walk-admin cat /data/setup-code)"
 
 walk-setup-down:
-	docker compose -f backend/compose.walk.yaml down --remove-orphans
+	docker compose -f backend/compose.walk.yaml down --remove-orphans --volumes
 	$(WALK_MOX) remove <backend/walk-mox.sh
 	$(DB) exec -T postgres psql -U eigenpost -d eigenpost -qc 'DROP DATABASE IF EXISTS eigenpost_walk'
 
@@ -59,14 +59,14 @@ db-down:
 	$(DB) down
 
 # A pretend internet beside the dev stack (local/compose.yaml): mox in real mode at mail.example.test,
-# its DNS and a test CA, so the dashboard's domain checks pass. Needs `make up`; points the dev backend at
+# its DNS and a test CA, so the dashboard's domain checks pass. Needs `make up`; points the dev services at
 # that mox until local-down (or the next `make up`). local-dns writes the zones again after a domain is
 # added or a key rotated; local-reset also forgets mox's mail and configuration. local-caldav-check runs
 # an independent CalDAV client against its calendars.
 local-up local-dns local-down local-reset local-caldav-check:
 	local/local.sh $(subst local-,,$@)
 
-# make logs STACK=webmail (the page servers; default: backend)
+# make logs STACK=webmail (the page servers; default: auth, the webmail and the admin app)
 logs:
 	docker compose -f $(or $(STACK),backend)/compose.yaml logs --follow --tail 100
 
@@ -93,8 +93,8 @@ INVITE_CMD = $(PROD_COMPOSE) run --rm invite
 KEYS_CMD   = $(PROD_COMPOSE) run --rm keys
 KEYSET     = /etc/eigenpost-keys/keyset.json
 else
-INVITE_CMD = $(BACKEND) exec -T backend go run ./backend/cmd/server
-KEYS_CMD   = $(BACKEND) exec -T backend go run ./backend/cmd/server keys
+INVITE_CMD = $(BACKEND) exec -T admin-api go run ./admin/server/cmd/admin-api
+KEYS_CMD   = $(BACKEND) exec -T admin-api go run ./admin/server/cmd/admin-api keys
 KEYSET     = /run/eigenpost-keys/keyset.json
 endif
 

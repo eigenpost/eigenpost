@@ -26,7 +26,7 @@ servers:
 ```
 
 People then change their mailbox password in Settings. Eigenpost needs no key for it: it acts as the
-person, with the password they just typed. The backend must reach that address from its container. Use
+person, with the password they just typed. Auth must reach that address from its container. Use
 `https`, since passwords travel to it. Other mail apps need the new password, and Stalwart signs out the
 account's OAuth apps.
 

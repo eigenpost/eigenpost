@@ -20,7 +20,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: auth-api [migrate]")
 		os.Exit(2)
 	}
-	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Parts{Auth: true}, nil)
+	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Auth, nil)
 	if s.DBPool != nil {
 		authapp.Mount(s)
 	}

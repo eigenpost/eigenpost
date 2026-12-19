@@ -2,9 +2,9 @@
 
 ## Behind your own proxy
 
-The backend listens on `EIGENPOST_PUBLISH` (default `127.0.0.1:8090`). Your proxy ends HTTPS, adds HSTS
-and, if you like, compresses API replies; the backend sets the page's other headers itself.
-[Install](install.md#5-reverse-proxy) has a Caddy and an nginx example. What any proxy must do:
+The webmail listens on `EIGENPOST_PUBLISH` (default `127.0.0.1:8090`), the admin app on `EIGENPOST_ADMIN_PUBLISH`
+(`127.0.0.1:8091`). Your proxy ends HTTPS, adds HSTS and, if you like, compresses API replies; they set the pages'
+other headers themselves. [Install](install.md#5-reverse-proxy) has a Caddy and an nginx example. What any proxy must do:
 
 - pass the original `Host` header (each domain's own webmail address depends on it);
 - pass the client's address in `X-Forwarded-For`;
@@ -20,10 +20,10 @@ then slows down everyone.
 ## A mail server on the same machine
 
 The machine's own name often maps to `127.0.1.1` in its `/etc/hosts`, and the container's DNS passes
-that on, so the backend dials itself: sign-in fails with "Mail server not responding" and the log says
+that on, so Eigenpost dials itself: sign-in fails with "Mail server not responding" and the log says
 `dial tcp 127.0.1.1:993: connection refused`.
 
-Set `EIGENPOST_LOCAL_MAIL_HOST=mail.example.com` in `.env.prod` and `eigenpost up -d`. The backend then
+Set `EIGENPOST_LOCAL_MAIL_HOST=mail.example.com` in `.env.prod` and `eigenpost up -d`. Eigenpost then
 reaches that name through the host. The mail server must accept connections from Eigenpost's network
 (`EIGENPOST_SUBNET`). It sees every Eigenpost user coming from that one address, unless you pass on the
 client's address (next section).
@@ -47,7 +47,7 @@ handle @mailserver {
 
 ## The client's address at the mail server
 
-Every connection to the mail server comes from the backend, so to the server all your users are one
+Every connection to the mail server comes from Eigenpost, so to the server all your users are one
 client, and one automatic ban locks out everyone. If the mail server speaks the PROXY protocol, Eigenpost
 can name the real client on each connection, so only that client is limited or banned.
 
@@ -95,7 +95,7 @@ Eigenpost doesn't need Cloudflare. If you put it in front:
    ```
 
    A range Cloudflare adds later is refused until you add it.
-2. Keep `trustProxy` pointing at your proxy: the backend trusts the proxy, the proxy trusts Cloudflare.
+2. Keep `trustProxy` pointing at your proxy: Eigenpost trusts the proxy, the proxy trusts Cloudflare.
 3. Use Cloudflare's "Full (strict)" TLS mode. Leave Rocket Loader, Web Analytics and other script
    injection off: the page's content security policy blocks them. Cloudflare ends HTTPS at its edge, so
    it can read what passes, passwords and mail included.

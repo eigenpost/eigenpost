@@ -15,7 +15,8 @@ Starting with no mail server at all? [Eigenpost with its own mail server](server
   [mail servers](mail-servers.md) it has been tested with.
 - **A Linux machine** with Docker and Docker Compose, or Podman with `podman compose`, on x86-64 or
   ARM64. A small one is enough: Eigenpost holds no mail.
-- **A DNS name** for the webmail, such as `webmail.example.com`, pointing at that machine.
+- **Two DNS names** pointing at that machine: the webmail's, such as `webmail.example.com`, and the admin app's,
+  such as `admin.example.com`.
 - **HTTPS in front.** Either the reverse proxy the machine already runs (Caddy, nginx, Traefik, ...)
   or the Caddy that comes with the compose file, which gets its own certificate.
 
@@ -24,11 +25,11 @@ Postgres comes with the compose file; you don't install it.
 ## The pieces
 
 ```
- browser ──HTTPS──▶ reverse proxy ──HTTP──▶ backend (:8080 in the container) ──IMAP/SMTP/Sieve──▶ mail server
-                    (yours, or the          serves the app and its API
-                     bundled Caddy)                 │
-                                                    ▼
-                                                 Postgres
+ browser ──HTTPS──▶ reverse proxy ──HTTP──┬─▶ webmail ─┬─▶ auth
+                    (yours, or the         └─▶ admin ───┘
+                     bundled Caddy)
+
+ all three ──▶ Postgres, each as a user of its own, and ──IMAP/SMTP/Sieve──▶ mail server
 ```
 
 `compose.prod.yaml` runs these services:
@@ -36,18 +37,22 @@ Postgres comes with the compose file; you don't install it.
 | Service | What it does |
 |---|---|
 | `postgres` | Eigenpost's database, in the `pgdata` volume. |
-| `migrate` | The webmail image run as `migrate`: brings the database schema up to the same version, then exits. Runs before every start of the backend. |
-| `backend` | The image `ghcr.io/eigenpost/webmail`: the API and the app on one port, published on `127.0.0.1:8090` by default. |
+| `migrate` | Brings the database schema up to the same version and makes each service's user of the database, then exits. Runs before every start of the services. |
+| `webmail` | `ghcr.io/eigenpost/webmail`: the app people read their mail in, published on `127.0.0.1:8090` by default. |
+| `admin` | `ghcr.io/eigenpost/admin`: the admin app, published on `127.0.0.1:8091` by default. Only it has the admin's secrets. |
+| `auth` | `ghcr.io/eigenpost/auth`: signing in, sessions and people. Published nowhere: the other two pass on what is asked of it. |
 | `caddy` | Optional (`COMPOSE_PROFILES=caddy`): takes ports 80 and 443 and gets the certificate. |
 | `keys`, `config`, `invite` | One-off tools (`run --rm`): the keyset, the access lists, invitations. |
 
-Three things on the machine belong to you and are never in the image:
+These belong to you and are never in an image:
 
 | File | Holds |
 |---|---|
-| `.env.prod` | The database password, `EIGENPOST_MASTER_KEY` and other secrets. |
+| `.env.prod` | The database passwords, `EIGENPOST_MASTER_KEY` and other secrets. |
 | `config/eigenpost.yaml` | Your mail servers, who may sign in, limits, brands. |
 | `keys/` | The keys that seal stored passwords and secrets. Back it up with the database. |
+| `admin-keys/` | The key that seals the admin app's own secrets. Back it up too. |
+| `auth-keys/` | The key auth signs access tokens with. Made again when missing. |
 
 ## The guide
 

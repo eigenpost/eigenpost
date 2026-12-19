@@ -30,8 +30,8 @@ func tokenKeyPath() string { return filepath.Join(DataDir(secrets.Path()), token
 
 // loadTokens is auth's signing key, or for the other services, which must not
 // be able to read that one, what only checks.
-func loadTokens(logger *slog.Logger, parts Parts) (*auth.TokenSigner, error) {
-	if parts.Auth {
+func loadTokens(logger *slog.Logger, service Service) (*auth.TokenSigner, error) {
+	if service == Auth {
 		return loadTokenSigner(logger)
 	}
 	if f, err := os.Open(tokenKeyPath()); err == nil {
@@ -45,7 +45,7 @@ func loadTokens(logger *slog.Logger, parts Parts) (*auth.TokenSigner, error) {
 func (s *Server) shareTokenKey() error {
 	ctx, cancel := context.WithTimeout(s.Jobs, 10*time.Second)
 	defer cancel()
-	if s.Auth {
+	if s.Service == Auth {
 		return publishTokenKey(ctx, s.DBPool, s.Tokens)
 	}
 	s.Notices.On(changes.TokenKey, func(ctx context.Context, _ string) error { return readTokenKey(ctx, s.DBPool, s.Tokens) })

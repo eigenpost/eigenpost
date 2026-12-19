@@ -77,7 +77,7 @@ In the admin app, **Settings → Sign-in providers**: paste the client ID and se
 **Test**, then **Save**. It takes effect at once, with no restart. On an install without the admin app, use the
 operator file instead:
 
-Put each secret in its own file that only the backend can read, and name it in `config/eigenpost.yaml`:
+Put each secret in its own file that only Eigenpost can read, and name it in `config/eigenpost.yaml`:
 
 ```yaml
 providers:
@@ -90,5 +90,5 @@ providers:
     tenant: common
 ```
 
-Restart the backend. A provider with a client ID but no readable secret file stops start-up, naming the
+Restart the services. A provider with a client ID but no readable secret file stops start-up, naming the
 setting. The access rules apply to Google and Microsoft addresses as to any other.

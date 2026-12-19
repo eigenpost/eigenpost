@@ -40,13 +40,13 @@ branch into it.
 ## Running it
 
 See [README.md](README.md) for setup. In short, `make up` starts the database, a test mail server, the
-backend and the frontend with hot reload; open `http://localhost:8080` and sign in as `test@localhost` /
+services and the page servers with hot reload; open `http://localhost:8080` and sign in as `test@localhost` /
 `testpass`. `make seed` fills the test mailbox with folders and sample mail.
 
 The dev mox runs in its local mode, without DNS or certificates, so the admin app's domain checks fail on
 it. `make local-up`, after `make up`, adds a pretend internet beside the stack (`local/compose.yaml`): mox
 in real mode at `mail.example.test`, a DNS server holding the records mox asks for, and a test certificate
-authority. The dev backend uses that mox until `make local-down` or the next `make up`. `make local-dns`
+authority. The dev services use that mox until `make local-down` or the next `make up`. `make local-dns`
 writes the records again after a domain is added or a key rotated. Every check passes except DNSSEC,
 because the zones aren't signed. Mail to real outside domains doesn't leave the machine.
 
@@ -62,7 +62,7 @@ A pull request has to pass the same checks GitHub runs on it:
 ```sh
 make test              # backend tests with the race detector, the frontend tests, translation checks
 make test-integration  # backend against real mail and database servers, in containers
-make test-image        # the production image builds and starts: migrate, keys, the server
+make test-image        # the production images build and start: migrate, keys, the services
 make lint              # go vet, the import boundaries and the frontend linter
 ```
 
@@ -90,8 +90,8 @@ change.
 
 ## Conventions
 
-- **Two halves and a core.** The webmail (`webmail/`) and the admin app (`admin/`) never import each other's
-  code, Go or TypeScript; what both need goes in `core/`. [docs/architecture.md](docs/architecture.md#layout) has
+- **Three services and a core.** Auth (`auth/`), the webmail (`webmail/`) and the admin app (`admin/`) never import
+  each other's code, Go or TypeScript; what they share goes in `core/`. [docs/architecture.md](docs/architecture.md#layout) has
   the layout; `make lint` checks the rule.
 - **The API is the contract.** The backend and frontend share no source files. A new endpoint or field is
   described in [docs/api/](docs/api/README.md) first, and a rule both sides need is implemented on each side
@@ -125,7 +125,7 @@ For maintainers.
 2. Merge it with a merge commit (not squash), so the release's history stays whole on `main`.
 3. Tag the merge commit on `main`: `git tag -a vX.Y.0 -m "vX.Y.0" && git push origin vX.Y.0`, then delete the
    release branch and cut the next one from `main`.
-4. The release workflow publishes the image and the release page, then rebuilds the site so its docs and
+4. The release workflow publishes the images and the release page, then rebuilds the site so its docs and
    landing page follow. Without its `SITE_PAGES_TOKEN` secret that last job fails, saying to run
    `gh workflow run pages --repo eigenpost/eigenpost.github.io` by hand.
 

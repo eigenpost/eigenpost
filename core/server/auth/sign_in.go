@@ -575,9 +575,24 @@ func (s *service) closeConnections(ctx context.Context, action string, close fun
 	}
 }
 
-// CurrentUser implements Service.CurrentUser: missing and
-// expired Sessions are treated identically -- both simply ErrUnauthenticated.
+// CurrentUser implements Service.CurrentUser.
 func (s *service) CurrentUser(ctx context.Context, token string) (User, error) {
+	user, err := s.SessionUser(ctx, token)
+	if err != nil {
+		return User{}, err
+	}
+	if cred, ok, err := s.store.GetTwoFactorCredential(ctx, user.ID); err == nil && ok && len(cred.TOTPSecretEncrypted) > 0 {
+		user.TwoFactorEnabled = true
+	}
+	if !user.TwoFactorEnabled {
+		user.TwoFactorEnabled = s.serverHasFactor(ctx, user)
+	}
+	return user, nil
+}
+
+// SessionUser implements Service.SessionUser: missing and
+// expired Sessions are treated identically -- both simply ErrUnauthenticated.
+func (s *service) SessionUser(ctx context.Context, token string) (User, error) {
 	if err := ctx.Err(); err != nil {
 		return User{}, err
 	}
@@ -608,14 +623,7 @@ func (s *service) CurrentUser(ctx context.Context, token string) (User, error) {
 		return User{}, ErrSignInRefused
 	}
 
-	if cred, ok, err := s.store.GetTwoFactorCredential(ctx, user.ID); err == nil && ok && len(cred.TOTPSecretEncrypted) > 0 {
-		user.TwoFactorEnabled = true
-	}
 	user.SecondFactorSetup = s.secondFactorSetup(ctx, user)
-	if !user.TwoFactorEnabled {
-		user.TwoFactorEnabled = s.serverHasFactor(ctx, user)
-	}
-
 	s.TouchSession(ctx, user.ID, token)
 	return user, nil
 }

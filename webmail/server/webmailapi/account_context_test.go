@@ -79,7 +79,7 @@ func TestSieve_ConcurrentRequestsOnOneAccount(t *testing.T) {
 	}
 	h := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(lookup)(NewSieveHandlers(manager, resolve)))
 
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-a", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestSieve_OtherUsersAccount_404(t *testing.T) {
 	}
 	h := api.RequireAccessToken(enc, api.AccessCheck{})(api.RequireAccountOwnership(lookup)(NewSieveHandlers(&fakeManager{}, resolve)))
 
-	token, err := enc.MintAccessToken(auth.AccessTokenClaims{UserID: "user-b", ExpiresAt: time.Now().Add(time.Hour)})
+	token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "user-b", ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}

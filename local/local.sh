@@ -1,8 +1,8 @@
 #!/bin/sh
 # The pretend internet beside the dev stack (compose.yaml), from the repository root:
-#   local.sh up      start it, write the zones, point the dev backend at its mox
+#   local.sh up      start it, write the zones, point the dev services at its mox
 #   local.sh dns     write the zones again, after a domain is added or a DKIM key rotated
-#   local.sh down    stop it and point the dev backend back at the dev mox
+#   local.sh down    stop it and point the dev services back at the dev mox
 #   local.sh reset   down, and forget mox's mail and configuration
 set -eu
 
@@ -24,19 +24,19 @@ die() {
 # this pretend internet, passed only with the local operator file.
 IDENTITY_SECRET=epcs_mnccMfXgCga8TgcZJimmJLQJ_8g8smVI6abrP4IdL-8
 
-# The dev backend, recreated with operator file $1; the rest of the dev stack is left as it is.
-backend_with() {
+# The dev services, recreated with operator file $1; the rest of the dev stack is left as it is.
+services_with() {
 	secret=
 	[ "$1" = eigenpost.local.yaml ] && secret=$IDENTITY_SECRET
-	# With the local mox, the backend looks names up as mox does (local/backend.yaml).
+	# With the local mox, they look names up as mox does (local/services.yaml).
 	files=
-	[ "$1" = eigenpost.local.yaml ] && files="-f local/backend.yaml"
-	EIGENPOST_DEV_IDENTITY_SECRET=$secret EIGENPOST_DEV_CONFIG=$1 $BACKEND $files up --detach --no-build backend
+	[ "$1" = eigenpost.local.yaml ] && files="-f local/services.yaml"
+	EIGENPOST_DEV_IDENTITY_SECRET=$secret EIGENPOST_DEV_CONFIG=$1 $BACKEND $files up --detach --no-build auth-api webmail-api admin-api
 }
 
 # The domains mox serves, from its domains.conf: the keys one tab in under Domains.
 domains() {
-	$COMPOSE exec -T mox sh -c 'awk "/^Domains:/{d=1;next} /^[^\t]/{d=0} d && /^\t[^\t]+:$/{sub(/^\t/,\"\");sub(/:$/,\"\");print}" /mox/state/config/domains.conf'
+	$COMPOSE exec -T local-mox sh -c 'awk "/^Domains:/{d=1;next} /^[^\t]/{d=0} d && /^\t[^\t]+:$/{sub(/^\t/,\"\");sub(/:$/,\"\");print}" /mox/state/config/domains.conf'
 }
 
 SERIAL=$(date +%s)
@@ -56,7 +56,7 @@ write_zone() {
 write_zones() {
 	mkdir -p "$LOCAL/zones"
 	list=example.test
-	if $COMPOSE exec -T mox test -f /mox/state/config/domains.conf 2>/dev/null; then
+	if $COMPOSE exec -T local-mox test -f /mox/state/config/domains.conf 2>/dev/null; then
 		list=$(domains)
 	fi
 	{
@@ -64,9 +64,9 @@ write_zones() {
 			printf '%s {\n\tfile /zones/db.%s {\n\t\treload 1s\n\t}\n\terrors\n}\n' "$d" "$d"
 		done
 		printf '2.0.192.in-addr.arpa {\n\tfile /zones/db.2.0.192.in-addr.arpa {\n\t\treload 1s\n\t}\n\terrors\n}\n'
-		# The dev backend alone also reaches the real internet (sign-in providers, DNS providers' APIs); mox
+		# The dev services alone also reach the real internet (sign-in providers, DNS providers' APIs); mox
 		# and Pebble see only the pretend one.
-		printf '. {\n\tview backend {\n\t\texpr incidr(client_ip(), '\''192.0.2.20/32'\'')\n\t}\n\thosts {\n\t\t192.0.2.40 pebble\n\t\tfallthrough\n\t}\n\tforward . 127.0.0.11\n\terrors\n}\n'
+		printf '. {\n\tview services {\n\t\texpr incidr(client_ip(), '\''192.0.2.20/30'\'')\n\t}\n\thosts {\n\t\t192.0.2.40 pebble\n\t\tfallthrough\n\t}\n\tforward . 127.0.0.11\n\terrors\n}\n'
 		printf '. {\n\thosts {\n\t\t192.0.2.40 pebble\n\t}\n\terrors\n}\n'
 	} >"$LOCAL/zones/Corefile"
 	for d in $list; do
@@ -74,8 +74,8 @@ write_zones() {
 		if [ "$d" = example.test ]; then
 			printf '%s. IN A %s\nadmin.example.test. IN A %s\n' "$HOST" "$IP" "$IP" >>"$LOCAL/zones/$d.records"
 		fi
-		if $COMPOSE exec -T mox test -f /mox/state/config/domains.conf 2>/dev/null; then
-			$COMPOSE exec -T mox mox -config "$MOXCONF" config dnsrecords "$d" >>"$LOCAL/zones/$d.records"
+		if $COMPOSE exec -T local-mox test -f /mox/state/config/domains.conf 2>/dev/null; then
+			$COMPOSE exec -T local-mox mox -config "$MOXCONF" config dnsrecords "$d" >>"$LOCAL/zones/$d.records"
 		fi
 		write_zone "$d" "$LOCAL/zones/$d.records"
 	done
@@ -109,18 +109,18 @@ up)
 	write_zones
 	$COMPOSE up --detach dns pebble
 	keep_roots
-	$COMPOSE up --detach --wait mox
+	$COMPOSE up --detach --wait local-mox
 	write_zones
-	backend_with eigenpost.local.yaml
+	services_with eigenpost.local.yaml
 	say "mox is at $HOST; its admin at https://$HOST:1443/admin/ inside the network. Check the records with:"
-	say "  docker compose -f local/compose.yaml exec mox mox -config $MOXCONF config dnscheck example.test"
+	say "  docker compose -f local/compose.yaml exec local-mox mox -config $MOXCONF config dnscheck example.test"
 	;;
 dns)
 	write_zones
 	;;
 down)
 	$COMPOSE down
-	backend_with eigenpost.dev.yaml
+	services_with eigenpost.dev.yaml
 	;;
 caldav-check)
 	# An independent CalDAV client against mox: on the internal listener over HTTPS, as the webmail reaches it, and
@@ -138,7 +138,7 @@ caldav-check)
 reset)
 	$COMPOSE down --volumes
 	rm -rf "$LOCAL"
-	backend_with eigenpost.dev.yaml
+	services_with eigenpost.dev.yaml
 	;;
 *)
 	die "usage: local.sh up|dns|down|reset|caldav-check"

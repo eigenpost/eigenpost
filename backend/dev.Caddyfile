@@ -1,0 +1,15 @@
+# The dev stack's one address (compose.yaml): the admin app's hosts go to it, every other to the webmail.
+{
+	admin off
+	auto_https off
+	servers {
+		# What the machine's own web server says of the visitor stays (CONTRIBUTING.md).
+		trusted_proxies static private_ranges
+	}
+}
+
+:8080 {
+	@admin host admin.localhost admin.example.test
+	reverse_proxy @admin admin-api:8080
+	reverse_proxy webmail-api:8080
+}

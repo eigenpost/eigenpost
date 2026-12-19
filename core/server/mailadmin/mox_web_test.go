@@ -97,6 +97,31 @@ func TestMoxAdminHosts(t *testing.T) {
 	}
 }
 
+// The admin app is a service of its own: a new admin host leads where the others do, and a
+// domain's web address still leads to the webmail.
+func TestMoxAdminHostsLeadToTheAdmin(t *testing.T) {
+	fake := moxtest.New(t)
+	fake.SetWebserver(strings.Replace(webmailConf, `"WebHandlers":[`, `"WebHandlers":[
+	{"LogName":"eigenpost-admin-admin.example.com","Domain":"admin.example.com","PathRegexp":"^/","DontRedirectPlainHTTP":false,"Compress":false,
+	 "WebStatic":null,"WebRedirect":null,"WebForward":{"StripPath":false,"URL":"http://127.0.0.1:8091/","ResponseHeaders":null},
+	 "WebInternal":null,"Name":"","DNSDomain":{"ASCII":"admin.example.com","Unicode":""}},`, 1))
+	m := newMox(t, fake.URL, moxtest.Password)
+	// Replacing the only one still finds where it led.
+	if err := m.SetAdminHosts(context.Background(), []string{"manage.example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetWebmailHosts(context.Background(), []string{"webmail.example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	hs := handlers(t, fake.Webserver())
+	if hs[0].LogName != "eigenpost-webmail-webmail.example.org" || hs[0].WebForward.URL != "http://127.0.0.1:8090/" {
+		t.Errorf("webmail host = %+v, %s", hs[0], hs[0].WebForward.URL)
+	}
+	if hs[1].LogName != "eigenpost-admin-manage.example.org" || hs[1].WebForward.URL != "http://127.0.0.1:8091/" {
+		t.Errorf("admin host = %+v, %s", hs[1], hs[1].WebForward.URL)
+	}
+}
+
 // Without the webmail's handler there's nothing to copy, and nothing is saved.
 func TestMoxAdminHostsWithoutWebmail(t *testing.T) {
 	fake := moxtest.New(t)

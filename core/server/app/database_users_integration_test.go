@@ -20,7 +20,7 @@ import (
 
 // adminOnly are the tables neither auth nor the webmail has any access to.
 var adminOnly = []string{"acme_accounts", "admin_activity", "dkim_keys", "import_folders", "import_mailboxes", "keyset_keys",
-	"recovery_action_records", "setup_state", "version_mailed"}
+	"recovery_action_records", "session_handoffs", "setup_state", "version_mailed"}
 
 // Each service's database user reads and writes what it is listed with, and nothing else.
 func TestDatabaseUsers_Integration(t *testing.T) {
@@ -87,7 +87,9 @@ func TestDatabaseUsers_Integration(t *testing.T) {
 		writes, reads func(table string) bool
 	}{
 		{auth, func(table string) bool { return slices.Contains(authWrites, table) }, func(table string) bool { return slices.Contains(authReads, table) }},
-		{webmail, func(table string) bool { return slices.Contains(webmailWrites, table) }, func(table string) bool { return slices.Contains(webmailReads, table) }},
+		{webmail, func(table string) bool { return slices.Contains(webmailWrites, table) || table == "sessions" }, func(table string) bool {
+			return slices.Contains(webmailReads, table) || webmailPart[table] != ""
+		}},
 		{admin, func(table string) bool { return !slices.Contains(adminReads, table) }, func(table string) bool { return slices.Contains(adminReads, table) }},
 	} {
 		cfg, err := pgx.ParseConfig(address(service.user, last))
@@ -118,6 +120,35 @@ func TestDatabaseUsers_Integration(t *testing.T) {
 			}
 			if got := allowed("DELETE FROM " + table + " WHERE false"); got != writes {
 				t.Errorf("%s writes %s: %v", service.user, table, got)
+			}
+		}
+		// A taken-over webmail can't make itself someone else, an administrator least of all.
+		if service.user == webmail {
+			for _, sql := range []string{
+				"UPDATE users SET is_administrator = true WHERE false",
+				"UPDATE users SET sign_in_address = NULL WHERE false",
+				"UPDATE users SET primary_account_id = NULL WHERE false",
+				"INSERT INTO users DEFAULT VALUES",
+				"INSERT INTO sessions (token_hash, user_id, expires_at) SELECT '', id, now() FROM users WHERE false",
+				"UPDATE sessions SET user_id = user_id WHERE false",
+				"UPDATE sessions SET app = 'admin' WHERE false",
+				"UPDATE mail_accounts SET owner_user_id = owner_user_id WHERE false",
+				"UPDATE mail_accounts SET imap_host = '' WHERE false",
+				"UPDATE mail_accounts SET imap_username = '' WHERE false",
+				"UPDATE mail_accounts SET is_primary = true WHERE false",
+			} {
+				if allowed(sql) {
+					t.Errorf("the webmail may: %s", sql)
+				}
+			}
+			for _, sql := range []string{
+				"SELECT 1 FROM users WHERE false FOR UPDATE",
+				"UPDATE sessions SET last_active_at = now(), last_address = '' WHERE false",
+				"UPDATE mail_accounts SET credential_status = 'ok', updated_at = now() WHERE false",
+			} {
+				if !allowed(sql) {
+					t.Errorf("the webmail may not: %s", sql)
+				}
 			}
 		}
 		if allowed("CREATE TABLE mine (id INT)") {

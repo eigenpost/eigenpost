@@ -24,8 +24,7 @@ func Mount(s *app.Server) {
 	// The client IP the limits count comes from X-Forwarded-For only on
 	// connections from a trustProxy range.
 	s.Mux.Handle("/api/v1/auth/", api.NewAuthHandlers(s.AuthService, app.SecureCookies(), api.WithBrands(s.Brands.BrandForPerson), api.WithWebmail(s.OperatorConfig.Webmail),
-		// Sign-in on the admin app's host admits administrators only.
-		api.WithAdminHost(s.OperatorConfig.IsAdminHost), api.WithHumanCheck(s.HumanCheck.Verifier)))
+		api.WithHumanCheck(s.HumanCheck.Verifier)))
 
 	// --- Two-factor authentication wiring ---
 	//

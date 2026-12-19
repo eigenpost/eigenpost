@@ -218,6 +218,9 @@ type Service interface {
 	// access rules no longer let sign in has every Session ended
 	// and gets ErrSignInRefused, which wraps ErrUnauthenticated.
 	CurrentUser(ctx context.Context, token string) (User, error)
+	// SessionUser is CurrentUser without TwoFactorEnabled, which only auth
+	// can read.
+	SessionUser(ctx context.Context, token string) (User, error)
 
 	// EndSessions deletes every Session of userID and closes the User's
 	// kept-open mail connections: the access checks' answer to a User the

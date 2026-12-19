@@ -32,7 +32,7 @@ bundled:
   smtp: {host: "mox", port: 1587, tls: "starttls"}
   sieve: {host: "mox", port: 4190, tls: "starttls"}
   admin: "https://mox:1443/admin/"
-  adminPasswordFile: dev-mox-admin-password
+  adminPasswordFile: /run/eigenpost-admin/mox-admin-password
 
 # The admin app, at http://admin.localhost:8080 (browsers send *.localhost to this machine). Only
 # administrators sign in there; its session is its own.

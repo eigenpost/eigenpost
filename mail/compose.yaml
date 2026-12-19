@@ -1,6 +1,6 @@
 # Greenmail, a disposable mail server for development: test@example.com (login test / testpass).
-# IMAP published on :3143 for a local mail client; the backend uses greenmail:3143 and SMTP on
-# greenmail:3025 (not published; only the backend sends).
+# IMAP published on :3143 for a local mail client; the services use greenmail:3143 and SMTP on
+# greenmail:3025 (not published; only the services send).
 name: eigenpost-mail
 
 services:
@@ -38,7 +38,7 @@ services:
       STALWART_DEV_USER: alice:Alice-dev-pass-1
       # Mail to other domains lands in Greenmail, so sending can be tried without the internet.
       STALWART_DEV_RELAY: greenmail:3025
-      # The invitations key, read by the dev backend; a new one on every start.
+      # The invitations key, read by the dev auth and admin; a new one on every start.
       STALWART_MAIL_ADMIN_KEY_FILE: /shared/mail-admin-key
       # Its administrator password, for looking into it (`.dev` is gitignored).
       STALWART_ADMIN_FILE: /shared/admin
@@ -61,7 +61,7 @@ services:
     image: ${EIGENPOST_MOX_IMAGE:-eigenpost-mox:sieve}
     # The image already has /mox, and localserve wants a folder that doesn't exist yet. mox answers its admin
     # interface only to its own host name (or localhost or an IP), so it is named after the service the
-    # backend calls it by, which also puts that name in its certificate.
+    # admin app calls it by, which also puts that name in its certificate.
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
@@ -71,8 +71,8 @@ services:
         cp /mox/localserve/localhost.crt /mox-ca/mox.crt &&
         exec mox localserve -dir /mox/localserve
     tmpfs: [/mox]
-    # Its self-signed certificate, new every start, for the dev backend to trust (SSL_CERT_DIR): restart the
-    # backend after this stack.
+    # Its self-signed certificate, new every start, for the dev services to trust (SSL_CERT_DIR): restart
+    # them after this stack.
     volumes:
       - ../.dev/mox-ca:/mox-ca
     ports:

@@ -25,7 +25,7 @@ func main() {
 		os.Exit(status)
 	}
 	var state *setup.Service
-	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Parts{Admin: true}, func(s *app.Server) { state = adminapp.Open(s) })
+	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Admin, func(s *app.Server) { state = adminapp.Open(s) })
 	if s.DBPool != nil {
 		adminapp.Mount(s, state, api.SetupLogin(s.PassToAuth()))
 	}

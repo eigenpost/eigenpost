@@ -1,7 +1,7 @@
 #!/bin/sh
 # Auth, the admin app and the webmail never import each other, so each is a service of its own: Go under
 # auth/, admin/ and webmail/ may import core/, never one another; core/ imports none of them.
-# backend/, the one process that still runs all three, may import anything. The same holds for the
+# backend/, the tools and the test that runs all three, may import anything. The same holds for the
 # TypeScript under admin/src, webmail/src and core/packages. `make lint` and CI run this.
 set -eu
 cd "$(dirname "$0")/.."

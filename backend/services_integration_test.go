@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package backend
 
 // Auth, the admin app and the webmail as three processes on one database: auth-api, admin-api and
 // webmail-api, with the operator file they all read, and each with its own keys and its own user of the database.
@@ -81,6 +81,9 @@ func startAt(t *testing.T, address, host string, env []string, program string) h
 				t.Errorf("%s didn't stop", program)
 				_ = cmd.Process.Kill()
 				<-exited
+			}
+			if strings.Contains(log.String(), "permission denied for") {
+				t.Errorf("%s asked the database for what its user may not do", program)
 			}
 			if t.Failed() {
 				t.Logf("%s logged:\n%s", program, log.String())

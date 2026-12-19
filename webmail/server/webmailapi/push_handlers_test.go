@@ -134,7 +134,7 @@ func (e *pushEnv) do(t *testing.T, userID, session, method, body string) *httpte
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Host = "mail.example.org"
 	if userID != "" {
-		token, err := e.enc.MintAccessToken(auth.AccessTokenClaims{UserID: userID, ExpiresAt: time.Now().Add(time.Minute), SignIn: userID + "@example.org"})
+		token, err := e.enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: userID, ExpiresAt: time.Now().Add(time.Minute), SignIn: userID + "@example.org"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +234,7 @@ func TestPushPutDeviceOrigin(t *testing.T) {
 	p256dh, authSecret := subscriptionKeys(t)
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/push/devices", strings.NewReader(deviceBody(fcmEndpoint, p256dh, authSecret)))
 	req.Host = "webmail.internal:8080"
-	token, err := e.enc.MintAccessToken(auth.AccessTokenClaims{UserID: "alice", ExpiresAt: time.Now().Add(time.Minute), SignIn: "alice@example.org"})
+	token, err := e.enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "alice", ExpiresAt: time.Now().Add(time.Minute), SignIn: "alice@example.org"})
 	if err != nil {
 		t.Fatal(err)
 	}

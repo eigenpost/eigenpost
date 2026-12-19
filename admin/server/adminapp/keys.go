@@ -31,10 +31,10 @@ import (
 const rotateBatch = 500
 
 const keysUsage = `usage:
-  server keys init --out <file>   write a keyset holding EIGENPOST_MASTER_KEY and a new primary key
-  server keys add                 add a new primary key to both keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)
-  server keys rotate              re-seal every stored secret under the primary key
-  server keys retire <id>         remove a key no stored secret uses any more`
+  admin-api keys init --out <file>   write a keyset holding EIGENPOST_MASTER_KEY and a new primary key
+  admin-api keys add                 add a new primary key to both keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)
+  admin-api keys rotate              re-seal every stored secret under the primary key
+  admin-api keys retire <id>         remove a key no stored secret uses any more`
 
 // sealedColumn is a stored, sealed column and the SQL type of its row id,
 // which rotation pages by.
@@ -67,7 +67,7 @@ func sealedColumns() []sealedColumn {
 		sealedColumn{Column: importer.PasswordColumn, idType: "text", admin: true}, sealedColumn{Column: dnscert.AccountKeyColumn, idType: "text", admin: true})
 }
 
-// runKeysCommand runs `server keys ...` and returns the exit status. Output
+// runKeysCommand runs `admin-api keys ...` and returns the exit status. Output
 // carries key IDs and counts, never a key or a value.
 func runKeysCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -355,7 +355,7 @@ func keysRetire(ctx context.Context, pool *pgxpool.Pool, keys app.Keyrings, idTe
 		}
 	}
 	if len(inUse) > 0 {
-		return fmt.Errorf("key %s still seals values in %v; run `server keys rotate` first", idText, inUse)
+		return fmt.Errorf("key %s still seals values in %v; run `admin-api keys rotate` first", idText, inUse)
 	}
 	m := keyset.NewManagerFromHandle(keyring.Handle())
 	if err := m.Delete(id); err != nil {

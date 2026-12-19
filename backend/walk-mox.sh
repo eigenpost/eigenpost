@@ -1,9 +1,9 @@
 # The walk's part of the dev mox (mail/compose.yaml), run inside its container by `make walk-setup` and
 # `make walk-setup-down`: sh -s add|remove <walk-mox.sh.
 #
-# add: the site for the webmail a real install writes in domains.conf, a web handler named eigenpost that
-# forwards every path to Eigenpost, here webmail.walk.localhost to the walk container. Setup copies it for
-# each admin app host. Idempotent.
+# add: the sites a real install writes in domains.conf, web handlers that forward every path: the webmail's,
+# named eigenpost, here webmail.walk.localhost, and the admin app's, here admin.walk.localhost, which setup
+# copies for each admin app host. Idempotent.
 #
 # remove: every web handler for a *.walk.localhost host (that site, and the admin hosts setup copied
 # from it), and the mailboxes and domain a walk creates at walk.example.org, so the next walk starts
@@ -13,6 +13,7 @@ set -eu
 dir=/mox/localserve
 conf=$dir/domains.conf
 host=webmail.walk.localhost
+admin=admin.walk.localhost
 domain=walk.example.org
 T=$(printf '\t')
 
@@ -36,25 +37,54 @@ add)
 	fi
 	cp "$conf" "$conf.walk"
 	grep -q '^WebHandlers:$' "$conf.walk" || echo 'WebHandlers:' >>"$conf.walk"
-	# First in the list, as the install puts it. Plain HTTP: the dev mox has no certificates. The handler's
-	# name is a stored name: installed mox configurations hold it.
-	awk -v host="$host" '
-		{ print }
-		/^WebHandlers:$/ {
+	# First in the list, as the install puts them. Plain HTTP: the dev mox has no certificates. The handlers'
+	# names are stored names: installed mox configurations hold them.
+	awk -v host="$host" -v admin="$admin" '
+		function site(name, domain, url) {
 			print "\t-"
-			print "\t\tLogName: eigenpost"
-			print "\t\tDomain: " host
+			print "\t\tLogName: " name
+			print "\t\tDomain: " domain
 			print "\t\tPathRegexp: ^/"
 			print "\t\tDontRedirectPlainHTTP: true"
 			print "\t\tWebForward:"
-			print "\t\t\tURL: http://walk:8080/"
+			print "\t\t\tURL: " url
+		}
+		{ print }
+		/^WebHandlers:$/ {
+			site("eigenpost-admin-" admin, admin, "http://walk-admin:8080/")
+			site("eigenpost", host, "http://walk-webmail:8080/")
 		}
 	' "$conf.walk" >"$conf.walk-new"
 	rm "$conf.walk"
 	replace "$conf.walk-new"
-	echo "walk-mox: $host forwards to the walk"
+	echo "walk-mox: $host and $admin forward to the walk"
 	;;
 remove)
+	# The aliases setup makes for the administrator, who can't go while one leads to them.
+	for alias in abuse postmaster; do
+		if awk -v d="$T$domain:" -v a="$T$T$T$alias:" '$0 == d { in_d = 1; next } /^\t[^\t]/ || /^[^\t]/ { in_d = 0 } in_d && $0 == a { found = 1 } END { exit !found }' "$conf"; then
+			mox -config "$dir/mox.conf" config alias rm "$alias@$domain"
+		fi
+	done
+	# In the order mox allows, as the dashboard removes a domain: the mailboxes, the postmaster's address,
+	# the domain, then the postmaster, which takes the domain's reports until the domain goes.
+	accounts=$(mox -config "$dir/mox.conf" config account list)
+	for account in $accounts; do
+		case $account in
+		"postmaster@$domain") ;;
+		*@"$domain") mox -config "$dir/mox.conf" config account rm "$account" ;;
+		esac
+	done
+	if grep -qxF "$T$domain:" "$conf"; then
+		if grep -qF "$T$T${T}postmaster@$domain:" "$conf"; then
+			mox -config "$dir/mox.conf" config address rm "postmaster@$domain"
+		fi
+		mox -config "$dir/mox.conf" config domain rm "$domain"
+	fi
+	case " $accounts " in
+	*[[:space:]]"postmaster@$domain"[[:space:]]*) mox -config "$dir/mox.conf" config account rm "postmaster@$domain" ;;
+	esac
+	# Last: mox looks at the file about once a second, and a change of its own before that writes back the old sites.
 	# Each handler is a "<tab>-" line and the more indented lines under it; the list ends at the first
 	# line that isn't indented. The WebHandlers key goes too when no handler is left under it.
 	awk '
@@ -84,24 +114,6 @@ remove)
 		replace "$conf.walk-new"
 		echo "walk-mox: the walk's sites are gone"
 	fi
-	# In the order mox allows, as the dashboard removes a domain: the mailboxes, the postmaster's address,
-	# the domain, then the postmaster, which takes the domain's reports until the domain goes.
-	accounts=$(mox -config "$dir/mox.conf" config account list)
-	for account in $accounts; do
-		case $account in
-		"postmaster@$domain") ;;
-		*@"$domain") mox -config "$dir/mox.conf" config account rm "$account" ;;
-		esac
-	done
-	if grep -qxF "$T$domain:" "$conf"; then
-		if grep -qF "$T$T${T}postmaster@$domain:" "$conf"; then
-			mox -config "$dir/mox.conf" config address rm "postmaster@$domain"
-		fi
-		mox -config "$dir/mox.conf" config domain rm "$domain"
-	fi
-	case " $accounts " in
-	*[[:space:]]"postmaster@$domain"[[:space:]]*) mox -config "$dir/mox.conf" config account rm "postmaster@$domain" ;;
-	esac
 	;;
 *)
 	echo "usage: sh -s add|remove <walk-mox.sh" >&2
