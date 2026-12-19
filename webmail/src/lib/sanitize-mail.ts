@@ -598,6 +598,12 @@ export interface MailTheme {
   foreground: string
 }
 
+/** How the frame recolours a mail once it is loaded. */
+export interface MailRecolour extends MailTheme {
+  /** The mail has its own dark design: only text that can't be read on it changes. */
+  textOnly?: boolean
+}
+
 /** How a mail is drawn under the app's theme (null `appTheme` is light mode). */
 export interface MailAppearance {
   /** The app's colours to draw it in, for mail with no colours of its own. */
@@ -608,19 +614,20 @@ export interface MailAppearance {
   dark: boolean
   /** Mail with colours of its own, in dark mode: the frame recolours it once loaded
    * (`lib/mail-colours.ts`), keeping the document itself as sent for printing. */
-  adapt: MailTheme | null
+  adapt: MailRecolour | null
 }
 
 export function mailAppearance(sanitizedHtml: string, appTheme: MailTheme | null): MailAppearance {
   if (appTheme === null) return { theme: null, ownDark: false, dark: false, adapt: null }
-  if (hasDarkStyles(sanitizedHtml)) return { theme: null, ownDark: true, dark: true, adapt: null }
+  if (hasDarkStyles(sanitizedHtml)) return { theme: null, ownDark: true, dark: true, adapt: { ...appTheme, textOnly: true } }
   if (setsColours(sanitizedHtml)) return { theme: null, ownDark: false, dark: true, adapt: appTheme }
   return { theme: appTheme, ownDark: false, dark: true, adapt: null }
 }
 
 /** The frame's `srcdoc`: the CSP `<meta>` first in `<head>`, then the base style, and
  * with `theme` the theme's colours in place of the white page. With `ownDark` the page
- * itself may go dark, under the mail's own dark styles. */
+ * goes dark under the mail's own dark styles, which often turn only the text light and
+ * leave the page to the mail app; in light mode, and on paper, it stays white. */
 export function buildMailDocument(
   sanitizedHtml: string,
   { remote, theme = null, ownDark = false }: { remote: boolean; theme?: MailTheme | null; ownDark?: boolean },
@@ -637,7 +644,14 @@ export function buildMailDocument(
         // A dark logo on a transparent background would vanish against the theme.
         ':where(img[src]){background-color:#fff}' +
         '</style>'
-  const scheme = ownDark ? '<style>:root{color-scheme:light dark}</style>' : ''
+  const scheme = ownDark
+    ? '<style>' +
+      ':root{color-scheme:light dark}' +
+      '@media (prefers-color-scheme:dark){' +
+      ':where(body:not([bgcolor])){background-color:transparent}' +
+      ':where(body:not([text])){color:CanvasText}' +
+      '}</style>'
+    : ''
   const head = `<meta http-equiv="Content-Security-Policy" content="${buildCsp({ remote })}">${BASE_STYLE}${themed}${scheme}`
   const html = theme === null ? sanitizedHtml : withoutDefaultColours(sanitizedHtml)
   const match = /<head(?:\s[^>]*)?>/i.exec(html)

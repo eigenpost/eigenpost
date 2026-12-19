@@ -18,7 +18,7 @@ import { UnavailableIf, UnavailableMenuItem } from '@eigenpost/ui/components/una
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@eigenpost/ui/components/dropdown-menu'
 import { useT } from '@/i18n'
 import { formatSize } from '@eigenpost/i18n/format-number'
-import { buildMailDocument, type MailTheme } from '@/lib/sanitize-mail'
+import { buildMailDocument, type MailRecolour } from '@/lib/sanitize-mail'
 import { useMailColours } from '@/hooks/use-mail-colours'
 import { approxDecodedSize, attachmentName, viewableType } from '@/lib/message-parts'
 import { isAttachedMessage } from '@/lib/attachment-actions'
@@ -202,7 +202,7 @@ function FittedMailFrame({
 }: {
   srcDoc: string
   dark: boolean
-  adapt: MailTheme | null
+  adapt: MailRecolour | null
   onLink?: LinkHandler
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null)

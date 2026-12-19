@@ -4,12 +4,13 @@
  * dark (white becomes the app's background, light tints stay a shade apart), dark text goes light,
  * vivid colours keep their hue, and every text colour is checked against the background it ends up
  * on. Dark areas, images and anything over a background image are left as the sender made them.
+ * Mail with a dark design of its own (`textOnly`) keeps its backgrounds and borders too.
  *
  * It reads the colours the browser computed in the mail's frame, so a colour from a stylesheet, an
  * attribute (`bgcolor`, `<font color>`) or an inline style is handled the same way. All colours are
  * read before any is written: a parent's new colour would otherwise be read again as a child's.
  */
-import type { MailTheme } from '@/lib/sanitize-mail'
+import type { MailRecolour } from '@/lib/sanitize-mail'
 
 interface Rgb {
   r: number
@@ -202,7 +203,7 @@ function drawsImage(value: string): boolean {
 export const ADAPTED = 'data-eigenpost-dark'
 
 /** Recolours the mail in `doc` for the dark theme. Safe to call twice. */
-export function adaptMailColours(doc: Document, theme: MailTheme): void {
+export function adaptMailColours(doc: Document, theme: MailRecolour): void {
   const root = doc.documentElement
   if (root.hasAttribute(ADAPTED) || doc.body === null) return
   const view = doc.defaultView
@@ -240,14 +241,18 @@ export function adaptMailColours(doc: Document, theme: MailTheme): void {
   for (const read of order) {
     if (read.overImage) continue
     const { element } = read
-    if (read.background !== null) {
+    if (read.background !== null && !theme.textOnly) {
       element.style.setProperty('background-color', css(darkBackground(read.background, page)), 'important')
     }
-    const behind = read.behind === white ? pageColour : darkBackground(read.behind, page)
+    const behind = read.behind === white ? pageColour : theme.textOnly ? read.behind : darkBackground(read.behind, page)
     if (read.text !== null && read.text.a > 0) {
-      const wasOnLight = rgbToLch(read.behind).l > DARK_ENOUGH
+      // In a dark design, near-black text that can't be read is text the design forgot.
+      const wasOnLight = theme.textOnly
+        ? rgbToLch(read.text).l <= DARK_ENOUGH && contrast(read.text, behind) < MIN_CONTRAST
+        : rgbToLch(read.behind).l > DARK_ENOUGH
       element.style.setProperty('color', css(darkText(read.text, wasOnLight, behind)), 'important')
     }
+    if (theme.textOnly) continue
     read.borders.forEach((colour, index) => {
       if (colour === null || colour.a === 0) return
       element.style.setProperty(`border-${SIDES[index]}-color`, css(darkBackground(colour, page)), 'important')

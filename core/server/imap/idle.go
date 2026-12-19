@@ -348,12 +348,8 @@ func diffUIDs(prev, next []uint32) (added, removed []uint32) {
 // FolderStatus returns folder's message and unseen counts from STATUS,
 // without selecting it.
 func (s *Session) FolderStatus(ctx context.Context, folder string) (messages, unseen uint32, err error) {
-	var data *imap.StatusData
-	if err := s.runReadCommand(ctx, func(c *imapclient.Client) error {
-		var err error
-		data, err = c.Status(folder, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait()
-		return err
-	}); err != nil {
+	data, err := s.status(ctx, folder, &imap.StatusOptions{NumMessages: true, NumUnseen: true})
+	if err != nil {
 		return 0, 0, fmt.Errorf("imap: status %q: %w", folder, err)
 	}
 	if data.NumMessages != nil {

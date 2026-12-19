@@ -174,6 +174,33 @@ describe('adaptMailColours', () => {
     expect(root.hasAttribute(ADAPTED)).toBe(true)
   })
 
+  it('keeps the colours of a mail with its own dark design, on the dark page it leaves to the app', () => {
+    const doc = mail(
+      '<p id="text" style="color:#ffffff">Text</p><p id="button" style="color:#000000;background-color:#ffffff;border:1px solid #dddddd">Button</p>',
+      '',
+      false,
+    )
+    adaptMailColours(doc, { ...theme, textOnly: true })
+    expect(drawnBehind(doc, 'text')).toEqual(page)
+    expect(computed(doc, 'text').text).toEqual({ r: 255, g: 255, b: 255, a: 1 })
+    expect(computed(doc, 'button')).toEqual({
+      text: { r: 0, g: 0, b: 0, a: 1 },
+      background: { r: 255, g: 255, b: 255, a: 1 },
+      border: { r: 221, g: 221, b: 221, a: 1 },
+    })
+  })
+
+  it('lightens text a half-done dark design leaves dark, but not where it sits on a white card', () => {
+    const doc = mail(
+      '<div style="color:#333333"><p id="bare">Bare</p><div style="background-color:#ffffff"><p id="card">Card</p></div></div>',
+      '',
+      false,
+    )
+    adaptMailColours(doc, { ...theme, textOnly: true })
+    expect(readable(doc, 'bare')).toBeGreaterThanOrEqual(7)
+    expect(computed(doc, 'card').text).toEqual({ r: 51, g: 51, b: 51, a: 1 })
+  })
+
   it('recolours once: a second pass leaves the colours as the first set them', () => {
     const doc = mail('<p id="text" style="color:#333;background-color:#fafafa">Hi</p>')
     const first = computed(doc, 'text')

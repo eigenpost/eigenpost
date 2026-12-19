@@ -18,6 +18,9 @@ type connState struct {
 	// view is the set of UIDs this connection can see in its selected
 	// folder, frozen at SELECT (WithSnapshotViews); nil means everything.
 	view map[uint32]bool
+	// unseen is the selected folder's unseen count at SELECT
+	// (WithFrozenStatus).
+	unseen uint32
 	// idling is guarded by Server.mu, and so are writes to w while it is
 	// true (PushUnilateral writes from another goroutine).
 	idling bool
@@ -394,6 +397,16 @@ func (s *Server) DropNextCommand(verb string) {
 func WithSnapshotViews() Option {
 	return func(s *Server) {
 		s.snapshotViews = true
+	}
+}
+
+// WithFrozenStatus makes STATUS of the folder a connection has selected
+// answer the unseen count it had at SELECT: flags changed by anyone else
+// don't count until the folder is left, as on Outlook. The server knows
+// UNSELECT; advertise it with WithCapabilities.
+func WithFrozenStatus() Option {
+	return func(s *Server) {
+		s.frozenStatus = true
 	}
 }
 
