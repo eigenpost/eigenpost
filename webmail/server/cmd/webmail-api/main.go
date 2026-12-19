@@ -1,5 +1,6 @@
 // Command webmail-api is the webmail as a service of its own: mail, calendar, contacts, push and
-// assistants. The admin app is admin-api, on the same database; each hears what the other changes.
+// assistants. Auth is auth-api, which answers what is asked of it here, and the admin app is admin-api, on
+// the same database; each hears what the others change.
 package main
 
 import (
@@ -19,9 +20,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: webmail-api [migrate]")
 		os.Exit(2)
 	}
-	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), false, true, nil)
+	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Parts{Webmail: true}, nil)
 	if s.DBPool != nil {
-		s.MountSignIn()
+		s.PassToAuth()
 		webmailapp.Mount(s)
 	}
 	s.Serve()

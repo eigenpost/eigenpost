@@ -361,8 +361,6 @@ func Mount(s *app.Server) {
 	for _, route := range webmailapi.CalendarRoutes {
 		s.Mux.Handle(route, calendarHandler)
 	}
-	// A provider account's person allows a feature's access (calendar, auto-reply) at first use.
-	s.Mux.Handle("POST /api/v1/accounts/{accountID}/provider-access", requireAuth(http.HandlerFunc(s.ProviderHandlers.ProviderAccess)))
 	// A phone's calendar is set up from a link the phone opens without signing in, so the
 	// link carries its own sealed proof. It is a page of the webmail, outside /api; as a
 	// route of its own it wins over the pages' catch-all below.

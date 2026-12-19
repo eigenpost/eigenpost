@@ -20,7 +20,8 @@ import (
 
 const migrateUsage = `usage:
   server migrate   bring the database in EIGENPOST_DATABASE_URL up to this version's schema, and make the
-                   users EIGENPOST_WEBMAIL_DATABASE_URL and EIGENPOST_ADMIN_DATABASE_URL name, when set`
+                   users EIGENPOST_AUTH_DATABASE_URL, EIGENPOST_WEBMAIL_DATABASE_URL and
+                   EIGENPOST_ADMIN_DATABASE_URL name, when set`
 
 // RunMigrateCommand runs `server migrate` and returns the exit status. The stack runs it before
 // every start of the server, so a database left behind by an upgrade is brought up first.
@@ -63,8 +64,8 @@ func RunMigrateCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "database migrated from version %d to %d\n", from, to)
 	}
 
-	webmailURL, adminURL := os.Getenv(WebmailDatabaseURLEnv), os.Getenv(AdminDatabaseURLEnv)
-	if webmailURL == "" && adminURL == "" {
+	users := databaseURLs{auth: os.Getenv(AuthDatabaseURLEnv), webmail: os.Getenv(WebmailDatabaseURLEnv), admin: os.Getenv(AdminDatabaseURLEnv)}
+	if users == (databaseURLs{}) {
 		return 0
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -74,7 +75,7 @@ func RunMigrateCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "migrate: %v\n", err)
 		return 1
 	}
-	err = errors.Join(makeDatabaseUsers(ctx, conn, webmailURL, adminURL), conn.Close(ctx))
+	err = errors.Join(makeDatabaseUsers(ctx, conn, users), conn.Close(ctx))
 	if err != nil {
 		fmt.Fprintf(stderr, "migrate: the services' database users: %v\n", err)
 		return 1

@@ -19,7 +19,7 @@ import (
 
 const channel = "eigenpost_changes"
 
-// What changed. Account, User and Choices name theirs: an id follows.
+// What changed. Account, User, Choices and SignedIn name theirs: an id follows.
 const (
 	Settings  = "settings"
 	Brands    = "brands"
@@ -33,8 +33,12 @@ const (
 	// Choices are a person's preferences and list of accounts, read by their notifications: their
 	// id follows.
 	Choices = "choices"
+	// SignedIn is a person who just signed in on the bundled mail server.
+	SignedIn = "signedin"
 	// MailKey asks the admin for a key the bundled mail server takes from the webmail.
 	MailKey = "mailkey"
+	// TokenKey is the key access tokens are checked with.
+	TokenKey = "tokenkey"
 )
 
 const (
@@ -64,7 +68,7 @@ func New(pool *pgxpool.Pool, logger *slog.Logger) *Notices {
 }
 
 // On has f called for each change of topic, with the id it names. What is read
-// again as a whole (every topic but Account, User and Choices) is also read each time
+// again as a whole (every topic but those four) is also read each time
 // Listen connects, since changes may have been missed before. Call it before
 // Listen.
 func (n *Notices) On(topic string, f func(ctx context.Context, id string) error) {
@@ -126,7 +130,7 @@ func (n *Notices) listen(ctx context.Context) (connected bool, err error) {
 		return false, fmt.Errorf("listen: %w", err)
 	}
 	for topic := range n.handlers {
-		if topic != Account && topic != User && topic != Choices {
+		if topic != Account && topic != User && topic != Choices && topic != SignedIn {
 			n.handle(ctx, topic, "")
 		}
 	}

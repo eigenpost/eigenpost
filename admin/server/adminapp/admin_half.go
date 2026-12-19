@@ -15,6 +15,7 @@ import (
 	"github.com/eigenpost/webmail/admin/server/setup"
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/app"
+	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/mailadmin"
 	"github.com/eigenpost/webmail/core/server/secrets"
@@ -24,7 +25,31 @@ import (
 
 // Mount serves the admin app's routes and runs its background work: DNS, certificates, the
 // version check, the daily pruning and what every mailbox and domain on the bundled server keeps to.
-func Mount(s *app.Server, setupState *setup.Service) {
+func Mount(s *app.Server, setupState *setup.Service, login func(context.Context, auth.LoginRequest) (auth.LoginResult, error)) {
+	// --- First-administrator bootstrap ---
+	//
+	// IsAdministrator is deliberately not self-service: an operator-set
+	// env var promotes one already-existing User to administrator as the
+	// admin starts. Best-effort and non-fatal, matching this function's
+	// existing degrade-gracefully convention -- a failure here must
+	// never prevent the server from starting.
+	if bootstrapAdmin := os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL"); bootstrapAdmin != "" {
+		if address, err := config.NormalizeAddress(bootstrapAdmin); err != nil {
+			s.Logger.Warn("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL is not an email address")
+		} else {
+			bootstrapCtx, bootstrapCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			promoted, err := s.Store.PromoteAdministratorByAddress(bootstrapCtx, address)
+			bootstrapCancel()
+			if err != nil {
+				s.Logger.Warn("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: failed to promote administrator", "error", err)
+			} else if !promoted {
+				s.Logger.Info("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: nobody has signed in with that address yet; it becomes an administrator when it does")
+			} else {
+				s.Logger.Info("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: promoted matching User to administrator")
+			}
+		}
+	}
+
 	s.AdminHere, s.SetupNeeded = adminHere(s.OperatorConfig, setupState), setupState.Needed
 	// Delivery history shows only what the bundled server keeps, which is
 	// nothing for a mailbox until this sets it.
@@ -141,7 +166,7 @@ func Mount(s *app.Server, setupState *setup.Service) {
 	}
 	recordCancel()
 	mountSetup(s.Mux, setupDeps{
-		cfg: s.OperatorConfig, state: setupState, service: s.AuthService, settings: s.OperatorSettings, bundled: s.Bundled,
+		cfg: s.OperatorConfig, state: setupState, service: s.AuthService, login: login, settings: s.OperatorSettings, bundled: s.Bundled,
 		resolver: s.Resolver, refreshDomains: app.RefreshDomains(s.Resolver, s.Notices), access: s.Rules, activity: activityLog, keys: keysAdmin, logger: s.Logger, publicAddresses: publicAddresses,
 		dialFor: s.DialFor, brandFor: s.Brands.BrandForPerson, dns: dns,
 		requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(s.Tokens, s.AccessCheck)(h) },

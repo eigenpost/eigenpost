@@ -2,8 +2,8 @@
 
 package main
 
-// The admin app and the webmail as two processes on one database: admin-api and webmail-api, with the
-// operator file both read, and each with its own keys and its own user of the database.
+// Auth, the admin app and the webmail as three processes on one database: auth-api, admin-api and
+// webmail-api, with the operator file they all read, and each with its own keys and its own user of the database.
 
 import (
 	"bytes"
@@ -40,14 +40,25 @@ type half struct {
 // startHalf runs program until the test ends, and waits until it answers.
 func startHalf(t *testing.T, host string, env []string, program string) half {
 	t.Helper()
+	return startAt(t, freeAddress(t), host, env, program)
+}
+
+// freeAddress is one nothing listens on.
+func freeAddress(t *testing.T) string {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	address := listener.Addr().String()
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return listener.Addr().String()
+}
+
+// startAt is startHalf at a given address.
+func startAt(t *testing.T, address, host string, env []string, program string) half {
+	t.Helper()
 	var log bytes.Buffer
 	cmd := exec.Command(program)
 	cmd.Env = append(env, "EIGENPOST_ADDR="+address)
@@ -234,14 +245,15 @@ func dropAfter(t *testing.T, users ...string) {
 	})
 }
 
-func TestHalves_Integration_TwoProcesses(t *testing.T) {
+func TestServices_Integration_ThreeProcesses(t *testing.T) {
 	imapHost, imapPort := os.Getenv("EIGENPOST_TEST_IMAP_HOST"), os.Getenv("EIGENPOST_TEST_IMAP_PORT")
 	if imapHost == "" {
 		t.Skip("set EIGENPOST_TEST_IMAP_HOST to a mail server to sign in at")
 	}
+	identityClient := os.Getenv("EIGENPOST_TEST_MOX_IDENTITY_CLIENT")
 	live := moxtest.Real(t)
-	webmailUser, adminUser := moxtest.Unique("webmail"), moxtest.Unique("admin")
-	dropAfter(t, webmailUser, adminUser)
+	authUser, webmailUser, adminUser := moxtest.Unique("auth"), moxtest.Unique("webmail"), moxtest.Unique("admin")
+	dropAfter(t, authUser, webmailUser, adminUser)
 	database := ownDatabase(t)
 	as := func(user string) string {
 		u, err := url.Parse(database)
@@ -275,14 +287,16 @@ bundled:
   smtp: {host: %[3]q, port: %[5]d, tls: "starttls"}
   admin: %[6]q
   adminPasswordFile: mox-admin-password
+  identity: {url: %[7]q, clientId: %[8]q}
 admin: {hosts: ["admin.example.test"]}
 webmail: "http://mail.example.test"
-`, imapHost, imapPort, live.Host, live.IMAPPort, moxtest.SubmissionPort, live.AdminURL)
+`, imapHost, imapPort, live.Host, live.IMAPPort, moxtest.SubmissionPort, live.AdminURL, live.IdentityURL(), identityClient)
 	env := append(os.Environ(), "EIGENPOST_DATABASE_URL="+database,
 		"EIGENPOST_MASTER_KEY=n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=", // the dev stack's throwaway key
 		"EIGENPOST_KEYSET_FILE="+filepath.Join(dir, "keys", "keyset.json"),
 		"EIGENPOST_DATA_DIR="+dir,
 		"EIGENPOST_COOKIE_SECURE=false",
+		"EIGENPOST_IDENTITY_CLIENT_SECRET="+os.Getenv("EIGENPOST_TEST_MOX_IDENTITY_SECRET"),
 		"EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=test@example.com",
 		"EIGENPOST_WEB_DIR="+filepath.Join(dir, "webmail"),
 		"EIGENPOST_ADMIN_WEB_DIR="+filepath.Join(dir, "admin"),
@@ -291,19 +305,22 @@ webmail: "http://mail.example.test"
 		t.Fatal(err)
 	}
 	build := exec.Command("go", "build", "-buildvcs=false", "-o", dir+"/",
-		"github.com/eigenpost/webmail/admin/server/cmd/admin-api", "github.com/eigenpost/webmail/webmail/server/cmd/webmail-api")
+		"github.com/eigenpost/webmail/auth/server/cmd/auth-api", "github.com/eigenpost/webmail/admin/server/cmd/admin-api", "github.com/eigenpost/webmail/webmail/server/cmd/webmail-api")
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build the two: %v: %s", err, out)
+		t.Fatalf("build the three: %v: %s", err, out)
 	}
 	migrate := exec.Command(filepath.Join(dir, "webmail-api"), "migrate")
-	migrate.Env = append(slices.Clone(env), "EIGENPOST_WEBMAIL_DATABASE_URL="+as(webmailUser), "EIGENPOST_ADMIN_DATABASE_URL="+as(adminUser))
+	migrate.Env = append(slices.Clone(env), "EIGENPOST_AUTH_DATABASE_URL="+as(authUser), "EIGENPOST_WEBMAIL_DATABASE_URL="+as(webmailUser), "EIGENPOST_ADMIN_DATABASE_URL="+as(adminUser))
 	if out, err := migrate.CombinedOutput(); err != nil {
 		t.Fatalf("migrate: %v: %s", err, out)
 	}
 
+	// Auth starts last, as it can: the others refuse every sign-in until its key is there.
+	authAddress := freeAddress(t)
+	env = append(env, "EIGENPOST_AUTH_URL=http://"+authAddress)
 	admin := startHalf(t, "admin.example.test", append(slices.Clone(env), "EIGENPOST_DATABASE_URL="+as(adminUser)), filepath.Join(dir, "admin-api"))
 
-	// The webmail has no way to the admin's secrets, and doesn't start with one.
+	// The webmail has no way to the admin's secrets or auth's, and doesn't start with one.
 	write("own/eigenpost.yaml", operatorFile)
 	keyset, err := os.ReadFile(filepath.Join(dir, "keys", "keyset.json"))
 	if err != nil {
@@ -314,6 +331,7 @@ webmail: "http://mail.example.test"
 		"admin-keyset.json":   {ownFile},
 		"mox-admin-password":  {ownKeys},
 		"EIGENPOST_DNS_TOKEN": {ownKeys, ownFile, "EIGENPOST_DNS_TOKEN=not-a-token"},
+		"access-token-key":    {ownKeys, ownFile, "EIGENPOST_DATA_DIR=" + filepath.Dir(write("elsewhere/access-token-key", "auth's"))},
 	} {
 		refused := exec.Command(filepath.Join(dir, "webmail-api"))
 		refused.Env = append(slices.Clone(env), append(with, "EIGENPOST_ADDR=127.0.0.1:0")...)
@@ -322,6 +340,11 @@ webmail: "http://mail.example.test"
 		}
 	}
 	webmail := startHalf(t, "mail.example.test", append(slices.Clone(env), ownKeys, ownFile, "EIGENPOST_DATABASE_URL="+as(webmailUser)), filepath.Join(dir, "webmail-api"))
+	if status, answer, _ := webmail.call(browser{}, "GET", "/api/v1/auth/session", nil); status != http.StatusServiceUnavailable {
+		t.Errorf("without auth, a session answered %d: %s", status, answer)
+	}
+	startAt(t, authAddress, "", append(slices.Clone(env), ownKeys, ownFile, "EIGENPOST_DATA_DIR="+filepath.Join(dir, "auth"),
+		"EIGENPOST_DATABASE_URL="+as(authUser)), filepath.Join(dir, "auth-api"))
 
 	// Each has its own pages and routes, and not the other's.
 	if page := string(webmail.must(http.StatusOK, browser{}, "GET", "/", nil)); !strings.Contains(page, "the webmail") {
@@ -331,17 +354,25 @@ webmail: "http://mail.example.test"
 		t.Errorf("the admin app's page is %q", page)
 	}
 
-	// Someone signs in at one, and that session and its token are good at the other.
+	// Someone signs in at each, and a session and its token are good only where they were made, whatever
+	// the request says of itself.
 	email, password := os.Getenv("EIGENPOST_TEST_IMAP_USER")+"@example.com", os.Getenv("EIGENPOST_TEST_IMAP_PASS")
-	me := webmail.signIn(email, password)
+	reader, me := webmail.signIn(email, password), admin.signIn(email, password)
 	admin.must(http.StatusOK, me, "GET", "/api/v1/auth/session", nil)
 	admin.must(http.StatusOK, me, "GET", "/api/v1/admin/settings", nil)
-	webmail.must(http.StatusOK, me, "GET", "/api/v1/signatures", nil)
+	webmail.must(http.StatusOK, reader, "GET", "/api/v1/auth/session", nil)
+	webmail.must(http.StatusOK, reader, "GET", "/api/v1/signatures", nil)
+	webmail.must(http.StatusOK, reader, "GET", "/api/v1/accounts", nil)
+	admin.must(http.StatusUnauthorized, reader, "GET", "/api/v1/auth/session", nil)
+	admin.must(http.StatusUnauthorized, reader, "GET", "/api/v1/admin/settings", nil)
+	webmail.must(http.StatusUnauthorized, me, "GET", "/api/v1/auth/session", nil)
+	webmail.must(http.StatusUnauthorized, me, "GET", "/api/v1/signatures", nil)
 	for _, wrong := range []struct {
 		half
+		as   browser
 		path string
-	}{{webmail, "/api/v1/admin/settings"}, {webmail, "/api/v1/setup"}, {admin, "/api/v1/signatures"}} {
-		if status, answer, resp := wrong.call(me, "GET", wrong.path, nil); status == http.StatusOK && strings.Contains(resp.Header.Get("Content-Type"), "json") {
+	}{{webmail, reader, "/api/v1/admin/settings"}, {webmail, reader, "/api/v1/setup"}, {admin, me, "/api/v1/signatures"}} {
+		if status, answer, resp := wrong.call(wrong.as, "GET", wrong.path, nil); status == http.StatusOK && strings.Contains(resp.Header.Get("Content-Type"), "json") {
 			t.Errorf("GET %s answered at %s: %s", wrong.path, wrong.host, answer)
 		}
 	}
@@ -357,6 +388,22 @@ webmail: "http://mail.example.test"
 		status, _, _ := webmail.call(browser{}, "POST", "/api/v1/auth/login", map[string]string{"email": bob, "password": password2})
 		return status == http.StatusOK
 	})
+	// Bob proves who he is to auth, and the webmail makes him one app password for it.
+	bobHere := webmail.signIn(bob, password2)
+	var accounts struct{ Accounts []struct{ ID string } }
+	if err := json.Unmarshal(webmail.must(http.StatusOK, bobHere, "GET", "/api/v1/accounts", nil), &accounts); err != nil || len(accounts.Accounts) != 1 {
+		t.Fatalf("bob's accounts: %+v, %v", accounts, err)
+	}
+	var proof struct{ Grant string }
+	if err := json.Unmarshal(webmail.must(http.StatusOK, bobHere, "POST", "/api/v1/auth/verify",
+		map[string]string{"action": "app_password", "method": "password", "secret": password2}), &proof); err != nil {
+		t.Fatal(err)
+	}
+	appPasswords, phone := "/api/v1/accounts/"+accounts.Accounts[0].ID+"/app-passwords", map[string]string{"grant": proof.Grant, "name": "Phone", "scope": "mail"}
+	webmail.must(http.StatusCreated, bobHere, "POST", appPasswords, phone)
+	if status, answer, _ := webmail.call(bobHere, "POST", appPasswords, phone); status/100 != 4 {
+		t.Errorf("a proof used twice answered %d: %s", status, answer)
+	}
 	admin.must(http.StatusNoContent, me, "DELETE", "/api/v1/admin/mailboxes/"+bob, map[string]string{"confirm": bob})
 	admin.must(http.StatusNoContent, me, "DELETE", "/api/v1/admin/domains/"+domain, nil)
 
@@ -377,9 +424,10 @@ webmail: "http://mail.example.test"
 		return status == http.StatusNotFound
 	})
 
-	// Signing out at one ends the session at the other.
+	// Signing out ends that session, and leaves the one at the other app.
 	if status, answer, _ := admin.call(me, "POST", "/api/v1/auth/logout", nil); status/100 != 2 {
 		t.Fatalf("sign out answered %d: %s", status, answer)
 	}
-	webmail.must(http.StatusUnauthorized, me, "GET", "/api/v1/auth/session", nil)
+	admin.must(http.StatusUnauthorized, me, "GET", "/api/v1/auth/session", nil)
+	webmail.must(http.StatusOK, reader, "GET", "/api/v1/auth/session", nil)
 }

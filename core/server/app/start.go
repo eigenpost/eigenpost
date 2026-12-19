@@ -29,8 +29,8 @@ import (
 // server is what the halves share; one process runs both, or one of them. New fills it, MountSignIn,
 // Mount and Mount add their routes and background work, and serve runs it.
 type Server struct {
-	Logger         *slog.Logger
-	Admin, Webmail bool // the halves this process runs
+	Logger *slog.Logger
+	Parts
 	Keys           Keyrings
 	OperatorConfig *config.Config
 	Mux            *http.ServeMux
@@ -50,7 +50,7 @@ type Server struct {
 	// Who may sign in, and how Eigenpost looks and writes to them.
 	Rules            access.Evaluator
 	OperatorSettings *settings.Store
-	humanCheckLive   *turnstile.Live
+	HumanCheck       *turnstile.Live
 	pagePolicy       []web.Option
 	Brands           *brand.Store
 	DomainSenders    *domainSender
@@ -65,9 +65,8 @@ type Server struct {
 	AccessCheck      api.AccessCheck
 	SieveFinder      *auth.SieveFinder
 	Notices          *changes.Notices // carries the changes one service makes to the others on the same database
-	providerSet      *provider.Set
+	ProviderSet      *provider.Set
 	ProviderSettings *provider.Store
-	ProviderHandlers *api.ProviderHandlers
 	Grants           *provider.Tokens
 	Creds            MailCredentials
 
@@ -85,14 +84,14 @@ type Server struct {
 // New reads the keys, the configuration and the database, and sets up what both halves use.
 // Without a database it runs degraded: only the pages and /healthz.
 // afterDatabase runs once the database is open, before anything stored is read.
-func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) *Server {
-	s := &Server{Logger: logger, Admin: admin, Webmail: webmail}
+func New(logger *slog.Logger, parts Parts, afterDatabase func(*Server)) *Server {
+	s := &Server{Logger: logger, Parts: parts}
 
 	// The keysets seal every stored secret. Without them nothing stored can be
 	// read or written, so the server doesn't start. A new install makes its
 	// own on the first start.
 	var err error
-	s.Keys, err = loadOwnKeyrings(s.Logger, admin, webmail)
+	s.Keys, err = loadOwnKeyrings(s.Logger, parts)
 	if err != nil {
 		s.Logger.Error("could not load the keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)", "error", err)
 		os.Exit(1)
@@ -103,7 +102,7 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	// Read once, before anything else: an invalid file stops start-up.
 	// OperatorConfig is immutable; the resolver, the dial policy and the
 	// access checks take it.
-	s.OperatorConfig, err = loadOwnConfig(s.Logger, os.Getenv("EIGENPOST_CONFIG"), admin)
+	s.OperatorConfig, err = loadOwnConfig(s.Logger, os.Getenv("EIGENPOST_CONFIG"), parts.Admin)
 	if err != nil {
 		s.Logger.Error("invalid operator configuration (EIGENPOST_CONFIG)", "error", err)
 		os.Exit(1)
@@ -202,8 +201,8 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	s.OperatorSettings = settings.NewStore(s.OperatorConfig, s.Keys.Webmail, s.Keys.Admin)
 	// The human check for sign-in and the forgotten-password form, as the
 	// admin app or the file sets it, read on each use.
-	s.humanCheckLive = turnstile.NewLive(s.OperatorSettings.HumanCheck)
-	s.pagePolicy = []web.Option{web.WithHumanCheck(s.humanCheckLive.On)}
+	s.HumanCheck = turnstile.NewLive(s.OperatorSettings.HumanCheck)
+	s.pagePolicy = []web.Option{web.WithHumanCheck(s.HumanCheck.On)}
 	s.DomainSenders = s.Bundled.DomainSender()
 	s.SystemMail = NewSystemMailer(s.OperatorConfig, s.DialFor, s.Logger, s.Brands.BrandForPerson, s.OperatorSettings, s.DomainSenders)
 	authOpts = append(authOpts, AccountAccessOptions(s.OperatorConfig, s.Logger, s.Brands.BrandForPerson, s.SystemMail)...)
@@ -220,7 +219,7 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	// the looks and languages handed to it.
 	s.Bundled.UseServerMail(s.OperatorConfig, s.Brands.Given, s.Logger)
 	s.SystemMail.Server = s.Bundled.ServerMail()
-	if admin {
+	if parts.Admin {
 		s.Brands.OnChange(s.Bundled.ServerMail().HandOverLooks)
 	}
 
@@ -232,6 +231,7 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 				if s.SignedIn != nil {
 					s.SignedIn(userID)
 				}
+				s.Notices.Announce(s.Jobs, changes.SignedIn, userID)
 			}))
 	}
 	// The bootstrap address becomes an administrator as it signs in, so a
@@ -264,8 +264,13 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 
 	// SieveFinder fills in missing Sieve settings at sign-in, add-account
 	// and an account's first Sieve request.
+	s.Tokens, err = loadTokens(s.Logger, parts)
+	if err != nil {
+		s.Logger.Error("could not load the access token key", "error", err)
+		os.Exit(1)
+	}
 	var ok bool
-	s.DBPool, s.AuthService, s.Store, s.Tokens, s.SieveFinder, ok = SetupAuth(s.Logger, s.Keys.Webmail.Keyring, s.Resolver, authOpts...)
+	s.DBPool, s.AuthService, s.Store, s.SieveFinder, ok = SetupAuth(s.Logger, s.Keys.Webmail.Keyring, s.Tokens, s.Resolver, authOpts...)
 	healthDB = s.DBPool
 	if ok {
 		s.DomainSenders.UseChecks(&mailadmin.PostgresChecks{Pool: s.DBPool})
@@ -279,7 +284,29 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	s.Bundled.UseDatabase(s.DBPool, s.Notices)
 	s.Bundled.FirstRefresh(s.Resolver, s.Logger)
 	go s.Resolver.KeepBundledFresh(s.Jobs)
+	if err := s.shareTokenKey(); err != nil {
+		s.Logger.Error("could not share the access token key", "error", err)
+		os.Exit(1)
+	}
 	s.Notices.On(changes.User, s.Closer.closeUser)
+	s.Notices.On(changes.Account, func(ctx context.Context, accountID string) error {
+		if s.AccountChanged != nil {
+			s.AccountChanged(accountID)
+		}
+		return s.Closer.closeAccount(ctx, accountID)
+	})
+	s.Notices.On(changes.Choices, func(_ context.Context, userID string) error {
+		if s.ChoicesChanged != nil {
+			s.ChoicesChanged(userID)
+		}
+		return nil
+	})
+	s.Notices.On(changes.SignedIn, func(_ context.Context, userID string) error {
+		if s.SignedIn != nil {
+			s.SignedIn(userID)
+		}
+		return nil
+	})
 	s.Notices.On(changes.Domains, func(ctx context.Context, _ string) error { return s.Resolver.Refresh(ctx) })
 	s.Notices.On(changes.Settings, func(ctx context.Context, _ string) error { return s.OperatorSettings.Reload(ctx) })
 	s.Notices.On(changes.Brands, func(ctx context.Context, _ string) error { return s.Brands.Reload(ctx) })
@@ -299,13 +326,13 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 		}
 	}
 	s.Bundled.ServerMail().useDatabase(s.DBPool)
-	if admin {
+	if parts.Admin {
 		go s.Bundled.ServerMail().handOverLanguages("")
 	}
 	// Brands live in the admin app; the operator file's are copied in once.
 	if err := s.Brands.Open(context.Background(), &brand.PostgresRows{Pool: s.DBPool}); err != nil {
 		s.Logger.Error("could not read the brands; none is shown until a restart reads them", "error", err)
-	} else if admin {
+	} else if parts.Admin {
 		if err := s.Brands.CopyFileBrands(context.Background(), s.Logger); err != nil {
 			s.Logger.Error("could not copy the operator file's brands into the admin app", "error", err)
 		}
@@ -320,16 +347,21 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 		s.Logger.Error("could not set up sign-in through the providers (providers in EIGENPOST_CONFIG)", "error", err)
 		os.Exit(1)
 	}
-	s.providerSet = provider.NewSet(providers)
-	s.ProviderSettings = provider.NewStore(s.OperatorConfig, s.Keys.Webmail.Keyring, s.providerSet)
+	s.ProviderSet = provider.NewSet(providers)
+	s.ProviderSettings = provider.NewStore(s.OperatorConfig, s.Keys.Webmail.Keyring, s.ProviderSet)
 	if err := s.ProviderSettings.Open(context.Background(), &provider.PostgresSettings{Pool: s.DBPool}); err != nil {
 		s.Logger.Error("could not read the dashboard's sign-in providers; the operator file's are used", "error", err)
 	}
 	s.Notices.On(changes.Providers, func(ctx context.Context, _ string) error { return s.ProviderSettings.Reload(ctx) })
-	s.Grants = ProviderTokens(s.Logger, s.providerSet, s.Store, s.Keys.Webmail.Keyring)
+	s.Grants = ProviderTokens(s.Logger, s.ProviderSet, s.Store, s.Keys.Webmail.Keyring)
 	s.Closer.grants = s.Grants
 	s.Closer.identity = s.IdTokens
 	s.Creds = MailCredentials{Keyring: s.Keys.Webmail.Keyring, Tokens: s.Grants, Identity: s.IdTokens, BundledIMAPHost: s.Bundled.IMAPHost()}
+
+	// Every access-token request is checked against the rules in force;
+	// a refused User's sessions end. Session lookups get the same check
+	// inside the auth service.
+	s.AccessCheck = api.AccessCheck{Access: s.Rules, Service: s.AuthService, SecureCookies: SecureCookies()}
 
 	return s
 }

@@ -13,13 +13,20 @@ import (
 // EIGENPOST_DATABASE_URL. `migrate`, which has the owner's, makes them; without
 // them every service is the owner.
 const (
+	AuthDatabaseURLEnv    = "EIGENPOST_AUTH_DATABASE_URL"
 	WebmailDatabaseURLEnv = "EIGENPOST_WEBMAIL_DATABASE_URL"
 	AdminDatabaseURLEnv   = "EIGENPOST_ADMIN_DATABASE_URL"
 )
 
-// What the webmail may do with each table. One in neither list is the admin's
-// alone: a new table is closed to the webmail until it is listed here.
+// What auth and the webmail may do with each table. One a service has in
+// neither list is closed to it, as every new table is until it is listed.
 var (
+	authWrites = []string{
+		"access_token_key", "account_links", "mail_accounts", "recovery_addresses", "sessions", "sign_ins",
+		"two_factor_credentials", "two_factor_recovery_codes", "user_preferences", "users",
+	}
+	authReads = []string{"brand_assignments", "brands", "domain_checks", "operator_settings", "provider_settings", "signatures", "webmail_mail_key"}
+
 	webmailWrites = []string{
 		"account_links", "assistant_activity", "assistant_connection_accounts", "assistant_connections", "assistant_drafts",
 		"calendar_links", "calendar_subscriptions", "contacts", "data_moves", "device_setup_links", "domain_checks",
@@ -27,16 +34,33 @@ var (
 		"push_reauth_notices", "recovery_addresses", "scheduled_sends", "session_handoffs", "sessions", "sign_ins",
 		"signatures", "trusted_senders", "two_factor_credentials", "two_factor_recovery_codes", "user_preferences", "users",
 	}
-	webmailReads = []string{"brand_assignments", "brands", "operator_settings", "provider_settings", "webmail_mail_key"}
+	webmailReads = []string{"access_token_key", "brand_assignments", "brands", "operator_settings", "provider_settings", "webmail_mail_key"}
+
+	// adminReads are the only tables the admin can't write.
+	adminReads = []string{"access_token_key", versionTable}
 )
 
 // versionTable is golang-migrate's: the services read it, migrate writes it.
 const versionTable = "schema_migrations"
 
-// makeDatabaseUsers makes the users the two addresses name, "" for none, or
-// gives them the address's password again, and grants each what its service needs
-// and no more. conn is the owner's, on the schema in use.
-func makeDatabaseUsers(ctx context.Context, conn *pgx.Conn, webmailURL, adminURL string) error {
+// databaseURLs are the services' addresses, "" for none.
+type databaseURLs struct{ auth, webmail, admin string }
+
+// makeDatabaseUsers makes the users the addresses name, or gives them the
+// address's password again, and grants each what its service needs and no more.
+// conn is the owner's, on the schema in use.
+func makeDatabaseUsers(ctx context.Context, conn *pgx.Conn, urls databaseURLs) error {
+	listed := func(writes, reads []string) func(table string) string {
+		return func(table string) string {
+			switch {
+			case slices.Contains(writes, table):
+				return "SELECT, INSERT, UPDATE, DELETE"
+			case slices.Contains(reads, table), table == versionTable:
+				return "SELECT"
+			}
+			return ""
+		}
+	}
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT tablename::text FROM pg_tables WHERE schemaname = current_schema()`)
 		if err != nil {
@@ -50,17 +74,10 @@ func makeDatabaseUsers(ctx context.Context, conn *pgx.Conn, webmailURL, adminURL
 			env, url string
 			access   func(table string) string
 		}{
-			{WebmailDatabaseURLEnv, webmailURL, func(table string) string {
-				switch {
-				case slices.Contains(webmailWrites, table):
-					return "SELECT, INSERT, UPDATE, DELETE"
-				case slices.Contains(webmailReads, table), table == versionTable:
-					return "SELECT"
-				}
-				return ""
-			}},
-			{AdminDatabaseURLEnv, adminURL, func(table string) string {
-				if table == versionTable {
+			{AuthDatabaseURLEnv, urls.auth, listed(authWrites, authReads)},
+			{WebmailDatabaseURLEnv, urls.webmail, listed(webmailWrites, webmailReads)},
+			{AdminDatabaseURLEnv, urls.admin, func(table string) string {
+				if slices.Contains(adminReads, table) {
 					return "SELECT"
 				}
 				return "SELECT, INSERT, UPDATE, DELETE"

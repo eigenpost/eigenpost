@@ -199,6 +199,8 @@ type Session struct {
 	LastActiveAt time.Time
 	LastAddress  string
 	UserAgent    string
+	// App is the app it was made in, "" for the webmail.
+	App string
 }
 
 // LiveSession is one session as the list of what is signed in now shows it.

@@ -38,9 +38,6 @@ func TestMasterKeyFromEnv(t *testing.T) {
 		if _, err := MasterKeyFromEnv(); err == nil {
 			t.Fatalf("MasterKeyFromEnv with unset key: got nil error, want failure")
 		}
-		if _, err := NewTokenSignerFromEnv(); err == nil {
-			t.Fatalf("NewTokenSignerFromEnv with unset key: got nil error, want failure")
-		}
 	})
 
 	t.Run("valid base64 key", func(t *testing.T) {
@@ -52,9 +49,6 @@ func TestMasterKeyFromEnv(t *testing.T) {
 		}
 		if string(got) != string(key) {
 			t.Fatal("MasterKeyFromEnv returned another key")
-		}
-		if _, err := NewTokenSignerFromEnv(); err != nil {
-			t.Fatalf("NewTokenSignerFromEnv: %v", err)
 		}
 	})
 

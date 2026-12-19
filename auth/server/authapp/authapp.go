@@ -1,45 +1,31 @@
-package app
+// Package authapp is auth's half of the server: what api.AuthRoutes names.
+package authapp
 
 import (
-	"context"
-	"os"
-	"time"
+	"net/http"
 
 	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/app"
 	"github.com/eigenpost/webmail/core/server/changes"
-	"github.com/eigenpost/webmail/core/server/config"
 )
 
-// MountSignIn serves what both halves need: signing in and out, the person's own security, accounts
-// and preferences.
-func (s *Server) MountSignIn() {
+// Mount serves signing in and out, and each person's own security, accounts and preferences.
+func Mount(s *app.Server) {
 	// A user's notification stream reads their choices again after
 	// they change their preferences or accounts.
-	tellNotifications := func(userID string) {
+	choicesChanged := api.AfterChange(func(userID string) {
+		s.Bundled.ServerMail().LanguageChanged(userID)
 		if s.ChoicesChanged != nil {
 			s.ChoicesChanged(userID)
 		}
-	}
-	choicesChanged := api.AfterChange(func(userID string) {
-		s.Bundled.ServerMail().languageChanged(userID)
-		tellNotifications(userID)
 		s.Notices.Announce(s.Jobs, changes.Choices, userID)
-	})
-	s.Notices.On(changes.Choices, func(_ context.Context, userID string) error {
-		tellNotifications(userID)
-		return nil
 	})
 
 	// The client IP the limits count comes from X-Forwarded-For only on
 	// connections from a trustProxy range.
-	s.Mux.Handle("/api/v1/auth/", api.NewAuthHandlers(s.AuthService, SecureCookies(), api.WithBrands(s.Brands.BrandForPerson), api.WithWebmail(s.OperatorConfig.Webmail),
+	s.Mux.Handle("/api/v1/auth/", api.NewAuthHandlers(s.AuthService, app.SecureCookies(), api.WithBrands(s.Brands.BrandForPerson), api.WithWebmail(s.OperatorConfig.Webmail),
 		// Sign-in on the admin app's host admits administrators only.
-		api.WithAdminHost(s.OperatorConfig.IsAdminHost), api.WithHumanCheck(s.humanCheckLive.Verifier)))
-
-	// Every access-token request is checked against the rules in force;
-	// a refused User's sessions end. Session lookups get the same check
-	// inside the auth service.
-	s.AccessCheck = api.AccessCheck{Access: s.Rules, Service: s.AuthService, SecureCookies: SecureCookies()}
+		api.WithAdminHost(s.OperatorConfig.IsAdminHost), api.WithHumanCheck(s.HumanCheck.Verifier)))
 
 	// --- Two-factor authentication wiring ---
 	//
@@ -63,7 +49,7 @@ func (s *Server) MountSignIn() {
 	s.Mux.Handle("POST /api/v1/auth/2fa/recovery-codes/regenerate", twoFactorHandler)
 	// A primary mailbox on the bundled server keeps its second factors
 	// there; these routes are the only ones open while one must be set up.
-	factors := api.Factors{Auth: s.AuthService, Required: s.Bundled.SecondFactorRequired(), SecureCookies: SecureCookies()}
+	factors := api.Factors{Auth: s.AuthService, Required: s.Bundled.SecondFactorRequired(), SecureCookies: app.SecureCookies()}
 	if s.IdTokens != nil {
 		factors.Service = s.IdTokens
 	}
@@ -90,9 +76,9 @@ func (s *Server) MountSignIn() {
 	// Signed out: forgetting a password, and the links Eigenpost mails.
 	// Signing in through Google and Microsoft: the routes are there only
 	// when the operator configured a provider.
-	s.ProviderHandlers = MountProviderRoutes(s.Mux, s.Logger, s.providerSet, s.OperatorConfig, s.Rules, s.AuthService, s.Keys.Webmail.Keyring, s.Grants, SecureCookies())
+	providerHandlers := app.MountProviderRoutes(s.Mux, s.Logger, s.ProviderSet, s.OperatorConfig, s.Rules, s.AuthService, s.Keys.Webmail.Keyring, s.Grants, app.SecureCookies())
 
-	accountRecoveryHandler := api.NewAccountRecoveryHandlers(s.AuthService, SecureCookies(), s.providerSet.Names, s.Rules, s.OperatorConfig.IsAdminHost, s.humanCheckLive.Verifier)
+	accountRecoveryHandler := api.NewAccountRecoveryHandlers(s.AuthService, app.SecureCookies(), s.ProviderSet.Names, s.Rules, s.OperatorConfig.IsAdminHost, s.HumanCheck.Verifier)
 	s.Mux.Handle("GET /api/v1/auth/options", accountRecoveryHandler)
 	s.Mux.Handle("POST /api/v1/auth/password/forgot", accountRecoveryHandler)
 	s.Mux.Handle("POST /api/v1/auth/password/reset", accountRecoveryHandler)
@@ -126,10 +112,6 @@ func (s *Server) MountSignIn() {
 			s.AccountChanged(accountID)
 		}
 	}
-	s.Notices.On(changes.Account, func(ctx context.Context, accountID string) error {
-		accountChanged(accountID)
-		return s.Closer.closeAccount(ctx, accountID)
-	})
 	accountsHandler := api.RequireAccessToken(s.Tokens, s.AccessCheck)(choicesChanged(api.NewAccountsHandlers(s.AuthService, api.WithAccountChanged(accountChanged))))
 	s.Mux.Handle("GET /api/v1/accounts", accountsHandler)
 	s.Mux.Handle("POST /api/v1/accounts", accountsHandler)
@@ -137,6 +119,9 @@ func (s *Server) MountSignIn() {
 	s.Mux.Handle("PUT /api/v1/accounts/{accountID}/credentials", accountsHandler)
 	s.Mux.Handle("PUT /api/v1/accounts/{accountID}/password", accountsHandler)
 	s.Mux.Handle("PUT /api/v1/accounts/{accountID}/signature-defaults", accountsHandler)
+	// A provider account's person allows a feature's access (calendar, auto-reply) at first use.
+	s.Mux.Handle("POST /api/v1/accounts/{accountID}/provider-access", api.RequireAccessToken(s.Tokens, s.AccessCheck)(
+		api.RequireAccountOwnership(api.AccountLookup(s.Store.GetMailAccount))(http.HandlerFunc(providerHandlers.ProviderAccess))))
 
 	// --- Preferences ---
 	//
@@ -145,29 +130,4 @@ func (s *Server) MountSignIn() {
 	preferencesHandler := api.RequireAccessToken(s.Tokens, s.AccessCheck)(choicesChanged(api.NewPreferencesHandlers(s.Store)))
 	s.Mux.Handle("GET /api/v1/preferences", preferencesHandler)
 	s.Mux.Handle("PATCH /api/v1/preferences", preferencesHandler)
-
-	// --- First-administrator bootstrap ---
-	//
-	// IsAdministrator is deliberately not self-service: an operator-set
-	// env var promotes one already-existing User to administrator as the
-	// admin starts. Best-effort and non-fatal, matching this function's
-	// existing degrade-gracefully convention -- a failure here must
-	// never prevent the server from starting.
-	if bootstrapAdmin := os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL"); bootstrapAdmin != "" && s.Admin {
-		if address, err := config.NormalizeAddress(bootstrapAdmin); err != nil {
-			s.Logger.Warn("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL is not an email address")
-		} else {
-			bootstrapCtx, bootstrapCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			promoted, err := s.Store.PromoteAdministratorByAddress(bootstrapCtx, address)
-			bootstrapCancel()
-			if err != nil {
-				s.Logger.Warn("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: failed to promote administrator", "error", err)
-			} else if !promoted {
-				s.Logger.Info("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: nobody has signed in with that address yet; it becomes an administrator when it does")
-			} else {
-				s.Logger.Info("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: promoted matching User to administrator")
-			}
-		}
-	}
-
 }

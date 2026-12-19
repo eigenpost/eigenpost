@@ -800,9 +800,9 @@ func (s *PostgresStore) CreateSession(ctx context.Context, session Session) erro
 	_, err := s.pool.Exec(ctx,
 		// A session made without an id (only tests and older callers) still gets
 		// a random one: an empty id would be shared, and the second would clash.
-		`INSERT INTO sessions (token_hash, user_id, expires_at, id, last_address, user_agent)
-		 VALUES ($1, $2, $3, COALESCE(NULLIF($4, ''), encode(gen_random_bytes(16), 'hex')), $5, $6)`,
-		HashSessionToken(session.Token), session.UserID, session.ExpiresAt, session.ID, session.LastAddress, session.UserAgent,
+		`INSERT INTO sessions (token_hash, user_id, expires_at, id, last_address, user_agent, app)
+		 VALUES ($1, $2, $3, COALESCE(NULLIF($4, ''), encode(gen_random_bytes(16), 'hex')), $5, $6, COALESCE(NULLIF($7, ''), 'webmail'))`,
+		HashSessionToken(session.Token), session.UserID, session.ExpiresAt, session.ID, session.LastAddress, session.UserAgent, session.App,
 	)
 	if err != nil {
 		return fmt.Errorf("auth: postgres: create session: %w", err)
@@ -812,11 +812,11 @@ func (s *PostgresStore) CreateSession(ctx context.Context, session Session) erro
 
 func (s *PostgresStore) GetSession(ctx context.Context, token string) (Session, error) {
 	row := s.pool.QueryRow(ctx,
-		`SELECT user_id, created_at, expires_at, id, last_active_at, last_address, user_agent FROM sessions WHERE token_hash = $1`,
+		`SELECT user_id, created_at, expires_at, id, last_active_at, last_address, user_agent, app FROM sessions WHERE token_hash = $1`,
 		HashSessionToken(token),
 	)
 	sess := Session{Token: token}
-	if err := row.Scan(&sess.UserID, &sess.CreatedAt, &sess.ExpiresAt, &sess.ID, &sess.LastActiveAt, &sess.LastAddress, &sess.UserAgent); err != nil {
+	if err := row.Scan(&sess.UserID, &sess.CreatedAt, &sess.ExpiresAt, &sess.ID, &sess.LastActiveAt, &sess.LastAddress, &sess.UserAgent, &sess.App); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Session{}, fmt.Errorf("auth: postgres: session not found: %w", pgx.ErrNoRows)
 		}

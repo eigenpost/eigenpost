@@ -210,7 +210,7 @@ func (c *Config) refuseBundledPassword(dir string) error {
 	if err != nil {
 		return nil // what is wanted: the webmail can't read it
 	}
-	return errors.Join(fieldErr("bundled.adminPasswordFile", 0, "%s is the admin service's: the webmail must not be able to read it", path), f.Close())
+	return errors.Join(fieldErr("bundled.adminPasswordFile", 0, "%s is the admin service's: this one must not be able to read it", path), f.Close())
 }
 
 func (c *Config) bundledPasswordPath(dir string) string {

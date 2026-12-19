@@ -46,15 +46,11 @@ func TestHandoffWorksOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Session.UserID != "u-alice" || result.Session.Token == "" || result.AccessToken == "" {
+	if result.Session.UserID != "u-alice" || result.Session.Token == "" {
 		t.Fatalf("result = %+v", result)
 	}
 	if user, err := svc.CurrentUser(ctx, result.Session.Token); err != nil || user.ID != "u-alice" {
 		t.Errorf("the session is %+v, %v", user, err)
-	}
-	claims, err := svc.tokens.VerifyAccessToken(result.AccessToken, svc.now())
-	if err != nil || claims.UserID != "u-alice" || !claims.IsAdministrator {
-		t.Errorf("access token = %+v, %v", claims, err)
 	}
 	if _, err := svc.RedeemHandoff(ctx, token, handoffClient); !errors.Is(err, ErrLinkInvalid) {
 		t.Errorf("used twice: %v", err)

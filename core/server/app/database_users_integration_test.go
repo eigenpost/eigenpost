@@ -18,12 +18,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// adminOnly are the tables the webmail has no access to at all.
+// adminOnly are the tables neither auth nor the webmail has any access to.
 var adminOnly = []string{"acme_accounts", "admin_activity", "dkim_keys", "import_folders", "import_mailboxes", "keyset_keys",
 	"recovery_action_records", "setup_state", "version_mailed"}
 
-// The webmail's database user reads the settings, brands and providers and can't change them, and sees
-// nothing of the admin's own tables.
+// Each service's database user reads and writes what it is listed with, and nothing else.
 func TestDatabaseUsers_Integration(t *testing.T) {
 	pool := migrationstest.FreshSchemaPool(t)
 	ctx := context.Background()
@@ -32,8 +31,7 @@ func TestDatabaseUsers_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	user := strings.ReplaceAll(moxtest.Unique("webmail"), "-", "_")
-	address := func(password string) string {
+	address := func(user, password string) string {
 		u, err := url.Parse(os.Getenv("EIGENPOST_TEST_DATABASE_URL"))
 		if err != nil {
 			t.Fatal(err)
@@ -41,48 +39,27 @@ func TestDatabaseUsers_Integration(t *testing.T) {
 		u.User = url.UserPassword(user, password)
 		return u.String()
 	}
-	t.Cleanup(func() {
-		for _, sql := range []string{"DROP OWNED BY " + user, "DROP ROLE " + user} {
-			if _, err := pool.Exec(ctx, sql); err != nil {
-				t.Errorf("%s: %v", sql, err)
+	name := func(service string) string {
+		user := strings.ReplaceAll(moxtest.Unique(service), "-", "_")
+		t.Cleanup(func() {
+			for _, sql := range []string{"DROP OWNED BY " + user, "DROP ROLE " + user} {
+				if _, err := pool.Exec(ctx, sql); err != nil {
+					t.Errorf("%s: %v", sql, err)
+				}
 			}
-		}
-	})
+		})
+		return user
+	}
+	auth, webmail, admin := name("auth"), name("webmail"), name("admin")
 	// Every run gives the password again, so it can be changed, quotes and all.
-	for _, password := range []string{"first", `it's a "new" one\`} {
-		if err := makeDatabaseUsers(ctx, conn.Conn(), address(password), ""); err != nil {
+	const last = `it's a "new" one\`
+	for _, password := range []string{"first", last} {
+		if err := makeDatabaseUsers(ctx, conn.Conn(), databaseURLs{address(auth, password), address(webmail, password), address(admin, password)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := makeDatabaseUsers(ctx, conn.Conn(), os.Getenv("EIGENPOST_TEST_DATABASE_URL"), ""); err == nil {
+	if err := makeDatabaseUsers(ctx, conn.Conn(), databaseURLs{webmail: os.Getenv("EIGENPOST_TEST_DATABASE_URL")}); err == nil {
 		t.Error("the owner was taken for the webmail's user")
-	}
-
-	cfg, err := pgx.ParseConfig(address(`it's a "new" one\`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.RuntimeParams["search_path"] = pool.Config().ConnConfig.RuntimeParams["search_path"]
-	webmail, err := pgx.ConnectConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := webmail.Close(ctx); err != nil {
-			t.Error(err)
-		}
-	}()
-	allowed := func(sql string) bool {
-		t.Helper()
-		_, err := webmail.Exec(ctx, sql)
-		var refusal *pgconn.PgError
-		if errors.As(err, &refusal) && refusal.Code == "42501" {
-			return false
-		}
-		if err != nil {
-			t.Fatalf("%s: %v", sql, err)
-		}
-		return true
 	}
 
 	rows, err := pool.Query(ctx, `SELECT tablename::text FROM pg_tables WHERE schemaname = current_schema()`)
@@ -93,24 +70,61 @@ func TestDatabaseUsers_Integration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	listed := slices.Concat(authWrites, authReads, webmailWrites, webmailReads, adminOnly)
 	for _, table := range tables {
-		writes, reads := slices.Contains(webmailWrites, table), slices.Contains(webmailReads, table)
-		if !writes && !reads && !slices.Contains(adminOnly, table) {
-			t.Errorf("%s: decide what the webmail may do with it (webmailWrites, webmailReads, or adminOnly here)", table)
-		}
-		if got := allowed("SELECT FROM " + table + " LIMIT 1"); got != (writes || reads) {
-			t.Errorf("the webmail reads %s: %v", table, got)
-		}
-		if got := allowed("DELETE FROM " + table + " WHERE false"); got != writes {
-			t.Errorf("the webmail writes %s: %v", table, got)
+		if !slices.Contains(listed, table) {
+			t.Errorf("%s: decide which services may use it (database_users.go, or adminOnly here)", table)
 		}
 	}
-	for _, table := range slices.Concat(webmailWrites, webmailReads, adminOnly) {
+	for _, table := range listed {
 		if !slices.Contains(tables, table) {
 			t.Errorf("%s is listed and isn't there", table)
 		}
 	}
-	if allowed("CREATE TABLE mine (id INT)") {
-		t.Error("the webmail makes tables")
+
+	for _, service := range []struct {
+		user          string
+		writes, reads func(table string) bool
+	}{
+		{auth, func(table string) bool { return slices.Contains(authWrites, table) }, func(table string) bool { return slices.Contains(authReads, table) }},
+		{webmail, func(table string) bool { return slices.Contains(webmailWrites, table) }, func(table string) bool { return slices.Contains(webmailReads, table) }},
+		{admin, func(table string) bool { return !slices.Contains(adminReads, table) }, func(table string) bool { return slices.Contains(adminReads, table) }},
+	} {
+		cfg, err := pgx.ParseConfig(address(service.user, last))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.RuntimeParams["search_path"] = pool.Config().ConnConfig.RuntimeParams["search_path"]
+		as, err := pgx.ConnectConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		allowed := func(sql string) bool {
+			t.Helper()
+			_, err := as.Exec(ctx, sql)
+			var refusal *pgconn.PgError
+			if errors.As(err, &refusal) && refusal.Code == "42501" {
+				return false
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", sql, err)
+			}
+			return true
+		}
+		for _, table := range tables {
+			writes, reads := service.writes(table), service.reads(table)
+			if got := allowed("SELECT FROM " + table + " LIMIT 1"); got != (writes || reads) {
+				t.Errorf("%s reads %s: %v", service.user, table, got)
+			}
+			if got := allowed("DELETE FROM " + table + " WHERE false"); got != writes {
+				t.Errorf("%s writes %s: %v", service.user, table, got)
+			}
+		}
+		if allowed("CREATE TABLE mine (id INT)") {
+			t.Errorf("%s makes tables", service.user)
+		}
+		if err := as.Close(ctx); err != nil {
+			t.Error(err)
+		}
 	}
 }

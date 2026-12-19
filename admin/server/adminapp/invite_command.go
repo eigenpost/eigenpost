@@ -76,7 +76,7 @@ func runInviteCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	bundled.UseServerMail(cfg, brands.Given, logger)
 	mailer.Server = bundled.ServerMail()
-	pool, service, _, _, _, ok := app.SetupAuth(logger, keys.Webmail.Keyring, resolver, append(app.AccountAccessOptions(cfg, logger, brands.BrandForPerson, mailer), bundled.AuthOptions(resolver)...)...)
+	pool, service, _, _, ok := app.SetupAuth(logger, keys.Webmail.Keyring, auth.NewTokenVerifier(), resolver, append(app.AccountAccessOptions(cfg, logger, brands.BrandForPerson, mailer), bundled.AuthOptions(resolver)...)...)
 	if !ok {
 		fmt.Fprintln(stderr, "could not reach the database (EIGENPOST_DATABASE_URL, EIGENPOST_MASTER_KEY)")
 		return 1

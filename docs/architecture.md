@@ -13,12 +13,26 @@ use. One Go module at the root holds all the Go code.
 | `core/` | Go shared by both halves under `core/server/` (sign-in and sessions, config, settings, secrets, identity, mail protocols, mail-server administration, migrations, the shared REST handlers in `api`, the start-up both share in `app`), and the npm packages under `core/packages/` (`@eigenpost/ui`, `api`, `i18n`, `session`) |
 | `webmail/` | The webmail's React app at its root, its Go under `webmail/server/` (`webmailapp` starts it; `webmailapi` and the mail, calendar, push and assistant packages) |
 | `admin/` | The admin app's React app at its root, its Go under `admin/server/` (`adminapp` starts it; `adminapi`, DNS, certificates, imports, setup) |
-| `backend/` | `cmd/server`, which runs both halves in one process (the image runs it), the seed and translation tools, and the dev and test stacks |
+| `auth/` | Auth's Go under `auth/server/` (`authapp` mounts its routes); its screens are in `core/packages/session`, shown by both apps |
+| `backend/` | `cmd/server`, which runs all three in one process (until the stacks run the services), the seed and translation tools, and the dev and test stacks |
 
-`admin/` and `webmail/` never import each other, in Go or TypeScript; both may import `core/`, which imports
-neither. `scripts/check-boundaries.sh` checks it, in `make lint` and CI. `webmail/server/cmd/webmail-api` and
-`admin/server/cmd/admin-api` are the halves as services of their own, on one database; each hears what the other
-changes through it (`core/server/changes`). The image still runs `backend/cmd/server`, both in one process.
+`auth/`, `admin/` and `webmail/` never import one another, in Go or TypeScript; all may import `core/`, which
+imports none of them. `scripts/check-boundaries.sh` checks it, in `make lint` and CI. `auth/server/cmd/auth-api`,
+`webmail/server/cmd/webmail-api` and `admin/server/cmd/admin-api` are the services, each with an image of its own,
+on one database; each hears what the others change through it (`core/server/changes`).
+
+**Auth is a service nobody reaches directly.** It answers `api.AuthRoutes`: signing in and out, sessions, second
+factors, recovery, and the accounts and preferences people add. `webmail-api` and `admin-api` pass those on to
+`EIGENPOST_AUTH_URL` (`api.PassToAuth`) with the app and the visitor's address, so no page or address changes.
+
+- **Auth alone makes access tokens**, with an Ed25519 key in `access-token-key` in its own `EIGENPOST_DATA_DIR`. It
+  puts the public key in `access_token_key`; the others check tokens with it and don't start when they can read the
+  private one.
+- **A session is good at the app it was made in**, and so are its tokens (`sessions.app`, `auth.WithApp`): what a
+  taken-over webmail holds opens nothing in the admin app.
+- **Proof for an app password** (`TokenSigner.mintGrant`) is signed too, since auth verifies the person and the webmail
+  makes the password. Every other verification stays in auth's memory.
+- **Setup signs the first administrator in through auth** as well (`api.SetupLogin`).
 
 **A mailbox's sign-in is renewed under a lock** (`identity.WithLock`): mox ends a session whose refresh token is used
 twice, and both services renew. Shared start-up (`core/server/app`) names nothing of either half: they fill its hooks
@@ -790,17 +804,16 @@ used. The profile's sender name is empty: nothing stores one yet.
 
 ## Changes between services
 
-The admin and the webmail are to run as two processes on one database (one process does both today), so what one
-changes reaches the other over Postgres `NOTIFY`, channel `eigenpost_changes` (`core/server/changes`):
+The services are processes of their own on one database, so what one changes reaches the others over Postgres `NOTIFY`, channel `eigenpost_changes` (`core/server/changes`):
 
 - **Settings, brands and sign-in providers** are announced by the database itself, by a trigger on each table
   (migration 0043), whoever writes them. Each process reads the whole store again.
 - **The bundled server's domains**, and **an account or a person whose connections must close** (a changed password,
-  ended sessions), are announced by the code that made the change. It acts on them itself at once and doesn't hear
+  ended sessions, a sign-in on mox), are announced by the code that made the change. It acts on them itself at once and doesn't hear
   its own announcement.
 
 `Listen` keeps one connection of its own. When it is lost, it connects again and reads the stores and the domains
-again, since it may have missed a change. A new in-memory copy of something the other side
+again, since it may have missed a change. A new in-memory copy of something another service
 can change needs a topic here.
 
 ## Stored secrets
@@ -817,17 +830,17 @@ The server makes the admin's at its first start and moves those values to it bef
 (`moveAdminSecrets`); where it can't write the folder, the webmail's keyset goes on sealing everything, except
 that `admin-api` then doesn't start.
 
-**`webmail-api` refuses the admin's secrets.** It doesn't start when it can read `admin-keyset.json` or the file
+**`auth-api` and `webmail-api` refuse the admin's secrets.** They don't start when they can read `admin-keyset.json` or the file
 `bundled.adminPasswordFile` names, or when `EIGENPOST_DNS_TOKEN` is set (`loadOwnKeyrings`, `config.LoadWebmail`).
-It doesn't make a keyset either: it needs the one `admin-api` made.
+They don't make a keyset either: they need the one `admin-api` made.
 
 **Each service has its own user of the database.** `migrate` has the owner's address, and makes the users that
-`EIGENPOST_WEBMAIL_DATABASE_URL` and `EIGENPOST_ADMIN_DATABASE_URL` name; each service has its own as
-`EIGENPOST_DATABASE_URL`. The webmail's reads the settings, brands and providers and can't change them, and has no
-access to the admin's own tables. `core/server/app/database_users.go` lists what it may touch: a new table is closed
-to it until listed there, and a test fails until someone decides.
+`EIGENPOST_AUTH_DATABASE_URL`, `EIGENPOST_WEBMAIL_DATABASE_URL` and `EIGENPOST_ADMIN_DATABASE_URL` name; each
+service has its own as `EIGENPOST_DATABASE_URL`. Auth's and the webmail's read the settings, brands and providers and can't change them,
+and have no access to the admin's own tables. `core/server/app/database_users.go` lists what each may touch: a new
+table is closed to both until listed there, and a test fails until someone decides.
 
-**Work that both could do belongs to the admin:** copying the operator file's brands, handing looks and languages to
+**Work that any could do belongs to the admin:** copying the operator file's brands, handing looks and languages to
 mox as it starts, and promoting the first administrator.
 
 **The webmail's key at mox** (`core/server/app/webmail_key.go`) does only what the webmail needs. Mox has one at a time

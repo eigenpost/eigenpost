@@ -181,7 +181,7 @@ func adminHere(cfg *config.Config, state *setup.Service) func(host string) bool 
 // mountSetup serves setup and the admin app's settings and keys.
 func mountSetup(mux *http.ServeMux, d setupDeps) {
 	setupHandler := adminapi.NewSetupHandlers(adminapi.Setup{
-		State: d.state, Auth: d.service, Settings: d.settings,
+		State: d.state, Auth: setupAuth{d.service, d.login}, Settings: d.settings,
 		Bundled: setupServer(d.bundled), BundledServer: d.bundled.MailServer(), RefreshBundled: d.refreshDomains,
 		Discover: discoverServer(d.resolver), FindSieve: findSieve, Test: testServer(d.logger),
 		Limiter: auth.NewLimiter(d.cfg.Limits().SignIn), SecureCookies: app.SecureCookies(),
@@ -226,11 +226,23 @@ func mountSetup(mux *http.ServeMux, d setupDeps) {
 	}
 }
 
+// setupAuth is the accounts as setup uses them, signing in at auth.
+type setupAuth struct {
+	auth.Service
+	login func(context.Context, auth.LoginRequest) (auth.LoginResult, error)
+}
+
+func (a setupAuth) Login(ctx context.Context, req auth.LoginRequest) (auth.LoginResult, error) {
+	return a.login(ctx, req)
+}
+
 // setupDeps is what mountSetup needs from the rest of the server.
 type setupDeps struct {
-	cfg      *config.Config
-	state    *setup.Service
-	service  auth.Service
+	cfg     *config.Config
+	state   *setup.Service
+	service auth.Service
+	// login signs the first administrator in, at auth.
+	login    func(context.Context, auth.LoginRequest) (auth.LoginResult, error)
 	settings *settings.Store
 	bundled  *app.Bundled
 	resolver *discovery.Resolver

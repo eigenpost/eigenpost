@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"net/netip"
@@ -322,7 +323,7 @@ func TestAccessToken_SignInClaimRoundTripsAndOldFormatRefused(t *testing.T) {
 	// A correctly signed token in the format before the SignIn claim.
 	payload := []byte("u1|false|" + strconv.FormatInt(exp.Unix(), 10))
 	old := base64.RawURLEncoding.EncodeToString(payload) + "." +
-		base64.RawURLEncoding.EncodeToString(hmacSHA256(enc.subkey, payload))
+		base64.RawURLEncoding.EncodeToString(ed25519.Sign(enc.private, append([]byte(accessTokenContext), payload...)))
 	if _, err := enc.VerifyAccessToken(old, time.Now()); !errors.Is(err, ErrInvalidAccessToken) {
 		t.Fatalf("old-format token error = %v, want ErrInvalidAccessToken", err)
 	}

@@ -1,5 +1,4 @@
-# A version tag publishes ghcr.io/eigenpost/webmail and ghcr.io/eigenpost/admin, which carry the database
-# migrations, for x86 and ARM, tagged with the version and latest, then the release page from
+# A version tag publishes ghcr.io/eigenpost/auth, webmail and admin, which carry the database migrations, for x86 and ARM, tagged with the version and latest, then the release page from
 # .github/releases/<version>.md.
 # The tag goes on main, after the checks passed there.
 name: release
@@ -50,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [webmail, admin]
+        service: [auth, webmail, admin]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
