@@ -30,7 +30,6 @@ import (
 	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
 	"github.com/eigenpost/webmail/core/server/settings"
-	"github.com/eigenpost/webmail/webmail/server/push"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -346,7 +345,7 @@ func allOpen(t *testing.T, pool *pgxpool.Pool, keys keyrings, d legacyData) {
 	if err := pool.QueryRow(ctx, `SELECT private_key_encrypted FROM push_keys WHERE id = 1`).Scan(&vapid); err != nil {
 		t.Fatal(err)
 	}
-	check("vapid", vapid, push.PrivateKeyColumn.AD("1"), "vapid-private")
+	check("vapid", vapid, auth.PushPrivateKeyColumn.AD("1"), "vapid-private")
 	var providerSecret []byte
 	if err := pool.QueryRow(ctx, `SELECT secret_sealed FROM provider_settings WHERE provider = 'microsoft'`).Scan(&providerSecret); err != nil {
 		t.Fatal(err)
@@ -435,7 +434,7 @@ func TestKeys_Integration_RotateThenRetireRaw(t *testing.T) {
 	if r, c := counts(t, report, auth.IMAPSecretColumn); r != 3 || c != 0 {
 		t.Fatalf("imap: %d re-sealed, %d current; report %q", r, c, report)
 	}
-	if r, _ := counts(t, report, push.PrivateKeyColumn); r != 1 {
+	if r, _ := counts(t, report, auth.PushPrivateKeyColumn); r != 1 {
 		t.Fatalf("push: %d re-sealed; report %q", r, report)
 	}
 	for _, secret := range []string{"hunter0", "totp-secret", "vapid-private"} {

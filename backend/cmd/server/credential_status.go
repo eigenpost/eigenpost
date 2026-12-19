@@ -251,3 +251,10 @@ func (c *credentialStatuses) forget(accountID string) {
 	e.worked = false
 	e.mu.Unlock()
 }
+
+// pushNotifier is what credentialStatuses tells about a refused password
+// and one that works again; *push.Manager in production.
+type pushNotifier interface {
+	Reauth(userID, accountID, address string)
+	Restored(accountID string)
+}

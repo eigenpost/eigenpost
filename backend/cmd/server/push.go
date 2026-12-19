@@ -85,10 +85,3 @@ func pushOrigin(operator *config.Config) func(host string) string {
 		return "https://" + strings.ToLower(host)
 	}
 }
-
-// pushNotifier is what credentialStatuses tells about a refused password
-// and one that works again; *push.Manager in production.
-type pushNotifier interface {
-	Reauth(userID, accountID, address string)
-	Restored(accountID string)
-}

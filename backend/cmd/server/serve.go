@@ -57,11 +57,11 @@ func (s *server) serve() {
 			os.Exit(1)
 		}
 	}
-	if s.admin && adminSite == nil && (len(s.operatorConfig.AdminHosts()) > 0 || (s.setupState != nil && s.setupState.Needed())) {
+	if s.admin && adminSite == nil && (len(s.operatorConfig.AdminHosts()) > 0 || (s.setupNeeded != nil && s.setupNeeded())) {
 		s.logger.Warn("the admin app has hosts or setup to show, but neither EIGENPOST_ADMIN_WEB_DIR nor EIGENPOST_DEV_ADMIN_FRONTEND is set: it has no pages", "hosts", s.operatorConfig.AdminHosts())
 	}
 	if webmail != nil || adminSite != nil {
-		s.mux.Handle("/", web.ByHost(adminHere(s.operatorConfig, s.setupState), adminSite, webmail))
+		s.mux.Handle("/", web.ByHost(s.adminHere, adminSite, webmail))
 	}
 
 	// From here on, with everything that takes over a change in place.
@@ -71,17 +71,10 @@ func (s *server) serve() {
 
 	srv := api.NewServer(addr, web.SecurityHeaders(api.WithClientAddress(s.operatorConfig.TrustedProxies(), s.mux)))
 
-	if s.hub != nil {
+	if s.endStreams != nil {
 		// Live-event streams never finish by themselves, so Shutdown would
-		// wait for them until it times out: ending the watches ends them.
-		// Push's streams end first, so their last positions are saved
-		// before the hub stops reporting them.
-		srv.RegisterOnShutdown(func() {
-			if s.pushManager != nil {
-				s.pushManager.Close()
-			}
-			s.hub.Close()
-		})
+		// wait for them until it times out.
+		srv.RegisterOnShutdown(s.endStreams)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -107,9 +100,9 @@ func (s *server) serve() {
 	s.stopJobs()
 	// The scheduler stops first: sends in flight get a moment to finish,
 	// while the hub and the pool they use are still up.
-	if s.scheduler != nil {
+	if s.stopSending != nil {
 		stopCtx, stopCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		s.scheduler.Stop(stopCtx)
+		s.stopSending(stopCtx)
 		stopCancel()
 	}
 	// Stop accepting, cancel every in-flight request's context, then wait

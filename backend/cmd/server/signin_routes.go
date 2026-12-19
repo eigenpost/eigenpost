@@ -8,26 +8,19 @@ import (
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
 
 // mountSignIn serves what both halves need: signing in and out, the person's own security, accounts
 // and preferences.
 func (s *server) mountSignIn() {
 	// A user's notification stream reads their choices again after
-	// they change their preferences or accounts; hub is set below,
-	// before the server starts.
-	// Push's stream for the user, ended by turning notifications off,
-	// opens again so it sees whether they are back on.
+	// they change their preferences or accounts.
 	tellNotifications := func(userID string) {
-		if s.hub != nil {
-			s.hub.ChoicesChanged(userID)
-		}
-		if s.pushManager != nil {
-			s.pushManager.Ensure(userID)
+		if s.choicesChanged != nil {
+			s.choicesChanged(userID)
 		}
 	}
-	choicesChanged := webmailapi.AfterChange(func(userID string) {
+	choicesChanged := api.AfterChange(func(userID string) {
 		s.bundled.serverMail().languageChanged(userID)
 		tellNotifications(userID)
 		s.notices.Announce(s.jobs, changes.Choices, userID)
@@ -128,11 +121,10 @@ func (s *server) mountSignIn() {
 	// UpdateCredentials is itself scoped to (userID, accountID),
 	// exactly like AddAccount/
 	// RemoveAccount above.
-	s.correspondentsCache = webmailapi.NewCorrespondentsCache()
-	s.conversationIndexes = webmailapi.NewConversationIndexes()
 	accountChanged := func(accountID string) {
-		s.correspondentsCache.Forget(accountID)
-		s.conversationIndexes.Forget(accountID)
+		if s.accountChanged != nil {
+			s.accountChanged(accountID)
+		}
 	}
 	s.notices.On(changes.Account, func(ctx context.Context, accountID string) error {
 		accountChanged(accountID)

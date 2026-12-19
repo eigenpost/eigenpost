@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/eigenpost/webmail/admin/server/setup"
 	"github.com/eigenpost/webmail/core/server/config"
 )
 
@@ -43,11 +44,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: server [--only admin|webmail]")
 		os.Exit(2)
 	}
-	s := newServer(slog.New(slog.NewJSONHandler(os.Stdout, nil)), admin, webmail)
+	var setupState *setup.Service
+	s := newServer(slog.New(slog.NewJSONHandler(os.Stdout, nil)), admin, webmail, func(s *server) {
+		if admin {
+			setupState = openAdmin(s)
+		}
+	})
 	if s.dbPool != nil {
 		s.mountSignIn()
 		if s.admin {
-			s.mountAdmin()
+			s.mountAdmin(setupState)
 		}
 		if s.webmail {
 			s.mountWebmail()

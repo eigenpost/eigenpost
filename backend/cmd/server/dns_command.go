@@ -95,7 +95,7 @@ func runDNSCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "could not read the admin app's settings: %v\n", err)
 		return 1
 	}
-	addresses := publicaddr.New(bundled.listening(), logger)
+	addresses := publicaddr.New(listening(bundled), logger)
 	pub := dnsPublisher(cfg, store, bundled.server(), addresses.Get)
 	if args[0] == "export" {
 		return dnsExportCommand(ctx, pub, zones, dir, stdout, stderr)

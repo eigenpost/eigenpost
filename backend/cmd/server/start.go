@@ -8,7 +8,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/setup"
 	"github.com/eigenpost/webmail/core/server/access"
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/auth"
@@ -24,11 +23,6 @@ import (
 	"github.com/eigenpost/webmail/core/server/sieve"
 	"github.com/eigenpost/webmail/core/server/turnstile"
 	"github.com/eigenpost/webmail/core/server/web"
-	"github.com/eigenpost/webmail/webmail/server/datamove"
-	"github.com/eigenpost/webmail/webmail/server/live"
-	"github.com/eigenpost/webmail/webmail/server/push"
-	"github.com/eigenpost/webmail/webmail/server/schedule"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -71,33 +65,33 @@ type server struct {
 	accessCheck      api.AccessCheck
 	sieveFinder      *auth.SieveFinder
 	notices          *changes.Notices // carries the changes one service makes to the others on the same database
-	setupState       *setup.Service   // the browser setup of a new install; nil without the admin half
 	providerSet      *provider.Set
 	providerSettings *provider.Store
 	providerHandlers *api.ProviderHandlers
 	grants           *provider.Tokens
 	creds            mailCredentials
 
-	// The webmail half's, set as it starts.
-	hub                 *live.Hub
-	pushManager         *push.Manager       // watches the mail of people with a push device; nil when push is off
-	scheduler           *schedule.Scheduler // sends scheduled messages
-	sievePool           *sieve.Pool         // keeps each account's ManageSieve connection between calls
-	dataMove            *datamove.Job       // moves the data the webmail kept for the people on the bundled mox to it; nil without one
-	correspondentsCache *webmailapi.CorrespondentsCache
-	conversationIndexes *webmailapi.ConversationIndexes
+	// What the halves add as they start. Each may be nil.
+	signedIn       func(userID string)    // after a sign-in on the bundled mox
+	choicesChanged func(userID string)    // a person's preferences or accounts changed, here or elsewhere
+	accountChanged func(accountID string) // an account's sign-in changed or it is gone, here or elsewhere
+	adminHere      func(host string) bool // which hosts get the admin app's pages
+	setupNeeded    func() bool
+	stopSending    func(ctx context.Context) // ends the sends in flight, as the server stops
+	endStreams     func()                    // ends what never finishes by itself, as the server stops
+	sievePool      *sieve.Pool               // keeps each account's ManageSieve connection between calls
 }
 
 // newServer reads the keys, the configuration and the database, and sets up what both halves use.
 // Without a database it runs degraded: only the pages and /healthz.
-func newServer(logger *slog.Logger, admin, webmail bool) *server {
+// afterDatabase runs once the database is open, before anything stored is read.
+func newServer(logger *slog.Logger, admin, webmail bool, afterDatabase func(*server)) *server {
 	s := &server{logger: logger, admin: admin, webmail: webmail}
 
 	// The keyset seals every stored secret. Without it nothing stored can be
 	// read or written, so the server doesn't start. A new install makes its
 	// own on the first start.
-	keysetPath, err := ensureKeyset(s.logger)
-	if err != nil {
+	if _, err := ensureKeyset(s.logger); err != nil {
 		s.logger.Error("could not make the keyset (EIGENPOST_KEYSET_FILE, EIGENPOST_DATA_DIR)", "error", err)
 		os.Exit(1)
 	}
@@ -105,6 +99,7 @@ func newServer(logger *slog.Logger, admin, webmail bool) *server {
 		s.logger.Error("could not make the admin's keyset", "error", err)
 		os.Exit(1)
 	}
+	var err error
 	s.keys, err = loadKeyrings()
 	if err != nil {
 		s.logger.Error("could not load the keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)", "error", err)
@@ -121,6 +116,7 @@ func newServer(logger *slog.Logger, admin, webmail bool) *server {
 		s.logger.Error("invalid operator configuration (EIGENPOST_CONFIG)", "error", err)
 		os.Exit(1)
 	}
+	s.adminHere = s.operatorConfig.IsAdminHost
 	s.logger.Info("operator configuration loaded", "path", os.Getenv("EIGENPOST_CONFIG"))
 	if err := humanCheck(s.operatorConfig, os.Getenv); err != nil {
 		s.logger.Error("invalid human check", "error", err)
@@ -241,8 +237,8 @@ func newServer(logger *slog.Logger, admin, webmail bool) *server {
 			// A person skipped for tokens that couldn't be renewed is moved
 			// with the ones their sign-in just gave.
 			auth.WithSignedIn(func(userID string) {
-				if s.dataMove != nil {
-					s.dataMove.SignedIn(userID)
+				if s.signedIn != nil {
+					s.signedIn(userID)
 				}
 			}))
 	}
@@ -292,28 +288,12 @@ func newServer(logger *slog.Logger, admin, webmail bool) *server {
 	s.notices.On(changes.Domains, func(ctx context.Context, _ string) error { return s.resolver.Refresh(ctx) })
 	s.notices.On(changes.Settings, func(ctx context.Context, _ string) error { return s.operatorSettings.Reload(ctx) })
 	s.notices.On(changes.Brands, func(ctx context.Context, _ string) error { return s.brands.Reload(ctx) })
-	if err := moveAdminSecrets(context.Background(), s.dbPool, s.keys, s.logger); err != nil {
-		s.logger.Error("could not seal the admin's secrets with the admin's keyset", "error", err)
-		os.Exit(1)
+	if afterDatabase != nil {
+		afterDatabase(s)
 	}
 	if err := s.operatorSettings.Open(context.Background(), &settings.PostgresRows{Pool: s.dbPool}); err != nil {
 		s.logger.Error("could not read the admin app's settings; the operator file's are used", "error", err)
 	}
-	// Setup is the admin app's, with its one code.
-	if s.admin {
-		var setupOpts []setup.Option
-		if _, err := config.NormalizeAddress(os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL")); err == nil {
-			setupOpts = append(setupOpts, setup.WithBootstrapAdmin())
-		}
-		setupCtx, setupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		s.setupState, err = setup.Start(setupCtx, &setup.PostgresStore{Pool: s.dbPool}, dataDir(keysetPath), s.logger, setupOpts...)
-		setupCancel()
-		if err != nil {
-			s.logger.Error("could not read the setup's state", "error", err)
-			os.Exit(1)
-		}
-	}
-
 	// dbPool is closed explicitly at the end of main, after the HTTP
 	// server and the IMAP pool: a defer would be skipped by os.Exit.
 	s.statuses.store, s.statuses.keyring = s.store, s.keys.webmail.Keyring

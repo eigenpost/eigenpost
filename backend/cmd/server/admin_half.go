@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/eigenpost/webmail/admin/server/activity"
@@ -11,14 +12,18 @@ import (
 	"github.com/eigenpost/webmail/admin/server/publicaddr"
 	"github.com/eigenpost/webmail/admin/server/recovery"
 	"github.com/eigenpost/webmail/admin/server/release"
+	"github.com/eigenpost/webmail/admin/server/setup"
 	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/webmail/core/server/secrets"
 	buildversion "github.com/eigenpost/webmail/core/server/version"
 )
 
 // mountAdmin serves the admin app's routes and runs its background work: DNS, certificates, the
 // version check, the daily pruning and what every mailbox and domain on the bundled server keeps to.
-func (s *server) mountAdmin() {
+func (s *server) mountAdmin(setupState *setup.Service) {
+	s.adminHere, s.setupNeeded = adminHere(s.operatorConfig, setupState), setupState.Needed
 	// Delivery history shows only what the bundled server keeps, which is
 	// nothing for a mailbox until this sets it.
 	go s.bundled.keepHistory(s.jobs, s.logger)
@@ -38,7 +43,7 @@ func (s *server) mountAdmin() {
 	activityLog := activity.NewLog(s.dbPool)
 	// The server's public addresses, for the records the admin hosts
 	// need; found at first ask and kept a while.
-	publicAddresses := publicaddr.New(s.bundled.listening(), s.logger)
+	publicAddresses := publicaddr.New(listening(s.bundled), s.logger)
 	// The records published through the DNS provider in force, if any.
 	dns := dnsPublisher(s.operatorConfig, s.operatorSettings, s.bundled.server(), publicAddresses.Get)
 	// DKIM keys that stopped signing go a week later, with the daily prune.
@@ -134,7 +139,7 @@ func (s *server) mountAdmin() {
 	}
 	recordCancel()
 	mountSetup(s.mux, setupDeps{
-		cfg: s.operatorConfig, state: s.setupState, service: s.authService, settings: s.operatorSettings, bundled: s.bundled,
+		cfg: s.operatorConfig, state: setupState, service: s.authService, settings: s.operatorSettings, bundled: s.bundled,
 		resolver: s.resolver, refreshDomains: refreshDomains(s.resolver, s.notices), access: s.rules, activity: activityLog, keys: keysAdmin, logger: s.logger, publicAddresses: publicAddresses,
 		dialFor: s.dialFor, brandFor: s.brands.BrandForPerson, dns: dns,
 		requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(s.tokens, s.accessCheck)(h) },
@@ -145,4 +150,25 @@ func (s *server) mountAdmin() {
 	s.mux.Handle("POST /api/v1/admin/invitations/{id}/resend", invitationsHandler)
 	s.mux.Handle("DELETE /api/v1/admin/invitations/{id}", invitationsHandler)
 
+}
+
+// openAdmin does what must come before anything stored is read: the admin's secrets go under the
+// admin's keyset, and the setup of a new install starts, with its one code.
+func openAdmin(s *server) *setup.Service {
+	if err := moveAdminSecrets(context.Background(), s.dbPool, s.keys, s.logger); err != nil {
+		s.logger.Error("could not seal the admin's secrets with the admin's keyset", "error", err)
+		os.Exit(1)
+	}
+	var opts []setup.Option
+	if _, err := config.NormalizeAddress(os.Getenv("EIGENPOST_BOOTSTRAP_ADMIN_EMAIL")); err == nil {
+		opts = append(opts, setup.WithBootstrapAdmin())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	state, err := setup.Start(ctx, &setup.PostgresStore{Pool: s.dbPool}, dataDir(secrets.Path()), s.logger, opts...)
+	if err != nil {
+		s.logger.Error("could not read the setup's state", "error", err)
+		os.Exit(1)
+	}
+	return state
 }

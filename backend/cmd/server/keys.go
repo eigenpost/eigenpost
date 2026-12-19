@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -17,7 +19,6 @@ import (
 	"github.com/eigenpost/webmail/core/server/provider"
 	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/eigenpost/webmail/core/server/settings"
-	"github.com/eigenpost/webmail/webmail/server/push"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -59,7 +60,7 @@ func sealedColumns() []sealedColumn {
 	for _, c := range auth.SealedColumns() {
 		out = append(out, sealedColumn{Column: c, idType: "uuid"})
 	}
-	return append(out, sealedColumn{Column: push.PrivateKeyColumn, idType: "smallint"}, sealedColumn{Column: provider.SecretColumn, idType: "text"},
+	return append(out, sealedColumn{Column: auth.PushPrivateKeyColumn, idType: "smallint"}, sealedColumn{Column: provider.SecretColumn, idType: "text"},
 		sealedColumn{Column: settings.SealedColumn, idType: "text", rows: "key <> 'dns'"}, sealedColumn{Column: settings.InvitationsSealedColumn, idType: "text"},
 		sealedColumn{Column: settings.SealedColumn, idType: "text", rows: "key = 'dns'", admin: true},
 		sealedColumn{Column: importer.PasswordColumn, idType: "text", admin: true}, sealedColumn{Column: dnscert.AccountKeyColumn, idType: "text", admin: true})
@@ -112,24 +113,6 @@ func runKeysCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
-}
-
-// keysInit writes the first keyset: the master key, so what it sealed still
-// opens, and a new primary for everything sealed from now on.
-func keysInit(out string, stdout io.Writer) error {
-	master, err := auth.MasterKeyFromEnv()
-	if err != nil {
-		return err
-	}
-	h, rawID, primaryID, err := secrets.InitKeyset(master)
-	if err != nil {
-		return err
-	}
-	if err := secrets.CreateFile(out, h); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "raw %s\nprimary %s\n", secrets.FormatKeyID(rawID), secrets.FormatKeyID(primaryID))
-	return nil
 }
 
 // keysAdd adds a new primary key to each keyset. The running server keeps the
@@ -268,7 +251,7 @@ func readBatch(ctx context.Context, q interface {
 
 func rotateColumn(ctx context.Context, pool *pgxpool.Pool, keys keyrings, col sealedColumn, batch int, afterBatch func()) (rotateCounts, error) {
 	var counts rotateCounts
-	keyring := keys.of(col)
+	keyring := keyringOf(keys, col)
 	primary := secrets.FormatKeyID(keyring.PrimaryID())
 	table := pgx.Identifier{col.Table}.Sanitize()
 	idCol := pgx.Identifier{col.IDColumn}.Sanitize()
@@ -294,7 +277,7 @@ func rotateColumn(ctx context.Context, pool *pgxpool.Pool, keys keyrings, col se
 			var step rotateCounts
 			for _, v := range values {
 				ad := col.AD(v.id)
-				plain, _, err := keys.open(col, v.sealed, ad)
+				plain, _, err := openColumn(keys, col, v.sealed, ad)
 				if err != nil {
 					// Nothing can re-seal it; the person enters the password again.
 					step.unreadable++
@@ -351,7 +334,7 @@ func keysRetire(ctx context.Context, pool *pgxpool.Pool, keys keyrings, idText s
 	if err != nil {
 		return err
 	}
-	keyring := keys.holding(id)
+	keyring := holding(keys, id)
 	if id == keyring.PrimaryID() {
 		return fmt.Errorf("key %s is the primary key; add a new one and rotate first", idText)
 	}
@@ -398,7 +381,7 @@ func countSealedBy(ctx context.Context, pool *pgxpool.Pool, keys keyrings, keyri
 			return 0, err
 		}
 		for _, v := range values {
-			_, by, _ := keys.open(col, v.sealed, col.AD(v.id))
+			_, by, _ := openColumn(keys, col, v.sealed, col.AD(v.id))
 			if by.Keyring == keyring.Keyring && keyring.KeyIDOf(v.sealed) == keyID {
 				n++
 			}
@@ -408,4 +391,58 @@ func countSealedBy(ctx context.Context, pool *pgxpool.Pool, keys keyrings, keyri
 		}
 		after = values[len(values)-1].id
 	}
+}
+
+// keyringOf is the keyset that seals col's values.
+func keyringOf(k keyrings, col sealedColumn) keyFile {
+	if col.admin {
+		return k.admin
+	}
+	return k.webmail
+}
+
+// openColumn opens a value of col and says which keyset did. One of the admin's may
+// still be sealed by the webmail's, from before there were two.
+func openColumn(k keyrings, col sealedColumn, sealed, ad []byte) (plain []byte, by keyFile, err error) {
+	by = keyringOf(k, col)
+	if plain, err = by.Open(sealed, ad); err == nil || !col.admin {
+		return plain, by, err
+	}
+	if plain, webmailErr := k.webmail.Open(sealed, ad); webmailErr == nil {
+		return plain, k.webmail, nil
+	}
+	return nil, by, err
+}
+
+// holding is the keyset with key id, the webmail's when none has it.
+func holding(k keyrings, id uint32) keyFile {
+	if slices.Contains(keysetIDs(k.admin.Handle()), id) {
+		return k.admin
+	}
+	return k.webmail
+}
+
+// moveAdminSecrets seals the admin's secrets with the admin's keyset, where
+// the webmail's sealed them before there were two. It runs before anything
+// reads them, and again on each start changes nothing.
+func moveAdminSecrets(ctx context.Context, pool *pgxpool.Pool, keys keyrings, logger *slog.Logger) error {
+	if len(keys.files()) == 1 {
+		return nil
+	}
+	for _, col := range sealedColumns() {
+		if !col.admin {
+			continue
+		}
+		counts, err := rotateColumn(ctx, pool, keys, col, rotateBatch, nil)
+		if err != nil {
+			return fmt.Errorf("%s: %w", col, err)
+		}
+		if counts.resealed > 0 {
+			logger.Info("keys: sealed with the admin's keyset", "column", col.String(), "values", counts.resealed)
+		}
+		if counts.unreadable > 0 {
+			logger.Warn("keys: values no key opens; enter them again in the admin app", "column", col.String(), "values", counts.unreadable)
+		}
+	}
+	return nil
 }

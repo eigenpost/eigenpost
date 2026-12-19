@@ -1,16 +1,13 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
-	"slices"
 
 	"github.com/eigenpost/webmail/core/server/secrets"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // keyFile is a keyring and the file it was read from.
@@ -75,58 +72,4 @@ func (k keyrings) files() []keyFile {
 		return []keyFile{k.webmail}
 	}
 	return []keyFile{k.webmail, k.admin}
-}
-
-// of is the keyset that seals col's values.
-func (k keyrings) of(col sealedColumn) keyFile {
-	if col.admin {
-		return k.admin
-	}
-	return k.webmail
-}
-
-// open opens a value of col and says which keyset did. One of the admin's may
-// still be sealed by the webmail's, from before there were two.
-func (k keyrings) open(col sealedColumn, sealed, ad []byte) (plain []byte, by keyFile, err error) {
-	by = k.of(col)
-	if plain, err = by.Open(sealed, ad); err == nil || !col.admin {
-		return plain, by, err
-	}
-	if plain, webmailErr := k.webmail.Open(sealed, ad); webmailErr == nil {
-		return plain, k.webmail, nil
-	}
-	return nil, by, err
-}
-
-// holding is the keyset with key id, the webmail's when none has it.
-func (k keyrings) holding(id uint32) keyFile {
-	if slices.Contains(keysetIDs(k.admin.Handle()), id) {
-		return k.admin
-	}
-	return k.webmail
-}
-
-// moveAdminSecrets seals the admin's secrets with the admin's keyset, where
-// the webmail's sealed them before there were two. It runs before anything
-// reads them, and again on each start changes nothing.
-func moveAdminSecrets(ctx context.Context, pool *pgxpool.Pool, keys keyrings, logger *slog.Logger) error {
-	if len(keys.files()) == 1 {
-		return nil
-	}
-	for _, col := range sealedColumns() {
-		if !col.admin {
-			continue
-		}
-		counts, err := rotateColumn(ctx, pool, keys, col, rotateBatch, nil)
-		if err != nil {
-			return fmt.Errorf("%s: %w", col, err)
-		}
-		if counts.resealed > 0 {
-			logger.Info("keys: sealed with the admin's keyset", "column", col.String(), "values", counts.resealed)
-		}
-		if counts.unreadable > 0 {
-			logger.Warn("keys: values no key opens; enter them again in the admin app", "column", col.String(), "values", counts.unreadable)
-		}
-	}
-	return nil
 }

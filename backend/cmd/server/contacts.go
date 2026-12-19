@@ -230,11 +230,6 @@ func eigenpostBook(ctx context.Context, pool *pgxpool.Pool, user auth.User) cont
 	return contacts.NewPostgresBook(pool, user.ID)
 }
 
-func domainOf(address string) string {
-	_, domain, _ := strings.Cut(address, "@")
-	return strings.ToLower(domain)
-}
-
 // authservFor names the server whose sender verdicts count for an account: the servers entry's
 // authservId, else the one its IMAP host's provider uses (providerAuthservID). "" when the account can't be read, so nothing counts.
 func authservFor(cfg *config.Config, accounts accountReader) func(*http.Request, string) string {

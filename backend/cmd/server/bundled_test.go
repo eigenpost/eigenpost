@@ -91,12 +91,12 @@ func TestBundledPublicAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := &bundledServer{mox: mox}
-	got := publicaddr.New(b.listening(), nil).Get(context.Background())
+	got := publicaddr.New(listening(b), nil).Get(context.Background())
 	if got != (publicaddr.Addresses{IPv4: netip.MustParseAddr("192.0.2.10")}) {
 		t.Errorf("addresses = %v", got)
 	}
 	var none *bundledServer
-	if none.listening() != nil {
+	if listening(none) != nil {
 		t.Error("no bundled server reads listeners")
 	}
 }

@@ -16,7 +16,6 @@ import (
 	"github.com/eigenpost/webmail/core/server/migrations"
 	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
-	"github.com/eigenpost/webmail/webmail/server/push"
 )
 
 // withMasterKey sets EIGENPOST_MASTER_KEY to a fresh test-only key and returns it.
@@ -194,7 +193,7 @@ func TestSealedColumnsCoverEverySecret(t *testing.T) {
 			t.Errorf("notRotated names %s, which no migration creates", c)
 		}
 	}
-	if got := string(push.PrivateKeyColumn.AD("1")); got != "push_keys.private_key_encrypted:1" {
+	if got := string(auth.PushPrivateKeyColumn.AD("1")); got != "push_keys.private_key_encrypted:1" {
 		t.Errorf("push AD = %q", got)
 	}
 }

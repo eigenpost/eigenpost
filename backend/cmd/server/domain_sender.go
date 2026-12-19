@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eigenpost/webmail/admin/server/adminapi"
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/mailadmin"
@@ -57,7 +56,7 @@ func (d *domainSender) useChecks(checks *mailadmin.PostgresChecks) {
 	defer d.mu.Unlock()
 	d.trusted = func(ctx context.Context, domain string) (bool, error) {
 		found, checked, err := checks.DomainCheck(ctx, domain)
-		return checked && adminapi.SendsTrusted(found), err
+		return checked && mailadmin.SendsTrusted(found), err
 	}
 }
 

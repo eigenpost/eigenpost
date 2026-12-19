@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/adminapi"
-	"github.com/eigenpost/webmail/admin/server/publicaddr"
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
@@ -198,30 +196,6 @@ func (b *bundledServer) secondFactorRequired() func(ctx context.Context, address
 		}
 		return conf.SecondFactorRequired, nil
 	}
-}
-
-// listening reads where the bundled server takes connections, for its public
-// addresses; nil without one.
-func (b *bundledServer) listening() func(ctx context.Context) (publicaddr.Listening, error) {
-	if b == nil {
-		return nil
-	}
-	return func(ctx context.Context) (publicaddr.Listening, error) {
-		l, err := b.mox.Listening(ctx)
-		if err != nil {
-			return publicaddr.Listening{}, err
-		}
-		return publicaddr.Listening{Addresses: l.Addresses, Anywhere: l.Anywhere}, nil
-	}
-}
-
-// setupServer is the bundled server for setup's administrator step, nil
-// without one.
-func (b *bundledServer) setupServer() adminapi.SetupBundled {
-	if b == nil {
-		return nil
-	}
-	return b.mox
 }
 
 // mailServer is where people read and send mail on the bundled server, and

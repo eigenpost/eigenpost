@@ -40,6 +40,31 @@ func (s *server) mountWebmail() {
 		return s.imapPool.Lease(ctx, userID, cfg)
 	}
 
+	// Set further down, once what it needs is: the routes before use it only during requests.
+	var hub *live.Hub
+	var pushManager *push.Manager // nil while push is off
+	correspondents, conversations := webmailapi.NewCorrespondentsCache(), webmailapi.NewConversationIndexes()
+	s.accountChanged = func(accountID string) {
+		correspondents.Forget(accountID)
+		conversations.Forget(accountID)
+	}
+	// Push's stream for the user, ended by turning notifications off,
+	// opens again so it sees whether they are back on.
+	s.choicesChanged = func(userID string) {
+		hub.ChoicesChanged(userID)
+		if pushManager != nil {
+			pushManager.Ensure(userID)
+		}
+	}
+	// Push's streams end first, so their last positions are saved
+	// before the hub stops reporting them.
+	s.endStreams = func() {
+		if pushManager != nil {
+			pushManager.Close()
+		}
+		hub.Close()
+	}
+
 	// --- Trusted senders ---
 	//
 	// Per signed-in User, not per mail account, so RequireAccessToken
@@ -163,7 +188,7 @@ func (s *server) mountWebmail() {
 		if err != nil {
 			return nil, err
 		}
-		return live.RecordMoves(engine, s.hub, accountID), nil
+		return live.RecordMoves(engine, hub, accountID), nil
 	}
 	s.mux.Handle("/api/v1/accounts/", requireAuth(webmailapi.NewImapHandlers(resolveMailEngine, imapOpts...)))
 
@@ -193,9 +218,9 @@ func (s *server) mountWebmail() {
 			s.logger.Warn("push notifications off: reading the push keys failed", "error", err)
 			break
 		}
-		s.pushManager = push.NewManager(pushStore, push.NewSender(s.logger), keys, pushPreferences(s.store, s.brands.BrandForPerson), s.logger)
-		pushConfig.Enabled, pushConfig.PublicKey, pushConfig.Watcher = true, keys.PublicKeyString(), s.pushManager
-		s.statuses.push = s.pushManager
+		pushManager = push.NewManager(pushStore, push.NewSender(s.logger), keys, pushPreferences(s.store, s.brands.BrandForPerson), s.logger)
+		pushConfig.Enabled, pushConfig.PublicKey, pushConfig.Watcher = true, keys.PublicKeyString(), pushManager
+		s.statuses.push = pushManager
 	}
 	pushHandler := api.RequireAccessToken(s.tokens, s.accessCheck)(webmailapi.NewPushHandlers(pushConfig))
 	s.mux.Handle("GET /api/v1/push/key", pushHandler)
@@ -208,22 +233,22 @@ func (s *server) mountWebmail() {
 	// and reports where it stands as it goes.
 	var resumeFor func(userID string) map[string]map[string]live.FolderPosition
 	hubOpts := []live.HubOption{live.WithResolver(liveWatchResolver(s.store.GetMailAccount, s.creds, s.dialFor)), live.WithMuter(muter)}
-	if s.pushManager != nil {
-		resumeFor = s.pushManager.ResumeFor
-		hubOpts = append(hubOpts, live.WithNotifyProgress(s.pushManager.Progress))
+	if pushManager != nil {
+		resumeFor = pushManager.ResumeFor
+		hubOpts = append(hubOpts, live.WithNotifyProgress(pushManager.Progress))
 	}
 	hubOpts = append(hubOpts, quietBundledFolders(bundledMailboxes, s.store.GetMailAccount)...)
 	hubOpts = append(hubOpts, live.WithNotifySource(notifySource(s.authService, s.store, s.creds, s.dialFor, resumeFor)))
-	s.hub = live.NewHub(live.Config{}, s.imapPool, s.logger, hubOpts...)
-	s.closer.hub = s.hub
-	if s.pushManager != nil {
-		s.pushManager.Start(context.Background(), s.hub)
+	hub = live.NewHub(live.Config{}, s.imapPool, s.logger, hubOpts...)
+	s.closer.hub = hub
+	if pushManager != nil {
+		pushManager.Start(context.Background(), hub)
 	}
 	resolveLiveConfig := func(ctx context.Context, accountID string) (string, imap.SessionConfig, error) {
 		user, cfg, err := resolveIMAPConfig(ctx, accountID, true)
 		return user.ID, cfg, err
 	}
-	s.mux.Handle("GET /api/v1/accounts/{accountID}/events", requireAuth(webmailapi.NewEventsHandler(s.hub, resolveLiveConfig)))
+	s.mux.Handle("GET /api/v1/accounts/{accountID}/events", requireAuth(webmailapi.NewEventsHandler(hub, resolveLiveConfig)))
 
 	// Junk settings, on the bundled server only.
 	junkHandler := requireAuth(webmailapi.NewJunkHandlers(bundledMailboxes))
@@ -232,7 +257,7 @@ func (s *server) mountWebmail() {
 
 	// New mail across every account of the user: per user, so the
 	// access token alone, like the preferences.
-	s.mux.Handle("GET /api/v1/notifications/events", api.RequireAccessToken(s.tokens, s.accessCheck)(webmailapi.NewNotificationsHandler(s.hub)))
+	s.mux.Handle("GET /api/v1/notifications/events", api.RequireAccessToken(s.tokens, s.accessCheck)(webmailapi.NewNotificationsHandler(hub)))
 
 	// One AccountLocks shared by the draft
 	// endpoints and the send endpoint's draft removal, so a send and a
@@ -244,11 +269,11 @@ func (s *server) mountWebmail() {
 	s.mux.Handle("DELETE /api/v1/accounts/{accountID}/drafts/{uid}", draftsHandler)
 
 	// Address suggestions from recent Sent and INBOX mail.
-	s.mux.Handle("GET /api/v1/accounts/{accountID}/correspondents", requireAuth(webmailapi.NewCorrespondentsHandlers(s.authService, resolveIMAPEngine, s.correspondentsCache)))
+	s.mux.Handle("GET /api/v1/accounts/{accountID}/correspondents", requireAuth(webmailapi.NewCorrespondentsHandlers(s.authService, resolveIMAPEngine, correspondents)))
 
 	// Conversation rows and one message's conversation, from a
 	// per-folder index dropped with the account (accountChanged above).
-	conversationsHandler := requireAuth(webmailapi.NewConversationHandlers(s.authService, resolveIMAPEngine, s.conversationIndexes, listOpts...))
+	conversationsHandler := requireAuth(webmailapi.NewConversationHandlers(s.authService, resolveIMAPEngine, conversations, listOpts...))
 	s.mux.Handle("GET /api/v1/accounts/{accountID}/folders/{folder}/conversations", conversationsHandler)
 	s.mux.Handle("GET /api/v1/accounts/{accountID}/folders/{folder}/messages/{uid}/conversation", conversationsHandler)
 
@@ -262,8 +287,8 @@ func (s *server) mountWebmail() {
 	// sends them with nobody signed in, on sessions from the pool. It
 	// starts after the hub and stops before it.
 	var notifier schedule.Notifier
-	if s.pushManager != nil {
-		notifier = s.pushManager
+	if pushManager != nil {
+		notifier = pushManager
 	}
 	scheduleStore := schedule.NewStore(s.dbPool)
 	accounts := scheduleAccounts{getAccount: s.store.GetMailAccount, creds: s.creds, dialFor: s.dialFor, pool: s.imapPool}
@@ -278,9 +303,10 @@ func (s *server) mountWebmail() {
 			return s.creds.signsInWithTokens(account), nil
 		}))
 	}
-	s.scheduler = schedule.New(scheduleStore, accounts, sender, notifier, s.logger, scheduleOpts...)
-	s.scheduler.Start(context.Background())
-	scheduledHandler := requireAuth(webmailapi.NewScheduledHandlers(scheduleStore, s.scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
+	scheduler := schedule.New(scheduleStore, accounts, sender, notifier, s.logger, scheduleOpts...)
+	scheduler.Start(context.Background())
+	s.stopSending = scheduler.Stop
+	scheduledHandler := requireAuth(webmailapi.NewScheduledHandlers(scheduleStore, scheduler, resolveSMTPConfig, resolveIMAPEngine, draftLocks))
 	s.mux.Handle("POST /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
 	s.mux.Handle("GET /api/v1/accounts/{accountID}/scheduled", scheduledHandler)
 	s.mux.Handle("POST /api/v1/accounts/{accountID}/scheduled/{uid}/send", scheduledHandler)
@@ -292,8 +318,9 @@ func (s *server) mountWebmail() {
 	// before mox could keep them are handed to it, for everyone, in the
 	// background.
 	if s.idTokens != nil {
-		s.dataMove = datamove.New(dataMoves, s.scheduler, trustedSenders, contactsOnMox, s.logger)
-		go s.dataMove.Run(s.jobs)
+		dataMove := datamove.New(dataMoves, scheduler, trustedSenders, contactsOnMox, s.logger)
+		s.signedIn = dataMove.SignedIn
+		go dataMove.Run(s.jobs)
 	}
 
 	resolveSieveConfig := sieveConfigResolver(s.creds, s.dialFor, sieveSources{
