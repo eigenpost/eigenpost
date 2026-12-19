@@ -202,6 +202,16 @@ const (
 // Load reads and validates the file at path. An empty path gives the open
 // configuration: empty lists, no servers, default limits, no trusted proxies.
 func Load(path string) (*Config, error) {
+	return load(path, (*Config).loadBundledPassword)
+}
+
+// LoadWebmail is Load for the webmail running alone, which must not have the
+// bundled server's administrator password: being able to read it is an error.
+func LoadWebmail(path string) (*Config, error) {
+	return load(path, (*Config).refuseBundledPassword)
+}
+
+func load(path string, bundledPassword func(c *Config, dir string) error) (*Config, error) {
 	if path == "" {
 		return Parse(nil)
 	}
@@ -219,7 +229,7 @@ func Load(path string) (*Config, error) {
 	if err := cfg.loadProviderSecrets(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("config: %s: %w", path, err)
 	}
-	if err := cfg.loadBundledPassword(filepath.Dir(path)); err != nil {
+	if err := bundledPassword(cfg, filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("config: %s: %w", path, err)
 	}
 	return cfg, nil

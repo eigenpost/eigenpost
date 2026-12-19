@@ -19,6 +19,7 @@ import (
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/app"
 	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/discovery"
 	"github.com/eigenpost/webmail/core/server/identity"
@@ -99,9 +100,10 @@ func newIdentityRig(t *testing.T) *identityRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bundled.LimitWebmail(); err != nil {
+	if err := bundled.LimitWebmail(secretstest.Keyring(t)); err != nil {
 		t.Fatal(err)
 	}
+	bundled.UseDatabase(pool, changes.New(pool, slog.New(slog.DiscardHandler)))
 
 	domain := moxtest.Unique("id") + ".example.org"
 	postmaster := moxtest.Unique("postmaster")

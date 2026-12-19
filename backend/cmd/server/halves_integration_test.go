@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -215,6 +217,7 @@ func TestHalves_Integration_TwoProcesses(t *testing.T) {
 	if imapHost == "" {
 		t.Skip("set EIGENPOST_TEST_IMAP_HOST to a mail server to sign in at")
 	}
+	live := moxtest.Real(t)
 	database := ownDatabase(t)
 	dir := t.TempDir()
 	write := func(name, content string) string {
@@ -229,6 +232,20 @@ func TestHalves_Integration_TwoProcesses(t *testing.T) {
 	}
 	write("webmail/index.html", "<!doctype html><head></head><body>the webmail</body>")
 	write("admin/index.html", "<!doctype html><head></head><body>the admin app</body>")
+	write("mox-admin-password", live.AdminPassword)
+	operatorFile := fmt.Sprintf(`servers:
+  - domains: ["example.com"]
+    imap: {host: %[1]q, port: %[2]s, tls: "none"}
+    smtp: {host: %[1]q, port: 3025, tls: "none"}
+    username: "localpart"
+bundled:
+  imap: {host: %[3]q, port: %[4]d, tls: "starttls"}
+  smtp: {host: %[3]q, port: %[5]d, tls: "starttls"}
+  admin: %[6]q
+  adminPasswordFile: mox-admin-password
+admin: {hosts: ["admin.example.test"]}
+webmail: "http://mail.example.test"
+`, imapHost, imapPort, live.Host, live.IMAPPort, moxtest.SubmissionPort, live.AdminURL)
 	env := append(os.Environ(), "EIGENPOST_DATABASE_URL="+database,
 		"EIGENPOST_MASTER_KEY=n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=", // the dev stack's throwaway key
 		"EIGENPOST_KEYSET_FILE="+filepath.Join(dir, "keys", "keyset.json"),
@@ -237,14 +254,7 @@ func TestHalves_Integration_TwoProcesses(t *testing.T) {
 		"EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=test@example.com",
 		"EIGENPOST_WEB_DIR="+filepath.Join(dir, "webmail"),
 		"EIGENPOST_ADMIN_WEB_DIR="+filepath.Join(dir, "admin"),
-		"EIGENPOST_CONFIG="+write("eigenpost.yaml", fmt.Sprintf(`servers:
-  - domains: ["example.com"]
-    imap: {host: %[1]q, port: %[2]s, tls: "none"}
-    smtp: {host: %[1]q, port: 3025, tls: "none"}
-    username: "localpart"
-admin: {hosts: ["admin.example.test"]}
-webmail: "http://mail.example.test"
-`, imapHost, imapPort)))
+		"EIGENPOST_CONFIG="+write("eigenpost.yaml", operatorFile))
 	if err := os.MkdirAll(filepath.Join(dir, "keys"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +270,26 @@ webmail: "http://mail.example.test"
 	}
 
 	admin := startHalf(t, "admin.example.test", env, filepath.Join(dir, "admin-api"))
-	webmail := startHalf(t, "mail.example.test", env, filepath.Join(dir, "webmail-api"))
+
+	// The webmail has no way to the admin's secrets, and doesn't start with one.
+	write("own/eigenpost.yaml", operatorFile)
+	keyset, err := os.ReadFile(filepath.Join(dir, "keys", "keyset.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownKeys, ownFile := "EIGENPOST_KEYSET_FILE="+write("own/keyset.json", string(keyset)), "EIGENPOST_CONFIG="+filepath.Join(dir, "own", "eigenpost.yaml")
+	for secret, with := range map[string][]string{
+		"admin-keyset.json":   {ownFile},
+		"mox-admin-password":  {ownKeys},
+		"EIGENPOST_DNS_TOKEN": {ownKeys, ownFile, "EIGENPOST_DNS_TOKEN=not-a-token"},
+	} {
+		refused := exec.Command(filepath.Join(dir, "webmail-api"))
+		refused.Env = append(slices.Clone(env), append(with, "EIGENPOST_ADDR=127.0.0.1:0")...)
+		if out, err := refused.CombinedOutput(); err == nil || !strings.Contains(string(out), secret) || !strings.Contains(string(out), "must not") {
+			t.Errorf("with the admin's %s the webmail ended with %v: %s", secret, err, out)
+		}
+	}
+	webmail := startHalf(t, "mail.example.test", append(slices.Clone(env), ownKeys, ownFile), filepath.Join(dir, "webmail-api"))
 
 	// Each has its own pages and routes, and not the other's.
 	if page := string(webmail.must(http.StatusOK, browser{}, "GET", "/", nil)); !strings.Contains(page, "the webmail") {
@@ -285,6 +314,20 @@ webmail: "http://mail.example.test"
 		}
 	}
 
+	// A mailbox made in the admin app signs in at the webmail, which hears of its domain and reads it
+	// from the mail server with the key the admin made for it.
+	domain := moxtest.Unique("halves") + ".example.org"
+	bob, password2 := "bob@"+domain, "Bob-password-1"
+	admin.must(http.StatusCreated, me, "POST", "/api/v1/admin/domains", map[string]string{"domain": domain})
+	admin.must(http.StatusNoContent, me, "PUT", "/api/v1/admin/domains/"+domain+"/second-factor", map[string]bool{"required": false})
+	admin.must(http.StatusCreated, me, "POST", "/api/v1/admin/mailboxes", map[string]string{"address": bob, "password": password2})
+	webmail.eventually("the new mailbox signed in", func() bool {
+		status, _, _ := webmail.call(browser{}, "POST", "/api/v1/auth/login", map[string]string{"email": bob, "password": password2})
+		return status == http.StatusOK
+	})
+	admin.must(http.StatusNoContent, me, "DELETE", "/api/v1/admin/mailboxes/"+bob, map[string]string{"confirm": bob})
+	admin.must(http.StatusNoContent, me, "DELETE", "/api/v1/admin/domains/"+domain, nil)
+
 	// A brand and a setting saved in the admin app are in force in the webmail at once.
 	var made struct{ ID string }
 	if err := json.Unmarshal(admin.must(http.StatusCreated, me, "POST", "/api/v1/admin/brands", url.Values{"name": {"Two Halves"}}), &made); err != nil || made.ID == "" {
@@ -294,11 +337,11 @@ webmail: "http://mail.example.test"
 	webmail.eventually("the brand in the webmail", func() bool {
 		return strings.Contains(string(webmail.must(http.StatusOK, browser{}, "GET", "/brand.js", nil)), "Two Halves")
 	})
-	second := half{t: t, base: webmail.base, host: "admin2.example.test"}
-	second.must(http.StatusOK, browser{}, "GET", "/", nil)
-	admin.must(http.StatusOK, me, "PUT", "/api/v1/admin/settings/adminHosts", map[string]any{"hosts": []string{admin.host, second.host}})
-	second.eventually("the webmail gone from a new admin host", func() bool {
-		status, _, _ := second.call(browser{}, "GET", "/", nil)
+	const assistants = "/.well-known/oauth-protected-resource"
+	webmail.must(http.StatusOK, browser{}, "GET", assistants, nil)
+	admin.must(http.StatusOK, me, "PUT", "/api/v1/admin/settings/assistants", map[string]bool{"enabled": false})
+	webmail.eventually("assistants off in the webmail", func() bool {
+		status, _, _ := webmail.call(browser{}, "GET", assistants, nil)
 		return status == http.StatusNotFound
 	})
 

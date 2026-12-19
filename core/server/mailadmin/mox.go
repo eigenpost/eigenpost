@@ -33,11 +33,15 @@ type Mox struct {
 	// where a person acts as themselves.
 	accountAPI string
 	password   string
-	// admin is the administrator's client a webmail client gets its key
-	// through, nil for the administrator's own.
-	admin *Mox
-	// key is the webmail client's key, nil until it first signs in.
-	key atomic.Pointer[string]
+	// webmailKey gives a webmail client its key, nil for the administrator's
+	// own client, and admin is the latter beside a webmail client that has it.
+	webmailKey WebmailKey
+	admin      *Mox
+	// key is the webmail client's key, nil until it first signs in, and refused
+	// the last one the server no longer took, not tried again. login keeps
+	// refused, one at a time.
+	key     atomic.Pointer[string]
+	refused string
 	// session holds the CSRF token of the current session; taking it from the
 	// channel is the right to log in again, so only one caller does at a time.
 	session chan string
@@ -469,13 +473,25 @@ func (m *Mox) forget(csrf string) {
 	m.session <- current
 }
 
-// Webmail returns a client of the same server that can do only what the webmail
-// needs: it signs in with a webmail key, which it has m make when it first needs
-// one, and again when the server no longer takes it. Making one ends the previous
-// one, so only the running server uses this; a command uses m. A server that has
-// no webmail keys gets the administrator password, with a warning.
-func (m *Mox) Webmail() (*Mox, error) {
-	w, err := NewMox(strings.TrimSuffix(m.api, "/api/"), "")
+// WebmailKey gives the key a webmail client signs in with, another than refused,
+// the last one the server no longer takes ("" for none).
+type WebmailKey func(ctx context.Context, refused string) (string, error)
+
+// NewWebmail returns a client that can do only what the webmail needs, for a
+// process without the administrator password: it signs in with key's.
+func NewWebmail(adminURL string, key WebmailKey) (*Mox, error) {
+	m, err := NewMox(adminURL, "")
+	if err != nil {
+		return nil, err
+	}
+	m.webmailKey = key
+	return m, nil
+}
+
+// Webmail is NewWebmail for m's server, in a process that has the administrator
+// password. A server that has no webmail keys gets that password, with a warning.
+func (m *Mox) Webmail(key WebmailKey) (*Mox, error) {
+	w, err := NewWebmail(strings.TrimSuffix(m.api, "/api/"), key)
 	if err != nil {
 		return nil, err
 	}
@@ -483,6 +499,19 @@ func (m *Mox) Webmail() (*Mox, error) {
 	// One call at the server at a time, over both clients.
 	w.turn, w.checks = m.turn, m.checks
 	return w, nil
+}
+
+// NewWebmailKey makes the webmail's key, which ends the previous one and its
+// sessions. ErrNotSupported on a mox without them.
+func (m *Mox) NewWebmailKey(ctx context.Context, _ string) (string, error) {
+	var key string
+	if err := m.call(ctx, "WebmailKeyCreate", nil, &key); err != nil {
+		return "", err
+	}
+	if key == "" {
+		return "", &ErrUnavailable{Err: errors.New("WebmailKeyCreate gave no key")}
+	}
+	return key, nil
 }
 
 // secret is what the client signs in with, "" when it has nothing yet.
@@ -493,32 +522,33 @@ func (m *Mox) secret() string {
 	return m.password
 }
 
-// login starts a session, for a webmail client with its key, made first when
+// login starts a session, for a webmail client with its key, asked for when
 // there is none or the server refuses it.
 func (m *Mox) login(ctx context.Context) (string, error) {
-	if m.admin == nil {
+	if m.webmailKey == nil {
 		return m.loginWith(ctx, m.password)
 	}
-	if key := m.secret(); key != "" {
+	if key := m.secret(); key != "" && key != m.refused {
 		csrf, err := m.loginWith(ctx, key)
 		if !errors.Is(err, ErrForbidden) {
 			return csrf, err
 		}
+		m.refused = key
 	}
-	var key string
-	err := m.admin.call(ctx, "WebmailKeyCreate", nil, &key)
-	if errors.Is(err, ErrNotSupported) {
+	key, err := m.webmailKey(ctx, m.refused)
+	if errors.Is(err, ErrNotSupported) && m.admin != nil {
 		slog.Default().WarnContext(ctx, "mailadmin: the mail server has no webmail keys, so the webmail uses the administrator password; upgrade the mail server")
 		return m.loginWith(ctx, m.admin.password)
 	}
 	if err != nil {
 		return "", err
 	}
-	if key == "" {
-		return "", &ErrUnavailable{Err: errors.New("WebmailKeyCreate gave no key")}
-	}
 	m.key.Store(&key)
-	return m.loginWith(ctx, key)
+	csrf, err := m.loginWith(ctx, key)
+	if errors.Is(err, ErrForbidden) {
+		m.refused = key
+	}
+	return csrf, err
 }
 
 // loginWith starts a session: LoginPrep sets a cookie and gives a token, and

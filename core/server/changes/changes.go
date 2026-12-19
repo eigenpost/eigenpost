@@ -33,6 +33,8 @@ const (
 	// Choices are a person's preferences and list of accounts, read by their notifications: their
 	// id follows.
 	Choices = "choices"
+	// MailKey asks the admin for a key the bundled mail server takes from the webmail.
+	MailKey = "mailkey"
 )
 
 const (

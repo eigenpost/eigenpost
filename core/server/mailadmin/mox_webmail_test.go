@@ -21,7 +21,7 @@ func webmailClients(t *testing.T) (*moxtest.Server, *mailadmin.Mox, *mailadmin.M
 	if err := admin.DomainAdd(context.Background(), "example.org", "jimmy", "jimmy"); err != nil {
 		t.Fatal(err)
 	}
-	webmail, err := admin.Webmail()
+	webmail, err := admin.Webmail(admin.NewWebmailKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestMox_WebmailKeyAgain(t *testing.T) {
 	if _, err := admin.Domains(ctx); err != nil {
 		t.Fatal(err)
 	}
-	other, err := admin.Webmail()
+	other, err := admin.Webmail(admin.NewWebmailKey)
 	if err != nil {
 		t.Fatal(err)
 	}
