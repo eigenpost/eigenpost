@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/eigenpost/webmail/core/server/migrations"
 	"github.com/golang-migrate/migrate/v4"
@@ -17,7 +19,8 @@ import (
 )
 
 const migrateUsage = `usage:
-  server migrate   bring the database in EIGENPOST_DATABASE_URL up to this version's schema`
+  server migrate   bring the database in EIGENPOST_DATABASE_URL up to this version's schema, and make the
+                   users EIGENPOST_WEBMAIL_DATABASE_URL and EIGENPOST_ADMIN_DATABASE_URL name, when set`
 
 // RunMigrateCommand runs `server migrate` and returns the exit status. The stack runs it before
 // every start of the server, so a database left behind by an upgrade is brought up first.
@@ -59,6 +62,24 @@ func RunMigrateCommand(args []string, stdout, stderr io.Writer) int {
 	} else {
 		fmt.Fprintf(stdout, "database migrated from version %d to %d\n", from, to)
 	}
+
+	webmailURL, adminURL := os.Getenv(WebmailDatabaseURLEnv), os.Getenv(AdminDatabaseURLEnv)
+	if webmailURL == "" && adminURL == "" {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		fmt.Fprintf(stderr, "migrate: %v\n", err)
+		return 1
+	}
+	err = errors.Join(makeDatabaseUsers(ctx, conn, webmailURL, adminURL), conn.Close(ctx))
+	if err != nil {
+		fmt.Fprintf(stderr, "migrate: the services' database users: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "the services' database users are up to date")
 	return 0
 }
 

@@ -821,6 +821,15 @@ that `admin-api` then doesn't start.
 `bundled.adminPasswordFile` names, or when `EIGENPOST_DNS_TOKEN` is set (`loadOwnKeyrings`, `config.LoadWebmail`).
 It doesn't make a keyset either: it needs the one `admin-api` made.
 
+**Each service has its own user of the database.** `migrate` has the owner's address, and makes the users that
+`EIGENPOST_WEBMAIL_DATABASE_URL` and `EIGENPOST_ADMIN_DATABASE_URL` name; each service has its own as
+`EIGENPOST_DATABASE_URL`. The webmail's reads the settings, brands and providers and can't change them, and has no
+access to the admin's own tables. `core/server/app/database_users.go` lists what it may touch: a new table is closed
+to it until listed there, and a test fails until someone decides.
+
+**Work that both could do belongs to the admin:** copying the operator file's brands, handing looks and languages to
+mox as it starts, and promoting the first administrator.
+
 **The webmail's key at mox** (`core/server/app/webmail_key.go`) does only what the webmail needs. Mox has one at a time
 and a new one ends the one before, so every service shares it: whoever has the administrator password makes it and
 keeps it in `webmail_mail_key`, sealed with the webmail's keyset. When mox refuses it, `webmail-api` asks for another

@@ -220,7 +220,9 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 	// the looks and languages handed to it.
 	s.Bundled.UseServerMail(s.OperatorConfig, s.Brands.Given, s.Logger)
 	s.SystemMail.Server = s.Bundled.ServerMail()
-	s.Brands.OnChange(s.Bundled.ServerMail().HandOverLooks)
+	if admin {
+		s.Brands.OnChange(s.Bundled.ServerMail().HandOverLooks)
+	}
 
 	if s.IdTokens != nil {
 		authOpts = append(authOpts, auth.WithIdentity(s.IdTokens), auth.WithSecondFactorRequired(s.Bundled.SecondFactorRequired()),
@@ -297,11 +299,16 @@ func New(logger *slog.Logger, admin, webmail bool, afterDatabase func(*Server)) 
 		}
 	}
 	s.Bundled.ServerMail().useDatabase(s.DBPool)
+	if admin {
+		go s.Bundled.ServerMail().handOverLanguages("")
+	}
 	// Brands live in the admin app; the operator file's are copied in once.
 	if err := s.Brands.Open(context.Background(), &brand.PostgresRows{Pool: s.DBPool}); err != nil {
 		s.Logger.Error("could not read the brands; none is shown until a restart reads them", "error", err)
-	} else if err := s.Brands.CopyFileBrands(context.Background(), s.Logger); err != nil {
-		s.Logger.Error("could not copy the operator file's brands into the admin app", "error", err)
+	} else if admin {
+		if err := s.Brands.CopyFileBrands(context.Background(), s.Logger); err != nil {
+			s.Logger.Error("could not copy the operator file's brands into the admin app", "error", err)
+		}
 	}
 
 	// Accounts at Google and Microsoft sign in with access tokens renewed
