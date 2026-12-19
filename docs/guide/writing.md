@@ -24,7 +24,8 @@ From an open message (or a message's right-click menu):
 - **Reply** (**R**): the sender.
 - **Reply all** (**A**): the sender and everyone else on the message, except you.
 - **Forward** (**F**): the message and its attachments, to someone new.
-- **Forward as attachment** (under **More**): the original message as a file.
+- **Forward as attachment** (under **More**): the original message as a file. To send several
+  messages at once, tick them in the list and choose it there.
 
 The earlier message is quoted below yours. **Show quoted text** shows it; **Remove quote**
 leaves it out. In a conversation, these act on the newest open message.

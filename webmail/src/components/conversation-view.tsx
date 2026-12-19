@@ -1259,7 +1259,8 @@ export function ConversationView({
         />
       </div>
 
-      <div ref={scrollerRef} className="@container min-h-0 flex-1 overflow-auto">
+      {/* `relative` keeps hidden headings inside it, or they make the whole page scroll. */}
+      <div ref={scrollerRef} className="@container relative min-h-0 flex-1 overflow-auto">
         {/* Starts as far below the bar as the list's search does, and scrolls with the messages.
             Expand all sits on the subject's first line, however tall its button. */}
         <MessageSubject

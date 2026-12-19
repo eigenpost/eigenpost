@@ -102,9 +102,6 @@ func (m *Mox) CreateMailbox(ctx context.Context, address, password string) error
 	// mailboxes start without them, as on other servers.
 	err := m.SetKeepRefused(ctx, address, false)
 	if err == nil {
-		err = m.SetPassword(ctx, address, password)
-	}
-	if err == nil {
 		err = m.AllowOwnPassword(ctx, address)
 	}
 	if err == nil {
@@ -113,7 +110,11 @@ func (m *Mox) CreateMailbox(ctx context.Context, address, password string) error
 		if err := m.KeepHistory(ctx, address); err != nil {
 			slog.Default().WarnContext(ctx, "mailadmin: keeping the new mailbox's delivery history failed", "mailbox", address, "error", err)
 		}
-		return nil
+		// Last: with a webmail key, a mailbox that has its password can't be
+		// changed or removed any more.
+		if err = m.SetPassword(ctx, address, password); err == nil {
+			return nil
+		}
 	}
 	// The mailbox was made for this call alone, so taking it away loses nothing,
 	// even when the person has gone.
@@ -154,7 +155,7 @@ func (m *Mox) CreateSystemMailbox(ctx context.Context, address string) error {
 func (m *Mox) ChangePassword(ctx context.Context, username, current, next string) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	secrets := []string{current, next, m.password}
+	secrets := []string{current, next, m.secret()}
 	// A client of its own: this session is the person's, not the administrator's.
 	client, err := newClient()
 	if err != nil {

@@ -22,14 +22,14 @@ Send, drafts and scheduled send take the same JSON body:
 }
 ```
 
-Optional fields, each described below: `draftUid`, `inReplyTo`, `references`, `origin`, `attachOriginal`,
+Optional fields, each described below: `draftUid`, `inReplyTo`, `references`, `origin`, `attachOriginals`,
 `keepAttachments`, and `contentId` on an attachment.
 
 - `contentBase64` is decoded as a stream into the outgoing message; the decoded bytes are never held whole.
 - A request body over 35 MiB is `413 payload_too_large` before any IMAP or SMTP work. The composed message is also
   capped at 35 MiB, or lower when the server's SIZE says so.
 - A send or draft with no `textBody` and no `htmlBody` is valid when it has at least one attachment or an
-  `attachOriginal` (a forward as attachment opens with an empty body). With neither, it is `400 invalid_request`.
+  `attachOriginals` entry (a forward as attachment opens with an empty body). With neither, it is `400 invalid_request`.
 - The delivered message never carries a `Bcc` header. Stored copies (drafts and the Sent copy) keep it.
 
 ## Send
@@ -68,7 +68,7 @@ Optional fields, each described below: `draftUid`, `inReplyTo`, `references`, `o
   `"rejected": {"bad@example.com": "Refused by the mail server"}`. Nothing is written to Sent and the draft is left
   alone;
 - `409 smtp_not_configured`: the account has no outgoing server;
-- `409 uid_validity_changed`, `404 not_found`: the `attachOriginal` message changed or is gone; nothing was sent;
+- `409 uid_validity_changed`, `404 not_found`: an `attachOriginals` message changed or is gone; nothing was sent;
 - `409 draft_gone`: `keepAttachments` names a draft that no longer exists;
 - `409 reauth_required`, `502 imap_unavailable`.
 
@@ -165,15 +165,17 @@ Accepted by send and drafts.
 ```json
 {
   "origin": {"folder": "INBOX", "uid": 42, "uidValidity": 7, "action": "reply"},
-  "attachOriginal": {"folder": "INBOX", "uid": 42, "uidValidity": 7}
+  "attachOriginals": [{"folder": "INBOX", "uid": 42, "uidValidity": 7}]
 }
 ```
 
 - `origin` is send only. `action` `reply` sets `\Answered` on the original, `forward` sets `$Forwarded`, after the SMTP
   server accepts the message. A failure there doesn't fail the send (`originMarked: false`).
-- `attachOriginal` is accepted by send and drafts, so a forward as attachment saved as a draft keeps the original.
-  The original is attached byte-identical as `message/rfc822`, named from its subject plus `.eml`. A changed
-  UIDVALIDITY or a missing message is `409 uid_validity_changed` or `404 not_found` before anything is sent.
+- `attachOriginals` (at most 100) is accepted by send and drafts, so a forward as attachment saved as a draft keeps
+  the originals. Each is attached byte-identical as `message/rfc822`, in the order given, named from its subject plus
+  `.eml`. A changed UIDVALIDITY or a missing message is `409 uid_validity_changed` or `404 not_found` before anything
+  is sent. After a send, each also gets `$Forwarded`; a failure there is only logged.
+- `attachOriginal`, one such object, is still accepted from tabs opened before the list existed.
 
 ### Test vectors: reply and forward
 

@@ -21,12 +21,8 @@ type FolderCounts struct {
 // FolderCounts reads folder's message and unseen counts, UIDNEXT and
 // UIDVALIDITY with one STATUS, without selecting it.
 func (s *Session) FolderCounts(ctx context.Context, folder string) (FolderCounts, error) {
-	var data *imap.StatusData
-	if err := s.runReadCommand(ctx, func(c *imapclient.Client) error {
-		var err error
-		data, err = c.Status(folder, &imap.StatusOptions{NumMessages: true, NumUnseen: true, UIDNext: true, UIDValidity: true}).Wait()
-		return err
-	}); err != nil {
+	data, err := s.status(ctx, folder, &imap.StatusOptions{NumMessages: true, NumUnseen: true, UIDNext: true, UIDValidity: true})
+	if err != nil {
 		return FolderCounts{}, fmt.Errorf("imap: status %q: %w", folder, err)
 	}
 	out := FolderCounts{UIDNext: uint32(data.UIDNext), UIDValidity: data.UIDValidity}

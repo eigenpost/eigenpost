@@ -159,7 +159,7 @@ func runImport(t *testing.T, src integrationSource) {
 		scripts = seedScripts(t, src, server.Host)
 	}
 
-	store := &Postgres{Pool: pool, Keyring: secretstest.Keyring(t)}
+	store := &Postgres{Pool: pool, Keyring: secretstest.Keyring(t), Accounts: secretstest.Keyring(t)}
 	// The bundled server is reached as the webmail reaches it, with STARTTLS;
 	// the sources here take a password without TLS on the test network.
 	target := Endpoint{Host: server.Host, Port: server.IMAPPort, TLS: "starttls"}

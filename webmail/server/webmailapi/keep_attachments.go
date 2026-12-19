@@ -94,22 +94,22 @@ func (k *keptSource) err() error { return streamsErr(k.readers) }
 func (k *keptSource) release()   { releaseStreams(k.readers) }
 
 // composeExtras are the parts of a message streamed from IMAP rather than
-// sent in the request: an attachOriginal (018) and kept attachments (021).
+// sent in the request: attached originals and kept attachments.
 // Both are nil-safe, so handlers treat "none" and "some" alike.
 type composeExtras struct {
-	original *originalSource
-	kept     *keptSource
+	originals *originalSource
+	kept      *keptSource
 }
 
-// check resolves req's attachOriginal and, for a draft being replaced or
+// check resolves req's attachOriginals and, for a draft being replaced or
 // sent (keepFrom), its keepAttachments.
 func (x *composeExtras) check(ctx context.Context, engine imap.Engine, req composeRequestBody, keepFrom uint32) error {
-	if req.AttachOriginal != nil {
-		original, err := checkOriginal(ctx, engine, *req.AttachOriginal)
+	if len(req.AttachOriginals) > 0 {
+		originals, err := checkOriginals(ctx, engine, req.AttachOriginals)
 		if err != nil {
 			return err
 		}
-		x.original = original
+		x.originals = originals
 	}
 	if len(req.KeepAttachments) > 0 {
 		kept, err := checkKept(ctx, engine, keepFrom, req.KeepAttachments)
@@ -142,17 +142,17 @@ func (x *composeExtras) attach(w http.ResponseWriter, r *http.Request, engine im
 
 // needsEngine reports whether req names anything streamed from IMAP.
 func needsEngine(req composeRequestBody) bool {
-	return req.AttachOriginal != nil || len(req.KeepAttachments) > 0
+	return len(req.AttachOriginals) > 0 || len(req.KeepAttachments) > 0
 }
 
 // add appends fresh streamed attachments to msg: kept parts after the
-// uploaded ones, then the original.
+// uploaded ones, then the originals.
 func (x *composeExtras) add(ctx context.Context, msg *smtp.OutgoingMessage) {
 	if x.kept != nil {
 		msg.Attachments = append(msg.Attachments, x.kept.attachments(ctx)...)
 	}
-	if x.original != nil {
-		msg.Attachments = append(msg.Attachments, x.original.attachment(ctx))
+	if x.originals != nil {
+		msg.Attachments = append(msg.Attachments, x.originals.attachments(ctx)...)
 	}
 }
 
@@ -163,8 +163,8 @@ func (x *composeExtras) err() error {
 			return err
 		}
 	}
-	if x.original != nil {
-		return x.original.err()
+	if x.originals != nil {
+		return x.originals.err()
 	}
 	return nil
 }
@@ -174,8 +174,8 @@ func (x *composeExtras) release() {
 	if x.kept != nil {
 		x.kept.release()
 	}
-	if x.original != nil {
-		x.original.release()
+	if x.originals != nil {
+		x.originals.release()
 	}
 }
 

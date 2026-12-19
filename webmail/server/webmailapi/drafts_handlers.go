@@ -128,7 +128,7 @@ func decodeDraftBody(w http.ResponseWriter, r *http.Request) (composeRequestBody
 }
 
 // composeDraft composes req as a stored message (with Bcc) under a fresh
-// Message-ID. An attachOriginal and the keepAttachments of draft keepFrom
+// Message-ID. The attachOriginals and the keepAttachments of draft keepFrom
 // (the one being replaced; 0 for a new draft) are checked on engine first
 // (409/404/400, nothing saved) and streamed from it into the draft. On
 // failure it has already written the response.

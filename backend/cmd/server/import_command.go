@@ -20,7 +20,6 @@ import (
 	"github.com/eigenpost/webmail/admin/server/adminapi"
 	"github.com/eigenpost/webmail/admin/server/importer"
 	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/secrets"
 )
 
 const importUsage = `usage:
@@ -37,13 +36,13 @@ own ManageSieve): give --sieve-host for a server moved onto this one.`
 
 // newImporter copies into the bundled server; nil without one. dialSource
 // connects to the source; nil dials directly.
-func newImporter(bundled *bundledServer, pool *pgxpool.Pool, keyring *secrets.Keyring, logger *slog.Logger, dialSource importer.DialFunc) *importer.Importer {
+func newImporter(bundled *bundledServer, pool *pgxpool.Pool, keys keyrings, logger *slog.Logger, dialSource importer.DialFunc) *importer.Importer {
 	if bundled == nil {
 		return nil
 	}
 	imap := bundled.config.IMAP
 	im := &importer.Importer{
-		Store:   &importer.Postgres{Pool: pool, Keyring: keyring},
+		Store:   &importer.Postgres{Pool: pool, Keyring: keys.admin.Keyring, Accounts: keys.webmail.Keyring},
 		Bundled: bundled.mox,
 		Target:  importer.Endpoint{Host: imap.Host, Port: imap.Port, TLS: string(imap.TLS)},
 		Logger:  logger,
@@ -103,7 +102,7 @@ func runImportCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		fmt.Fprintln(stderr, "no bundled mail server in the operator configuration")
 		return 1
 	}
-	keyring, err := secrets.FromEnv()
+	keys, err := loadKeyrings()
 	if err != nil {
 		fmt.Fprintf(stderr, "could not load the keyset: %v\n", err)
 		return 1
@@ -127,7 +126,7 @@ func runImportCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	}
 	defer pool.Close()
 	// The operator runs this on the server, for a source that may be this machine: dialled directly.
-	return importCommand(ctx, newImporter(bundled, pool, keyring, logger, nil), req, stdout, stderr)
+	return importCommand(ctx, newImporter(bundled, pool, keys, logger, nil), req, stdout, stderr)
 }
 
 // importCommand copies every mailbox of req in turn, printing a line per

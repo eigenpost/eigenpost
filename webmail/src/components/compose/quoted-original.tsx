@@ -13,6 +13,7 @@ import { XIcon } from 'lucide-react'
 import { Button } from '@eigenpost/ui/components/button'
 import { useMailColours } from '@/hooks/use-mail-colours'
 import { useMailTheme } from '@/hooks/use-mail-theme'
+import { onMailDocument } from '@/lib/mail-frame'
 import { buildMailDocument, mailAppearance, sanitizeMail } from '@/lib/sanitize-mail'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { useT } from '@/i18n'
@@ -70,17 +71,14 @@ function QuotedOriginalView({ deleteNode, selected }: ReactNodeViewProps) {
     const frame = frameRef.current
     if (!open || !frame) return
     let observer: ResizeObserver | undefined
-    const measure = () => {
-      const body = frame.contentDocument?.body
-      if (!body) return
+    const stop = onMailDocument(frame, srcDoc, ({ body }) => {
       setHeight(body.scrollHeight)
       observer?.disconnect()
       observer = new ResizeObserver(() => setHeight(body.scrollHeight))
       observer.observe(body)
-    }
-    frame.addEventListener('load', measure)
+    })
     return () => {
-      frame.removeEventListener('load', measure)
+      stop()
       observer?.disconnect()
     }
   }, [srcDoc, open])

@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -177,8 +179,8 @@ func TestSealedColumnsCoverEverySecret(t *testing.T) {
 	migrated := migratedSealedColumns(t)
 	listed := make(map[string]bool)
 	for _, c := range sealedColumns() {
-		listed[c.String()] = true
-		if !migrated[c.String()] {
+		listed[c.Column.String()] = true
+		if !migrated[c.Column.String()] {
 			t.Errorf("sealedColumns names %s, which no migration creates", c)
 		}
 	}
@@ -239,4 +241,48 @@ func migratedSealedColumns(t *testing.T) map[string]bool {
 		t.Fatal("no sealed column found in the migrations")
 	}
 	return out
+}
+
+// Without a writable folder for the admin's keyset the webmail's stands in, so
+// an upgrade still starts; with one, the admin gets its own, kept on restart.
+func TestAdminKeyset(t *testing.T) {
+	withMasterKey(t)
+	path := filepath.Join(t.TempDir(), "keyset.json")
+	if err := keysInit(path, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(secrets.KeysetFileEnvVar, path)
+	alone, err := loadKeyrings()
+	if err != nil || len(alone.files()) != 1 || alone.admin.PrimaryID() != alone.webmail.PrimaryID() {
+		t.Fatalf("without an admin keyset: %d keysets, %v", len(alone.files()), err)
+	}
+
+	if err := ensureAdminKeyset(slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	both, err := loadKeyrings()
+	if err != nil || len(both.files()) != 2 {
+		t.Fatalf("with one: %d keysets, %v", len(both.files()), err)
+	}
+	if err := ensureAdminKeyset(slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	again, err := loadKeyrings()
+	if err != nil || again.admin.PrimaryID() != both.admin.PrimaryID() {
+		t.Fatalf("a restart replaced the admin's keyset: %v", err)
+	}
+
+	t.Setenv(secrets.KeysetFileEnvVar, filepath.Join(t.TempDir(), "gone", "keyset.json"))
+	if err := ensureAdminKeyset(slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("a folder it can't write stops the start: %v", err)
+	}
+
+	// A damaged keyset must stop the start, never pass for a missing one.
+	if err := os.WriteFile(filepath.Join(filepath.Dir(path), secrets.AdminKeysetName), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(secrets.KeysetFileEnvVar, path)
+	if _, err := loadKeyrings(); err == nil {
+		t.Fatal("a damaged admin keyset loaded")
+	}
 }

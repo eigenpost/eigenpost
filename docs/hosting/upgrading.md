@@ -157,6 +157,20 @@ lists them too):
 
 Without them the features stay off with their reason, and mail works as before.
 
+## To 0.19: the admin's own keys
+
+0.19 goes with [Eigenpost's mox](https://github.com/eigenpost/mox) `v0.0.15.11`. Upgrade them together; if the
+[install script](server.md) set your server up, run the 0.19 script again instead. Upgrade from 0.18.
+
+At each start the webmail gets a key of its own from mox, in place of mox's admin password, which only the admin app
+uses then. The key reads domains and mailboxes, makes mailboxes for invitations, sets forgotten passwords and changes
+junk settings, and nothing else. With an older mox, the log says that the webmail uses the admin password instead.
+
+The first start makes a second keyset, `keys/admin-keyset.json`, and seals the DNS token, the certificate
+account and the import passwords with it. The `keys` folder must be writable for the backend; where it isn't, the log
+says so and the one keyset goes on sealing everything. Back up the whole `keys` folder afterwards. 0.18 can't
+open what was moved, so going back needs the dump from before, as below.
+
 ## Going back
 
 Migrations only move forward, and an older version's `migrate` refuses a database a newer one has changed,

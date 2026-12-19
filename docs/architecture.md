@@ -123,9 +123,9 @@ threads in other mail apps, and `origin {folder, uid, uidValidity, action}` so t
 `\Answered`/`$Forwarded` after delivery (best effort, read back; never fails the send). Recipients,
 subjects, the attribution line and the conversation chain come only from `lib/reply.ts`; "own addresses"
 are every account's `address` (fallback `imapUsername`), because a `username: localpart` server logs in as
-`alice`, so the login alone isn't an address. Forward as attachment sends `attachOriginal`, which the
-backend streams from IMAP into the message (and into drafts); the browser never downloads the original for
-it.
+`alice`, so the login alone isn't an address. Forward as attachment sends `attachOriginals`, one message or every ticked one
+(a conversation row brings all its members), which the backend streams from IMAP into the message (and into
+drafts); the browser never downloads the originals for it.
 
 ## Mail design
 
@@ -784,10 +784,33 @@ out at `/device-setup/{token}` for 10 minutes (2 after the first download). `web
 every minute with the other background jobs: a closed link's row goes, and its app password too when it was never
 used. The profile's sender name is empty: nothing stores one yet.
 
+## Changes between services
+
+The admin and the webmail are to run as two processes on one database (one process does both today), so what one
+changes reaches the other over Postgres `NOTIFY`, channel `eigenpost_changes` (`core/server/changes`):
+
+- **Settings, brands and sign-in providers** are announced by the database itself, by a trigger on each table
+  (migration 0043), whoever writes them. Each process reads the whole store again.
+- **The bundled server's domains**, and **an account or a person whose connections must close** (a changed password,
+  ended sessions), are announced by the code that made the change. It acts on them itself at once and doesn't hear
+  its own announcement.
+
+`Listen` keeps one connection of its own. When it is lost, it connects again and reads the stores and the domains
+again, since it may have missed a change. A new in-memory copy of something the other side
+can change needs a topic here.
+
 ## Stored secrets
 
 Mailbox passwords (IMAP, SMTP, Sieve), provider grants, two-factor secrets and the push key are sealed by
 `core/server/secrets`, a Tink AEAD keyset read from `EIGENPOST_KEYSET_FILE`.
+
+**The admin has a keyset of its own**, `admin-keyset.json` in the same folder. It seals what the webmail never
+opens: the DNS provider's token, the certificate account key and the passwords an import gave. Secrets the
+webmail opens itself stay with its keyset even though the admin app sets them: the system mail passwords
+("Forgot password"), the human check's secret (sign-in) and the Google and Microsoft app secrets (renewing
+access). Admin code holds both keysets. `sealedColumns` (`backend/cmd/server/keys.go`) says which seals what.
+The server makes the admin's at its first start and moves those values to it before anything reads them
+(`moveAdminSecrets`); where it can't write the folder, the webmail's keyset goes on sealing everything.
 
 - **Bound to their place.** Associated data is `<table>.<column>:<row id>`, so a value copied to another
   row or column doesn't open. The password a verification grant holds uses `grant:<user id>`. Account ids
@@ -803,7 +826,7 @@ Traps:
 
 - Each column has its own associated data, so the same password stored for IMAP and SMTP is sealed twice;
   copying the bytes from one column to another makes them unreadable.
-- The running server keeps the keyset it loaded; after `keys add` or `keys retire`, restart it.
+- The running server keeps the keysets it loaded; after `keys add` or `keys retire`, restart it.
 
 ## New version notice
 

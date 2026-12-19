@@ -64,7 +64,7 @@ beforeEach(() => {
   openOn('https://admin.example.org/settings')
   vi.mocked(listDomains).mockResolvedValue([domain('example.org')])
   vi.mocked(getSettings).mockResolvedValue(settings())
-  vi.mocked(listKeys).mockResolvedValue({ keys: [{ id: 'k2', createdAt: '2026-11-30T10:00:00Z', active: true }, { id: 'k1', createdAt: '2026-01-01T10:00:00Z', active: false }], resealing: false, resealFailed: false })
+  vi.mocked(listKeys).mockResolvedValue({ keys: [{ id: 'k2', createdAt: '2026-11-30T10:00:00Z', active: true, keyset: 'webmail' }, { id: 'k1', createdAt: '2026-01-01T10:00:00Z', active: false, keyset: 'webmail' }], resealing: false, resealFailed: false })
   vi.mocked(checkAdminHosts).mockResolvedValue([{ host: 'admin.example.org', ok: true, addresses: ['203.0.113.10'] }])
   // Whether an admin host reaches this server is asked of the host itself.
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null)))
@@ -305,6 +305,22 @@ describe('Settings: keys', () => {
     expect(items[1]).toHaveTextContent(/Added.*k1.*Older/)
   })
 
+  it('says which keyset each key belongs to', async () => {
+    vi.mocked(listKeys).mockResolvedValue({
+      keys: [
+        { id: 'w1', createdAt: '2026-11-30T10:00:00Z', active: true, keyset: 'webmail' },
+        { id: 'a1', createdAt: '2026-12-01T10:00:00Z', active: true, keyset: 'admin' },
+      ],
+      resealing: false,
+      resealFailed: false,
+    })
+    render({ page: 'keys' })
+    const list = await screen.findByRole('list', { name: 'Keys' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent(/Administration · Added.*a1.*Active/)
+    expect(items[1]).toHaveTextContent(/Webmail · Added.*w1.*Active/)
+  })
+
   it('rotates after a confirm that says what happens to stored secrets', async () => {
     const user = setup()
     vi.mocked(rotateKeys).mockResolvedValue(undefined)
@@ -313,7 +329,7 @@ describe('Settings: keys', () => {
     await within(keys).findByRole('list', { name: 'Keys' })
     await user.click(within(keys).getByRole('button', { name: 'Rotate' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Rotate the keys?' })
-    expect(dialog).toHaveTextContent('Stored secrets are resealed with the new key; the old key stays until then. Back up the keyset afterwards')
+    expect(dialog).toHaveTextContent('Stored secrets are resealed with the new key; the old key stays until then. Back up the keys/ folder afterwards')
     expect(rotateKeys).not.toHaveBeenCalled()
     await user.click(within(dialog).getByRole('button', { name: 'Rotate' }))
     await waitFor(() => expect(rotateKeys).toHaveBeenCalled())
@@ -321,7 +337,7 @@ describe('Settings: keys', () => {
   })
 
   it('offers Rotate disabled while secrets are being resealed', async () => {
-    vi.mocked(listKeys).mockResolvedValue({ keys: [{ id: 'k2', createdAt: '2026-11-30T10:00:00Z', active: true }], resealing: true, resealFailed: false })
+    vi.mocked(listKeys).mockResolvedValue({ keys: [{ id: 'k2', createdAt: '2026-11-30T10:00:00Z', active: true, keyset: 'webmail' }], resealing: true, resealFailed: false })
     render({ page: 'keys' })
     const keys = document.body
     await within(keys).findByRole('list', { name: 'Keys' })

@@ -174,6 +174,82 @@ describe('adaptMailColours', () => {
     expect(root.hasAttribute(ADAPTED)).toBe(true)
   })
 
+  it('keeps the colours of a mail with its own dark design, on the dark page it leaves to the app', () => {
+    const doc = mail(
+      '<p id="text" style="color:#ffffff">Text</p><p id="button" style="color:#000000;background-color:#ffffff;border:1px solid #dddddd">Button</p>',
+      '',
+      false,
+    )
+    adaptMailColours(doc, { ...theme, ownDark: true })
+    expect(drawnBehind(doc, 'text')).toEqual(page)
+    expect(computed(doc, 'text').text).toEqual({ r: 255, g: 255, b: 255, a: 1 })
+    expect(computed(doc, 'button')).toEqual({
+      text: { r: 0, g: 0, b: 0, a: 1 },
+      background: { r: 255, g: 255, b: 255, a: 1 },
+      border: { r: 221, g: 221, b: 221, a: 1 },
+    })
+  })
+
+  it('lightens text a half-done dark design leaves dark, but not where it sits on a white card', () => {
+    const doc = mail(
+      '<div style="color:#333333"><p id="bare">Bare</p><div style="background-color:#ffffff"><p id="card">Card</p></div></div>',
+      '',
+      false,
+    )
+    adaptMailColours(doc, { ...theme, ownDark: true })
+    expect(readable(doc, 'bare')).toBeGreaterThanOrEqual(7)
+    expect(computed(doc, 'card').text).toEqual({ r: 51, g: 51, b: 51, a: 1 })
+  })
+
+  it('darkens a card a dark design forgot under the text it turned light', () => {
+    const doc = mail(
+      '<div style="background-color:#000000;color:#ffffff"><div id="card" style="background-color:#ffffff">' +
+        '<p id="lost" style="color:#ffffff">Lost</p><p id="dark" style="color:#191c1f">Dark</p></div></div>',
+      '',
+      false,
+    )
+    adaptMailColours(doc, { ...theme, ownDark: true })
+    expect(computed(doc, 'lost').text).toEqual({ r: 255, g: 255, b: 255, a: 1 })
+    expect(luminance(computed(doc, 'card').background)).toBeLessThan(0.05)
+    expect(computed(doc, 'card').background).not.toEqual(page)
+    expect(readable(doc, 'lost')).toBeGreaterThanOrEqual(7)
+    expect(readable(doc, 'dark')).toBeGreaterThanOrEqual(7)
+  })
+
+  it('darkens the light frame a dark design leaves around its dark middle, unless something is drawn on it', () => {
+    const middle = '<div style="background-color:#000000;color:#ffffff"><p>Middle</p></div>'
+    const doc = mail(
+      `<div id="frame" style="background-color:#ebebeb"><img width="1" height="1" alt="">${middle}</div>` +
+        `<div id="logo" style="background-color:#ebebeb"><img width="120" alt="Logo">${middle}</div>` +
+        `<div id="read" style="background-color:#ebebeb"><p style="color:#333333">Text</p>${middle}</div>`,
+      '',
+      false,
+    )
+    adaptMailColours(doc, { ...theme, ownDark: true })
+    expect(computed(doc, 'frame').background).toEqual(page)
+    const light = { r: 235, g: 235, b: 235, a: 1 }
+    expect([computed(doc, 'logo').background, computed(doc, 'read').background]).toEqual([light, light])
+  })
+
+  it("doesn't take a hidden preview line for text on a forgotten card", () => {
+    const hidden = ['display:none', 'font-size:1px', 'opacity:0', 'max-height:0px;overflow:hidden']
+    const lines = hidden.map((style) => `<div style="${style}"><span style="color:#ffffff">Preview</span></div>`).join('')
+    const doc = mail(
+      `<div id="card" style="background-color:#ffffff;color:#191c1f">${lines}<p style="color:#ffffff">&nbsp;&zwnj;&#847;</p><p>Text</p></div>`,
+      '',
+      false,
+    )
+    adaptMailColours(doc, { ...theme, ownDark: true })
+    expect(computed(doc, 'card').background).toEqual({ r: 255, g: 255, b: 255, a: 1 })
+  })
+
+  it('reads and sets the colour that paints the letters when a mail sets it apart from the text colour', () => {
+    const doc = mail('<p id="text" style="color:#eeeeee;-webkit-text-fill-color:#111111;background-color:#ffffff">Hi</p>')
+    const { style } = doc.getElementById('text')!
+    expect(style.getPropertyValue('-webkit-text-fill-color')).toBe(style.color)
+    expect(readable(doc, 'text')).toBeGreaterThanOrEqual(7)
+  })
+
   it('recolours once: a second pass leaves the colours as the first set them', () => {
     const doc = mail('<p id="text" style="color:#333;background-color:#fafafa">Hi</p>')
     const first = computed(doc, 'text')

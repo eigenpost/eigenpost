@@ -20,8 +20,10 @@ var PasswordColumn = secrets.Column{Table: "import_mailboxes", Name: "password_s
 
 // Postgres is the Store in Eigenpost's database.
 type Postgres struct {
-	Pool    *pgxpool.Pool
-	Keyring *secrets.Keyring
+	Pool *pgxpool.Pool
+	// Keyring seals the passwords the import gives; Accounts opens the ones
+	// the webmail holds.
+	Keyring, Accounts *secrets.Keyring
 }
 
 // Folder implements Store.
@@ -70,7 +72,7 @@ func (s *Postgres) HeldPassword(ctx context.Context, address string) (string, bo
 	if err != nil {
 		return "", false, fmt.Errorf("import: held password: %w", err)
 	}
-	plain, err := s.Keyring.Open(sealed, auth.IMAPSecretColumn.AD(id))
+	plain, err := s.Accounts.Open(sealed, auth.IMAPSecretColumn.AD(id))
 	if err != nil {
 		return "", false, fmt.Errorf("import: held password: %w", err)
 	}

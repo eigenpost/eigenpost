@@ -41,7 +41,7 @@ Run everything below from this folder. `compose.prod.yaml` mounts these from it:
 |---|---|---|
 | `.env.prod` | every service, as `env_file` | Your settings; step 2. |
 | `config/` | `backend` (read-only), `config`, `invite` | `eigenpost.yaml`, and any brand images it names; step 2. A folder, not a file, so the `config` tool can replace the file. |
-| `keys/` | `backend` (read-only), `invite` (read-only), `keys` | `keyset.json`, made in step 3. Owned by user 65532. |
+| `keys/` | `backend`, `invite` (read-only), `keys` | `keyset.json`, made in step 3, and `admin-keyset.json`, made at the first start. Owned by user 65532. |
 | `docker/Caddyfile` | `caddy` | Only with `COMPOSE_PROFILES=caddy`. Unchanged, unless you put Cloudflare in front ([Network](network.md#behind-cloudflare-optional)). |
 
 The database and Caddy's certificates live in named volumes (`pgdata`, `caddy-data`, `caddy-config`).

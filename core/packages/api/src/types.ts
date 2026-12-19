@@ -449,8 +449,9 @@ export interface SendMessageRequest {
   references?: string[]
   /** Send only: the message replied to or forwarded, marked after the send. */
   origin?: MessageOrigin
-  /** Send and drafts: the original attached whole as `message/rfc822` (forward as attachment). */
-  attachOriginal?: MessageRef
+  /** Send and drafts: messages attached whole as `message/rfc822` (forward as attachment), at most
+   * `ATTACH_ORIGINALS_MAX`. */
+  attachOriginals?: MessageRef[]
   /** PUT /drafts/{uid}, or send with `draftUid`: part paths of that draft to keep. */
   keepAttachments?: string[]
 }
@@ -2073,7 +2074,8 @@ export interface MailServerTestResult {
 
 /** `GET /api/v1/admin/keys`. */
 export interface KeysState {
-  keys: Array<{ id: string; createdAt: string; active: boolean }>
+  /** `keyset`: which secrets it seals, the admin's own or the webmail's. Each keyset has one active key. */
+  keys: Array<{ id: string; createdAt: string; active: boolean; keyset: 'webmail' | 'admin' }>
   /** Stored secrets are being sealed with the new key. */
   resealing: boolean
   /** The last resealing pass stopped before finishing: some secrets are still sealed with an older key. Rotating again clears it. */

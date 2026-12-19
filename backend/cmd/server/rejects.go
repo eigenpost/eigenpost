@@ -14,7 +14,7 @@ func (b *bundledServer) mailboxes() *webmailapi.BundledMailboxes {
 	if b == nil {
 		return nil
 	}
-	return webmailapi.NewBundledMailboxes(b.mox, b.config.IMAP.Host)
+	return webmailapi.NewBundledMailboxes(b.webmail, b.config.IMAP.Host)
 }
 
 // quietBundledFolders keeps each bundled account's Rejects folder and the

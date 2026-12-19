@@ -753,7 +753,7 @@
   "admin.keys.notLoaded": "Chiavi non caricate",
   "admin.keys.retire": "Ritira",
   "admin.keys.retireCommandLine": "Solo da riga di comando: keys retire",
-  "admin.keys.rotateBackup": "Poi fai un backup delle chiavi: i backup precedenti non possono aprire i segreti cifrati di nuovo.",
+  "admin.keys.rotateBackup": "Poi fai un backup della cartella keys/: i backup precedenti non possono aprire i segreti cifrati di nuovo.",
   "admin.setup.hosts.invalid": "Indirizzo non valido: {{host}}",
   "admin.setup.hosts.inUse": "È già un altro sito sul server di posta: {{host}}",
   "admin.setup.hosts.someInUse": "Uno di questi è già un altro sito sul server di posta.",

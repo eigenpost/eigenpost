@@ -178,6 +178,18 @@ describe('remote references', () => {
     })
   }
 
+  it.each([
+    ['width="600" height="200"', 'aspect-ratio:600/200!important'],
+    ['width="600"', 'height:0!important'],
+    ['width="600" style="width:100%;height:auto;"', 'width:100%;height:auto;height:0!important'],
+    ['width="600" height="200" style="width: 300px; height: 100px"', 'width: 300px; height: 100px;aspect-ratio:300/100!important'],
+    ['height="40"', 'height:40px!important'],
+  ])('a blocked <img %s> leaves no square gap', (attributes, style) => {
+    const html = `<img src="https://example.com/a.png" ${attributes}>`
+    expect(parse(sanitizeMail(html).html).querySelector('img')?.getAttribute('style')).toBe(style)
+    expect(parse(sanitizeMail(html, { allowRemote: true }).html).querySelector('img')?.getAttribute('style') ?? '').not.toContain('!important')
+  })
+
   it('a blocked <img> keeps its box with a blank data: image; alt is held too', () => {
     const blocked = sanitizeMail('<img src="https://example.com/a.png" alt="Logo" width="10">')
     const img = parse(blocked.html).querySelector('img')
@@ -718,8 +730,13 @@ describe('mailAppearance', () => {
   const plain = '<html><body><p>x</p></body></html>'
 
   it('lets mail with its own dark styles use them in dark mode', () => {
-    expect(mailAppearance(dark, app)).toEqual({ theme: null, ownDark: true, dark: true, adapt: null })
+    expect(mailAppearance(dark, app)).toEqual({ theme: null, ownDark: true, dark: true, adapt: { ...app, ownDark: true } })
     expect(buildMailDocument(dark, { remote: false, ownDark: true })).toContain('color-scheme:light dark')
+  })
+  it('puts no white page behind dark styles that only turn the text light, and keeps it in light mode', () => {
+    const doc = buildMailDocument(dark, { remote: false, ownDark: true })
+    expect(doc).toContain('@media (prefers-color-scheme:dark){:where(body:not([bgcolor])){background-color:transparent}')
+    expect(buildMailDocument(dark, { remote: false })).not.toContain('background-color:transparent')
   })
   it('recolours designed mail without dark styles in its frame, leaving the document as sent', () => {
     expect(mailAppearance(designed, app)).toEqual({ theme: null, ownDark: false, dark: true, adapt: app })

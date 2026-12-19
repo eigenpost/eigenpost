@@ -1761,6 +1761,7 @@ function MailboxView({
                 highlightKey={highlightKey}
                 onSelectMessage={handleSelectMessage}
                 onComposeFrom={handleComposeFrom}
+                onForwardSelected={handleReply}
                 openBeside={{
                   run: openBeside,
                   unavailableReason: singlePane ? t('list.actions.openBesideNarrow') : undefined,

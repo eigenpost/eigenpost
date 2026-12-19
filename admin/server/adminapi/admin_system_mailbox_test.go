@@ -101,7 +101,7 @@ func newSystemMailboxFixture(t *testing.T, yaml string, bundled bool) *systemMai
 		t.Fatal(err)
 	}
 	f.rows = &failingRows{memSettingRows: &memSettingRows{rows: map[string]settings.Row{}}}
-	f.store = settings.NewStore(cfg, prefixSealer{})
+	f.store = settings.NewStore(cfg, prefixSealer{}, prefixSealer{})
 	if err := f.store.Open(ctx, f.rows); err != nil {
 		t.Fatal(err)
 	}

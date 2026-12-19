@@ -645,7 +645,7 @@
   "admin.keys.notLoaded": "Keys not loaded",
   "admin.keys.retire": "Retire",
   "admin.keys.retireCommandLine": "Command line only: keys retire",
-  "admin.keys.rotateBackup": "Back up the keyset afterwards: older backups of it can’t open resealed secrets.",
+  "admin.keys.rotateBackup": "Back up the keys/ folder afterwards: older backups of it can’t open resealed secrets.",
   "admin.setup.title": "Set up",
   "admin.setup.steps": "Setup steps",
   "admin.setup.stepOf": "Step {{step}} of {{count}}",

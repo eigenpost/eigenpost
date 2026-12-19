@@ -1,6 +1,6 @@
 /**
- * The Keys page, under Settings: the keys that seal stored secrets (mailbox passwords, provider
- * secrets, two-factor secrets). Rotate makes a new active key; stored secrets are resealed with it in
+ * The Keys page, under Settings: the keys that seal stored secrets, the webmail's (mailbox passwords,
+ * two-factor secrets) and the admin's own (the DNS token). Rotate makes a new active key for each; stored secrets are resealed with it in
  * the background, and the page says so until it's done, or that it stopped, in which case rotating
  * again finishes it. The page doesn't poll: Refresh shows where it stands.
  */
@@ -59,7 +59,7 @@ export function KeysSection() {
               {/* A key is known by when it was added; its id is there for the logs and the command line. */}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm">
-                  {t('admin.keys.added')} <Time at={key.createdAt} />
+                  {t(key.keyset === 'admin' ? 'admin.title' : 'admin.brand.page.webmail')} · {t('admin.keys.added')} <Time at={key.createdAt} />
                 </span>
                 <code dir="ltr" className="truncate font-mono text-xs text-muted-foreground" title={key.id}>
                   <span className="sr-only">{t('admin.keys.id')} </span>

@@ -21,13 +21,13 @@ import (
 	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/brand"
+	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/core/server/discovery"
 	"github.com/eigenpost/webmail/core/server/imap"
 	"github.com/eigenpost/webmail/core/server/imap/pool"
 	"github.com/eigenpost/webmail/core/server/mailadmin"
 	"github.com/eigenpost/webmail/core/server/provider"
-	"github.com/eigenpost/webmail/core/server/secrets"
 	"github.com/eigenpost/webmail/core/server/settings"
 	"github.com/eigenpost/webmail/core/server/sieve"
 	"github.com/eigenpost/webmail/core/server/smtp"
@@ -83,9 +83,13 @@ func main() {
 		logger.Error("could not make the keyset (EIGENPOST_KEYSET_FILE, EIGENPOST_DATA_DIR)", "error", err)
 		os.Exit(1)
 	}
-	keyring, err := secrets.LoadFile(keysetPath)
+	if err := ensureAdminKeyset(logger); err != nil {
+		logger.Error("could not make the admin's keyset", "error", err)
+		os.Exit(1)
+	}
+	keys, err := loadKeyrings()
 	if err != nil {
-		logger.Error("could not load the keyset (EIGENPOST_KEYSET_FILE)", "error", err)
+		logger.Error("could not load the keysets (EIGENPOST_KEYSET_FILE, and the admin's beside it)", "error", err)
 		os.Exit(1)
 	}
 
@@ -112,6 +116,10 @@ func main() {
 	// discovery, from a list read now and every few minutes after.
 	bundled, err := newBundled(operatorConfig)
 	if err != nil {
+		logger.Error("could not set up the bundled mail server", "error", err)
+		os.Exit(1)
+	}
+	if err := bundled.limitWebmail(); err != nil {
 		logger.Error("could not set up the bundled mail server", "error", err)
 		os.Exit(1)
 	}
@@ -200,7 +208,7 @@ func main() {
 	// The admin app's settings over the file's: the file's alone until the
 	// database is up, then put in force through operatorConfig, which every
 	// part of the server reads.
-	operatorSettings := settings.NewStore(operatorConfig, keyring)
+	operatorSettings := settings.NewStore(operatorConfig, keys.webmail, keys.admin)
 	// The human check for sign-in and the forgotten-password form, as the
 	// admin app or the file sets it, read on each use.
 	humanCheckLive := turnstile.NewLive(operatorSettings.HumanCheck)
@@ -211,7 +219,7 @@ func main() {
 	authOpts = append(authOpts, bundled.authOptions(resolver)...)
 	// With the bundled server's identity service, its mailboxes sign in with
 	// tokens and keep no password; idStore gets the database below.
-	idTokens, idStore, err := bundled.identityTokens(logger, keyring)
+	idTokens, idStore, err := bundled.identityTokens(logger, keys.webmail.Keyring)
 	if err != nil {
 		logger.Error("could not set up the bundled mail server's identity service", "error", err)
 		os.Exit(1)
@@ -264,14 +272,28 @@ func main() {
 
 	// sieveFinder fills in missing Sieve settings at sign-in, add-account
 	// and an account's first Sieve request.
-	dbPool, authService, store, tokens, sieveFinder, ok := setupAuth(logger, keyring, resolver, authOpts...)
+	dbPool, authService, store, tokens, sieveFinder, ok := setupAuth(logger, keys.webmail.Keyring, resolver, authOpts...)
 	healthDB = dbPool
 	if ok {
 		domainSenders.useChecks(&mailadmin.PostgresChecks{Pool: dbPool})
 	}
 	// setupState is the browser setup of a new install; nil without a database.
 	var setupState *setup.Service
+	// notices carries the changes one service makes to the others on the same
+	// database; nil without one.
+	var notices *changes.Notices
 	if ok {
+		notices = changes.New(dbPool, logger)
+		closer.notices = notices
+		notices.On(changes.Account, closer.closeAccount)
+		notices.On(changes.User, closer.closeUser)
+		notices.On(changes.Domains, func(ctx context.Context, _ string) error { return resolver.Refresh(ctx) })
+		notices.On(changes.Settings, func(ctx context.Context, _ string) error { return operatorSettings.Reload(ctx) })
+		notices.On(changes.Brands, func(ctx context.Context, _ string) error { return brands.Reload(ctx) })
+		if err := moveAdminSecrets(context.Background(), dbPool, keys, logger); err != nil {
+			logger.Error("could not seal the admin's secrets with the admin's keyset", "error", err)
+			os.Exit(1)
+		}
 		if err := operatorSettings.Open(context.Background(), &settings.PostgresRows{Pool: dbPool}); err != nil {
 			logger.Error("could not read the admin app's settings; the operator file's are used", "error", err)
 		}
@@ -289,7 +311,7 @@ func main() {
 
 		// dbPool is closed explicitly at the end of main, after the HTTP
 		// server and the IMAP pool: a defer would be skipped by os.Exit.
-		statuses.store, statuses.keyring = store, keyring
+		statuses.store, statuses.keyring = store, keys.webmail.Keyring
 		if idStore != nil {
 			idStore.store = store
 		}
@@ -311,14 +333,15 @@ func main() {
 			os.Exit(1)
 		}
 		providerSet := provider.NewSet(providers)
-		providerSettings := provider.NewStore(operatorConfig, keyring, providerSet)
+		providerSettings := provider.NewStore(operatorConfig, keys.webmail.Keyring, providerSet)
 		if err := providerSettings.Open(context.Background(), &provider.PostgresSettings{Pool: dbPool}); err != nil {
 			logger.Error("could not read the dashboard's sign-in providers; the operator file's are used", "error", err)
 		}
-		grants := providerTokens(logger, providerSet, store, keyring)
+		notices.On(changes.Providers, func(ctx context.Context, _ string) error { return providerSettings.Reload(ctx) })
+		grants := providerTokens(logger, providerSet, store, keys.webmail.Keyring)
 		closer.grants = grants
 		closer.identity = idTokens
-		creds := mailCredentials{keyring: keyring, tokens: grants, identity: idTokens, bundledIMAPHost: bundled.imapHost()}
+		creds := mailCredentials{keyring: keys.webmail.Keyring, tokens: grants, identity: idTokens, bundledIMAPHost: bundled.imapHost()}
 
 		// A user's notification stream reads their choices again after
 		// they change their preferences or accounts; hub is set below,
@@ -395,7 +418,7 @@ func main() {
 		// Signed out: forgetting a password, and the links Eigenpost mails.
 		// Signing in through Google and Microsoft: the routes are there only
 		// when the operator configured a provider.
-		providerHandlers := mountProviderRoutes(mux, logger, providerSet, operatorConfig, rules, authService, keyring, grants, secureCookies())
+		providerHandlers := mountProviderRoutes(mux, logger, providerSet, operatorConfig, rules, authService, keys.webmail.Keyring, grants, secureCookies())
 
 		accountRecoveryHandler := api.NewAccountRecoveryHandlers(authService, secureCookies(), providerSet.Names, rules, operatorConfig.IsAdminHost, humanCheckLive.Verifier)
 		mux.Handle("GET /api/v1/auth/options", accountRecoveryHandler)
@@ -467,7 +490,7 @@ func main() {
 			dkimRetirement = adminapi.DKIMRetirement{Server: server, Store: dkimKeys, DNS: dns}
 			b, _ := operatorConfig.Bundled()
 			certs = &dnscert.Manager{
-				Directory: b.ACMEDirectory, Accounts: &dnscert.PostgresAccounts{Pool: dbPool}, Keys: keyring,
+				Directory: b.ACMEDirectory, Accounts: &dnscert.PostgresAccounts{Pool: dbPool}, Keys: keys.admin,
 				Connect: dns.Connect, Server: server, Background: jobs,
 			}
 			certRenewal = certs
@@ -492,7 +515,7 @@ func main() {
 		}
 		go versionCheck.Run(jobs)
 		mailAdminHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewMailAdminHandlers(adminapi.MailAdmin{
-			Auth: authService, Server: bundled.server(), Refresh: resolver.Refresh, Activity: activityLog, Background: jobs,
+			Auth: authService, Server: bundled.server(), Refresh: refreshDomains(resolver, notices), Activity: activityLog, Background: jobs,
 			RoutedElsewhere: routedElsewhere(operatorConfig), Checks: &mailadmin.PostgresChecks{Pool: dbPool}, SignInAt: operatorConfig.SignInAt,
 			Webmail: operatorConfig.WebmailOf, SignInOnlyThere: operatorConfig.SignInOnlyThere, Settings: operatorSettings,
 			DKIMKeys: dkimKeys, SenderProblem: domainSenders.problem, DNS: dns, Certificates: certs,
@@ -508,7 +531,7 @@ func main() {
 		// Moving another server's mailboxes into the bundled one, in the
 		// background until the server stops.
 		importHandler := api.RequireAccessToken(tokens, accessCheck)(adminapi.NewImportAdminHandlers(adminapi.ImportAdmin{
-			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keyring, logger, importSourceDial(dialFor)))), Activity: activityLog,
+			Auth: authService, Runner: optionalRunner(importRunner(jobs, newImporter(bundled, dbPool, keys, logger, importSourceDial(dialFor)))), Activity: activityLog,
 		}))
 		for _, pattern := range adminapi.ImportAdminRoutes {
 			mux.Handle(pattern, importHandler)
@@ -543,15 +566,15 @@ func main() {
 			mux.Handle(pattern, providerAdminHandler)
 		}
 		// Setup, the settings the operator file holds, and the keys.
-		keys := &keyManager{path: keysetPath, keyring: keyring, pool: dbPool, logger: logger, jobs: jobs}
+		keysAdmin := &keyManager{keys: keys, pool: dbPool, logger: logger, jobs: jobs}
 		recordCtx, recordCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		if err := keys.record(recordCtx); err != nil {
+		if err := keysAdmin.record(recordCtx); err != nil {
 			logger.Warn("could not note the keys' dates", "error", err)
 		}
 		recordCancel()
 		mountSetup(mux, setupDeps{
 			cfg: operatorConfig, state: setupState, service: authService, settings: operatorSettings, bundled: bundled,
-			resolver: resolver, access: rules, activity: activityLog, keys: keys, logger: logger, publicAddresses: publicAddresses,
+			resolver: resolver, refreshDomains: refreshDomains(resolver, notices), access: rules, activity: activityLog, keys: keysAdmin, logger: logger, publicAddresses: publicAddresses,
 			dialFor: dialFor, brandFor: brands.BrandForPerson, dns: dns,
 			requireUser: func(h http.Handler) http.Handler { return api.RequireAccessToken(tokens, accessCheck)(h) },
 		})
@@ -595,7 +618,7 @@ func main() {
 		// On the bundled mox it is kept there, over CardDAV; for a Google account, at Google once allowed.
 		contactsOnMox := newMoxContacts(operatorConfig, store, creds, dbPool, dataMoves)
 		contactsAtGoogle := googleContacts{token: grants.Source, base: googleCardDAV, pool: dbPool, moves: dataMoves}
-		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewContactsHandlers(contactsSource(operatorConfig, store, keyring, dbPool, contactsOnMox, contactsAtGoogle)))
+		contactsHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewContactsHandlers(contactsSource(operatorConfig, store, keys.webmail.Keyring, dbPool, contactsOnMox, contactsAtGoogle)))
 		for _, route := range []string{
 			"GET /api/v1/contacts/source", "GET /api/v1/contacts", "POST /api/v1/contacts",
 			"PUT /api/v1/contacts/{id}", "DELETE /api/v1/contacts/{id}",
@@ -754,7 +777,7 @@ func main() {
 			logger.Info("push notifications off (push: false)")
 		default:
 			keysCtx, keysCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			keys, err := pushKeys(keysCtx, pushStore, keyring)
+			keys, err := pushKeys(keysCtx, pushStore, keys.webmail.Keyring)
 			keysCancel()
 			if err != nil {
 				logger.Warn("push notifications off: reading the push keys failed", "error", err)
@@ -906,7 +929,7 @@ func main() {
 		// link carries its own sealed proof. It is a page of the webmail, outside /api; as a
 		// route of its own it wins over the pages' catch-all below.
 		phoneSetup := webmailapi.CalendarPhoneSetup{
-			Sealer: keyring,
+			Sealer: keys.webmail.Keyring,
 			Open:   openCalendars,
 			Lookup: checkOwnership,
 			Origin: phoneLinkOrigin(operatorConfig, secureCookies()),
@@ -930,7 +953,7 @@ func main() {
 		deviceSetup := webmailapi.DeviceSetup{
 			Grants: authService,
 			Links:  deviceLinks,
-			Sealer: keyring,
+			Sealer: keys.webmail.Keyring,
 			Origin: phoneLinkOrigin(operatorConfig, secureCookies()),
 		}
 		deviceCloser := devicesetup.Closer{Links: deviceLinks, Logger: logger}
@@ -942,7 +965,7 @@ func main() {
 		mux.Handle(webmailapi.DeviceSetupRoute, webmailapi.NewDeviceSetupHandler(deviceSetup))
 		go deviceCloser.Run(jobs)
 		// Calendar accounts linked without mail, each looked up for the signed-in user only.
-		calendarStore := calendar.NewStore(dbPool, keyring, auth.CalendarLinkPasswordColumn)
+		calendarStore := calendar.NewStore(dbPool, keys.webmail.Keyring, auth.CalendarLinkPasswordColumn)
 		calendarLinkHandler := api.RequireAccessToken(tokens, accessCheck)(webmailapi.NewCalendarLinkHandlers(webmailapi.CalendarLinks{
 			Store:   calendarStore,
 			Service: calendars,
@@ -1028,6 +1051,11 @@ func main() {
 	}
 	if webmail != nil || adminSite != nil {
 		mux.Handle("/", web.ByHost(adminHere(operatorConfig, setupState), adminSite, webmail))
+	}
+
+	// From here on, with everything that takes over a change in place.
+	if notices != nil {
+		go notices.Listen(jobs)
 	}
 
 	srv := api.NewServer(addr, web.SecurityHeaders(api.WithClientAddress(operatorConfig.TrustedProxies(), mux)))

@@ -321,6 +321,19 @@ func Path() string {
 	return ""
 }
 
+// AdminKeysetName is the admin's keyset, in the same folder.
+const AdminKeysetName = "admin-keyset.json"
+
+// AdminPath is where the admin's keyset is: beside the one Path names, "" when
+// that is.
+func AdminPath() string {
+	path := Path()
+	if path == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(path), AdminKeysetName)
+}
+
 // FromEnv loads the keyring from the file Path names.
 func FromEnv() (*Keyring, error) {
 	path := Path()

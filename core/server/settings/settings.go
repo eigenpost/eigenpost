@@ -34,7 +34,8 @@ var Keys = []string{
 const KeyVersionCheck = "versionCheck"
 
 // SealedColumn is where the system mailbox's password, the DNS provider's
-// token and the human check's secret are kept, sealed with the keyset and bound to their setting's row.
+// token and the human check's secret are kept, bound to their setting's row. The token is sealed with the
+// admin's keyset; the others, which the webmail opens too, with the webmail's.
 var SealedColumn = secrets.Column{Table: "operator_settings", Name: "sealed", IDColumn: "key"}
 
 // InvitationsSealedColumn is where the invitation sender's password is kept,
@@ -107,6 +108,8 @@ type Sealer interface {
 type Store struct {
 	file *config.Config
 	keys Sealer
+	// adminKeys seals the DNS provider's token, which the webmail never opens.
+	adminKeys Sealer
 	// env reads the environment; replaced in tests.
 	env func(string) string
 
@@ -117,8 +120,8 @@ type Store struct {
 }
 
 // NewStore serves the file's settings until Open reads the admin app's.
-func NewStore(file *config.Config, keys Sealer) *Store {
-	return &Store{file: file, keys: keys, env: os.Getenv, stored: map[string]Row{}, values: map[string]any{}}
+func NewStore(file *config.Config, keys, adminKeys Sealer) *Store {
+	return &Store{file: file, keys: keys, adminKeys: adminKeys, env: os.Getenv, stored: map[string]Row{}, values: map[string]any{}}
 }
 
 // Open reads the admin app's settings from rows, where later changes go, and
@@ -373,12 +376,12 @@ func (s *Store) Put(ctx context.Context, key string, body []byte, adminID string
 		if err := json.Unmarshal(body, &sent); err != nil {
 			return Entry{}, &config.SettingError{Key: key, Reason: "not a valid value"}
 		}
-		if row.Sealed, err = s.sealSent(s.stored[key].Sealed, sent.Password, SealedColumn.AD(key)); err != nil {
+		if row.Sealed, err = s.sealSent(s.keys, s.stored[key].Sealed, sent.Password, SealedColumn.AD(key)); err != nil {
 			return Entry{}, err
 		}
 		// An invitation sender turned off keeps no password.
 		if p.value.(SystemMail).Invitations.Address != "" {
-			if row.InvitationsSealed, err = s.sealSent(s.stored[key].InvitationsSealed, sent.Invitations.Password, InvitationsSealedColumn.AD(key)); err != nil {
+			if row.InvitationsSealed, err = s.sealSent(s.keys, s.stored[key].InvitationsSealed, sent.Invitations.Password, InvitationsSealedColumn.AD(key)); err != nil {
 				return Entry{}, err
 			}
 		}
@@ -390,7 +393,7 @@ func (s *Store) Put(ctx context.Context, key string, body []byte, adminID string
 		if err := json.Unmarshal(body, &sent); err != nil {
 			return Entry{}, &config.SettingError{Key: key, Reason: "not a valid value"}
 		}
-		if row.Sealed, err = s.sealSent(s.stored[key].Sealed, sent.Token, SealedColumn.AD(key)); err != nil {
+		if row.Sealed, err = s.sealSent(s.adminKeys, s.stored[key].Sealed, sent.Token, SealedColumn.AD(key)); err != nil {
 			return Entry{}, err
 		}
 	}
@@ -413,15 +416,15 @@ func (s *Store) Put(ctx context.Context, key string, body []byte, adminID string
 }
 
 // sealSent is the password to keep: kept when none was sent, removed for ""
-// and sealed with ad otherwise.
-func (s *Store) sealSent(kept []byte, sent *string, ad []byte) ([]byte, error) {
+// and sealed by keys with ad otherwise.
+func (s *Store) sealSent(keys Sealer, kept []byte, sent *string, ad []byte) ([]byte, error) {
 	switch {
 	case sent == nil:
 		return kept, nil
 	case *sent == "":
 		return nil, nil
 	}
-	sealed, err := s.keys.Seal([]byte(*sent), ad)
+	sealed, err := keys.Seal([]byte(*sent), ad)
 	if err != nil {
 		return nil, fmt.Errorf("settings: seal the password: %w", err)
 	}
@@ -512,7 +515,7 @@ func (s *Store) DNSToken() (string, error) {
 	if sealed == nil {
 		return s.env(DNSTokenEnv), nil
 	}
-	plain, err := s.keys.Open(sealed, SealedColumn.AD(config.KeyDNS))
+	plain, err := s.adminKeys.Open(sealed, SealedColumn.AD(config.KeyDNS))
 	if err != nil {
 		return "", fmt.Errorf("settings: open the DNS token: %w", err)
 	}
@@ -535,7 +538,7 @@ func (s *Store) sealHumanCheck(key string, body []byte, siteKey string) ([]byte,
 		}
 		return nil, nil
 	}
-	sealed, err := s.sealSent(s.stored[key].Sealed, sent.Secret, SealedColumn.AD(key))
+	sealed, err := s.sealSent(s.keys, s.stored[key].Sealed, sent.Secret, SealedColumn.AD(key))
 	if err != nil {
 		return nil, err
 	}

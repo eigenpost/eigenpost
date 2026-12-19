@@ -167,6 +167,8 @@ describe('ConversationView messages', () => {
 
     await waitFor(() => expect(cards()).toEqual(['open', 'open', 'closed:Snippet 1']))
     expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument()
+    // Positioned, so a hidden heading far down can't make the page itself scroll (jsdom has no layout).
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan' }).closest('.overflow-auto')).toHaveClass('relative')
     expect(fetchConversation).toHaveBeenCalledWith('test', 'INBOX', 3, 7)
     // A folded message fetches nothing.
     await screen.findByText('Body 3')

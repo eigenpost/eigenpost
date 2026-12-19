@@ -13,12 +13,13 @@ import { AddToCalendarDialog, type CalendarFileSource } from '@/components/calen
 import { SubscriptionDialog } from '@/components/calendar-settings-dialogs'
 import { CalendarContext } from '@/context/calendar-context'
 import { fetchMessagePart } from '@/lib/api'
+import { onMailDocument } from '@/lib/mail-frame'
 import { calendarLinkKind } from '@/lib/calendar-link'
 import { UnavailableIf, UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@eigenpost/ui/components/dropdown-menu'
 import { useT } from '@/i18n'
 import { formatSize } from '@eigenpost/i18n/format-number'
-import { buildMailDocument, type MailTheme } from '@/lib/sanitize-mail'
+import { buildMailDocument, type MailRecolour } from '@/lib/sanitize-mail'
 import { useMailColours } from '@/hooks/use-mail-colours'
 import { approxDecodedSize, attachmentName, viewableType } from '@/lib/message-parts'
 import { isAttachedMessage } from '@/lib/attachment-actions'
@@ -132,10 +133,8 @@ function useFitToWidth(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: st
     const frame = frameRef.current
     if (!frame) return
     let observer: ResizeObserver | undefined
-    const start = () => {
-      const doc = frame.contentDocument
-      const body = doc?.body
-      if (!doc || !body) return
+    const stop = onMailDocument(frame, srcDoc, (doc) => {
+      const body = doc.body
       const fit = () => {
         body.style.removeProperty('zoom')
         const available = doc.documentElement.clientWidth
@@ -152,10 +151,9 @@ function useFitToWidth(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: st
       observer = new ResizeObserver(fit)
       observer.observe(frame)
       observer.observe(body)
-    }
-    frame.addEventListener('load', start)
+    })
     return () => {
-      frame.removeEventListener('load', start)
+      stop()
       observer?.disconnect()
     }
   }, [frameRef, srcDoc, onFitted])
@@ -175,14 +173,13 @@ function useFrameLinks(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: st
       const anchor = event.target.closest('a[href]')
       if (anchor !== null && handle(anchor.getAttribute('href') ?? '', anchor.textContent)) event.preventDefault()
     }
-    const start = () => {
+    const stop = onMailDocument(frame, srcDoc, (mail) => {
       doc?.removeEventListener('click', onClick)
-      doc = frame.contentDocument
-      doc?.addEventListener('click', onClick)
-    }
-    frame.addEventListener('load', start)
+      doc = mail
+      doc.addEventListener('click', onClick)
+    })
     return () => {
-      frame.removeEventListener('load', start)
+      stop()
       doc?.removeEventListener('click', onClick)
     }
   }, [frameRef, srcDoc])
@@ -202,7 +199,7 @@ function FittedMailFrame({
 }: {
   srcDoc: string
   dark: boolean
-  adapt: MailTheme | null
+  adapt: MailRecolour | null
   onLink?: LinkHandler
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null)

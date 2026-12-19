@@ -94,7 +94,7 @@ func newFixture(t *testing.T, yaml string) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{t: t, cfg: cfg, rows: newMemRows(), env: map[string]string{}}
-	f.store = NewStore(cfg, xorSealer{})
+	f.store = NewStore(cfg, xorSealer{}, xorSealer{})
 	f.store.env = func(k string) string { return f.env[k] }
 	if err := f.store.Open(context.Background(), f.rows); err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func TestSettingsReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := NewStore(cfg, xorSealer{})
+	again := NewStore(cfg, xorSealer{}, xorSealer{})
 	if err := again.Open(context.Background(), f.rows); err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +356,7 @@ func TestSettingsWithoutDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewStore(cfg, xorSealer{})
+	s := NewStore(cfg, xorSealer{}, xorSealer{})
 	if _, err := s.Put(context.Background(), "webmail", []byte(`{"url":"https://mail.example.org"}`), "user-1"); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("put = %v", err)
 	}
@@ -401,7 +401,7 @@ func TestSettingsOlderRowsIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := NewStore(cfg, xorSealer{})
+	store := NewStore(cfg, xorSealer{}, xorSealer{})
 	if err := store.Open(context.Background(), rows); err != nil {
 		t.Fatal(err)
 	}

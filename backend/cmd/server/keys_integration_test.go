@@ -187,6 +187,10 @@ func storeLegacyData(t *testing.T, pool *pgxpool.Pool, keyring *secrets.Keyring,
 		calendarLinkID, d.userID, seal("calendar-link-password")); err != nil {
 		t.Fatalf("calendar link: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO operator_settings (key, value, sealed) VALUES ('dns', '{"provider":"cloudflare"}', $1)`,
+		seal("dns-token")); err != nil {
+		t.Fatalf("dns settings: %v", err)
+	}
 	// Through the importer's own store, so the value is sealed the way an
 	// import seals it.
 	d.importAddress = "carol@example.org"
@@ -240,15 +244,32 @@ func loadKeyring(t *testing.T, path string) *secrets.Keyring {
 	return k
 }
 
-func rotate(t *testing.T, ctx context.Context, pool *pgxpool.Pool, keyring *secrets.Keyring, batch int, afterBatch func()) (string, error) {
+// bothKeyrings makes the admin's keyset beside the one initKeyset made, as the
+// server does at its start, and reads both.
+func bothKeyrings(t *testing.T) keyrings {
+	t.Helper()
+	if err := ensureAdminKeyset(quiet); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := loadKeyrings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys.files()) != 2 {
+		t.Fatal("the admin has no keyset of its own")
+	}
+	return keys
+}
+
+func rotate(t *testing.T, ctx context.Context, pool *pgxpool.Pool, keys keyrings, batch int, afterBatch func()) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := keysRotate(ctx, pool, keyring, batch, &out, afterBatch)
+	err := keysRotate(ctx, pool, keys, batch, &out, afterBatch)
 	return out.String(), err
 }
 
 // counts reads "<column>: N re-sealed, M already current" for column.
-func counts(t *testing.T, out string, column secrets.Column) (resealed, current int) {
+func counts(t *testing.T, out string, column fmt.Stringer) (resealed, current int) {
 	t.Helper()
 	for line := range strings.Lines(out) {
 		rest, ok := strings.CutPrefix(line, column.String()+": ")
@@ -265,19 +286,30 @@ func counts(t *testing.T, out string, column secrets.Column) (resealed, current 
 }
 
 // allOpen checks every stored secret opens with its row's associated data
-// and is sealed by the primary key.
-func allOpen(t *testing.T, pool *pgxpool.Pool, keyring *secrets.Keyring, d legacyData) {
+// and is sealed by its keyset's primary key, the admin's by the admin's alone.
+func allOpen(t *testing.T, pool *pgxpool.Pool, keys keyrings, d legacyData) {
 	t.Helper()
 	ctx := context.Background()
-	primary := secrets.FormatKeyID(keyring.PrimaryID())
-	check := func(label string, sealed, ad []byte, want string) {
+	checkWith := func(keyring keyFile, label string, sealed, ad []byte, want string) {
 		t.Helper()
+		primary := secrets.FormatKeyID(keyring.PrimaryID())
 		got, err := keyring.Open(sealed, ad)
 		if err != nil || string(got) != want {
 			t.Errorf("%s = %q, %v; want %q", label, got, err, want)
 		}
 		if id := keyring.KeyIDOf(sealed); id != primary {
 			t.Errorf("%s sealed by %s, want the primary %s", label, id, primary)
+		}
+	}
+	check := func(label string, sealed, ad []byte, want string) {
+		t.Helper()
+		checkWith(keys.webmail, label, sealed, ad, want)
+	}
+	checkAdmin := func(label string, sealed, ad []byte, want string) {
+		t.Helper()
+		checkWith(keys.admin, label, sealed, ad, want)
+		if _, err := keys.webmail.Open(sealed, ad); err == nil {
+			t.Errorf("the webmail's keyset opens the %s", label)
 		}
 	}
 	store := auth.NewPostgresStore(pool)
@@ -330,11 +362,16 @@ func allOpen(t *testing.T, pool *pgxpool.Pool, keyring *secrets.Keyring, d legac
 		t.Fatal(err)
 	}
 	check("invitation mail password", invitationMail, settings.InvitationsSealedColumn.AD("systemMail"), "invitation-mail-secret")
+	var dnsToken []byte
+	if err := pool.QueryRow(ctx, `SELECT sealed FROM operator_settings WHERE key = 'dns'`).Scan(&dnsToken); err != nil {
+		t.Fatal(err)
+	}
+	checkAdmin("DNS token", dnsToken, settings.SealedColumn.AD("dns"), "dns-token")
 	var acmeKey []byte
 	if err := pool.QueryRow(ctx, `SELECT key_sealed FROM acme_accounts WHERE directory = 'https://acme.example.org/directory'`).Scan(&acmeKey); err != nil {
 		t.Fatal(err)
 	}
-	check("acme account key", acmeKey, dnscert.AccountKeyColumn.AD("https://acme.example.org/directory"), "acme-account-key")
+	checkAdmin("acme account key", acmeKey, dnscert.AccountKeyColumn.AD("https://acme.example.org/directory"), "acme-account-key")
 	var linkPassword []byte
 	if err := pool.QueryRow(ctx, `SELECT password_encrypted FROM calendar_links WHERE id = $1`, calendarLinkID).Scan(&linkPassword); err != nil {
 		t.Fatal(err)
@@ -344,8 +381,8 @@ func allOpen(t *testing.T, pool *pgxpool.Pool, keyring *secrets.Keyring, d legac
 	if err := pool.QueryRow(ctx, `SELECT password_sealed FROM import_mailboxes WHERE address = $1`, d.importAddress).Scan(&imported); err != nil {
 		t.Fatal(err)
 	}
-	check("import password", imported, importer.PasswordColumn.AD(d.importAddress), importPassword)
-	got, ok, err := (&importer.Postgres{Pool: pool, Keyring: keyring}).ImportPassword(ctx, d.importAddress)
+	checkAdmin("import password", imported, importer.PasswordColumn.AD(d.importAddress), importPassword)
+	got, ok, err := (&importer.Postgres{Pool: pool, Keyring: keys.admin.Keyring}).ImportPassword(ctx, d.importAddress)
 	if err != nil || !ok || got != importPassword {
 		t.Errorf("import password through the importer = %q, %v, %v; want %q", got, ok, err, importPassword)
 	}
@@ -376,22 +413,22 @@ func TestKeys_Integration_RotateThenRetireRaw(t *testing.T) {
 
 	// Retiring the RAW key while values still need it is refused, naming where.
 	var out bytes.Buffer
-	err := keysRetire(ctx, pool, path, loadKeyring(t, path), ids["raw"], &out)
-	if err == nil || !strings.Contains(err.Error(), "mail_accounts.imap_secret_encrypted (3)") || !strings.Contains(err.Error(), "push_keys.private_key_encrypted (1)") {
+	keys := bothKeyrings(t)
+	err := keysRetire(ctx, pool, keys, ids["raw"], &out)
+	if err == nil || !strings.Contains(err.Error(), "acme_accounts.key_sealed (1)") || !strings.Contains(err.Error(), "mail_accounts.imap_secret_encrypted (3)") || !strings.Contains(err.Error(), "push_keys.private_key_encrypted (1)") {
 		t.Fatalf("early retire: %v", err)
 	}
 	if !loadKeyring(t, path).IsRaw(mustKeyID(t, ids["raw"])) {
 		t.Fatal("the refused retire removed the key")
 	}
 
-	keyring := loadKeyring(t, path)
 	// An account stored before the keyset connects through it, unchanged.
 	if imapHost != "" {
-		connectAccount(t, pool, keyring, d, "the password stored before the keyset")
+		connectAccount(t, pool, keys.webmail.Keyring, d, "the password stored before the keyset")
 	} else {
 		t.Log("EIGENPOST_TEST_IMAP_HOST not set: the connect checks are skipped")
 	}
-	report, err := rotate(t, ctx, pool, keyring, rotateBatch, nil)
+	report, err := rotate(t, ctx, pool, keys, rotateBatch, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,28 +445,31 @@ func TestKeys_Integration_RotateThenRetireRaw(t *testing.T) {
 	}
 
 	out.Reset()
-	if err := keysRetire(ctx, pool, path, keyring, ids["raw"], &out); err != nil {
+	if err := keysRetire(ctx, pool, keys, ids["raw"], &out); err != nil {
 		t.Fatalf("retire: %v", err)
 	}
 	if got := strings.TrimSpace(out.String()); got != "retired "+ids["raw"] {
 		t.Fatalf("retire output %q", got)
 	}
-	after := loadKeyring(t, path)
-	if after.IsRaw(mustKeyID(t, ids["raw"])) {
+	after := bothKeyrings(t)
+	if after.webmail.IsRaw(mustKeyID(t, ids["raw"])) {
 		t.Fatal("the RAW key is still in the file")
 	}
 	allOpen(t, pool, after, d)
-	if _, err := after.Open(secretstest.LegacySeal(t, master, []byte("x")), nil); err == nil {
+	if _, err := after.webmail.Open(secretstest.LegacySeal(t, master, []byte("x")), nil); err == nil {
 		t.Fatal("a legacy value still opens after the RAW key was retired")
 	}
 
 	// Retiring the primary is refused.
-	if err := keysRetire(ctx, pool, path, after, ids["primary"], &out); err == nil {
+	if err := keysRetire(ctx, pool, after, ids["primary"], &out); err == nil {
 		t.Fatal("retired the primary key")
+	}
+	if err := keysRetire(ctx, pool, after, secrets.FormatKeyID(after.admin.PrimaryID()), &out); err == nil {
+		t.Fatal("retired the admin's primary key")
 	}
 
 	if imapHost != "" {
-		connectAccount(t, pool, after, d, "the re-sealed password")
+		connectAccount(t, pool, after.webmail.Keyring, d, "the re-sealed password")
 	}
 }
 
@@ -471,16 +511,16 @@ func TestKeys_Integration_RotateTwice(t *testing.T) {
 	path, master, _ := initKeyset(t)
 	d := storeLegacyData(t, pool, loadKeyring(t, path), master, 2, "", 0, "", "")
 	ctx := context.Background()
-	keyring := loadKeyring(t, path)
-	if _, err := rotate(t, ctx, pool, keyring, rotateBatch, nil); err != nil {
+	keys := bothKeyrings(t)
+	if _, err := rotate(t, ctx, pool, keys, rotateBatch, nil); err != nil {
 		t.Fatal(err)
 	}
-	report, err := rotate(t, ctx, pool, keyring, rotateBatch, nil)
+	report, err := rotate(t, ctx, pool, keys, rotateBatch, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, col := range sealedColumns() {
-		r, c := counts(t, report, col.Column)
+		r, c := counts(t, report, col)
 		if r != 0 || c == 0 {
 			t.Errorf("%s on the second run: %d re-sealed, %d current", col, r, c)
 		}
@@ -488,14 +528,14 @@ func TestKeys_Integration_RotateTwice(t *testing.T) {
 	if r, c := counts(t, report, auth.IMAPSecretColumn); r != 0 || c != 2 {
 		t.Fatalf("imap: %d re-sealed, %d current", r, c)
 	}
-	allOpen(t, pool, keyring, d)
+	allOpen(t, pool, keys, d)
 
 	// After `keys add`, the next rotation moves everything to the new primary.
 	var out bytes.Buffer
-	if err := keysAdd(path, &out); err != nil {
+	if err := keysAdd(&out); err != nil {
 		t.Fatal(err)
 	}
-	next := loadKeyring(t, path)
+	next := bothKeyrings(t)
 	report, err = rotate(t, ctx, pool, next, rotateBatch, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -515,11 +555,11 @@ func TestKeys_Integration_InterruptedRotateFinishes(t *testing.T) {
 	pool := keysDatabase(t)
 	path, master, _ := initKeyset(t)
 	d := storeLegacyData(t, pool, loadKeyring(t, path), master, 5, "", 0, "", "")
-	keyring := loadKeyring(t, path)
+	keys := bothKeyrings(t)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, err := rotate(t, ctx, pool, keyring, 2, cancel)
+	_, err := rotate(t, ctx, pool, keys, 2, cancel)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("interrupted rotate: err = %v, want context.Canceled", err)
 	}
@@ -542,10 +582,10 @@ func TestKeys_Integration_InterruptedRotateFinishes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range values {
-		if _, err := keyring.Open(v.sealed, auth.IMAPSecretColumn.AD(v.id)); err != nil {
+		if _, err := keys.webmail.Open(v.sealed, auth.IMAPSecretColumn.AD(v.id)); err != nil {
 			t.Fatalf("account %s unreadable after the interruption: %v", v.id, err)
 		}
-		if keyring.KeyIDOf(v.sealed) == secrets.RawKeyID {
+		if keys.webmail.KeyIDOf(v.sealed) == secrets.RawKeyID {
 			left++
 		} else {
 			moved++
@@ -555,14 +595,14 @@ func TestKeys_Integration_InterruptedRotateFinishes(t *testing.T) {
 		t.Fatalf("after one batch: %d moved, %d left; want 2 and 3", moved, left)
 	}
 
-	report, err := rotate(t, context.Background(), pool, keyring, 2, nil)
+	report, err := rotate(t, context.Background(), pool, keys, 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r, c := counts(t, report, auth.IMAPSecretColumn); r != 3 || c != 2 {
 		t.Fatalf("second run: %d re-sealed, %d current; report %q", r, c, report)
 	}
-	allOpen(t, pool, keyring, d)
+	allOpen(t, pool, keys, d)
 }
 
 // A value that no key opens is left alone and counted, never a failure.
@@ -574,7 +614,7 @@ func TestKeys_Integration_UnreadableValueIsCounted(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `UPDATE mail_accounts SET smtp_secret_encrypted = $1 WHERE id = $2`, stranger, d.accountIDs[0]); err != nil {
 		t.Fatal(err)
 	}
-	report, err := rotate(t, context.Background(), pool, loadKeyring(t, path), rotateBatch, nil)
+	report, err := rotate(t, context.Background(), pool, bothKeyrings(t), rotateBatch, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,5 +627,70 @@ func TestKeys_Integration_UnreadableValueIsCounted(t *testing.T) {
 	}
 	if !bytes.Equal(still, stranger) {
 		t.Fatal("the unreadable value was changed")
+	}
+}
+
+// The first start with two keysets seals the admin's secrets with the admin's
+// and leaves every other value as it was; the next start changes nothing.
+func TestKeys_Integration_AdminSecretsMoveOnce(t *testing.T) {
+	pool := keysDatabase(t)
+	path, master, ids := initKeyset(t)
+	storeLegacyData(t, pool, loadKeyring(t, path), master, 1, "", 0, "", "")
+	ctx := context.Background()
+	keys := bothKeyrings(t)
+
+	type value struct{ col, id, sealed string }
+	read := func() map[string]value {
+		t.Helper()
+		out := map[string]value{}
+		for _, col := range sealedColumns() {
+			rows, err := readBatch(ctx, pool, col, "", 100)
+			if err != nil || len(rows) == 0 {
+				t.Fatalf("%s: %d values, %v", col, len(rows), err)
+			}
+			for _, r := range rows {
+				out[col.String()+":"+r.id] = value{col.String(), r.id, string(r.sealed)}
+			}
+		}
+		return out
+	}
+	before := read()
+	if err := moveAdminSecrets(ctx, pool, keys, quiet); err != nil {
+		t.Fatal(err)
+	}
+	after := read()
+	for _, col := range sealedColumns() {
+		for name, v := range after {
+			if v.col != col.String() {
+				continue
+			}
+			if !col.admin {
+				if v != before[name] {
+					t.Errorf("%s was sealed again", name)
+				}
+				continue
+			}
+			if _, err := keys.admin.Open([]byte(v.sealed), col.AD(v.id)); err != nil {
+				t.Errorf("the admin's keyset doesn't open %s: %v", name, err)
+			}
+			if _, err := keys.webmail.Open([]byte(v.sealed), col.AD(v.id)); err == nil {
+				t.Errorf("the webmail's keyset still opens %s", name)
+			}
+		}
+	}
+	if err := moveAdminSecrets(ctx, pool, keys, quiet); err != nil {
+		t.Fatal(err)
+	}
+	for name, v := range read() {
+		if v != after[name] {
+			t.Errorf("the second start sealed %s again", name)
+		}
+	}
+
+	// What the admin's keyset holds doesn't count for the webmail's old key.
+	var out bytes.Buffer
+	err := keysRetire(ctx, pool, keys, ids["raw"], &out)
+	if err == nil || !strings.Contains(err.Error(), "mail_accounts.imap_secret_encrypted (1)") || strings.Contains(err.Error(), "acme_accounts") || strings.Contains(err.Error(), "key = 'dns'") {
+		t.Errorf("retire after the move: %v", err)
 	}
 }

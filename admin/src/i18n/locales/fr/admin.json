@@ -662,7 +662,7 @@
   "admin.keys.notLoaded": "Clés non chargées",
   "admin.keys.retire": "Retirer",
   "admin.keys.retireCommandLine": "Ligne de commande uniquement : keys retire",
-  "admin.keys.rotateBackup": "Sauvegardez ensuite le jeu de clés : ses anciennes sauvegardes ne peuvent pas ouvrir les secrets rechiffrés.",
+  "admin.keys.rotateBackup": "Sauvegardez ensuite le dossier keys/ : ses anciennes sauvegardes ne peuvent pas ouvrir les secrets rechiffrés.",
   "admin.setup.title": "Configuration",
   "admin.setup.steps": "Étapes de configuration",
   "admin.setup.stepOf": "Étape {{step}} sur {{count}}",
