@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -195,7 +196,7 @@ func (s *service) signedIn(ctx context.Context, user User) (LoginResult, error) 
 	}
 
 	user.SecondFactorSetup = s.secondFactorSetup(ctx, user)
-	accessToken, accessTokenExpiresAt, err := s.mintAccessToken(user)
+	accessToken, accessTokenExpiresAt, err := s.mintAccessToken(ctx, user)
 	if err != nil {
 		return LoginResult{}, fmt.Errorf("auth: login: mint access token: %w", err)
 	}
@@ -484,13 +485,14 @@ func domainOf(addr string) string {
 // mintAccessToken is the shared, unexported implementation both
 // Service.MintAccessToken and Login/CompleteTwoFactorLogin's own
 // access-token-minting step go through -- no parallel embed-and-sign logic.
-func (s *service) mintAccessToken(user User) (token string, expiresAt time.Time, err error) {
+func (s *service) mintAccessToken(ctx context.Context, user User) (token string, expiresAt time.Time, err error) {
 	expiresAt = s.now().Add(AccessTokenTTL)
 	claims := AccessTokenClaims{
 		UserID:            user.ID,
 		IsAdministrator:   user.IsAdministrator,
 		ExpiresAt:         expiresAt,
 		SecondFactorSetup: user.SecondFactorSetup,
+		App:               AppFrom(ctx),
 		SignIn:            user.SignInSubject(),
 	}
 	token, err = s.tokens.MintAccessToken(claims)
@@ -505,7 +507,7 @@ func (s *service) MintAccessToken(ctx context.Context, user User) (string, time.
 	if err := ctx.Err(); err != nil {
 		return "", time.Time{}, err
 	}
-	return s.mintAccessToken(user)
+	return s.mintAccessToken(ctx, user)
 }
 
 // issueSession generates a fresh Session token and persists it.
@@ -529,6 +531,7 @@ func (s *service) issueSession(ctx context.Context, userID string) (Session, err
 		ID:          id,
 		LastAddress: client.addressString(),
 		UserAgent:   truncateUTF8(client.UserAgent, maxUserAgent),
+		App:         AppFrom(ctx),
 	}
 	if err := s.store.CreateSession(ctx, session); err != nil {
 		return Session{}, err
@@ -586,7 +589,7 @@ func (s *service) CurrentUser(ctx context.Context, token string) (User, error) {
 	if err != nil {
 		return User{}, ErrUnauthenticated
 	}
-	if !session.ExpiresAt.After(s.now()) {
+	if !session.ExpiresAt.After(s.now()) || !goodAt(ctx, cmp.Or(session.App, AppWebmail)) {
 		return User{}, ErrUnauthenticated
 	}
 

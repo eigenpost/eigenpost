@@ -1,10 +1,9 @@
 package auth
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"crypto/subtle"
+	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -16,31 +15,9 @@ import (
 // cookie -- the two-tier auth design this package now implements).
 const AccessTokenTTL = 10 * time.Minute
 
-// accessTokenHMACInfo is the domain-separation string used to derive a
-// dedicated HMAC subkey from the master key, so signing access tokens never
-// uses the master key itself, which also sealed stored secrets before the
-// keyset existed (HMAC-SHA256(masterKey, accessTokenHMACInfo): domain
-// separation by a fixed label, not a second independently-managed secret).
-// A stored name: changing it voids tokens in use.
-const accessTokenHMACInfo = "eigenpost-access-token-v1"
-
-// accessTokenSubkey derives the HMAC signing key for access tokens from
-// masterKey, domain-separated from any other use of the same key via
-// accessTokenHMACInfo.
-func accessTokenSubkey(masterKey []byte) []byte {
-	return hmacSHA256(masterKey, []byte(accessTokenHMACInfo))
-}
-
-// hmacSHA256 returns HMAC-SHA256(key, data). hash.Hash documents that Write
-// never returns an error, so one would be a broken invariant: it panics
-// rather than being dropped or threaded through callers that cannot fail.
-func hmacSHA256(key, data []byte) []byte {
-	mac := hmac.New(sha256.New, key)
-	if _, err := mac.Write(data); err != nil {
-		panic("auth: hash.Hash.Write returned an error: " + err.Error())
-	}
-	return mac.Sum(nil)
-}
+// accessTokenContext goes before the payload in what is signed, so a signature
+// made for anything else is never an access token's.
+const accessTokenContext = "eigenpost-access-token-v2|"
 
 // AccessTokenClaims is the payload MintAccessToken/VerifyAccessToken embed
 // in an access token -- deliberately minimal, mirroring auth.User's fields
@@ -52,6 +29,8 @@ type AccessTokenClaims struct {
 	// SecondFactorSetup means the User must set up a second factor before
 	// anything but the factor routes.
 	SecondFactorSetup bool
+	// App is the app the token is good at, "" for any.
+	App string
 	// SignIn is the User's SignInSubject when the token was minted, so
 	// every request can be checked against the sign-in lists without a
 	// database query. It is the last field of the
@@ -62,47 +41,77 @@ type AccessTokenClaims struct {
 // encodeAccessTokenPayload renders claims into the compact, deterministic
 // form MintAccessToken signs and VerifyAccessToken parses back.
 func encodeAccessTokenPayload(claims AccessTokenClaims) []byte {
-	payload := claims.UserID + "|" + strconv.FormatBool(claims.IsAdministrator) + "|" + strconv.FormatInt(claims.ExpiresAt.Unix(), 10) + "|" + strconv.FormatBool(claims.SecondFactorSetup) + "|" + claims.SignIn
+	payload := claims.UserID + "|" + strconv.FormatBool(claims.IsAdministrator) + "|" + strconv.FormatInt(claims.ExpiresAt.Unix(), 10) + "|" + strconv.FormatBool(claims.SecondFactorSetup) + "|" + claims.App + "|" + claims.SignIn
 	return []byte(payload)
 }
 
 // MintAccessToken signs claims into an opaque, self-verifying bearer token:
-// base64url(payload) + "." + base64url(HMAC-SHA256(subkey, payload)). Never
-// logs the token, the master key, or the payload.
+// base64url(payload) + "." + base64url(Ed25519 signature). It fails on a signer
+// that only checks. Never logs the token, the key, or the payload.
 func (e *TokenSigner) MintAccessToken(claims AccessTokenClaims) (string, error) {
+	if e.private == nil {
+		return "", errCannotSign
+	}
 	payload := encodeAccessTokenPayload(claims)
 
-	signature := hmacSHA256(e.subkey, payload)
-
-	return base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(signature), nil
+	return e.sign(accessTokenContext, payload), nil
 }
 
-// VerifyAccessToken verifies token's signature (constant-time comparison,
-// matching this package's existing TOTP/recovery-code verification
-// convention) and, if valid, parses its payload -- returning
+// appPasswordContext is accessTokenContext for the proof that someone verified
+// themselves to make an app password.
+const appPasswordContext = "eigenpost-app-password-v1|"
+
+// mintGrant signs that userID verified themselves for an app password. nonce
+// makes it one of a kind, so it can be used once.
+func (e *TokenSigner) mintGrant(nonce, userID string, expires time.Time) (string, error) {
+	if e.private == nil {
+		return "", errCannotSign
+	}
+	return e.sign(appPasswordContext, []byte(userID+"|"+strconv.FormatInt(expires.Unix(), 10)+"|"+nonce)), nil
+}
+
+// checkGrant reports whether token is a mintGrant of userID's that still runs.
+func (e *TokenSigner) checkGrant(token, userID string, now time.Time) bool {
+	payload, ok := e.open(appPasswordContext, token)
+	if !ok {
+		return false
+	}
+	user, rest, _ := strings.Cut(string(payload), "|")
+	expires, _, _ := strings.Cut(rest, "|")
+	unix, err := strconv.ParseInt(expires, 10, 64)
+	return err == nil && user == userID && time.Unix(unix, 0).After(now)
+}
+
+// errCannotSign is a process other than auth asked to sign.
+var errCannotSign = errors.New("auth: only the auth service makes tokens, this one checks them")
+
+// sign is payload and its signature under context, as a token.
+func (e *TokenSigner) sign(context string, payload []byte) string {
+	signature := ed25519.Sign(e.private, append([]byte(context), payload...))
+	return base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(signature)
+}
+
+// open is the payload of a token sign made under context.
+func (e *TokenSigner) open(context, token string) ([]byte, bool) {
+	body, sig, ok := strings.Cut(token, ".")
+	payload, err := base64.RawURLEncoding.DecodeString(body)
+	signature, sigErr := base64.RawURLEncoding.DecodeString(sig)
+	public := e.public.Load()
+	if !ok || err != nil || sigErr != nil || public == nil || !ed25519.Verify(*public, append([]byte(context), payload...), signature) {
+		return nil, false
+	}
+	return payload, true
+}
+
+// VerifyAccessToken verifies token's signature and, if valid, parses its payload -- returning
 // ErrInvalidAccessToken for any malformed/unsigned/tampered token, or
 // ErrAccessTokenExpired if the signature checks out but claims.ExpiresAt is
 // in the past relative to now. Both map to the same externally-visible 401,
 // but are kept distinguishable in Go code per this package's existing
 // errors.go taxonomy style.
 func (e *TokenSigner) VerifyAccessToken(token string, now time.Time) (AccessTokenClaims, error) {
-	parts := strings.SplitN(token, ".", 2)
-	if len(parts) != 2 {
-		return AccessTokenClaims{}, ErrInvalidAccessToken
-	}
-
-	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil {
-		return AccessTokenClaims{}, ErrInvalidAccessToken
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return AccessTokenClaims{}, ErrInvalidAccessToken
-	}
-
-	expectedSignature := hmacSHA256(e.subkey, payload)
-
-	if len(signature) != len(expectedSignature) || subtle.ConstantTimeCompare(signature, expectedSignature) != 1 {
+	payload, ok := e.open(accessTokenContext, token)
+	if !ok {
 		return AccessTokenClaims{}, ErrInvalidAccessToken
 	}
 
@@ -120,11 +129,10 @@ func (e *TokenSigner) VerifyAccessToken(token string, now time.Time) (AccessToke
 
 // parseAccessTokenPayload reverses encodeAccessTokenPayload.
 func parseAccessTokenPayload(payload string) (AccessTokenClaims, bool) {
-	// A token minted before the SignIn or SecondFactorSetup field is
-	// invalid: the client refreshes it through GET /auth/session, which
+	// A token with fewer fields is invalid: the client refreshes it through GET /auth/session, which
 	// checks the lists and the second factor.
-	parts := strings.SplitN(payload, "|", 5)
-	if len(parts) != 5 {
+	parts := strings.SplitN(payload, "|", 6)
+	if len(parts) != 6 {
 		return AccessTokenClaims{}, false
 	}
 
@@ -153,6 +161,7 @@ func parseAccessTokenPayload(payload string) (AccessTokenClaims, bool) {
 		IsAdministrator:   isAdministrator,
 		ExpiresAt:         time.Unix(expiresAtUnix, 0),
 		SecondFactorSetup: setup,
-		SignIn:            parts[4],
+		App:               parts[4],
+		SignIn:            parts[5],
 	}, true
 }

@@ -28,39 +28,30 @@ func SecureCookies() bool {
 }
 
 // SetupAuth opens the pgx connection pool (EIGENPOST_DATABASE_URL) and
-// constructs the auth.Service, sealing secrets with keyring and signing
-// access tokens with a key from EIGENPOST_MASTER_KEY. Missing/invalid configuration is
+// constructs the auth.Service, sealing secrets with keyring and making or
+// checking access tokens with tokens. Missing/invalid configuration is
 // logged as a warning, not fatal -- mirroring this project's existing
 // degrade-gracefully convention for the IMAP/SMTP/Sieve account wiring this
 // supersedes: the process keeps running and /healthz keeps working, only
 // the authenticated routes are left unmounted.
-func SetupAuth(logger *slog.Logger, keyring *secrets.Keyring, locateSieve auth.SieveLocator, opts ...auth.ServiceOption) (pool *pgxpool.Pool, service auth.Service, store auth.Store, tokens *auth.TokenSigner, sieveFinder *auth.SieveFinder, ok bool) {
+func SetupAuth(logger *slog.Logger, keyring *secrets.Keyring, tokens *auth.TokenSigner, locateSieve auth.SieveLocator, opts ...auth.ServiceOption) (pool *pgxpool.Pool, service auth.Service, store auth.Store, sieveFinder *auth.SieveFinder, ok bool) {
 	dbURL := os.Getenv("EIGENPOST_DATABASE_URL")
 	if dbURL == "" {
 		logger.Warn("EIGENPOST_DATABASE_URL not set; auth/account/IMAP/SMTP/Sieve routes will not be mounted")
-		return nil, nil, nil, nil, nil, false
-	}
-
-	tokens, err := auth.NewTokenSignerFromEnv()
-	if err != nil {
-		// Never log the raw EIGENPOST_MASTER_KEY value or err's underlying
-		// detail beyond auth.NewTokenSignerFromEnv's own already-safe
-		// message (it never includes the key itself).
-		logger.Warn("could not derive the access-token key from EIGENPOST_MASTER_KEY; auth/account/IMAP/SMTP/Sieve routes will not be mounted", "error", err)
-		return nil, nil, nil, nil, nil, false
+		return nil, nil, nil, nil, false
 	}
 
 	connectCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	pool, err = pgxpool.New(connectCtx, dbURL)
+	pool, err := pgxpool.New(connectCtx, dbURL)
 	if err != nil {
 		logger.Warn("could not open database connection pool; auth/account/IMAP/SMTP/Sieve routes will not be mounted", "error", err)
-		return nil, nil, nil, nil, nil, false
+		return nil, nil, nil, nil, false
 	}
 	if err := pool.Ping(connectCtx); err != nil {
 		pool.Close()
 		logger.Warn("database not reachable; auth/account/IMAP/SMTP/Sieve routes will not be mounted", "error", err)
-		return nil, nil, nil, nil, nil, false
+		return nil, nil, nil, nil, false
 	}
 
 	pgStore := auth.NewPostgresStore(pool)
@@ -68,7 +59,7 @@ func SetupAuth(logger *slog.Logger, keyring *secrets.Keyring, locateSieve auth.S
 	svc := auth.NewService(pgStore, keyring, tokens, append(opts, auth.WithSieveFinder(finder))...)
 
 	logger.Info("connected to auth database")
-	return pool, svc, pgStore, tokens, finder, true
+	return pool, svc, pgStore, finder, true
 }
 
 // ConnectionCloser is the auth.ConnectionCloser for logout, account

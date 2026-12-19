@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net/netip"
 	"sync"
@@ -89,6 +90,8 @@ type VerifyRequest struct {
 
 // grant is a passed verification waiting for its action. Grants and codes are
 // kept in memory: they live for minutes, and a restart only asks someone to verify again.
+// The one for an app password is a signed token instead, since the webmail makes
+// those and auth verifies the person.
 type grant struct {
 	userID string
 	action VerifyAction
@@ -108,6 +111,8 @@ type verifications struct {
 	mu     sync.Mutex
 	grants map[string]grant
 	codes  map[string]emailCode
+	// used are the signed grants used here, until they expire.
+	used map[string]time.Time
 	// passkeys are the passkey checks started at the mail server, by person
 	// and action.
 	passkeys map[passkeyKey]passkeyCheck
@@ -141,6 +146,25 @@ func (v *verifications) use(token string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	delete(v.grants, token)
+}
+
+// useSigned notes a signed grant as used. shortcut: forgotten at a restart, so a grant works again
+// within its five minutes then; keep them in the database if that ever matters.
+func (v *verifications) useSigned(token string, now time.Time) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.used == nil {
+		v.used = make(map[string]time.Time)
+	}
+	maps.DeleteFunc(v.used, func(_ string, expires time.Time) bool { return !expires.After(now) })
+	v.used[token] = now.Add(grantLifetime)
+}
+
+func (v *verifications) usedSigned(token string) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, used := v.used[token]
+	return used
 }
 
 func (v *verifications) setCode(userID string, code emailCode) {
@@ -287,7 +311,13 @@ func (s *service) Verify(ctx context.Context, userID string, req VerifyRequest) 
 	if err != nil {
 		return "", err
 	}
-	s.verifications.addGrant(token, g, s.now())
+	if req.Action == ActionAppPassword {
+		if token, err = s.tokens.mintGrant(token, userID, g.expires); err != nil {
+			return "", err
+		}
+	} else {
+		s.verifications.addGrant(token, g, s.now())
+	}
 	slog.Default().InfoContext(ctx, "auth: verified", "event", "verified", "userID", userID, "action", req.Action, "method", req.Method, "clientIP", req.ClientIP)
 	return token, nil
 }
@@ -300,12 +330,22 @@ func (s *service) WithGrant(ctx context.Context, userID, token string, action Ve
 	if err := do(ctx); err != nil {
 		return err
 	}
-	s.verifications.use(token)
+	if action == ActionAppPassword {
+		s.verifications.useSigned(token, s.now())
+	} else {
+		s.verifications.use(token)
+	}
 	return nil
 }
 
 // requireGrant returns the waiting grant, leaving it usable until the action works.
 func (s *service) requireGrant(token, userID string, action VerifyAction) (grant, error) {
+	if action == ActionAppPassword {
+		if !s.tokens.checkGrant(token, userID, s.now()) || s.verifications.usedSigned(token) {
+			return grant{}, ErrVerificationRequired
+		}
+		return grant{userID: userID, action: action}, nil
+	}
 	g, ok := s.verifications.peek(token, userID, action, s.now())
 	if !ok {
 		return grant{}, ErrVerificationRequired

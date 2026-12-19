@@ -115,9 +115,9 @@ func (m *ServerMail) useDatabase(pool *pgxpool.Pool) {
 	m.mu.Unlock()
 }
 
-// languageChanged hands the server userID's language, in the background, as
+// LanguageChanged hands the server userID's language, in the background, as
 // their choices change.
-func (m *ServerMail) languageChanged(userID string) {
+func (m *ServerMail) LanguageChanged(userID string) {
 	go m.handOverLanguages(userID)
 }
 

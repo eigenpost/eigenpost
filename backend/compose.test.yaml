@@ -265,6 +265,12 @@ services:
       - ../core/server/migrations/0038_acme_accounts.up.sql:/docker-entrypoint-initdb.d/0038.sql:ro
       - ../core/server/migrations/0039_settings_dns_human_check.up.sql:/docker-entrypoint-initdb.d/0039.sql:ro
       - ../core/server/migrations/0040_version_check.up.sql:/docker-entrypoint-initdb.d/0040.sql:ro
+      - ../core/server/migrations/0041_settings_drop_old_lists.up.sql:/docker-entrypoint-initdb.d/0041.sql:ro
+      - ../core/server/migrations/0042_admin_keyset.up.sql:/docker-entrypoint-initdb.d/0042.sql:ro
+      - ../core/server/migrations/0043_change_notices.up.sql:/docker-entrypoint-initdb.d/0043.sql:ro
+      - ../core/server/migrations/0044_webmail_mail_key.up.sql:/docker-entrypoint-initdb.d/0044.sql:ro
+      - ../core/server/migrations/0045_access_token_key.up.sql:/docker-entrypoint-initdb.d/0045.sql:ro
+      - ../core/server/migrations/0046_session_app.up.sql:/docker-entrypoint-initdb.d/0046.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "eigenpost", "-d", "eigenpost"]
       interval: 2s

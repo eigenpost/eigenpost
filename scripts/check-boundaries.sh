@@ -1,7 +1,7 @@
 #!/bin/sh
-# The admin app and the webmail never import each other, so each can become a service of its own: Go
-# under admin/ and webmail/ may import core/, never the other half; core/ imports neither half.
-# backend/, the one process that still runs both halves, may import anything. The same holds for the
+# Auth, the admin app and the webmail never import each other, so each is a service of its own: Go under
+# auth/, admin/ and webmail/ may import core/, never one another; core/ imports none of them.
+# backend/, the one process that still runs all three, may import anything. The same holds for the
 # TypeScript under admin/src, webmail/src and core/packages. `make lint` and CI run this.
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,7 +12,7 @@ module=$(go list -m)
 go_imports() {
 	for tags in '' 'integration,provider'; do
 		go list -tags "$tags" -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' \
-			./core/... ./webmail/... ./admin/...
+			./core/... ./auth/... ./webmail/... ./admin/...
 	done
 }
 
@@ -63,7 +63,7 @@ ts_crossings=$(
 )
 
 if [ -n "$crossings$ts_crossings" ]; then
-	echo "Imports across the admin and the webmail halves (each may import only itself and core/):"
+	echo "Imports across auth, the admin app and the webmail (each may import only itself and core/):"
 	[ -z "$crossings" ] || echo "$crossings"
 	[ -z "$ts_crossings" ] || echo "$ts_crossings"
 	exit 1

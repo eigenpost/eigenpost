@@ -47,15 +47,15 @@ func LoadKeyrings() (Keyrings, error) {
 	return k, nil
 }
 
-// LoadWebmailKeyring is LoadKeyrings for the webmail running alone, which must
+// LoadWebmailKeyring is LoadKeyrings for the webmail or auth running alone, which must
 // not have the admin's secrets: having one is an error. Its own keyset stands in
 // for the admin's, which opens nothing of the admin's.
 func LoadWebmailKeyring() (Keyrings, error) {
 	if os.Getenv(settings.DNSTokenEnv) != "" {
-		return Keyrings{}, fmt.Errorf("%s is the admin service's: the webmail must not have it", settings.DNSTokenEnv)
+		return Keyrings{}, fmt.Errorf("%s is the admin service's: this one must not have it", settings.DNSTokenEnv)
 	}
 	if f, err := os.Open(secrets.AdminPath()); err == nil {
-		return Keyrings{}, errors.Join(fmt.Errorf("%s is the admin service's: the webmail must not be able to read it", secrets.AdminPath()), f.Close())
+		return Keyrings{}, errors.Join(fmt.Errorf("%s is the admin service's: this one must not be able to read it", secrets.AdminPath()), f.Close())
 	}
 	webmail, err := secrets.FromEnv()
 	if err != nil {
@@ -67,8 +67,8 @@ func LoadWebmailKeyring() (Keyrings, error) {
 
 // loadOwnKeyrings is the keysets of the process that runs these halves, made
 // first where the admin runs, when they don't exist yet.
-func loadOwnKeyrings(logger *slog.Logger, admin, webmail bool) (Keyrings, error) {
-	if !admin {
+func loadOwnKeyrings(logger *slog.Logger, parts Parts) (Keyrings, error) {
+	if !parts.Admin {
 		return LoadWebmailKeyring()
 	}
 	if _, err := ensureKeyset(logger); err != nil {
@@ -78,7 +78,7 @@ func loadOwnKeyrings(logger *slog.Logger, admin, webmail bool) (Keyrings, error)
 		return Keyrings{}, err
 	}
 	k, err := LoadKeyrings()
-	if err == nil && !webmail && k.Admin.Keyring == k.Webmail.Keyring {
+	if err == nil && !parts.Webmail && k.Admin.Keyring == k.Webmail.Keyring {
 		return Keyrings{}, fmt.Errorf("the admin service needs a keyset of its own: make %s writable", filepath.Dir(secrets.AdminPath()))
 	}
 	return k, err

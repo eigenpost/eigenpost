@@ -69,7 +69,7 @@ func (s *Server) Serve() {
 		go s.Notices.Listen(s.Jobs)
 	}
 
-	srv := api.NewServer(addr, web.SecurityHeaders(api.WithClientAddress(s.OperatorConfig.TrustedProxies(), s.Mux)))
+	srv := api.NewServer(addr, s.handler(web.SecurityHeaders))
 
 	if s.EndStreams != nil {
 		// Live-event streams never finish by themselves, so Shutdown would

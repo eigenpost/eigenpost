@@ -1,10 +1,12 @@
-# The production image of one service: SERVICE=webmail or SERVICE=admin. Each holds its own program and
-# its own pages, nothing of the other's, and serves them itself on one port (docs/hosting/).
+# The production image of one service: SERVICE=auth, webmail or admin. Each holds its own program and
+# its own pages, nothing of the others', and serves them itself on one port (docs/hosting/). Auth has no
+# pages: the other two show its screens and pass on what it is asked.
 # HTTPS comes from the server's own proxy, or the optional bundled Caddy.
-# Build context: the repository root. The database migrations are compiled into both programs
-# (`/eigenpost migrate`), so these two images are all a release publishes.
+# Build context: the repository root. The database migrations are compiled into every program
+# (`/eigenpost migrate`), so these three images are all a release publishes.
 # The pages and the Go binary build on the builder's own platform and the binary is cross-compiled,
 # so an arm64 image needs no emulation; only the last stage is the target's.
+ARG SERVICE
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 ARG SERVICE
 WORKDIR /app
@@ -39,9 +41,16 @@ ARG VERSION=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags="-s -w -X github.com/eigenpost/webmail/core/server/version.version=$VERSION" -o /out/eigenpost "./$SERVICE/server/cmd/$SERVICE-api"
 
+# Where each service's pages come from: the stages of the others aren't built.
+FROM web AS pages-webmail
+FROM web AS pages-admin
+FROM build AS pages-auth
+RUN mkdir /web
+FROM pages-$SERVICE AS pages
+
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/eigenpost /eigenpost
-COPY --from=web /web /web
+COPY --from=pages /web /web
 # Each program reads its own of the two.
 ENV EIGENPOST_WEB_DIR=/web EIGENPOST_ADMIN_WEB_DIR=/web
 USER nonroot

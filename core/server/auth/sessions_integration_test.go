@@ -40,7 +40,7 @@ func TestSessions_Integration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := Session{Token: token, UserID: userID, ExpiresAt: expires, ID: id, LastAddress: "192.0.2.7", UserAgent: "Firefox/133.0"}
+		s := Session{Token: token, UserID: userID, ExpiresAt: expires, ID: id, LastAddress: "192.0.2.7", UserAgent: "Firefox/133.0", App: AppAdmin}
 		if err := store.CreateSession(ctx, s); err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestSessions_Integration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.ID != first.ID || got.ID == first.Token || got.ID == HashSessionToken(first.Token) || got.LastAddress != "192.0.2.7" || got.UserAgent != "Firefox/133.0" || got.LastActiveAt.IsZero() {
+		if got.ID != first.ID || got.ID == first.Token || got.ID == HashSessionToken(first.Token) || got.LastAddress != "192.0.2.7" || got.UserAgent != "Firefox/133.0" || got.App != AppAdmin || got.LastActiveAt.IsZero() {
 			t.Errorf("session = %+v", got)
 		}
 	})

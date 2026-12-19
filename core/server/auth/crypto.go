@@ -1,10 +1,13 @@
 package auth
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"os"
+	"sync/atomic"
 
 	"github.com/eigenpost/webmail/core/server/secrets"
 )
@@ -77,25 +80,39 @@ func NewRowID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
-// TokenSigner signs and verifies access tokens with a key derived from the
-// master key.
+// TokenSigner signs and checks access tokens. Only auth's has the private key;
+// the other services' only check, with the public one.
 type TokenSigner struct {
-	subkey []byte
+	private ed25519.PrivateKey
+	public  atomic.Pointer[ed25519.PublicKey]
 }
 
-// NewTokenSigner derives the signing key from a 32-byte master key.
-func NewTokenSigner(masterKey []byte) (*TokenSigner, error) {
-	if len(masterKey) != 32 {
-		return nil, fmt.Errorf("auth: crypto: key must be exactly 32 bytes (AES-256), got %d", len(masterKey))
+// NewTokenSigner signs with the key made from a 32-byte seed.
+func NewTokenSigner(seed []byte) (*TokenSigner, error) {
+	if len(seed) != ed25519.SeedSize {
+		return nil, fmt.Errorf("auth: crypto: the access token key must be exactly %d bytes, got %d", ed25519.SeedSize, len(seed))
 	}
-	return &TokenSigner{subkey: accessTokenSubkey(masterKey)}, nil
+	s := &TokenSigner{private: ed25519.NewKeyFromSeed(seed)}
+	return s, s.UsePublicKey(s.private.Public().(ed25519.PublicKey))
 }
 
-// NewTokenSignerFromEnv is NewTokenSigner with EIGENPOST_MASTER_KEY.
-func NewTokenSignerFromEnv() (*TokenSigner, error) {
-	key, err := loadMasterKey()
-	if err != nil {
-		return nil, err
+// NewTokenVerifier only checks tokens, and refuses every one until UsePublicKey.
+func NewTokenVerifier() *TokenSigner { return &TokenSigner{} }
+
+// PublicKey is what others check this signer's tokens with, nil without one.
+func (e *TokenSigner) PublicKey() []byte {
+	if key := e.public.Load(); key != nil {
+		return *key
 	}
-	return NewTokenSigner(key)
+	return nil
+}
+
+// UsePublicKey checks tokens with key from now on.
+func (e *TokenSigner) UsePublicKey(key []byte) error {
+	if len(key) != ed25519.PublicKeySize {
+		return fmt.Errorf("auth: crypto: the access token public key must be exactly %d bytes, got %d", ed25519.PublicKeySize, len(key))
+	}
+	public := ed25519.PublicKey(bytes.Clone(key))
+	e.public.Store(&public)
+	return nil
 }

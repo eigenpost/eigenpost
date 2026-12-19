@@ -47,7 +47,8 @@ func (s *service) BeginHandoff(ctx context.Context, userID string) (string, erro
 }
 
 // RedeemHandoff uses a handoff link's token and signs its person in, as
-// Login does: a new session and an access token. An unknown, used or
+// Login does, with a new session but no access token: the browser is sent to the
+// app, which asks for one. An unknown, used or
 // expired token is ErrLinkInvalid, and so is one whose person turned
 // two-factor on since: the session it came from hadn't passed it. Refusals
 // count against the client like failed sign-ins; past the limit it is
@@ -71,11 +72,7 @@ func (s *service) RedeemHandoff(ctx context.Context, token string, clientIP neti
 		return LoginResult{}, fmt.Errorf("auth: handoff: issue session: %w", err)
 	}
 	user.SecondFactorSetup = s.secondFactorSetup(ctx, user)
-	accessToken, expiresAt, err := s.mintAccessToken(user)
-	if err != nil {
-		return LoginResult{}, fmt.Errorf("auth: handoff: mint access token: %w", err)
-	}
-	return LoginResult{Session: session, AccessToken: accessToken, AccessTokenExpiresAt: expiresAt, SetupRequired: user.SecondFactorSetup}, nil
+	return LoginResult{Session: session, SetupRequired: user.SecondFactorSetup}, nil
 }
 
 // useHandoff uses the link and returns whom it signs in, after the checks a

@@ -1,6 +1,7 @@
 // Command admin-api is the admin app as a service of its own: setup, domains, mailboxes, brands,
-// settings, DNS and certificates, and the operator's commands. The webmail is webmail-api, on the same
-// database; each hears what the other changes.
+// settings, DNS and certificates, and the operator's commands. Auth is auth-api, which answers
+// what is asked of it here, and the webmail is webmail-api, on the same database; each hears what the others
+// change.
 package main
 
 import (
@@ -10,6 +11,7 @@ import (
 
 	"github.com/eigenpost/webmail/admin/server/adminapp"
 	"github.com/eigenpost/webmail/admin/server/setup"
+	"github.com/eigenpost/webmail/core/server/api"
 	"github.com/eigenpost/webmail/core/server/app"
 )
 
@@ -23,10 +25,9 @@ func main() {
 		os.Exit(status)
 	}
 	var state *setup.Service
-	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), true, false, func(s *app.Server) { state = adminapp.Open(s) })
+	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), app.Parts{Admin: true}, func(s *app.Server) { state = adminapp.Open(s) })
 	if s.DBPool != nil {
-		s.MountSignIn()
-		adminapp.Mount(s, state)
+		adminapp.Mount(s, state, api.SetupLogin(s.PassToAuth()))
 	}
 	s.Serve()
 }

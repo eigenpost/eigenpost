@@ -167,11 +167,14 @@ func handleLogin(service auth.Service, secureCookies bool, humanCheck func() *tu
 // why not. Accepting an invitation signs in the same way.
 func WriteLoginOutcome(w http.ResponseWriter, result auth.LoginResult, err error, secureCookies bool) {
 	if err != nil {
+		var answer *AuthAnswer
 		var twoFactor *auth.ErrTwoFactorRequired
 		var unavailable *imap.ErrUnavailable
 		var tooMany *auth.ErrTooManyAttempts
 		var wrongAddress *auth.ErrWrongAddress
 		switch {
+		case errors.As(err, &answer):
+			answer.write(w)
 		case errors.Is(err, auth.ErrNotAdministrator):
 			writeAdministratorRequired(w)
 		case errors.As(err, &wrongAddress):
