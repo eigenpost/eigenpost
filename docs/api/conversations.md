@@ -85,7 +85,8 @@ optional (`400 bad_request` when not a number).
 ## Snippets
 
 A message's `snippet`, in the message list, a row's `latest` and a conversation's members, stops where the quoted
-history starts ([messages.md](messages.md#list-messages)), so a reply's preview shows the reply.
+history starts ([messages.md](messages.md#list-messages)), so a reply's preview shows the reply. From a plain-text body, links in brackets, HTML tags and lines of dashes are
+left out, and a link in the text is shortened to its host.
 
 ## Actions
 
