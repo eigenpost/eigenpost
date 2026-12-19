@@ -13,6 +13,7 @@ import { AddToCalendarDialog, type CalendarFileSource } from '@/components/calen
 import { SubscriptionDialog } from '@/components/calendar-settings-dialogs'
 import { CalendarContext } from '@/context/calendar-context'
 import { fetchMessagePart } from '@/lib/api'
+import { onMailDocument } from '@/lib/mail-frame'
 import { calendarLinkKind } from '@/lib/calendar-link'
 import { UnavailableIf, UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@eigenpost/ui/components/dropdown-menu'
@@ -132,10 +133,8 @@ function useFitToWidth(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: st
     const frame = frameRef.current
     if (!frame) return
     let observer: ResizeObserver | undefined
-    const start = () => {
-      const doc = frame.contentDocument
-      const body = doc?.body
-      if (!doc || !body) return
+    const stop = onMailDocument(frame, srcDoc, (doc) => {
+      const body = doc.body
       const fit = () => {
         body.style.removeProperty('zoom')
         const available = doc.documentElement.clientWidth
@@ -152,10 +151,9 @@ function useFitToWidth(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: st
       observer = new ResizeObserver(fit)
       observer.observe(frame)
       observer.observe(body)
-    }
-    frame.addEventListener('load', start)
+    })
     return () => {
-      frame.removeEventListener('load', start)
+      stop()
       observer?.disconnect()
     }
   }, [frameRef, srcDoc, onFitted])
@@ -175,14 +173,13 @@ function useFrameLinks(frameRef: RefObject<HTMLIFrameElement | null>, srcDoc: st
       const anchor = event.target.closest('a[href]')
       if (anchor !== null && handle(anchor.getAttribute('href') ?? '', anchor.textContent)) event.preventDefault()
     }
-    const start = () => {
+    const stop = onMailDocument(frame, srcDoc, (mail) => {
       doc?.removeEventListener('click', onClick)
-      doc = frame.contentDocument
-      doc?.addEventListener('click', onClick)
-    }
-    frame.addEventListener('load', start)
+      doc = mail
+      doc.addEventListener('click', onClick)
+    })
     return () => {
-      frame.removeEventListener('load', start)
+      stop()
       doc?.removeEventListener('click', onClick)
     }
   }, [frameRef, srcDoc])
