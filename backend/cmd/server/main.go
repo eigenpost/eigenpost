@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -35,11 +36,34 @@ func main() {
 		os.Exit(runImportCommand(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
 
-	s := newServer(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	// `server --only admin` and `--only webmail` start one half, the other running as a process of its
+	// own on the same database; with neither, one process runs both.
+	admin, webmail, ok := halves(os.Args[1:])
+	if !ok {
+		fmt.Fprintln(os.Stderr, "usage: server [--only admin|webmail]")
+		os.Exit(2)
+	}
+	s := newServer(slog.New(slog.NewJSONHandler(os.Stdout, nil)), admin, webmail)
 	if s.dbPool != nil {
 		s.mountSignIn()
-		s.mountAdmin()
-		s.mountWebmail()
+		if s.admin {
+			s.mountAdmin()
+		}
+		if s.webmail {
+			s.mountWebmail()
+		}
 	}
 	s.serve()
+}
+
+// halves are the halves args ask for: both with none.
+func halves(args []string) (admin, webmail, ok bool) {
+	if len(args) == 0 {
+		return true, true, true
+	}
+	if len(args) != 2 || args[0] != "--only" {
+		return false, false, false
+	}
+	admin, webmail = args[1] == "admin", args[1] == "webmail"
+	return admin, webmail, admin || webmail
 }

@@ -34,7 +34,7 @@ func startService(t *testing.T, db *pgxpool.Pool, on func(*service)) *service {
 	}
 	t.Cleanup(pool.Close)
 	s := &service{notices: changes.New(pool, slog.New(slog.DiscardHandler)), pool: pool, heard: make(chan string, 100)}
-	for _, topic := range []string{changes.Account, changes.User, changes.Domains} {
+	for _, topic := range []string{changes.Account, changes.User, changes.Choices, changes.Domains} {
 		s.notices.On(topic, func(_ context.Context, id string) error {
 			s.heard <- topic + " " + id
 			return nil
@@ -83,6 +83,8 @@ func TestAnnounce_Integration(t *testing.T) {
 	webmail.expect(t, "account account-1")
 	webmail.notices.Announce(ctx, changes.User, "user-1")
 	admin.expect(t, "user user-1")
+	admin.notices.Announce(ctx, changes.Choices, "user-1")
+	webmail.expect(t, "choices user-1")
 
 	// A request that has ended still has its change announced.
 	gone, cancel := context.WithCancel(ctx)

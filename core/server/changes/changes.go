@@ -19,7 +19,7 @@ import (
 
 const channel = "eigenpost_changes"
 
-// What changed. Account and User name theirs: an id follows.
+// What changed. Account, User and Choices name theirs: an id follows.
 const (
 	Settings  = "settings"
 	Brands    = "brands"
@@ -30,6 +30,9 @@ const (
 	// and User a person whose sessions ended.
 	Account = "account"
 	User    = "user"
+	// Choices are a person's preferences and list of accounts, read by their notifications: their
+	// id follows.
+	Choices = "choices"
 )
 
 const (
@@ -59,7 +62,7 @@ func New(pool *pgxpool.Pool, logger *slog.Logger) *Notices {
 }
 
 // On has f called for each change of topic, with the id it names. What is read
-// again as a whole (every topic but Account and User) is also read each time
+// again as a whole (every topic but Account, User and Choices) is also read each time
 // Listen connects, since changes may have been missed before. Call it before
 // Listen.
 func (n *Notices) On(topic string, f func(ctx context.Context, id string) error) {
@@ -121,7 +124,7 @@ func (n *Notices) listen(ctx context.Context) (connected bool, err error) {
 		return false, fmt.Errorf("listen: %w", err)
 	}
 	for topic := range n.handlers {
-		if topic != Account && topic != User {
+		if topic != Account && topic != User && topic != Choices {
 			n.handle(ctx, topic, "")
 		}
 	}

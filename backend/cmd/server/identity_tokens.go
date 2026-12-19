@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"time"
 
 	"github.com/eigenpost/webmail/core/server/auth"
 	"github.com/eigenpost/webmail/core/server/identity"
 	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // identityClientSecretEnv names Eigenpost's client secret at the bundled
@@ -18,10 +20,11 @@ import (
 const identityClientSecretEnv = "EIGENPOST_IDENTITY_CLIENT_SECRET"
 
 // identityStore is where the identity service's tokens are kept: in the
-// account rows, sealed like the passwords. Its store is set once the
+// account rows, sealed like the passwords. useDatabase sets its store once the
 // database is up, before the server starts; nothing asks for a token before.
 type identityStore struct {
 	store   identityRows
+	locks   *pgxpool.Pool
 	keyring *secrets.Keyring
 }
 
@@ -54,7 +57,7 @@ func (b *bundledServer) identityTokens(logger *slog.Logger, keyring *secrets.Key
 	}
 	b.identity = client
 	store := &identityStore{keyring: keyring}
-	tokens := identity.NewTokens(client, store, identity.WithLogger(logger), identity.WithVisitor(visitor))
+	tokens := identity.NewTokens(client, store, identity.WithLogger(logger), identity.WithVisitor(visitor), identity.WithLock(store.lock))
 	logger.Info("mailboxes on the bundled server sign in with tokens", "identity", b.config.Identity.URL, "clientId", b.config.Identity.ClientID)
 	return tokens, store, nil
 }
@@ -64,6 +67,42 @@ func (b *bundledServer) identityTokens(logger *slog.Logger, keyring *secrets.Key
 func visitor(ctx context.Context) (netip.Addr, string) {
 	c := auth.SignInClientFrom(ctx)
 	return c.Address, c.UserAgent
+}
+
+// maxRenewals bounds the renewals one process has under way, each holding a connection of locks.
+const maxRenewals = 8
+
+// useDatabase keeps the sessions in store, and the locks of their renewals on db through
+// connections of their own: a renewal holding one of db's while its read waits for another could
+// leave every renewal waiting.
+func (s *identityStore) useDatabase(store identityRows, db *pgxpool.Pool) error {
+	cfg := db.Config()
+	cfg.MaxConns, cfg.MinConns, cfg.MinIdleConns, cfg.MaxConnIdleTime = maxRenewals, 0, 0, time.Minute
+	locks, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		return fmt.Errorf("identity service: %w", err)
+	}
+	s.store, s.locks = store, locks
+	return nil
+}
+
+// lock holds the account's renewal until unlock, against every process on the database. Postgres
+// lets go of it by itself when the connection is lost.
+func (s *identityStore) lock(ctx context.Context, accountID string) (unlock func(), err error) {
+	if s.locks == nil {
+		return nil, errors.New("no database")
+	}
+	tx, err := s.locks.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Nothing was written: rolling back only lets go, and on an error the connection is dropped.
+	unlock = func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('identity renewal ' || $1, 0))`, accountID); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
 }
 
 // Load returns the account's session, or the password it still keeps, to be

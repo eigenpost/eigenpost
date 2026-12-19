@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/webmail/core/server/changes"
 	"github.com/eigenpost/webmail/core/server/config"
 	"github.com/eigenpost/webmail/webmail/server/webmailapi"
 )
@@ -18,14 +19,22 @@ func (s *server) mountSignIn() {
 	// before the server starts.
 	// Push's stream for the user, ended by turning notifications off,
 	// opens again so it sees whether they are back on.
-	choicesChanged := webmailapi.AfterChange(func(userID string) {
-		s.bundled.serverMail().languageChanged(userID)
+	tellNotifications := func(userID string) {
 		if s.hub != nil {
 			s.hub.ChoicesChanged(userID)
 		}
 		if s.pushManager != nil {
 			s.pushManager.Ensure(userID)
 		}
+	}
+	choicesChanged := webmailapi.AfterChange(func(userID string) {
+		s.bundled.serverMail().languageChanged(userID)
+		tellNotifications(userID)
+		s.notices.Announce(s.jobs, changes.Choices, userID)
+	})
+	s.notices.On(changes.Choices, func(_ context.Context, userID string) error {
+		tellNotifications(userID)
+		return nil
 	})
 
 	// The client IP the limits count comes from X-Forwarded-For only on
@@ -125,6 +134,10 @@ func (s *server) mountSignIn() {
 		s.correspondentsCache.Forget(accountID)
 		s.conversationIndexes.Forget(accountID)
 	}
+	s.notices.On(changes.Account, func(ctx context.Context, accountID string) error {
+		accountChanged(accountID)
+		return s.closer.closeAccount(ctx, accountID)
+	})
 	accountsHandler := api.RequireAccessToken(s.tokens, s.accessCheck)(choicesChanged(api.NewAccountsHandlers(s.authService, api.WithAccountChanged(accountChanged))))
 	s.mux.Handle("GET /api/v1/accounts", accountsHandler)
 	s.mux.Handle("POST /api/v1/accounts", accountsHandler)

@@ -37,21 +37,27 @@ func (s *server) serve() {
 	s.mux.Handle("GET /brand/favicon/{hash}", brandHandler)
 	s.mux.Handle("GET /manifest.webmanifest", brandHandler)
 	s.mux.Handle("GET /apple-touch-icon.png", brandHandler)
-	webmail, err := siteHandler(s.logger, "the frontend", "EIGENPOST_WEB_DIR", "EIGENPOST_DEV_FRONTEND", webDir, devFrontend, s.pagePolicy...)
-	if err != nil {
-		s.logger.Error("cannot serve the frontend", "error", err)
-		os.Exit(1)
+	var webmail, adminSite http.Handler
+	var err error
+	if s.webmail {
+		webmail, err = siteHandler(s.logger, "the frontend", "EIGENPOST_WEB_DIR", "EIGENPOST_DEV_FRONTEND", webDir, devFrontend, s.pagePolicy...)
+		if err != nil {
+			s.logger.Error("cannot serve the frontend", "error", err)
+			os.Exit(1)
+		}
 	}
 	// The admin app, on its own hosts: a session there is its own, since the
 	// session cookie names no domain. The hosts can change in the admin app,
 	// and setup shows it on every host, so it's served whenever it's built.
-	adminSite, err := siteHandler(s.logger, "the admin app", "EIGENPOST_ADMIN_WEB_DIR", "EIGENPOST_DEV_ADMIN_FRONTEND",
-		os.Getenv("EIGENPOST_ADMIN_WEB_DIR"), os.Getenv("EIGENPOST_DEV_ADMIN_FRONTEND"), s.pagePolicy...)
-	if err != nil {
-		s.logger.Error("cannot serve the admin app", "error", err)
-		os.Exit(1)
+	if s.admin {
+		adminSite, err = siteHandler(s.logger, "the admin app", "EIGENPOST_ADMIN_WEB_DIR", "EIGENPOST_DEV_ADMIN_FRONTEND",
+			os.Getenv("EIGENPOST_ADMIN_WEB_DIR"), os.Getenv("EIGENPOST_DEV_ADMIN_FRONTEND"), s.pagePolicy...)
+		if err != nil {
+			s.logger.Error("cannot serve the admin app", "error", err)
+			os.Exit(1)
+		}
 	}
-	if adminSite == nil && (len(s.operatorConfig.AdminHosts()) > 0 || (s.setupState != nil && s.setupState.Needed())) {
+	if s.admin && adminSite == nil && (len(s.operatorConfig.AdminHosts()) > 0 || (s.setupState != nil && s.setupState.Needed())) {
 		s.logger.Warn("the admin app has hosts or setup to show, but neither EIGENPOST_ADMIN_WEB_DIR nor EIGENPOST_DEV_ADMIN_FRONTEND is set: it has no pages", "hosts", s.operatorConfig.AdminHosts())
 	}
 	if webmail != nil || adminSite != nil {
