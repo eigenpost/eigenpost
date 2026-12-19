@@ -85,7 +85,7 @@ func (failingPreferences) PatchPreferences(ctx context.Context, userID string, p
 	return nil, nil, errPreferencesDB
 }
 
-// preferencesServer mounts the routes as backend/cmd/server/main.go does, behind
+// preferencesServer mounts the routes as core/server/app does, behind
 // RequireAccessToken, and returns a request helper for a token.
 func preferencesServer(t *testing.T, store PreferencesStore) (*auth.TokenSigner, func(token, method, body string) *httptest.ResponseRecorder) {
 	t.Helper()

@@ -17,7 +17,7 @@ import (
 // POST /api/v1/admin/users/{userID}/2fa/disable and
 // GET /api/v1/admin/recovery-actions. Every handler here
 // requires an authenticated caller (UserFromContext, set by RequireAccessToken
-// -- see backend/cmd/server/main.go's wiring); whether that caller
+// -- see admin/server/adminapp's wiring); whether that caller
 // is actually an administrator is re-verified by auth.Service
 // (ErrNotAdministrator), never trusted from the request here -- this handler
 // layer only maps that sentinel to the documented 403 administrator_required

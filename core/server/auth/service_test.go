@@ -1061,7 +1061,7 @@ func TestServiceRegenerateRecoveryCodes_NotEnabled(t *testing.T) {
 
 // promoteToAdministrator directly flips a fakeStore User's IsAdministrator
 // field, standing in for the operator-driven bootstrap mechanism
-// (backend/cmd/server/main.go) that is the only real way this ever
+// (core/server/app) that is the only real way this ever
 // happens outside of tests -- there is deliberately no self-service Service
 // method for it.
 func promoteToAdministrator(fs *fakeStore, userID string) {

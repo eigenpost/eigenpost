@@ -185,7 +185,7 @@ func WithAccountContext(ctx context.Context, account auth.MailAccount) context.C
 
 // AccountLookup fetches the Mail Account accountID, scoped to
 // ownerUserID; any error (not found, not owned, store failure) denies
-// access. backend/cmd/server/main.go passes Store.GetMailAccount.
+// access. core/server/app passes Store.GetMailAccount.
 type AccountLookup func(ctx context.Context, ownerUserID string, accountID string) (auth.MailAccount, error)
 
 // RequireAccountOwnership is HTTP middleware rejecting a request with 404
@@ -193,7 +193,7 @@ type AccountLookup func(ctx context.Context, ownerUserID string, accountID strin
 // RequireAccessToken) doesn't own the {accountID} path value --
 // deliberately 404 rather than 403, so a mismatched
 // accountID never confirms to a non-owner whether that account exists at
-// all. lookup is supplied by the caller (backend/cmd/server/main.go) and performs
+// all. lookup is supplied by the caller (core/server/app) and performs
 // an owner-scoped Store lookup; this middleware has no Store access
 // itself. On success the resolved account is attached to the request
 // context (AccountFromContext) for the protocol resolvers downstream.

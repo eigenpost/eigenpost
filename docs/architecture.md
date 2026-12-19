@@ -10,15 +10,19 @@ use. One Go module at the root holds all the Go code.
 
 | Folder | Holds |
 |---|---|
-| `core/` | Go shared by both halves under `core/server/` (sign-in and sessions, config, settings, secrets, identity, mail protocols, mail-server administration, migrations, the shared REST handlers in `api`), and the npm packages under `core/packages/` (`@eigenpost/ui`, `api`, `i18n`, `session`) |
-| `webmail/` | The webmail's React app at its root, its Go under `webmail/server/` (`webmailapi` and the mail, calendar, push and assistant packages) |
-| `admin/` | The admin app's React app at its root, its Go under `admin/server/` (`adminapi`, DNS, certificates, imports, setup) |
+| `core/` | Go shared by both halves under `core/server/` (sign-in and sessions, config, settings, secrets, identity, mail protocols, mail-server administration, migrations, the shared REST handlers in `api`, the start-up both share in `app`), and the npm packages under `core/packages/` (`@eigenpost/ui`, `api`, `i18n`, `session`) |
+| `webmail/` | The webmail's React app at its root, its Go under `webmail/server/` (`webmailapp` starts it; `webmailapi` and the mail, calendar, push and assistant packages) |
+| `admin/` | The admin app's React app at its root, its Go under `admin/server/` (`adminapp` starts it; `adminapi`, DNS, certificates, imports, setup) |
 | `backend/` | `cmd/server`, which runs both halves in one process (the image runs it), the seed and translation tools, and the dev and test stacks |
 
 `admin/` and `webmail/` never import each other, in Go or TypeScript; both may import `core/`, which imports
 neither. `scripts/check-boundaries.sh` checks it, in `make lint` and CI. `webmail/server/cmd/webmail-api` and
-`admin/server/cmd/admin-api` are the halves' own commands; until each half keeps its own keys and hears the
-other's changes through the database, they only say so, and `backend/cmd/server` runs both.
+`admin/server/cmd/admin-api` are the halves as services of their own, on one database; each hears what the other
+changes through it (`core/server/changes`). The image still runs `backend/cmd/server`, both in one process.
+
+**A mailbox's sign-in is renewed under a lock** (`identity.WithLock`): mox ends a session whose refresh token is used
+twice, and both services renew. Shared start-up (`core/server/app`) names nothing of either half: they fill its hooks
+(`ChoicesChanged`, `AccountChanged`, `StopSending`…) as they mount.
 
 ## Message list
 
@@ -316,7 +320,7 @@ rest:
 - **Core** (`core/server/auth`): recovery addresses, one-use links, reset and invitation rules. Knows nothing
   about any particular mail server.
 - **Adapters** (`core/server/mailadmin`, chosen per domain by `manage` in the operator file): what one kind of
-  mail server can do. A new kind is a new adapter and one case in `backend/cmd/server/account_access.go`. Stalwart
+  mail server can do. A new kind is a new adapter and one case in `core/server/app/account_access.go`. Stalwart
   is the only one so far.
 - **Triggers**: how an invitation starts. `eigenpost invite` and Settings today, each a thin caller of the
   same service; an operator API for a server dashboard would be a third.
@@ -808,7 +812,7 @@ Mailbox passwords (IMAP, SMTP, Sieve), provider grants, two-factor secrets and t
 opens: the DNS provider's token, the certificate account key and the passwords an import gave. Secrets the
 webmail opens itself stay with its keyset even though the admin app sets them: the system mail passwords
 ("Forgot password"), the human check's secret (sign-in) and the Google and Microsoft app secrets (renewing
-access). Admin code holds both keysets. `sealedColumns` (`backend/cmd/server/keys.go`) says which seals what.
+access). Admin code holds both keysets. `sealedColumns` (`admin/server/adminapp/keys.go`) says which seals what.
 The server makes the admin's at its first start and moves those values to it before anything reads them
 (`moveAdminSecrets`); where it can't write the folder, the webmail's keyset goes on sealing everything.
 

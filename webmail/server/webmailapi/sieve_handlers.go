@@ -29,7 +29,7 @@ type SieveConfigResolver func(ctx context.Context, accountID string) (sieve.Siev
 // backed by the given
 // Manager. resolveConfig maps the {accountID} path value to the
 // sieve.SieveConfig the Manager should use, mirroring how NewSmtpHandlers
-// takes a resolveConfig closure (backend/cmd/server/main.go wires the per-account
+// takes a resolveConfig closure (webmail/server/webmailapp wires the per-account
 // resolver over the auth store). Every handler resolves
 // SieveConfig first and maps a config.ErrSieveNotConfigured result to 404
 // sieve_not_configured before any Manager/ManageSieve call is attempted:

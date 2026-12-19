@@ -1,15 +1,28 @@
-// Command webmail-api is where the webmail half will run as a service of its own: the mail, calendar,
-// contacts, push and assistant routes. It can't yet: the halves still share one keyset and hear each
-// other's changes (settings, brands, account choices) only inside one process, so backend/cmd/server
-// runs both. Until then this command only says so.
+// Command webmail-api is the webmail as a service of its own: mail, calendar, contacts, push and
+// assistants. The admin app is admin-api, on the same database; each hears what the other changes.
 package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
+
+	"github.com/eigenpost/webmail/core/server/app"
+	"github.com/eigenpost/webmail/webmail/server/webmailapp"
 )
 
 func main() {
-	fmt.Fprintln(os.Stderr, "webmail-api: the webmail runs inside the eigenpost server (backend/cmd/server) for now; start that instead")
-	os.Exit(2)
+	if len(os.Args) > 1 {
+		if os.Args[1] == "migrate" {
+			os.Exit(app.RunMigrateCommand(os.Args[2:], os.Stdout, os.Stderr))
+		}
+		fmt.Fprintln(os.Stderr, "usage: webmail-api [migrate]")
+		os.Exit(2)
+	}
+	s := app.New(slog.New(slog.NewJSONHandler(os.Stdout, nil)), false, true, nil)
+	if s.DBPool != nil {
+		s.MountSignIn()
+		webmailapp.Mount(s)
+	}
+	s.Serve()
 }

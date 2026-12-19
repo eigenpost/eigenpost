@@ -17,7 +17,7 @@ import (
 
 // withTestUser wraps h with a static context.WithValue matching
 // RequireAccessToken's userContextKey wiring, so these handler tests can
-// exercise the 2fa handlers directly (as backend/cmd/server/main.go mounts them,
+// exercise the 2fa handlers directly (as core/server/app mounts them,
 // behind RequireAccessToken) without needing a real auth.Service-backed
 // session lookup.
 func withTestUser(h http.Handler, user auth.User) http.Handler {

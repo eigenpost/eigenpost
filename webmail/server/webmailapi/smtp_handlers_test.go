@@ -27,7 +27,7 @@ import (
 // Sender.Send should use, mirroring how NewImapHandlers takes a live Engine
 // (per-account resolution for the IMAP side is likewise deferred past the
 // handler layer). Real per-account resolution over the auth store is wired
-// in by backend/cmd/server/main.go via a closure passed as resolveConfig; at this
+// in by webmail/server/webmailapp via a closure passed as resolveConfig; at this
 // handler-test layer a fixed fakeConfig stands in
 // regardless of accountID, matching imap_handlers_test.go's fakeEngine
 // pattern.

@@ -2,8 +2,8 @@
 
 package main
 
-// The admin app and the webmail as two processes on one database: this test binary started again as
-// the server, once per half, with the operator file and the keys both read.
+// The admin app and the webmail as two processes on one database: admin-api and webmail-api, with the
+// operator file and the keys both read.
 
 import (
 	"bytes"
@@ -28,17 +28,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// asServerEnv has the test binary run as the server, with its own arguments.
-const asServerEnv = "EIGENPOST_TEST_AS_SERVER"
-
-func TestMain(m *testing.M) {
-	if os.Getenv(asServerEnv) != "" {
-		main()
-		return
-	}
-	os.Exit(m.Run())
-}
-
 // half is one running process.
 type half struct {
 	t    *testing.T
@@ -46,8 +35,8 @@ type half struct {
 	host string // what requests ask for, as a proxy passes it on
 }
 
-// startHalf runs the server with args until the test ends, and waits until it answers.
-func startHalf(t *testing.T, host string, env []string, args ...string) half {
+// startHalf runs program until the test ends, and waits until it answers.
+func startHalf(t *testing.T, host string, env []string, program string) half {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -58,7 +47,7 @@ func startHalf(t *testing.T, host string, env []string, args ...string) half {
 		t.Fatal(err)
 	}
 	var log bytes.Buffer
-	cmd := exec.Command(os.Args[0], args...)
+	cmd := exec.Command(program)
 	cmd.Env = append(env, "EIGENPOST_ADDR="+address)
 	cmd.Stdout, cmd.Stderr = &log, &log
 	if err := cmd.Start(); err != nil {
@@ -73,20 +62,20 @@ func startHalf(t *testing.T, host string, env []string, args ...string) half {
 			select {
 			case err := <-exited:
 				if err != nil {
-					t.Errorf("%v stopped with %v", args, err)
+					t.Errorf("%s stopped with %v", program, err)
 				}
 			case <-time.After(30 * time.Second):
-				t.Errorf("%v didn't stop", args)
+				t.Errorf("%s didn't stop", program)
 				_ = cmd.Process.Kill()
 				<-exited
 			}
 			if t.Failed() {
-				t.Logf("%v logged:\n%s", args, log.String())
+				t.Logf("%s logged:\n%s", program, log.String())
 			}
 		})
 	})
 	h := half{t: t, base: "http://" + address, host: host}
-	h.eventually("an answer from "+strings.Join(args, " "), func() bool {
+	h.eventually("an answer from "+program, func() bool {
 		resp, err := http.Get(h.base + "/healthz")
 		if err != nil {
 			return false
@@ -240,8 +229,7 @@ func TestHalves_Integration_TwoProcesses(t *testing.T) {
 	}
 	write("webmail/index.html", "<!doctype html><head></head><body>the webmail</body>")
 	write("admin/index.html", "<!doctype html><head></head><body>the admin app</body>")
-	env := append(os.Environ(), asServerEnv+"=1",
-		"EIGENPOST_DATABASE_URL="+database,
+	env := append(os.Environ(), "EIGENPOST_DATABASE_URL="+database,
 		"EIGENPOST_MASTER_KEY=n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=", // the dev stack's throwaway key
 		"EIGENPOST_KEYSET_FILE="+filepath.Join(dir, "keys", "keyset.json"),
 		"EIGENPOST_DATA_DIR="+dir,
@@ -260,14 +248,19 @@ webmail: "http://mail.example.test"
 	if err := os.MkdirAll(filepath.Join(dir, "keys"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	migrate := exec.Command(os.Args[0], "migrate")
+	build := exec.Command("go", "build", "-buildvcs=false", "-o", dir+"/",
+		"github.com/eigenpost/webmail/admin/server/cmd/admin-api", "github.com/eigenpost/webmail/webmail/server/cmd/webmail-api")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build the two: %v: %s", err, out)
+	}
+	migrate := exec.Command(filepath.Join(dir, "webmail-api"), "migrate")
 	migrate.Env = env
 	if out, err := migrate.CombinedOutput(); err != nil {
 		t.Fatalf("migrate: %v: %s", err, out)
 	}
 
-	admin := startHalf(t, "admin.example.test", env, "--only", "admin")
-	webmail := startHalf(t, "mail.example.test", env, "--only", "webmail")
+	admin := startHalf(t, "admin.example.test", env, filepath.Join(dir, "admin-api"))
+	webmail := startHalf(t, "mail.example.test", env, filepath.Join(dir, "webmail-api"))
 
 	// Each has its own pages and routes, and not the other's.
 	if page := string(webmail.must(http.StatusOK, browser{}, "GET", "/", nil)); !strings.Contains(page, "the webmail") {

@@ -4,7 +4,7 @@ import "sync"
 
 // AccountLocks serializes draft mutations (replace, discard, and the
 // draft removal after a send) per mail account, across requests. Every request gets its own
-// IMAP session (backend/cmd/server/main.go's resolveIMAPEngine), so Session's own
+// IMAP session (webmail/server/webmailapp's resolveIMAPEngine), so Session's own
 // mutex can't order two browser tabs autosaving the same draft; this lock
 // can, which is what makes "the second replace of a stale UID gets 409
 // draft_gone instead of a duplicate" hold.
@@ -22,7 +22,7 @@ type AccountLocks struct {
 }
 
 // NewAccountLocks returns an empty AccountLocks, for sharing one instance
-// between the draft and send handlers (backend/cmd/server/main.go).
+// between the draft and send handlers (webmail/server/webmailapp).
 func NewAccountLocks() *AccountLocks {
 	return &AccountLocks{}
 }
