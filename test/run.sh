@@ -633,7 +633,7 @@ phase "upgrades"
 
 # Every file the install generated, the database excepted: mox's domains.conf changed when alice and
 # the admin hosts were added, and must not change again now.
-GENERATED='.env sites.conf config/eigenpost.yaml config/mox-admin-password keys/keyset.json mox/config/mox.conf mox/config/domains.conf mox/config/adminpasswd mox/config/dkim/* mox/config/hostkeys/*'
+GENERATED='.env sites.conf config/eigenpost.yaml config/mox-admin-password keys/keyset.json keys/admin-keyset.json mox/config/mox.conf mox/config/domains.conf mox/config/adminpasswd mox/config/dkim/* mox/config/hostkeys/*'
 fingerprint() { sim exec -T server sh -c "cd /opt/eigenpost && sha256sum $GENERATED"; }
 
 log "Running the install again (the upgrade)"
