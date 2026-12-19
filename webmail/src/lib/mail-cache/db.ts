@@ -87,7 +87,7 @@ interface CacheSchema extends DBSchema {
 export type CacheDatabase = IDBPDatabase<CacheSchema>
 
 export const DATABASE_PREFIX = 'eigenpost-cache-'
-const DATABASE_VERSION = 2
+const DATABASE_VERSION = 3
 /** Per device, not a synced preference: a shared computer's choice stays on that computer. */
 const KEEP_MAIL_KEY = 'eigenpost.keepMail'
 /** A read slower than this counts as a miss, so a stuck database can't hold up mail. */
@@ -130,9 +130,14 @@ function connect(): Promise<CacheDatabase | null> {
   if (userId === null || broken || typeof indexedDB === 'undefined' || !keepsMail()) return Promise.resolve(null)
   connection ??= openDB<CacheSchema>(`${DATABASE_PREFIX}${userId}`, DATABASE_VERSION, {
     // Each step adds only what its version brought, so an older database keeps what it holds.
-    upgrade(db, oldVersion) {
+    upgrade(db, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) createFirstStores(db)
       if (oldVersion < 2) db.createObjectStore('meta', { keyPath: 'key' })
+      // Lists keep their previews for good, and before 0.19 those were full of links and code.
+      if (oldVersion < 3) {
+        void transaction.objectStore('rows').clear()
+        void transaction.objectStore('conversations').clear()
+      }
     },
     // Another tab is deleting the database (sign-out) or upgrading it: let it.
     blocking: forgetConnection,
