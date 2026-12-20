@@ -1,6 +1,7 @@
 # Eigenpost's server bundle: mox, the webmail, the admin app, auth and their database on one machine. install.sh copies this file
 # into the install folder and writes .env beside it; run it from there with that .env. COMPOSE_PROFILES there
-# says which parts run beside the services: mail (mox and its resolver), or proxy without a mail server.
+# says which parts run beside auth and the webmail: mail (mox and its resolver), or proxy without a mail
+# server, and admin.
 #
 # Everything uses the host's network. mox needs the machine's real addresses for mail (the address a
 # message comes from decides spam checks and SPF), and on the host's network everything else
@@ -178,8 +179,10 @@ services:
       - ./config:/etc/eigenpost:ro
       - ./keys:/etc/eigenpost-keys:ro
 
+  # On unless install.sh --remove admin took it off.
   admin:
     <<: [*logging, *service, *admin]
+    profiles: [admin]
 
   # HTTPS for an install without a mail server: takes 80 and 443, gets the certificates and passes each
   # host on to its app (Caddyfile, which install.sh writes).

@@ -76,6 +76,9 @@ WEBMAIL_ONLY=
 WEBMAIL_HOST=
 # --own-proxy: a web server already on this machine gives the webmail its HTTPS.
 OWN_PROXY=
+# --add and --remove: the part named.
+ADD_PART=
+REMOVE_PART=
 ADMIN_HOSTS=
 ADMIN=
 # The web sites given as flags, one "kind|host|URL" word each.
@@ -114,6 +117,7 @@ Usage: install.sh [--domain example.com] [--mail-host mail.example.com] [--dir /
                   [--dns PROVIDER]
        install.sh --webmail-only [--webmail-host webmail.example.com] [--admin-host admin.example.com]...
                   [--own-proxy] [--dir /opt/eigenpost] [--yes]
+       install.sh --remove admin | --add admin [--dir /opt/eigenpost] [--yes]
        install.sh --rollback [--dir /opt/eigenpost] [--yes]
 
   --domain      the first mail domain
@@ -133,6 +137,13 @@ For mail you keep somewhere else (another mail server, or Gmail):
   --webmail-host  the webmail's host name
   --own-proxy     a web server already on this machine (nginx, Caddy, Traefik) does HTTPS and passes
                   both hosts on. Without it the install brings its own, on ports 80 and 443
+
+On an install that is there:
+
+  --remove admin  stop the admin app and take it off this server. Its settings stay, and people go on
+                  using the webmail. Until it is back nothing checks for new versions, renews
+                  certificates proved through DNS or clears old records
+  --add admin     bring it back
 
 Without --admin, the install prints a one-time setup link, and the first administrator and who may sign
 in are set in the browser. For an unattended install:
@@ -186,6 +197,8 @@ while [ $# -gt 0 ]; do
 	--webmail-only) WEBMAIL_ONLY=1; shift ;;
 	--webmail-host) WEBMAIL_HOST=${2:-}; shift 2 ;;
 	--own-proxy) OWN_PROXY=1; shift ;;
+	--add) ADD_PART=${2:?--add needs a part}; shift 2 ;;
+	--remove) REMOVE_PART=${2:?--remove needs a part}; shift 2 ;;
 	--admin-host) ADMIN_HOSTS="$ADMIN_HOSTS ${2:-}"; shift 2 ;;
 	--forward | --redirect)
 		case ${2:-} in
@@ -268,14 +281,17 @@ env_value() {
 	file_value "$1" "$DIR/.env"
 }
 
-# Sets $1 to $2 in the install's .env, under the comment $3 when it is new there. Only the shell's own
-# printf sees the value, so a secret is never in a process's arguments.
+# Sets $1 to $2 in the install's .env: in its line, or at the end under the comment $3 when it is new there.
+# The value goes through the environment, so a secret is never in a process's arguments.
 set_env_value() {
-	{
-		grep -v "^$1=" "$DIR/.env" || :
-		if ! grep -q "^$1=" "$DIR/.env"; then printf '\n# %s\n' "$3"; fi
-		printf '%s=%s\n' "$1" "$2"
-	} >"$DIR/.env.new"
+	if grep -q "^$1=" "$DIR/.env"; then
+		LINE="$1=$2" awk -v start="$1=" 'index($0, start) == 1 { print ENVIRON["LINE"]; next } { print }' "$DIR/.env" >"$DIR/.env.new"
+	else
+		{
+			cat "$DIR/.env"
+			printf '\n# %s\n%s=%s\n' "$3" "$1" "$2"
+		} >"$DIR/.env.new"
+	fi
 	mv "$DIR/.env.new" "$DIR/.env"
 }
 
@@ -379,6 +395,10 @@ snapshot_failed() {
 	die "could not make the snapshot an upgrade makes first: $1. Nothing was changed"
 }
 
+# Whether part $1 runs, as .env says.
+has_profile() {
+	case ",$(env_value COMPOSE_PROFILES)," in *",$1,"*) ;; *) return 1 ;; esac
+}
 # Whether snapshot $1 holds a mail server.
 snapshot_has_mail() { [ -d "$1/files/mox-config" ]; }
 
@@ -418,7 +438,7 @@ snapshot() {
 		ref=$(env_value "$key")
 		[ -n "$ref" ] || continue
 		# An install behind a web server of its own names the proxy's image without having it.
-		[ "$key" != PROXY_IMAGE ] || [ "$(env_value COMPOSE_PROFILES)" = proxy ] || continue
+		[ "$key" != PROXY_IMAGE ] || has_profile proxy || continue
 		id=$("$ENGINE" image inspect --format '{{.Id}}' "$ref") || snapshot_failed "the image $ref, which runs now, is not on this server"
 		printf '%s %s %s\n' "$key" "$ref" "$id"
 	done >"$SNAP/images"
@@ -772,7 +792,7 @@ rollback() {
 }
 
 if [ -n "$ROLLBACK" ]; then
-	if [ -n "$DOMAIN$MAIL_HOST$ADMIN$ADMIN_HOSTS$NEW_SITES$IPS$PUBLIC_IP$DNS_PROVIDER$WEBMAIL_ONLY$WEBMAIL_HOST$OWN_PROXY" ]; then
+	if [ -n "$DOMAIN$MAIL_HOST$ADMIN$ADMIN_HOSTS$NEW_SITES$IPS$PUBLIC_IP$DNS_PROVIDER$WEBMAIL_ONLY$WEBMAIL_HOST$OWN_PROXY$ADD_PART$REMOVE_PART" ]; then
 		die "--rollback takes only --dir and --yes"
 	fi
 	rollback
@@ -789,6 +809,25 @@ if [ -z "$WEBMAIL_ONLY" ]; then
 	[ -z "$WEBMAIL_HOST$OWN_PROXY" ] || die "--webmail-host and --own-proxy go with --webmail-only"
 elif [ -n "$DOMAIN$MAIL_HOST$ADMIN$NEW_SITES$DNS_PROVIDER" ]; then
 	die "--domain, --mail-host, --admin, --forward, --redirect and --dns are for an install with a mail server, not with --webmail-only"
+fi
+
+# The admin app is the one part that comes and goes; without it the install still runs its one-off tools.
+NO_ADMIN=
+if grep -q '^COMPOSE_PROFILES=' "$DIR/.env" 2>/dev/null && ! has_profile admin; then NO_ADMIN=1; fi
+if [ -n "$ADD_PART$REMOVE_PART" ]; then
+	case $ADD_PART:$REMOVE_PART in
+	admin: | :admin) ;;
+	*) die "--add and --remove take admin, one of them at a time" ;;
+	esac
+	[ -f "$DIR/.env" ] || die "no install in $DIR; pass --dir"
+	[ -z "$ADD_PART" ] || NO_ADMIN=
+	if [ -n "$REMOVE_PART" ] && [ -z "$NO_ADMIN" ]; then
+		case $(here http://127.0.0.1:8091/api/v1/setup 2>/dev/null) in
+		*'"needed":false'*) NO_ADMIN=1 ;;
+		*'"needed":true'*) die "setup isn't finished, and only the admin app can finish it. Nothing was changed" ;;
+		*) die "the admin app doesn't say whether setup is finished; see: $ENGINE compose -f $DIR/compose.yaml logs admin. Nothing was changed" ;;
+		esac
+	fi
 fi
 
 # The administrator is named only by --admin, on a new install; a re-run reads the one named then.
@@ -1055,10 +1094,10 @@ else
 	say "Mail host:      $MAIL_HOST"
 fi
 say "Administrator:  ${ADMIN:-set up in the browser}"
-say "Admin app:      ${ADMIN_HOSTS:-$CONF_ADMIN_HOSTS}"
+if [ -n "$NO_ADMIN" ]; then say "Admin app:      off"; else say "Admin app:      ${ADMIN_HOSTS:-$CONF_ADMIN_HOSTS}"; fi
 if [ -n "$WEBMAIL_ONLY" ]; then
 	# Kept from the first run unless given now; COMPOSE_PROFILES in .env names what runs.
-	if [ -f "$DIR/.env" ] && [ "$(env_value COMPOSE_PROFILES)" != proxy ]; then OWN_PROXY=1; fi
+	if [ -f "$DIR/.env" ] && ! has_profile proxy; then OWN_PROXY=1; fi
 	https="this install's, on ports 80 and 443"
 	[ -z "$OWN_PROXY" ] || https="your own web server's"
 	say "HTTPS:          $https"
@@ -1127,7 +1166,15 @@ MOX_IMAGE=${EIGENPOST_MOX_IMAGE:-$MOX_IMAGE_PIN}
 RESOLVER_IMAGE=${EIGENPOST_RESOLVER_IMAGE:-$RESOLVER_IMAGE_PIN}
 PROXY_IMAGE=$PROXY_IMAGE_PIN
 # The parts compose.yaml runs beside the services.
-if [ -z "$WEBMAIL_ONLY" ]; then PROFILES=mail; elif [ -z "$OWN_PROXY" ]; then PROFILES=proxy; else PROFILES=; fi
+if [ -z "$WEBMAIL_ONLY" ]; then BASE=mail; elif [ -z "$OWN_PROXY" ]; then BASE=proxy; else BASE=; fi
+# And the services that run Eigenpost's own code and read its operator file.
+if [ -n "$NO_ADMIN" ]; then
+	PROFILES=$BASE
+	SERVICES="auth webmail"
+else
+	PROFILES=${BASE:+$BASE,}admin
+	SERVICES="auth webmail admin"
+fi
 
 step "Settings"
 if [ -f "$DIR/.env" ]; then
@@ -1190,7 +1237,7 @@ EOF
 	say "$DIR/.env written"
 fi
 if ! grep -qx "COMPOSE_PROFILES=$PROFILES" "$DIR/.env"; then
-	set_env_value COMPOSE_PROFILES "$PROFILES" "The parts that run beside the services: mail (mox and its resolver) or proxy (HTTPS without mox)."
+	set_env_value COMPOSE_PROFILES "$PROFILES" "The parts that run beside auth and the webmail: mail (mox and its resolver) or proxy (HTTPS without mox), and admin."
 fi
 # migrate makes each service's database user, with these passwords.
 for service in AUTH WEBMAIL ADMIN; do
@@ -1220,7 +1267,7 @@ database_up() {
 step "Images"
 for key in $IMAGE_KEYS; do
 	image=$(env_value "$key")
-	case $key:$PROFILES in
+	case $key:$BASE in
 	MOX_IMAGE:mail | RESOLVER_IMAGE:mail | PROXY_IMAGE:proxy) ;;
 	MOX_IMAGE:* | RESOLVER_IMAGE:* | PROXY_IMAGE:*) continue ;;
 	esac
@@ -1349,7 +1396,7 @@ fi
 # Without mox, Caddy gets the certificates and passes each host on to its app. The file is this bundle's,
 # written on every run.
 proxy_changed=
-if [ "$PROFILES" = proxy ]; then
+if [ "$BASE" = proxy ]; then
 	mkdir -p "$DIR/caddy"
 	if [ -n "$EXTRA_CA" ]; then cp "$EXTRA_CA" "$DIR/caddy/extra-ca.pem"; fi
 	{
@@ -1367,7 +1414,7 @@ if [ "$PROFILES" = proxy ]; then
 		say "$WEBMAIL_HOST {"
 		say "${T}import app 8090"
 		say "}"
-		for host in $ADMIN_HOSTS; do
+		for host in $([ -n "$NO_ADMIN" ] || say "$ADMIN_HOSTS"); do
 			say "$host {"
 			say "${T}import app 8091"
 			say "}"
@@ -1391,8 +1438,8 @@ if ! [ -f "$DIR/keys/keyset.json" ]; then
 fi
 # From here the new versions may run, and change the database and mox's data.
 STARTED=1
-# A proxy that --own-proxy replaces: compose leaves the containers of a part that is off.
-[ -z "$OWN_PROXY" ] || remove_unnamed_services
+# Compose leaves the containers of a part that is now off: a proxy --own-proxy replaces, or the admin app.
+[ -z "$OWN_PROXY$NO_ADMIN" ] || remove_unnamed_services
 compose up -d --remove-orphans
 
 # $1 what is awaited, then the command that succeeds once it is there. Two minutes at most, or
@@ -1411,7 +1458,7 @@ await() {
 await_services() {
 	await "auth" here http://127.0.0.1:8092/healthz
 	await "the webmail" here http://127.0.0.1:8090/healthz
-	await "the admin app" here http://127.0.0.1:8091/healthz
+	[ -n "$NO_ADMIN" ] || await "the admin app" here http://127.0.0.1:8091/healthz
 }
 await_services
 
@@ -1421,12 +1468,13 @@ if [ -z "$WEBMAIL_ONLY" ]; then
 fi
 # The services read the operator file at start.
 if [ -n "$config_changed" ]; then
-	compose restart auth webmail admin >/dev/null
+	# shellcheck disable=SC2086 # a list of services
+	compose restart $SERVICES >/dev/null
 	await_services
 fi
 # Caddy reads its file at start.
 [ -z "$proxy_changed" ] || compose restart proxy >/dev/null
-say "${MAIL_HOST:+mox, }auth, the webmail and the admin app are running"
+say "Running: ${MAIL_HOST:+mox }$SERVICES"
 
 # The first mailbox's password, for an administrator named outright: set once, shown once, never
 # stored here.
@@ -1441,7 +1489,8 @@ fi
 # Whether the browser setup is still to do, as the admin app says. It writes a new one-time code to its
 # own folder at every start until setup finishes, and removes it then; it answers only once that is
 # done, so the file read after this is the running admin app's.
-setup_state=$(here http://127.0.0.1:8091/api/v1/setup 2>/dev/null) ||
+setup_state=
+[ -n "$NO_ADMIN" ] || setup_state=$(here http://127.0.0.1:8091/api/v1/setup 2>/dev/null) ||
 	die "the admin app did not say whether setup is done; see: $ENGINE compose -f $DIR/compose.yaml logs admin"
 setup_code=
 case $setup_state in
@@ -1459,6 +1508,7 @@ if [ -n "$WEBMAIL_ONLY" ]; then
 else
 	WEB_ADMIN_HOSTS=$(sed -n 's/^[[:space:]]*LogName: eigenpost-admin-//p' "$MOXCONF/domains.conf" | tr '\n' ' ')
 fi
+[ -z "$NO_ADMIN" ] || WEB_ADMIN_HOSTS=
 # The address records of the hosts in list $1, as a zone file has them.
 address_records() {
 	for host in $1; do
@@ -1514,8 +1564,12 @@ elif [ -n "$ADMIN" ]; then
 	else
 		say "Password:       unchanged"
 	fi
-else
+elif [ -z "$NO_ADMIN" ]; then
 	say "Setup is finished. Administrators sign in to the admin app with their mailbox address."
+fi
+if [ -n "$NO_ADMIN" ]; then
+	say "Admin app:      off; to bring it back: sh install.sh --add admin. Until then nothing checks for new"
+	say "                versions, renews certificates proved through DNS or clears old records."
 fi
 if [ -n "$SNAP" ]; then
 	say "Snapshot:       $SNAP, from before this upgrade; to go back to it: sh install.sh --rollback"

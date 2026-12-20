@@ -63,6 +63,12 @@ app's to `127.0.0.1:8091`.
 Upgrading and going back work as below. The admin app's pages that manage a mail server are there but disabled.
 An admin host added later needs `sh install.sh --admin-host <host>` too, for its certificate.
 
+### Without the admin app
+
+Once setup is finished, `sh install.sh --remove admin` takes the admin app off the server, and
+`sh install.sh --add admin` brings it back with everything set in it. People keep using the webmail meanwhile,
+but nothing checks for new versions, renews certificates proved through DNS or clears old records.
+
 ### Firewall
 
 If a firewall sits in front of the server, open:
@@ -82,6 +88,7 @@ If a firewall sits in front of the server, open:
 | `--domain`, `--mail-host`, `--admin-host` | answer the questions up front; repeat `--admin-host` for more addresses of the admin app |
 | `--dir` | install somewhere other than `/opt/eigenpost` |
 | `--webmail-only`, `--webmail-host`, `--own-proxy` | [only the webmail](#only-the-webmail) |
+| `--remove admin`, `--add admin` | [take the admin app off](#without-the-admin-app), or bring it back |
 | `--yes` | never ask; fail if an answer is missing |
 | `--ip`, `--public-ip` | the addresses mox listens on, and the public one behind a one-to-one NAT |
 | `--admin alice@example.com` | unattended: makes this mailbox the first administrator, prints its password once, skips browser setup |

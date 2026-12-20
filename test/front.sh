@@ -31,6 +31,7 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	log "Setting it up with a mailbox on the outside server"
 	code=$(sed -n 's|^Set up: *https://post-admin\.example\.net/setup?code=||p' "$WORK/front-1.log")
 	[ -n "$code" ] || die "the webmail-only install printed no setup link"
+	refused front "setup isn't finished" --remove admin
 	token=$(client_at post-admin.example.net setup "$code" bob@example.org "$BOB_PASSWORD" mail.example.org)
 	client_at post-admin.example.net setup-step signin
 	client_at post-admin.example.net put-setting "$token" access '{"rules": [{"match": "example.org", "signIn": true, "addAccount": true}, {"match": "*", "signIn": false, "addAccount": false}], "blocklist": []}'
@@ -63,4 +64,21 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	client wait-https https://post.example.net/healthz https://post-admin.example.net/healthz
 	client_at post.example.net login bob@example.org "$BOB_PASSWORD" >/dev/null
 	pass "--own-proxy frees ports 80 and 443 and says what to pass on; --rollback brings the install's own HTTPS back"
+
+	log "Taking the admin app off, and bringing it back"
+	refused front "--add and --remove take admin" --remove webmail
+	install front 4 "$SIM_NET.20" --remove admin
+	# Off stays off on a run without flags.
+	install front 5 "$SIM_NET.20"
+	services=$(sim exec -T front sh -c 'cd /opt/eigenpost && docker compose ps -a --services | grep -vx migrate | sort | tr "\n" " "')
+	[ "$services" = "auth postgres proxy webmail " ] || die "without the admin app the install runs: $services"
+	grep -q '^Admin app: *off; to bring it back: sh install.sh --add admin' "$WORK/front-5.log" || die "the run without the admin app did not say how to bring it back"
+	client wait-https https://post.example.net/healthz
+	client_at post.example.net login bob@example.org "$BOB_PASSWORD" >/dev/null
+	install front 6 "$SIM_NET.20" --add admin
+	client wait-https https://post-admin.example.net/healthz
+	client_at post-admin.example.net login bob@example.org "$BOB_PASSWORD" >/dev/null
+	front_files >"$WORK/front-after.sum"
+	diff "$WORK/front-before.sum" "$WORK/front-after.sum" || die "the admin app came back with other files"
+	pass "--remove admin takes only the admin app off, refused before setup is finished, and it stays off; --add admin brings it back as it was"
 }

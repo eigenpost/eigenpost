@@ -841,6 +841,17 @@ EOF
 	BOB_TOKEN=$(client_at mail.example.org renew "$BOB_COOKIE")
 	client_at mail.example.org account-opens "$BOB_TOKEN" bob@example.org
 	pass "running the install again changed none of its files, and bob is still signed in"
+
+	log "Taking the admin app off beside the mail server, and bringing it back"
+	install outside 4 "$SIM_NET.10" --remove admin
+	[ -z "$(sim exec -T outside sh -c 'cd /opt/eigenpost && docker compose ps -aq admin')" ] || die "--remove admin left the admin app"
+	client_at mail.example.org account-opens "$(client_at mail.example.org renew "$BOB_COOKIE")" bob@example.org
+	install outside 5 "$SIM_NET.10" --add admin
+	client wait-https https://admin.example.org/healthz
+	client_at admin.example.org login bob@example.org "$BOB_PASSWORD" >/dev/null
+	outside_fingerprint >"$WORK/outside-after.sum"
+	diff "$WORK/outside-before.sum" "$WORK/outside-after.sum" || die "the admin app came back with other files"
+	pass "--remove admin and --add admin beside the mail server: the webmail works without it, and it comes back as it was"
 }
 
 # Going back from an upgrade: a failed one undoes itself, and --rollback.

@@ -9,7 +9,7 @@ say ""
 if grep -q '^dns:' "$yaml"; then
 	# Published through the provider: each record and its state; a wrong one is only listed.
 	dns_failed=
-	dns_states=$(compose exec -T admin /eigenpost dns publish) || dns_failed=1
+	dns_states=$(compose run --rm --no-deps -T admin dns publish </dev/null) || dns_failed=1
 	say "$dns_states"
 	say ""
 	if printf '%s\n' "$dns_states" | grep -q '^wrong '; then

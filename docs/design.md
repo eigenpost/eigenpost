@@ -109,6 +109,13 @@ install has one. Such an install has `EIGENPOST_WEBMAIL_HOST` in `.env` where ot
 that is how a re-run knows it. `Caddyfile` is the bundle's, written on every run from the hosts in `.env`; the
 certificates are in `caddy/`, outside the snapshots, since Caddy gets new ones by itself.
 
+## Adding and removing a part
+
+Only the admin app comes and goes (`--add`, `--remove`): its profile `admin` is in `COMPOSE_PROFILES` or not, and
+an ordinary run follows, snapshot included. Auth and the webmail are what an install is. A mail server can't be
+added to a webmail-only install, or taken off: that would move people's mail. The admin app's image stays, since
+`migrate` and the one-off tools run from it. Beside mox its hosts answer with an error while it is off.
+
 ## The admin password
 
 One random password in two forms: the admin app reads it in plain from `admin-keys/mox-admin-password`, and

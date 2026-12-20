@@ -56,7 +56,8 @@ if ! sed -n '/^bundled:$/,/^[^ ]/p' "$yaml" | grep -q '^  identity:'; then
 	chown 65532:65532 "$yaml"
 	chmod 400 "$yaml"
 	# Made anew, not restarted: their environment has the secret now.
-	compose up -d --no-deps --force-recreate auth webmail admin >/dev/null 2>&1
+	# shellcheck disable=SC2086 # a list of services
+	compose up -d --no-deps --force-recreate $SERVICES >/dev/null 2>&1
 	await_services
 	config_changed=
 	say "The webmail signs in to mox with tokens: mox.conf, .env and eigenpost.yaml have its client $IDENTITY_CLIENT"

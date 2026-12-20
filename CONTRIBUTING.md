@@ -27,6 +27,8 @@ It checks, in order:
 - **The webmail alone:** `--webmail-only` installs no mail server, gets its own certificates, is set up with a
   mailbox on `example.org`, reads and sends; it runs again, goes behind another web server (`--own-proxy`) and
   comes back with `--rollback`.
+- **Parts:** `--remove admin` takes the admin app off and leaves the webmail working, with and without a mail
+  server; `--add admin` brings it back as it was.
 - **Upgrade:** a re-run keeps every generated file and the people and mail.
 - **Rollback:** an upgrade whose services break the database and never start undoes itself; an upgrade
   that went through comes back with `--rollback`.
