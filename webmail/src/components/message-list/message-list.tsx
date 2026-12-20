@@ -62,6 +62,7 @@ import { forwardSubject } from '@/lib/reply'
 import { whileDragging } from '@/lib/drag-cancel'
 import { useT } from '@/i18n'
 import { ConfirmDeleteDialog, ConfirmPermanentDeleteDialog, LargeBulkActionDialog } from './bulk-actions'
+import { FolderIcon } from '@/components/folder-icon'
 import { DeleteAllDialog } from '@/components/delete-all-dialog'
 import {
   folderDisplayName,
@@ -1559,6 +1560,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             submenu: moveDestinations.map((candidate) => ({
               id: candidate.name,
               label: folderDisplayName(candidate.name, folderRole(candidate.name, candidate.attributes)),
+              icon: <FolderIcon accountId={accountId} folder={candidate} />,
               run: () => requestBulkAction('move', candidate.name),
             })),
           },
@@ -1631,6 +1633,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
     block: blockForSelection,
     forward: forwardForSelection,
     mute: muteForSelection,
+    accountId,
     moveDestinations,
     handleBulkAction,
     requestBulkAction,
@@ -1743,6 +1746,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         moveDestinations={moveDestinations.map((candidate) => ({
           value: candidate.name,
           label: folderDisplayName(candidate.name, folderRole(candidate.name, candidate.attributes)),
+          icon: <FolderIcon accountId={accountId} folder={candidate} />,
         }))}
         spamKind={(rowFolder) => {
           if (notSpamNoInbox(rowFolder)) return 'not_spam_no_inbox'

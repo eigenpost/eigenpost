@@ -33,34 +33,20 @@ import { DeleteAllDialog } from '@/components/delete-all-dialog'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
-import { FolderIconDialog } from '@/components/folder-icon'
+import { FolderIcon, FolderIconDialog } from '@/components/folder-icon'
 import type { MenuAction } from '@/components/action-menu'
 import { NotifyContext } from '@eigenpost/ui/lib/notify'
 import { ApiError } from '@/lib/api'
 import type { UseFolderActionsResult } from '@/hooks/use-folder-actions'
-import { folderDisplayName, folderEmpties, folderRole, ignoresReadState, isOwnFolder, type FolderRole } from '@/lib/folder-role'
+import { folderDisplayName, folderEmpties, folderRole, ignoresReadState, isSystemFolder, SUBSCRIBED_ATTRIBUTE } from '@/lib/folder-role'
 import { useFolderIcons, type FolderIcons } from '@/hooks/use-folder-icons'
 import { useFolderOrder, type FolderOrder } from '@/hooks/use-folder-order'
 import type { Folder, SpecialFolders } from '@eigenpost/api/types'
 import { t, useT } from '@/i18n'
 
-const SYSTEM_ROLES: ReadonlySet<FolderRole> = new Set(['inbox', 'sent', 'drafts', 'scheduled', 'trash', 'junk', 'archive'])
-
-/** A folder the server made: it can be emptied but not renamed or deleted. */
-export function isSystemFolder(folder: Folder, specialFolders: SpecialFolders | null): boolean {
-  const role = folderRole(folder.name, folder.attributes)
-  if (role !== null && SYSTEM_ROLES.has(role)) return true
-  if (!specialFolders) return false
-  return folder.name === specialFolders.trash || folder.name === specialFolders.archive || folder.name === specialFolders.rejects
-}
-
 export function folderLabel(folder: Folder): string {
   return folderDisplayName(folder.name, folderRole(folder.name, folder.attributes))
 }
-
-/** IMAP LIST-EXTENDED's subscription marker (RFC 5258): a folder without it is hidden
- * from the folder list, when the server reports it at all. */
-export const SUBSCRIBED_ATTRIBUTE = '\\Subscribed'
 
 /** Whether a new folder can go inside `folder`: the server must use a hierarchy and
  * allow children there. */
@@ -101,7 +87,7 @@ export interface FolderMenuExtras {
 /** A folder's right-click items: Mark all as read; New subfolder…, Rename…, Change icon…, Move to;
  * Move up and down; Hide or Show; Delete all… or Empty Trash…, Delete folder…. The ones
  * that remove mail or the folder come last, in their own group, so they never sit next to
- * an everyday action. A folder the server made can't be renamed, moved, hidden or deleted. */
+ * an everyday action. A folder the server made can't be renamed, put in another, hidden or deleted. */
 export function folderMenuGroups(
   folder: Folder,
   specialFolders: SpecialFolders | null,
@@ -115,7 +101,8 @@ export function folderMenuGroups(
   const { order } = dialogs
   const moveTargets = own ? dialogs.moveTargets(folder) : []
   const subscribed = folder.attributes.includes(SUBSCRIBED_ATTRIBUTE)
-  const place = isOwnFolder(folder, specialFolders?.rejects ?? null) ? order.own.indexOf(folder.name) : -1
+  const peers = order.peers(folder.name)
+  const place = peers.indexOf(folder.name)
   // Sent and Drafts hold the person's own mail: read or unread means nothing there.
   const readable = markAllRead !== undefined && !ignoresReadState(folderRole(folder.name, folder.attributes))
   return [
@@ -135,7 +122,7 @@ export function folderMenuGroups(
         ? [{ id: 'createIn', label: t('shell.folderDialogs.newSubfolderMenu'), icon: <FolderPlusIcon />, run: () => dialogs.createIn(folder), disabled: pending }]
         : []),
       ...(own ? [{ id: 'rename', label: t('shell.folderDialogs.renameMenu'), icon: <FolderPenIcon />, run: () => dialogs.rename(folder), disabled: pending }] : []),
-      ...(own ? [{ id: 'icon', label: t('shell.folderIcon.menu'), icon: <SmilePlusIcon />, run: () => dialogs.changeIcon(folder) }] : []),
+      { id: 'icon', label: t('shell.folderIcon.menu'), icon: <SmilePlusIcon />, run: () => dialogs.changeIcon(folder) },
       ...(moveTargets.length > 0
         ? [
             {
@@ -147,13 +134,14 @@ export function folderMenuGroups(
               submenu: moveTargets.map((target) => ({
                 id: `move:${target.name}`,
                 label: target.label,
+                icon: target.icon,
                 run: () => dialogs.move(folder, target.name),
               })),
             },
           ]
         : []),
     ],
-    own && place !== -1
+    place !== -1
       ? [
           { id: 'moveUp', label: t('shell.folderDialogs.moveUp'), icon: <ArrowUpIcon />, run: () => order.moveUp(folder.name), disabled: place === 0 },
           {
@@ -161,7 +149,7 @@ export function folderMenuGroups(
             label: t('shell.folderDialogs.moveDown'),
             icon: <ArrowDownIcon />,
             run: () => order.moveDown(folder.name),
-            disabled: place === order.own.length - 1,
+            disabled: place === peers.length - 1,
           },
         ]
       : [],
@@ -207,7 +195,7 @@ export interface FolderDialogs {
   /** Change icon…: the picture in the folder list. */
   changeIcon: (folder: Folder) => void
   /** Where `folder` can move to; `name: ''` is the top level. */
-  moveTargets: (folder: Folder) => { name: string; label: string }[]
+  moveTargets: (folder: Folder) => { name: string; label: string; icon?: ReactNode }[]
   /** Moves `folder` inside the folder named `parent`, or to the top level with ''. */
   move: (folder: Folder, parent: string) => void
   /** Shows the folder in the folder list or hides it (IMAP subscription). */
@@ -243,11 +231,12 @@ export function useFolderDialogs({
 }): FolderDialogs {
   const t = useT()
   const formId = useId()
-  const order = useFolderOrder(accountId, folders, specialFolders?.rejects ?? null)
+  const order = useFolderOrder(accountId, folders, specialFolders)
   const icons = useFolderIcons(accountId, folders)
   const notify = useContext(NotifyContext)
-  const [iconTarget, setIconTarget] = useState<string | null>(null)
-  const iconFolder = folders?.find((folder) => folder.name === iconTarget)
+  // The folder is kept while the dialog closes, so it doesn't empty mid-fade.
+  const [iconTarget, setIconTarget] = useState<{ folder: string; open: boolean } | null>(null)
+  const iconFolder = folders?.find((folder) => folder.name === iconTarget?.folder) ?? null
   const [createOpen, setCreateOpen] = useState(false)
   // Where New folder puts it: null is the top level.
   const [createParent, setCreateParent] = useState<Folder | null>(null)
@@ -282,7 +271,7 @@ export function useFolderDialogs({
     else console.error(text, error)
   }
 
-  function moveTargets(folder: Folder): { name: string; label: string }[] {
+  function moveTargets(folder: Folder): { name: string; label: string; icon?: ReactNode }[] {
     if (!folder.delimiter || !folders) return []
     const inside = folder.name + folder.delimiter
     const current = parentName(folder)
@@ -297,7 +286,7 @@ export function useFolderDialogs({
           // Rejects shows only as Refused inside Spam, never as a place to file.
           folderRole(candidate.name, candidate.attributes) !== 'rejects',
       )
-      .map((candidate) => ({ name: candidate.name, label: pathLabel(candidate) }))
+      .map((candidate) => ({ name: candidate.name, label: pathLabel(candidate), icon: <FolderIcon accountId={accountId} folder={candidate} /> }))
     return current === '' ? targets : [{ name: '', label: t('shell.folderDialogs.topLevel') }, ...targets]
   }
 
@@ -434,10 +423,12 @@ export function useFolderDialogs({
       </Dialog>
 
       <FolderIconDialog
-        folder={iconFolder ? folderLabel(iconFolder) : null}
+        open={iconTarget?.open === true}
+        onOpenChange={(open) => setIconTarget((current) => current && { ...current, open })}
+        accountId={accountId}
+        folder={iconFolder}
         icon={iconFolder ? icons.of(iconFolder.name) : undefined}
         onChange={(icon) => iconFolder && icons.set(iconFolder.name, icon)}
-        onClose={() => setIconTarget(null)}
       />
 
       <DeleteAllDialog
@@ -494,7 +485,7 @@ export function useFolderDialogs({
       setRenameTarget(folder.name)
       setRenameValue(folder.name)
     },
-    changeIcon: (folder) => setIconTarget(folder.name),
+    changeIcon: (folder) => setIconTarget({ folder: folder.name, open: true }),
     remove: setDeleteTarget,
     deleteAll: setDeleteAllTarget,
     dialogs,

@@ -119,6 +119,7 @@ function isHidden(element: HTMLElement | null): boolean {
 function DestinationItems({ action }: { action: Extract<PaneAction, { kind: 'folders' }> }) {
   return action.destinations.map((destination) => (
     <DropdownMenuItem key={destination.value} title={destination.value} onClick={() => action.onPick(destination.value)}>
+      {destination.icon}
       <span className="truncate">{destination.label}</span>
     </DropdownMenuItem>
   ))

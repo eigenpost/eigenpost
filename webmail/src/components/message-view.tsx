@@ -7,6 +7,7 @@
  * spam; Move to; and a scheduled message's own limits. Moves report with an Undo, as the list's do.
  */
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { FolderIcon } from '@/components/folder-icon'
 import type { ComposeMode } from '@/components/message-list/types'
 import {
   ArchiveIcon,
@@ -538,6 +539,7 @@ export function MessageView({
     .map((candidate) => ({
       value: candidate.name,
       label: folderDisplayName(candidate.name, folderRole(candidate.name, candidate.attributes)),
+      icon: <FolderIcon accountId={accountId} folder={candidate} />,
     }))
   const moveAction: PaneAction | null =
     moveDestinations.length > 0 && !isScheduled

@@ -2,8 +2,9 @@
  * Copy to: files a copy of one message in another folder, leaving it where it is. A
  * folder submenu, as Move to is; the result is the bottom message.
  */
-import type { ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { useNotify } from '@eigenpost/ui/lib/notify'
+import { FolderIcon } from '@/components/folder-icon'
 import type { PaneAction } from '@/components/pane-action'
 import { ApiError, copyMessage, isUidValidityChanged } from '@/lib/api'
 import type { Folder } from '@eigenpost/api/types'
@@ -58,6 +59,7 @@ export function useCopyTo({
     .map((candidate) => ({
       value: candidate.name,
       label: folderDisplayName(candidate.name, folderRole(candidate.name, candidate.attributes)),
+      icon: createElement(FolderIcon, { accountId, folder: candidate }),
     }))
   if (folder === null || uid === null || destinations.length === 0) return null
 

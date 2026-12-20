@@ -190,7 +190,7 @@ describe('NotificationSettingsSection', () => {
 
   it('says notifications are off on each account while New mail is off', () => {
     renderSection({})
-    expect(screen.getByRole('link', { name: /^alice@example\.org/ })).toHaveTextContent('Notifications off')
+    expect(screen.getByRole('link', { name: /^alice@example\.org/ })).toHaveTextContent(/Off$/)
   })
 
   it("says when accounts couldn't load, and Retry fetches them again", () => {

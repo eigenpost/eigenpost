@@ -9,7 +9,7 @@ import { folderIconsKey, folderIconsOf } from '@/lib/preferences'
 
 export interface FolderIcons {
   of: (name: string) => string | undefined
-  /** `null` is the plain folder. */
+  /** `null` is the folder's own. */
   set: (name: string, icon: string | null) => void
   /** A rename keeps the icon, of the folders inside too. */
   rename: (from: string, to: string, delimiter: string) => void

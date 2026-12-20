@@ -19,6 +19,10 @@ export type FolderRole =
   | 'rejects'
   | 'reports'
 
+/** IMAP LIST-EXTENDED's subscription marker (RFC 5258): a folder without it is hidden
+ * from the folder list, when the server reports it at all. */
+export const SUBSCRIBED_ATTRIBUTE = '\\Subscribed'
+
 const SPECIAL_USE: Record<string, FolderRole> = {
   '\\Sent': 'sent',
   '\\Drafts': 'drafts',
@@ -79,30 +83,42 @@ export function folderRole(name: string, attributes: string[], rejects: string |
 
 const ROLE_ORDER: FolderRole[] = ['inbox', 'drafts', 'scheduled', 'sent', 'archive', 'all', 'flagged', 'junk', 'rejects', 'trash']
 
-/** The order people expect, which the server's own (often alphabetical) one isn't:
- * special folders first, by role; then the person's own, in `order` (theirs, from a drag
- * or Move up/down), and any `order` doesn't name last, as the server lists them; then the
- * server's report folders. */
+/** `folders` in `order` (theirs, from a drag or Move up/down), over the order people expect, which
+ * the server's own (often alphabetical) one isn't: special folders first, by role; then the
+ * person's own, as the server lists them; then the server's report folders. An `order` with no
+ * special folder in it sorts only the person's own. A folder it doesn't name follows the one it
+ * would follow without it. */
 export function sortFolders(folders: Folder[], order: readonly string[] | null = null, rejects: string | null = null): Folder[] {
   const own = ROLE_ORDER.length
   const rank = (folder: Folder) => {
     const role = folderRole(folder.name, folder.attributes, rejects)
-    // The server's report folders come after the person's own, in the server's order.
     if (role === 'reports') return own + 1
     return role === null ? own : ROLE_ORDER.indexOf(role)
   }
   const place = new Map(order?.map((name, index) => [name, index]))
   const placeOf = (folder: Folder) => place.get(folder.name) ?? place.size
-  return [...folders].sort((a, b) => {
+  const usual = [...folders].sort((a, b) => {
     const byRole = rank(a) - rank(b)
     if (byRole !== 0 || rank(a) !== own) return byRole
     return placeOf(a) - placeOf(b)
   })
+  const named = usual.filter((folder) => place.has(folder.name))
+  if (named.every((folder) => rank(folder) === own)) return usual
+  const sorted = named.sort((a, b) => placeOf(a) - placeOf(b))
+  usual.forEach((folder, index) => {
+    if (!place.has(folder.name)) sorted.splice(index === 0 ? 0 : sorted.indexOf(usual[index - 1]) + 1, 0, folder)
+  })
+  return sorted
 }
 
-/** Whether `folder` is one the person made: no role, so its place is theirs to choose. */
-export function isOwnFolder(folder: Folder, rejects: string | null = null): boolean {
-  return folderRole(folder.name, folder.attributes, rejects) === null
+const SYSTEM_ROLES: ReadonlySet<FolderRole> = new Set(['inbox', 'sent', 'drafts', 'scheduled', 'trash', 'junk', 'archive'])
+
+/** A folder the server made: it can be emptied but not renamed or deleted. */
+export function isSystemFolder(folder: Folder, specialFolders: SpecialFolders | null): boolean {
+  const role = folderRole(folder.name, folder.attributes)
+  if (role !== null && SYSTEM_ROLES.has(role)) return true
+  if (!specialFolders) return false
+  return folder.name === specialFolders.trash || folder.name === specialFolders.archive || folder.name === specialFolders.rejects
 }
 
 // Report folders keep the name the server gave them.

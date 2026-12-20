@@ -100,7 +100,7 @@ and [conversations.md](conversations.md#test-vectors-conversations).
 
 ## Folder order
 
-One field per account, `folderOrder:<accountId>`: the person's own folders as server names, in order. Any field
+One field per account, `folderOrder:<accountId>`: the account's folders as server names, in order. Any field
 starting `folderOrder:` must be an array of at most 500 distinct strings, each 1 to 1,000 characters. `null` removes
 it, as with every field. How it sorts the folder list is in
 [folders-and-search.md](folders-and-search.md#folder-order).
@@ -124,7 +124,7 @@ it, as with every field. How it sorts the folder list is in
 
 One field per account, `folderIcons:<accountId>`: an object of up to 200 folders by server name (1 to 1,000
 characters), each with its icon's name (1 to 32 characters, `a-z` and `-`). The app owns the names
-(`webmail/src/lib/folder-icons.ts`) and shows one it doesn't know as the plain folder, which has no entry.
+(`webmail/src/lib/folder-icons.ts`) and shows one it doesn't know as the folder's own icon, which has no entry.
 
 ### Test vectors: folder icons
 

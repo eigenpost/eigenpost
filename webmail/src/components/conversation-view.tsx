@@ -57,6 +57,7 @@ import {
   setMessageFlags,
 } from '@/lib/api'
 import type { ApiErrorCode, ConversationMember, ConversationResponse, Envelope, Folder, SpecialFolders } from '@eigenpost/api/types'
+import { FolderIcon } from '@/components/folder-icon'
 import type { ComposeInitialValues } from '@/components/compose-view'
 import type { MessageViewHandle } from '@/components/message-view'
 import { PaneBottomBar, PaneToolbar } from '@/components/pane-toolbar'
@@ -970,6 +971,7 @@ export function ConversationView({
       .map((candidate) => ({
         value: candidate.name,
         label: folderDisplayName(candidate.name, folderRole(candidate.name, candidate.attributes)),
+        icon: <FolderIcon accountId={accountId} folder={candidate} />,
       }))
 
   // The conversation's actions. Archive, Delete and Spam show once the account's folders are

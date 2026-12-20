@@ -133,7 +133,7 @@ export const ACCOUNT_PAGE_LABEL: Record<AccountPageId, TranslationKey> = {
   filters: 'settings.section.filters',
   junk: 'settings.section.junk',
   folders: 'settings.section.folders',
-  notifications: 'settings.accounts.notifyFolders',
+  notifications: 'settings.section.notifications',
 }
 
 /** Other words people search an account's page by. */

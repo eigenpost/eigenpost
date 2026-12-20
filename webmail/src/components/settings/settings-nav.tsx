@@ -26,7 +26,6 @@ import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Button } from '@eigenpost/ui/components/button'
 import { cn } from '@eigenpost/ui/lib/utils'
 import { brand } from '@eigenpost/session/brand'
-import { lowerText } from '@eigenpost/i18n/locale-text'
 import type { AccountListItem } from '@eigenpost/api/types'
 import { accountAddress } from '@/lib/account-address'
 import {
@@ -43,6 +42,7 @@ import {
   type SettingsPageId,
 } from '@/lib/settings-index'
 import { useT, type Translate } from '@/i18n'
+import { foldedText } from '@/lib/folded-text'
 
 const APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -67,15 +67,10 @@ interface Found {
   text: string
 }
 
-/** Lowercased, accents dropped, so "theme" finds "Thème" too. */
-function folded(text: string): string {
-  return lowerText(text).normalize('NFD').replace(/\p{M}/gu, '')
-}
-
 function everything(t: Translate, pages: readonly SettingsPageId[], accounts: AccountListItem[]): Found[] {
   const found: Found[] = []
   const add = (key: string, to: string, label: string, where: string, words: string[] = []) =>
-    found.push({ key, to, label, where, text: folded([label, where, ...words].join(' ')) })
+    found.push({ key, to, label, where, text: foldedText([label, where, ...words].join(' ')) })
 
   for (const page of pages) add(`page-${page}`, `/settings/${page}`, t(PAGE_LABEL[page]), t('settings.view.title'))
   for (const [id, entry] of Object.entries(SETTINGS) as Array<[SettingId, (typeof SETTINGS)[SettingId]]>) {
@@ -102,12 +97,12 @@ function everything(t: Translate, pages: readonly SettingsPageId[], accounts: Ac
 }
 
 function matches(all: Found[], query: string): Found[] {
-  const words = folded(query).split(/\s+/).filter(Boolean)
+  const words = foldedText(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   const hits = all.filter((entry) => words.every((word) => entry.text.includes(word)))
   // Names that start with what was typed first, then names that hold it, then the rest.
   const rank = (entry: Found) => {
-    const label = folded(entry.label)
+    const label = foldedText(entry.label)
     return label.startsWith(words[0]) ? 0 : label.includes(words[0]) ? 1 : 2
   }
   return hits.map((entry, index) => ({ entry, index })).sort((a, b) => rank(a.entry) - rank(b.entry) || a.index - b.index).map(({ entry }) => entry)

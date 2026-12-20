@@ -1,7 +1,7 @@
 /**
  * `FolderList` renders a column of icon-only `SidebarMenu` buttons on the icon rail
  * (`app-sidebar.tsx`) from the live folder list its parent (`App.tsx`) fetches via
- * `useFolders` — an icon per folder (from its role, `lib/folder-role.ts`, or the person's choice) with its unread
+ * `useFolders` — an icon per folder (`folder-icon.tsx`) with its unread
  * count: on the collapsed rail a small count under the icon (never over it) plus a hover
  * tooltip for the name, expanded the name and the count beside it. Names are display
  * names (`folderDisplayName`); the server name stays the key, the value selected and,
@@ -16,27 +16,19 @@
  * account's whole mailbox shell shares.
  */
 import {
-  ArchiveIcon,
-  CalendarClockIcon,
   CircleAlertIcon,
   ExternalLinkIcon,
-  FileTextIcon,
   FolderPlusIcon,
-  InboxIcon,
   MoreHorizontalIcon,
-  SendIcon,
-  ShieldAlertIcon,
-  Trash2Icon,
-  type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactElement } from 'react'
 import type { ApiError } from '@/lib/api'
 import { loadFailureCode } from '@/lib/load-failure'
 import type { Folder, SpecialFolders } from '@eigenpost/api/types'
-import { folderDisplayName, folderRole, isOwnFolder, junkFolderName, sameFolder, type FolderRole } from '@/lib/folder-role'
+import { folderDisplayName, folderRole, isSystemFolder, junkFolderName, sameFolder, SUBSCRIBED_ATTRIBUTE, type FolderRole } from '@/lib/folder-role'
 import { carries, FOLDER_DRAG_TYPE, MESSAGES_DRAG_TYPE } from '@/lib/drag'
 import { whileDragging } from '@/lib/drag-cancel'
-import { OwnFolderIcon } from '@/components/folder-icon'
+import { FolderIcon } from '@/components/folder-icon'
 import { ActionSheet } from '@/components/action-sheet'
 import { Button } from '@eigenpost/ui/components/button'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
@@ -49,7 +41,7 @@ import { ActionMenu, type MenuAction } from '@/components/action-menu'
 import { UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
 import { needingServer, useOfflineReason } from '@/context/connection-context'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@eigenpost/ui/components/context-menu'
-import { folderMenuGroups, isSystemFolder, SUBSCRIBED_ATTRIBUTE, useFolderDialogs } from '@/components/folder-dialogs'
+import { folderMenuGroups, useFolderDialogs } from '@/components/folder-dialogs'
 import { useFolderActions } from '@/hooks/use-folder-actions'
 import { cn } from '@eigenpost/ui/lib/utils'
 
@@ -76,7 +68,7 @@ export interface FolderListProps {
   folderHref?: (folderName: string) => string
   onSelectFolder: (folderName: string) => void
   /** Right-click: on a folder, Open in new tab and what `folderMenuGroups` offers; on the
-   * space around them, New folder. With it, the person's own folders can also be dragged
+   * space around them, New folder. With it, the folders can also be dragged
    * into a new order. */
   menu?: FolderMenuProps
   /** Messages dragged from the list drop on a folder (`lib/drag.ts`). */
@@ -97,16 +89,6 @@ interface FolderMenuProps {
   /** The server reports subscription: folders the person hid stay out of the list, and
    * the menu offers Hide and Show. */
   subscriptionKnown?: boolean
-}
-
-const ROLE_ICONS: Partial<Record<FolderRole, LucideIcon>> = {
-  inbox: InboxIcon,
-  sent: SendIcon,
-  drafts: FileTextIcon,
-  scheduled: CalendarClockIcon,
-  trash: Trash2Icon,
-  junk: ShieldAlertIcon,
-  archive: ArchiveIcon,
 }
 
 /**
@@ -312,7 +294,6 @@ export function FolderList({
       {selectableFolders.map((folder) => {
         const role = folderRole(folder.name, folder.attributes, rejects)
         const isSelected = (selectedFolder !== null && sameFolder(folder.name, selectedFolder)) || folder.name === spamCurrent
-        const RoleIcon = role ? ROLE_ICONS[role] : undefined
         // Drafts shows how many there are (they are never unread), as most mail apps do.
         const drafts = role === 'drafts'
         const unread = unreadCounts ? (drafts ? folder.exists : showsUnreadCount(role) ? folder.unseen : 0) : 0
@@ -322,29 +303,37 @@ export function FolderList({
         // A finger has no right-click and a long press is hard to discover, so touch gets a
         // visible button for the same actions. Not on the icon rail: there is no room beside the icon.
         const actionsButton = touch && !iconOnly && hasMenu(menuGroups)
-        const sortable = menu !== undefined && isOwnFolder(folder, rejects)
+        const sortable = menu !== undefined && dialogs.order.names.includes(folder.name)
         const overHere = over?.name === folder.name ? over : null
+        const edgeAt = (event: DragEvent<HTMLElement>) => {
+          const box = event.currentTarget.getBoundingClientRect()
+          return event.clientY < box.top + box.height / 2 ? 'before' : 'after'
+        }
+        const dragOver = (event: DragEvent<HTMLElement>) => {
+          if (carries(event, MESSAGES_DRAG_TYPE) && messageDrop?.accepts(folder)) {
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+            if (overHere?.edge !== undefined || overHere === null) setOver({ name: folder.name })
+            return
+          }
+          const dragged = draggingFolder.current
+          if (!carries(event, FOLDER_DRAG_TYPE) || !sortable || dragged === null || dragged === folder.name) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'move'
+          const edge = edgeAt(event)
+          if (overHere?.edge !== edge) setOver({ name: folder.name, edge })
+        }
         return (
           <ActionMenu key={folder.name} groups={menuGroups}>
           <SidebarMenuItem
             className={cn(iconOnly && 'relative flex flex-col items-center')}
-            onDragOver={(event) => {
-              if (carries(event, MESSAGES_DRAG_TYPE) && messageDrop?.accepts(folder)) {
-                event.preventDefault()
-                event.dataTransfer.dropEffect = 'move'
-                if (overHere?.edge !== undefined || overHere === null) setOver({ name: folder.name })
-                return
-              }
-              const dragged = draggingFolder.current
-              if (!carries(event, FOLDER_DRAG_TYPE) || !sortable || dragged === null || dragged === folder.name) return
-              event.preventDefault()
-              event.dataTransfer.dropEffect = 'move'
-              const box = event.currentTarget.getBoundingClientRect()
-              const edge = event.clientY < box.top + box.height / 2 ? 'before' : 'after'
-              if (overHere?.edge !== edge) setOver({ name: folder.name, edge })
-            }}
+            // Entering counts too: a quick drop can come before the first dragover.
+            onDragEnter={dragOver}
+            onDragOver={dragOver}
             onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null)
+              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+              // The folder entered next has already lit itself.
+              setOver((current) => (current?.name === folder.name ? null : current))
             }}
             onDrop={(event) => {
               event.preventDefault()
@@ -354,9 +343,9 @@ export function FolderList({
                 return
               }
               const dragged = draggingFolder.current
-              if (dragged === null || overHere?.edge === undefined) return
-              const after = dialogs.order.own[dialogs.order.own.indexOf(folder.name) + 1] ?? null
-              dialogs.order.move(dragged, overHere.edge === 'before' ? folder.name : after)
+              if (dragged === null || !sortable) return
+              const after = dialogs.order.names[dialogs.order.names.indexOf(folder.name) + 1] ?? null
+              dialogs.order.move(dragged, edgeAt(event) === 'before' ? folder.name : after)
             }}
           >
             {overHere?.edge && (
@@ -387,8 +376,7 @@ export function FolderList({
                 onSelectFolder(folder.name)
               }}
               tooltip={{ children: label, hidden: !iconOnly }}
-              // A folder of the person's own drags into a new place; the others keep the
-              // link's own drag (its address).
+              // Drags the folder into a new place, not the link's address.
               onDragStart={(event: DragEvent) => {
                 if (!sortable) return
                 draggingFolder.current = folder.name
@@ -411,7 +399,7 @@ export function FolderList({
                 hidden(folder) && 'text-muted-foreground',
               )}
             >
-              {RoleIcon ? <RoleIcon /> : <OwnFolderIcon icon={dialogs.icons.of(folder.name)} />}
+              <FolderIcon accountId={menu?.accountId ?? ''} folder={folder} />
               {!iconOnly && <span title={label !== folder.name ? folder.name : undefined}>{label}</span>}
             </SidebarMenuButton>
             {!iconOnly && unread > 0 && (

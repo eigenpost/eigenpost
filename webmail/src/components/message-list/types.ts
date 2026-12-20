@@ -225,7 +225,7 @@ export interface RowMenuAction {
   /** Items with the same group sit together; a separator falls between groups. */
   group: number
   /** Move to: a folder to pick instead of `run`. */
-  submenu?: { id: string; label: string; run: () => void }[]
+  submenu?: { id: string; label: string; icon?: ReactNode; run: () => void }[]
   /** The same icon as the action's toolbar button; the hover buttons show it alone. */
   icon: ReactNode
   run: () => void

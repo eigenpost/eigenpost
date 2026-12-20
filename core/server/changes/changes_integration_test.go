@@ -4,7 +4,11 @@ package changes_test
 
 import (
 	"context"
+	"crypto/rand"
 	"log/slog"
+	"net/url"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,8 +19,43 @@ import (
 	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
 	"github.com/eigenpost/webmail/core/server/settings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// freshDatabase returns a pool on a database of this test's own: announcements reach everyone on a
+// database, and the services other packages test meanwhile announce too.
+func freshDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	const env = "EIGENPOST_TEST_DATABASE_URL"
+	own, err := url.Parse(os.Getenv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own.String() == "" {
+		return migrationstest.FreshSchemaPool(t) // skips the test
+	}
+	ctx := context.Background()
+	server, err := pgx.Connect(ctx, own.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	own.Path = "/changes_test_" + strings.ToLower(rand.Text())
+	name := pgx.Identifier{own.Path[1:]}.Sanitize()
+	if _, err := server.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := server.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)"); err != nil {
+			t.Error(err)
+		}
+		if err := server.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Setenv(env, own.String())
+	return migrationstest.FreshSchemaPool(t)
+}
 
 // service is one process on the shared database, with what it heard.
 type service struct {
@@ -74,7 +113,7 @@ func eventually(t *testing.T, what string, done func() bool) {
 }
 
 func TestAnnounce_Integration(t *testing.T) {
-	db := migrationstest.FreshSchemaPool(t)
+	db := freshDatabase(t)
 	admin, webmail := startService(t, db, nil), startService(t, db, nil)
 	ctx := context.Background()
 
@@ -95,10 +134,9 @@ func TestAnnounce_Integration(t *testing.T) {
 
 // A lost connection is made again, and what may have changed meanwhile read.
 func TestListen_Integration_Reconnects(t *testing.T) {
-	db := migrationstest.FreshSchemaPool(t)
+	db := freshDatabase(t)
 	webmail, admin := startService(t, db, nil), startService(t, db, nil)
 	ctx := context.Background()
-	// The tests share the server's database, where no other package listens.
 	if _, err := admin.pool.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
 		WHERE datname = current_database() AND query = 'LISTEN eigenpost_changes' AND pid <> pg_backend_pid()`); err != nil {
 		t.Fatal(err)
@@ -111,7 +149,7 @@ func TestListen_Integration_Reconnects(t *testing.T) {
 
 // A setting and a brand saved by one service are in force in the other.
 func TestStores_Integration_HearEachOther(t *testing.T) {
-	db := migrationstest.FreshSchemaPool(t)
+	db := freshDatabase(t)
 	ctx := context.Background()
 	keys := secretstest.Keyring(t)
 

@@ -5,6 +5,7 @@
  */
 import type calendar from './locales/en/calendar.json'
 import type compose from './locales/en/compose.json'
+import type icons from './locales/en/icons.json'
 import type list from './locales/en/list.json'
 import type notices from './locales/en/notices.json'
 import type reading from './locales/en/reading.json'
@@ -13,6 +14,7 @@ import type shell from './locales/en/shell.json'
 
 type WebmailEnglish = typeof calendar &
   typeof compose &
+  typeof icons &
   typeof list &
   typeof notices &
   typeof reading &
