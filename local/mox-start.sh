@@ -20,7 +20,8 @@ mkdir -p "$CONF/dkim" /mox/state/data
 # certificate the public listener has. Port 1443, since the public listener holds 443. Its own addresses, as
 # loopback is on a real install: the address on the webmail's network, found at each start since Docker may
 # change it, and loopback for the health check. Not 0.0.0.0, which would take the public address's port 443
-# for the certificate challenge.
+# for the certificate challenge. Autoconfig and MTA-STS are on here too: mox sets the names it may use
+# certificates for per listener, the last one winning, so without them the public listener loses those names.
 internal_listener() {
 	cat <<EOF
 ${T}internal:
@@ -48,6 +49,10 @@ ${T}${T}${T}Port: 1443
 ${T}${T}CardDAVHTTPS:
 ${T}${T}${T}Enabled: true
 ${T}${T}${T}Port: 1443
+${T}${T}AutoconfigHTTPS:
+${T}${T}${T}Enabled: true
+${T}${T}MTASTSHTTPS:
+${T}${T}${T}Enabled: true
 EOF
 }
 

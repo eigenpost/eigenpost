@@ -457,7 +457,7 @@
   "admin.domains.catchAllClearTitle": "Supprimer l’adresse fourre-tout de {{domain}} ?",
   "admin.domains.catchAllClearWarning": "Le courrier destiné à des adresses inconnues est refusé.",
   "admin.domains.routedElsewhere": "Encore dirigé vers un autre serveur",
-  "admin.domains.routedElsewhereRun": "Exécutez sur le serveur, puis redémarrez le webmail :",
+  "admin.domains.routedElsewhereRun": "Exécutez sur le serveur :",
   "admin.domains.copyCommand": "Copier la commande",
   "admin.health.title": "Vérifications",
   "admin.health.passedOf": "{{passed}} sur {{total}} réussies",

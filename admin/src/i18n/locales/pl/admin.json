@@ -459,7 +459,7 @@
   "admin.domains.catchAllClearTitle": "Wyczyścić catch-all dla {{domain}}?",
   "admin.domains.catchAllClearWarning": "Poczta na nieznane adresy będzie odrzucana.",
   "admin.domains.routedElsewhere": "Nadal kierowana na inny serwer",
-  "admin.domains.routedElsewhereRun": "Uruchomić na serwerze, potem ponownie uruchomić pocztę webową:",
+  "admin.domains.routedElsewhereRun": "Uruchomić na serwerze:",
   "admin.domains.copyCommand": "Kopiuj polecenie",
   "admin.health.title": "Kontrole",
   "admin.health.passedOf": "Zaliczono {{passed}} z {{total}}",

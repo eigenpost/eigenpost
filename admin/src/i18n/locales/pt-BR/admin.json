@@ -457,7 +457,7 @@
   "admin.domains.catchAllClearTitle": "Limpar o catch-all de {{domain}}?",
   "admin.domains.catchAllClearWarning": "E-mails para endereços desconhecidos são recusados.",
   "admin.domains.routedElsewhere": "Ainda direcionado a outro servidor",
-  "admin.domains.routedElsewhereRun": "Execute no servidor e reinicie o webmail:",
+  "admin.domains.routedElsewhereRun": "Execute no servidor:",
   "admin.domains.copyCommand": "Copiar comando",
   "admin.health.title": "Verificações",
   "admin.health.passedOf": "{{passed}} de {{total}} aprovadas",
