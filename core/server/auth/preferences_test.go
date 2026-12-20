@@ -189,6 +189,13 @@ var preferenceVectors = []struct {
 	{name: "calendar hidden null in the list", body: `{"calendarHidden:a1":["x",null]}`, field: "calendarHidden:a1"},
 
 	// Saved searches: each entry is a search the app could run.
+	{name: "folder icons", body: `{"folderIcons:a1":{"Work":"briefcase","Bills":"receipt"}}`,
+		want: `{"folderIcons:a1":{"Bills":"receipt","Work":"briefcase"}}`},
+	{name: "folder icons removed", stored: `{"folderIcons:a1":{"Work":"star"}}`, body: `{"folderIcons:a1":null}`, want: `{}`},
+	{name: "folder icons not an object", body: `{"folderIcons:a1":["Work"]}`, field: "folderIcons:a1"},
+	{name: "folder icons empty name", body: `{"folderIcons:a1":{"":"star"}}`, field: "folderIcons:a1"},
+	{name: "folder icons no icon", body: `{"folderIcons:a1":{"Work":null}}`, field: "folderIcons:a1"},
+	{name: "folder icons not a name", body: `{"folderIcons:a1":{"Work":"<svg>"}}`, field: "folderIcons:a1"},
 	{name: "saved searches with", body: `{"savedSearches:a1":[{"name":"Bob","scope":"all_folders","filters":{"with":"bob"}}]}`,
 		want: `{"savedSearches:a1":[{"name":"Bob","scope":"all_folders","filters":{"with":"bob"}}]}`},
 	{name: "saved searches folder and preset", body: `{"savedSearches:a1":[{"name":"New","q":"x","scope":"folder","folder":"INBOX","date":"last7"}]}`,

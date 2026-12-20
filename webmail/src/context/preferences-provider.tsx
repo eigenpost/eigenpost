@@ -11,7 +11,9 @@ import {
   applyTheme,
   folderOrderKey,
   followSystemTheme,
+  isFolderIconsField,
   isValidFolderOrder,
+  isValidFolderIcons,
   isValidNotifyFolders,
   isValidSavedSearches,
   isKnownField,
@@ -27,6 +29,7 @@ import {
   savedSearchesKey,
   writeLocalCopy,
   type CalendarAccountField,
+  type FolderIconsField,
   type LocalCopy,
   type PreferenceField,
   type PreferencesPatch,
@@ -94,8 +97,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   )
 
   const setPreference = useCallback<PreferencesValue['setPreference']>(
-    (field: PreferenceField | CalendarAccountField, value: unknown) => {
-      const valid = isKnownField(field) ? isValidPreference(field, value) : isValidCalendarAccountField(field, value)
+    (field: PreferenceField | CalendarAccountField | FolderIconsField, value: unknown) => {
+      const valid = isKnownField(field)
+        ? isValidPreference(field, value)
+        : isFolderIconsField(field)
+          ? isValidFolderIcons(value)
+          : isValidCalendarAccountField(field, value)
       if (value !== null && !valid) {
         console.warn(`Ignoring an invalid ${field} preference`, value)
         return

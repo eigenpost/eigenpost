@@ -139,6 +139,9 @@ func ruleFor(field string) (preferenceRule, bool) {
 	if strings.HasPrefix(field, savedSearchesPrefix) && len(field) > len(savedSearchesPrefix) {
 		return savedSearches, true
 	}
+	if strings.HasPrefix(field, folderIconsPrefix) && len(field) > len(folderIconsPrefix) {
+		return folderIcons, true
+	}
 	return nil, false
 }
 
