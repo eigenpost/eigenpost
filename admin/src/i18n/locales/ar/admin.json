@@ -1241,7 +1241,7 @@
   "admin.domainAccess.addQuestion": "ما الحسابات التي يمكن لـ {{domain}} إضافتها؟",
   "admin.domainAccess.blocklistLead": "لا يمكن لـ {{domain}} إضافة هذه، ولا يمكن لعناوينه المدرجة هنا تسجيل الدخول.",
   "admin.domainAccess.defaultMixed": "قواعد مخصّصة",
-  "admin.access.defaults": "الوصول الافتراضي لكل نطاق. يمكن لكل نطاق تغيير ما يمكن إضافته ومكان تسجيل الدخول، ضمن {{{domains}}}.",
+  "admin.access.defaults": "الوصول الافتراضي لكل نطاق. يمكن لكل نطاق تغيير ما يمكن إضافته ومكان تسجيل الدخول، ضمن {{domains}}.",
   "admin.section.signInProviders": "مزوّدو تسجيل الدخول",
   "admin.signInProviders.google": "Gmail وGoogle Workspace. بدونه، تتصل حساباتهما بكلمات مرور التطبيقات.",
   "admin.signInProviders.microsoft": "Outlook.com وMicrosoft 365. لا يمكن لحساباتهما الاتصال بدونه.",

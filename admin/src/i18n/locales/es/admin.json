@@ -1087,7 +1087,7 @@
   "admin.domainAccess.addQuestion": "¿Qué cuentas puede añadir {{domain}}?",
   "admin.domainAccess.blocklistLead": "{{domain}} no puede añadirlos, y sus propias direcciones de esta lista no pueden iniciar sesión.",
   "admin.domainAccess.defaultMixed": "Reglas propias",
-  "admin.access.defaults": "Acceso predeterminado de todos los dominios. Cada dominio puede cambiar qué se puede añadir y dónde iniciar sesión, en {{{domains}}}.",
+  "admin.access.defaults": "Acceso predeterminado de todos los dominios. Cada dominio puede cambiar qué se puede añadir y dónde iniciar sesión, en {{domains}}.",
   "admin.section.signInProviders": "Proveedores de inicio de sesión",
   "admin.signInProviders.google": "Gmail y Google Workspace. Sin él, sus cuentas se conectan con contraseñas de aplicación.",
   "admin.signInProviders.microsoft": "Outlook.com y Microsoft 365. Sus cuentas no pueden conectarse sin él.",

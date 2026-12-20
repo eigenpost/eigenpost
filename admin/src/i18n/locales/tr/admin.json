@@ -1145,7 +1145,7 @@
   "admin.domainAccess.addQuestion": "{{domain}} hangi hesapları ekleyebilir?",
   "admin.domainAccess.blocklistLead": "{{domain}} bunları ekleyemez ve burada listelenen kendi adresleri oturum açamaz.",
   "admin.domainAccess.defaultMixed": "Özel kurallar",
-  "admin.access.defaults": "Her alan adı için varsayılan erişim. Her alan adı, nelerin eklenebileceğini ve nerede oturum açılacağını {{{domains}}} altında değiştirebilir.",
+  "admin.access.defaults": "Her alan adı için varsayılan erişim. Her alan adı, nelerin eklenebileceğini ve nerede oturum açılacağını {{domains}} altında değiştirebilir.",
   "admin.section.signInProviders": "Oturum açma sağlayıcıları",
   "admin.signInProviders.google": "Gmail ve Google Workspace. Bu olmadan hesapları uygulama parolalarıyla bağlanır.",
   "admin.signInProviders.microsoft": "Outlook.com ve Microsoft 365. Bu olmadan hesapları bağlanamaz.",

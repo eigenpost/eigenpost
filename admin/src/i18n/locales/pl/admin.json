@@ -1189,7 +1189,7 @@
   "admin.domainAccess.addQuestion": "Jakie konta może dodawać {{domain}}?",
   "admin.domainAccess.blocklistLead": "{{domain}} nie może ich dodawać, a jej własne adresy z tej listy nie mogą się logować.",
   "admin.domainAccess.defaultMixed": "Własne reguły",
-  "admin.access.defaults": "Domyślny dostęp dla każdej domeny. Każda domena może zmienić, co można dodawać i gdzie się logować, w sekcji {{{domains}}}.",
+  "admin.access.defaults": "Domyślny dostęp dla każdej domeny. Każda domena może zmienić, co można dodawać i gdzie się logować, w sekcji {{domains}}.",
   "admin.section.signInProviders": "Dostawcy logowania",
   "admin.signInProviders.google": "Gmail i Google Workspace. Bez tego ich konta łączą się hasłami aplikacji.",
   "admin.signInProviders.microsoft": "Outlook.com i Microsoft 365. Ich konta nie połączą się bez tego.",

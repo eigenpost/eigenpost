@@ -7,6 +7,9 @@ your machine holds.
 
 Starting with no mail server at all? [Eigenpost with its own mail server](server.md) installs one with the webmail.
 
+These pages set it up by hand with Docker Compose. The same installer also does it for you, HTTPS, upgrades and
+going back included: `sh install.sh --webmail-only`, from [eigenpost/server](https://github.com/eigenpost/server#only-the-webmail).
+
 ## What you need
 
 - **A mail server** that speaks IMAP and SMTP (submission), with TLS. ManageSieve (port 4190) is
