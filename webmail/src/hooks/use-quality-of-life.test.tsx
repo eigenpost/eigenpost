@@ -91,25 +91,43 @@ describe('useFolderOrder', () => {
     return { order: result.current, setFolderOrder }
   }
 
-  it('lists only the person’s own folders', () => {
-    expect(setup().order.own).toEqual(['Bills', 'Projects', 'Work'])
+  it('lists every folder but the Rejects shown inside Spam', () => {
+    expect(setup().order.names).toEqual(['INBOX', 'Trash', 'Bills', 'Projects', 'Work'])
+    const { result } = renderHook(() =>
+      useFolderOrder('a1', [folder('INBOX'), folder('Rejects')], { trash: null, archive: null, rejects: 'Rejects' }),
+    )
+    expect(result.current.names).toEqual(['INBOX'])
+  })
+
+  it('moves a folder among those it is listed with, past the hidden ones', () => {
+    const setFolderOrder = vi.fn()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <PreferencesContext value={{ preferences: {}, setFolderOrder } as unknown as PreferencesValue}>{children}</PreferencesContext>
+    )
+    const shown = { attributes: ['\\Subscribed'] }
+    const { result } = renderHook(() => useFolderOrder('a1', [folder('INBOX'), folder('Bills', shown), folder('Old'), folder('Work', shown)]), { wrapper })
+    expect(result.current.peers('Work')).toEqual(['INBOX', 'Bills', 'Work'])
+    result.current.moveUp('Work')
+    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['INBOX', 'Work', 'Bills', 'Old'])
   })
 
   it('moves a folder up, down or before another, writing the whole order', () => {
     const { order, setFolderOrder } = setup()
     order.moveUp('Work')
-    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['Bills', 'Work', 'Projects'])
+    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['INBOX', 'Trash', 'Bills', 'Work', 'Projects'])
     order.moveDown('Bills')
-    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['Projects', 'Bills', 'Work'])
+    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['INBOX', 'Trash', 'Projects', 'Bills', 'Work'])
     order.move('Work', 'Bills')
-    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['Work', 'Bills', 'Projects'])
+    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['INBOX', 'Trash', 'Work', 'Bills', 'Projects'])
     order.move('Bills', null)
-    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['Projects', 'Work', 'Bills'])
+    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['INBOX', 'Trash', 'Projects', 'Work', 'Bills'])
+    order.moveDown('INBOX')
+    expect(setFolderOrder).toHaveBeenLastCalledWith('a1', ['Trash', 'INBOX', 'Bills', 'Projects', 'Work'])
   })
 
   it('does nothing at either end', () => {
     const { order, setFolderOrder } = setup()
-    order.moveUp('Bills')
+    order.moveUp('INBOX')
     order.moveDown('Work')
     expect(setFolderOrder).not.toHaveBeenCalled()
   })

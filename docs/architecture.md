@@ -466,9 +466,9 @@ its row once the list has it (it may be reloading), giving up after 3 s.
 **Dragging** uses the browser's drag and drop (`lib/drag.ts`). A row sets `draggable` only after a mouse or
 pen press, so touch keeps long press. The list keeps what is dragged (the ticked rows if the drag began on
 one); the sidebar asks `canDropOn` while over a folder and `dropOn` runs that folder's own action: Trash is
-Delete, Spam is Report spam, Archive is Archive, else Move. The person's own folders drag into order too,
+Delete, Spam is Report spam, Archive is Archive, else Move. Folders drag into order too,
 and Move up and Move down in their menu do the same. The order is a preference per account
-(`folderOrder:<id>`, `use-folder-order.ts`) applied by `sortFolders` after the special folders.
+(`folderOrder:<id>`, `use-folder-order.ts`) applied by `sortFolders`.
 
 **A missing folder is made.** Archive, Delete and Report spam show on every account once its folders are
 known. The first use without that folder calls `special-folders/{role}` (`use-ensure-folder.ts`); the

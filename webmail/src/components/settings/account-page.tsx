@@ -31,6 +31,7 @@ import { ProviderButton } from '@eigenpost/session/provider-buttons'
 import { useProviderMatch, useSignInProviders } from '@eigenpost/session/use-sign-in-providers'
 import { formatCalendarDay } from '@eigenpost/i18n/format-date'
 import type { AccountListItem, Folder, Signature } from '@eigenpost/api/types'
+import { FolderIcon } from '@/components/folder-icon'
 import { AutoReplySettingsSection } from '@/components/auto-reply-settings-section'
 import { CredentialUpdateDialog } from '@/components/credential-update-dialog'
 import { FilterSettingsSection } from '@/components/filter-settings-section'
@@ -607,7 +608,10 @@ function NotifyFoldersEditor({ account }: { account: AccountListItem }) {
               <li key={folder.name}>
                 <Label className="min-h-14 cursor-pointer px-4 py-3 font-normal" title={folder.name}>
                   <Checkbox checked={checked} disabled={!on || (!checked && atLimit)} onCheckedChange={(next) => toggle(folder.name, next)} />
-                  <span className="min-w-0 truncate">{folderDisplayName(folder.name, folderRole(folder.name, folder.attributes))}</span>
+                  <span className="flex min-w-0 items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
+                    <FolderIcon accountId={account.id} folder={folder} />
+                    <span className="min-w-0 truncate">{folderDisplayName(folder.name, folderRole(folder.name, folder.attributes))}</span>
+                  </span>
                 </Label>
               </li>
             )

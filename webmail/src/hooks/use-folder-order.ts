@@ -1,39 +1,49 @@
 /**
- * The person's own folders in the order they chose, per account, kept in their
- * preferences so every device shows the same. Folders the server made stay first, by
- * role (`sortFolders`).
+ * The folders in the order the person chose, per account, kept in their preferences so every
+ * device shows the same (`sortFolders`). Refused has no place of its own: it stays with Spam.
  */
 import { useContext } from 'react'
 import { PreferencesContext } from '@/context/preferences-context'
-import type { Folder } from '@eigenpost/api/types'
-import { isOwnFolder } from '@/lib/folder-role'
+import type { Folder, SpecialFolders } from '@eigenpost/api/types'
+import { folderRole, isSystemFolder, SUBSCRIBED_ATTRIBUTE } from '@/lib/folder-role'
 import { folderOrderOf } from '@/lib/preferences'
 
 export interface FolderOrder {
-  /** The person's own folders, as shown. */
-  own: string[]
+  /** The folders that can be moved, as shown. */
+  names: string[]
   /** Puts `name` before `before`, or last for `null`. */
   move: (name: string, before: string | null) => void
+  /** The folders listed with `name`, as shown: hidden ones are a list of their names. */
+  peers: (name: string) => string[]
   moveUp: (name: string) => void
   moveDown: (name: string) => void
   /** A rename keeps the folder's place. */
   rename: (from: string, to: string) => void
 }
 
-/** `folders` as shown (sorted), `rejects` the server's Rejects folder (never the person's own);
- * without a `PreferencesProvider` nothing is saved. */
-export function useFolderOrder(accountId: string, folders: Folder[] | null, rejects: string | null = null): FolderOrder {
+/** `folders` as shown (sorted); without a `PreferencesProvider` nothing is saved. */
+export function useFolderOrder(accountId: string, folders: Folder[] | null, specialFolders: SpecialFolders | null = null): FolderOrder {
   const preferences = useContext(PreferencesContext)
-  const own = (folders ?? []).filter((folder) => isOwnFolder(folder, rejects)).map((folder) => folder.name)
+  const movable = (folders ?? []).filter((folder) => folderRole(folder.name, folder.attributes, specialFolders?.rejects) !== 'rejects')
+  const names = movable.map((folder) => folder.name)
+
+  function peers(name: string): string[] {
+    const subscribed = (folder: Folder) => folder.attributes.includes(SUBSCRIBED_ATTRIBUTE)
+    // A server that reports no subscriptions hides nothing.
+    const hides = movable.some(subscribed)
+    const hidden = (folder: Folder) => hides && !subscribed(folder) && !isSystemFolder(folder, specialFolders)
+    const group = movable.filter(hidden).map((folder) => folder.name)
+    return group.includes(name) ? group : names.filter((candidate) => !group.includes(candidate))
+  }
 
   // The whole current list is written each time, which also drops folders that are gone.
-  function save(names: string[]) {
-    preferences?.setFolderOrder(accountId, names)
+  function save(order: string[]) {
+    preferences?.setFolderOrder(accountId, order)
   }
 
   function move(name: string, before: string | null) {
     if (name === before) return
-    const rest = own.filter((candidate) => candidate !== name)
+    const rest = names.filter((candidate) => candidate !== name)
     const index = before === null ? rest.length : rest.indexOf(before)
     if (index === -1) return
     rest.splice(index, 0, name)
@@ -41,15 +51,18 @@ export function useFolderOrder(accountId: string, folders: Folder[] | null, reje
   }
 
   return {
-    own,
+    names,
     move,
+    peers,
     moveUp: (name) => {
-      const index = own.indexOf(name)
-      if (index > 0) move(name, own[index - 1])
+      const row = peers(name)
+      const index = row.indexOf(name)
+      if (index > 0) move(name, row[index - 1])
     },
     moveDown: (name) => {
-      const index = own.indexOf(name)
-      if (index !== -1 && index < own.length - 1) move(name, own[index + 2] ?? null)
+      const row = peers(name)
+      const next = row[row.indexOf(name) + 1]
+      if (next !== undefined) move(name, names[names.indexOf(next) + 1] ?? null)
     },
     rename: (from, to) => {
       const stored = preferences ? folderOrderOf(preferences.preferences, accountId) : null

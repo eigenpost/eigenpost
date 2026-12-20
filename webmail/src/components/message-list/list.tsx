@@ -158,7 +158,7 @@ export interface MessageListBodyProps {
   onRowDragStart: (event: DragEvent, message: MessageSummary, rowFolder: string, isSearchRow: boolean, key: string) => void
   onRowDragEnd: () => void
   /** Folders a row can move to (its own is left out per row). */
-  moveDestinations: { value: string; label: string }[]
+  moveDestinations: { value: string; label: string; icon?: ReactNode }[]
   /** A right-click on a ticked row: the selection's actions. */
   selectionMenu: RowMenuAction[]
   onToggleFlag: (message: MessageSummary, messageFolder: string, isSearchRow: boolean) => Promise<void>
@@ -644,6 +644,7 @@ export function MessageListBody({
         submenu: destinations.map((destination) => ({
           id: destination.value,
           label: destination.label,
+          icon: destination.icon,
           run: () => void onMove(message, rowFolder, destination.value, 'moved', isSearchRow),
         })),
       })
@@ -982,6 +983,7 @@ export function MessageListBody({
                     <DropdownMenuSubContent className="max-h-80 max-w-72">
                       {action.submenu.map((entry) => (
                         <DropdownMenuItem key={entry.id} title={entry.id} onClick={entry.run}>
+                          {entry.icon}
                           <span className="truncate">{entry.label}</span>
                         </DropdownMenuItem>
                       ))}

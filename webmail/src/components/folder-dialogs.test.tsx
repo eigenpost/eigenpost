@@ -4,7 +4,7 @@ import type { Folder } from '@eigenpost/api/types'
 
 const dialogs: FolderDialogs = { create: vi.fn(), createIn: vi.fn(), rename: vi.fn(), changeIcon: vi.fn(), remove: vi.fn(), deleteAll: vi.fn(), dialogs: null,
   moveTargets: () => [], move: vi.fn(), setSubscribed: vi.fn(),
-  order: { own: [], move: vi.fn(), moveUp: vi.fn(), moveDown: vi.fn(), rename: vi.fn() },
+  order: { names: [], peers: () => [], move: vi.fn(), moveUp: vi.fn(), moveDown: vi.fn(), rename: vi.fn() },
   icons: { of: () => undefined, set: vi.fn(), rename: vi.fn() } }
 
 function folder(name: string, attributes: string[] = [], exists = 3): Folder {
@@ -29,6 +29,7 @@ describe('folderMenuGroups', () => {
     ])
     expect(items(folder('INBOX'))).toEqual([
       ['New subfolder…', false],
+      ['Change icon…', false],
       ['Delete all…', true],
     ])
   })
@@ -36,6 +37,7 @@ describe('folderMenuGroups', () => {
   it('empties Trash and Spam, in red', () => {
     expect(items(folder('Trash', ['\\Trash']))).toEqual([
       ['New subfolder…', false],
+      ['Change icon…', false],
       ['Empty Trash…', true],
     ])
     expect(items(folder('Junk', ['\\Junk']))).toContainEqual(['Empty Spam…', true])
@@ -60,8 +62,9 @@ describe('folderMenuGroups', () => {
     expect(menu(folder('Sent', ['\\Sent'])).some((action) => action.id === 'markAllRead')).toBe(false)
   })
 
-  it('moves the person’s own folders up and down, not past either end', () => {
-    const order = { own: ['Bills', 'Receipts', 'Work'], move: vi.fn(), moveUp: vi.fn(), moveDown: vi.fn(), rename: vi.fn() }
+  it('moves a folder up and down, not past either end', () => {
+    const names = ['Bills', 'Receipts', 'Work']
+    const order = { names, peers: () => names, move: vi.fn(), moveUp: vi.fn(), moveDown: vi.fn(), rename: vi.fn() }
     const menu = (name: string) => folderMenuGroups(folder(name), null, { ...dialogs, order }, false).flat()
     const middle = menu('Receipts')
     expect(middle.find((action) => action.id === 'moveUp')?.disabled).toBe(false)
@@ -69,6 +72,7 @@ describe('folderMenuGroups', () => {
     expect(order.moveDown).toHaveBeenCalledWith('Receipts')
     expect(menu('Bills').find((action) => action.id === 'moveUp')?.disabled).toBe(true)
     expect(menu('Work').find((action) => action.id === 'moveDown')?.disabled).toBe(true)
-    expect(menu('INBOX').some((action) => action.id === 'moveUp')).toBe(false)
+    // Not one the order doesn't hold (Rejects).
+    expect(menu('Rejects').some((action) => action.id === 'moveUp')).toBe(false)
   })
 })

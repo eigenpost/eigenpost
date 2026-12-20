@@ -31,7 +31,7 @@ export type PaneAction = {
   labelled?: LabelRoom
 } & (
   | { kind: 'command'; onSelect: () => void }
-  | { kind: 'folders'; destinations: { value: string; label: string }[]; onPick: (value: string) => void }
+  | { kind: 'folders'; destinations: { value: string; label: string; icon?: ReactNode }[]; onPick: (value: string) => void }
 )
 
 /** A command action. */
@@ -100,6 +100,7 @@ export function paneMenuGroups(groups: PaneAction[][]): MenuAction[][] {
         submenu: action.destinations.map((destination) => ({
           id: destination.value,
           label: destination.label,
+          icon: destination.icon,
           run: () => action.onPick(destination.value),
         })),
       }

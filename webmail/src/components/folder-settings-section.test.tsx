@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FolderSettingsSection } from '@/components/folder-settings-section'
 import type { UseFoldersResult } from '@/hooks/use-folders'
 import { ApiError } from '@/lib/api'
+import { FOLDER_DRAG_TYPE } from '@/lib/drag'
 import { renderSettings } from '@/test-utils/settings'
 import type { ApiErrorCode, Folder } from '@eigenpost/api/types'
 
@@ -67,6 +68,11 @@ async function expectBottomMessage(role: 'status' | 'alert', tone: string, text:
 }
 
 /** Opens a folder row's actions menu. */
+/** The rows under one of the page's two headings. */
+function group(title: string) {
+  return within(screen.getByRole('region', { name: title })).getAllByRole('listitem')
+}
+
 async function openRowMenu(folder: string) {
   fireEvent.click(screen.getByRole('button', { name: `More actions for ${folder}` }))
   return screen.findByRole('menu')
@@ -124,20 +130,14 @@ describe('FolderSettingsSection', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders a folder name per row with a subscribed toggle reflecting its state', () => {
+  it('lists the folders in the sidebar and the hidden ones apart, the built-in ones always shown', () => {
     mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders }))
 
     render(<Page />)
 
     expect(screen.getByText('Inbox')).toHaveAttribute('title', 'INBOX')
-    expect(screen.getByText('Sent')).toBeInTheDocument()
-    expect(screen.getByText('Receipts')).toBeInTheDocument()
-
-    // Only the person's own folders have a switch; Receipts carries \Subscribed.
-    const switches = screen.getAllByRole('switch')
-    expect(switches).toHaveLength(2)
-    expect(switches[0]).not.toBeChecked()
-    expect(switches[1]).toBeChecked()
+    expect(group('Shown in sidebar').map((row) => row.querySelector('[title]')?.textContent)).toEqual(['Inbox', 'Sent', 'Receipts'])
+    expect(group('Hidden').map((row) => row.querySelector('[title]')?.textContent)).toEqual(['Clients'])
   })
 
   describe('Delete all', () => {
@@ -304,55 +304,67 @@ describe('FolderSettingsSection', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not reach the mail server')
   })
 
-  describe('subscribe / unsubscribe', () => {
-    it('subscribes a folder when its toggle is switched on', async () => {
+  describe('show / hide', () => {
+    /** Drags a folder's row onto `target`; with no layout in tests, always onto its lower half. */
+    function drag(folder: string, target: HTMLElement) {
+      const dataTransfer = { types: [FOLDER_DRAG_TYPE], setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+      fireEvent.dragStart(screen.getByText(folder).closest('li')!, { dataTransfer })
+      fireEvent.dragOver(target, { dataTransfer })
+      fireEvent.drop(target, { dataTransfer })
+    }
+
+    it('shows a folder dragged into the shown group, at once', async () => {
       vi.mocked(subscribeFolder).mockResolvedValueOnce(undefined)
       const refetch = vi.fn()
       mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders, refetch }))
 
       render(<Page />)
-      const clientsRow = screen.getByText('Clients').closest('li')!
-      fireEvent.click(clientsRow.querySelector('[role="switch"]')!)
+      drag('Clients', screen.getByText('Receipts').closest('li')!)
 
-      await waitFor(() => expect(subscribeFolder).toHaveBeenCalledWith('acct-1', 'Clients'))
+      expect(group('Shown in sidebar')).toHaveLength(4)
+      expect(subscribeFolder).toHaveBeenCalledWith('acct-1', 'Clients')
       await waitFor(() => expect(refetch).toHaveBeenCalled())
     })
 
-    it('unsubscribes a folder when its toggle is switched off', async () => {
+    it('hides a folder dragged onto the hidden group', async () => {
       vi.mocked(unsubscribeFolder).mockResolvedValueOnce(undefined)
-      const refetch = vi.fn()
-      mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders, refetch }))
+      mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders }))
 
       render(<Page />)
-      const receiptsRow = screen.getByText('Receipts').closest('li')!
-      fireEvent.click(receiptsRow.querySelector('[role="switch"]')!)
+      drag('Receipts', screen.getByText('Clients').closest('li')!)
 
       await waitFor(() => expect(unsubscribeFolder).toHaveBeenCalledWith('acct-1', 'Receipts'))
-      await waitFor(() => expect(refetch).toHaveBeenCalled())
     })
 
-    it('reports the server rejection in the bottom message, with no inline banner', async () => {
+    it('never hides a built-in folder', () => {
+      mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders }))
+
+      render(<Page />)
+
+      drag('Inbox', screen.getByText('Clients').closest('li')!)
+
+      expect(group('Shown in sidebar')).toHaveLength(3)
+      expect(unsubscribeFolder).not.toHaveBeenCalled()
+    })
+
+    it('puts the folder back and reports the server rejection in the bottom message', async () => {
       vi.mocked(subscribeFolder).mockRejectedValueOnce(folderApiError('conflict', 'folder is already subscribed'))
       mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders }))
 
       render(<Page />)
-      const clientsRow = screen.getByText('Clients').closest('li')!
-      fireEvent.click(clientsRow.querySelector('[role="switch"]')!)
+      await pick('Clients', 'Show in folder list')
 
       await expectBottomMessage('alert', 'danger', 'folder is already subscribed')
-      expect(screen.getAllByRole('alert')).toHaveLength(1)
-
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-      await waitFor(() => expect(screen.queryByText('folder is already subscribed')).not.toBeInTheDocument())
+      expect(group('Hidden')).toHaveLength(1)
+      expect(group('Shown in sidebar')).toHaveLength(3)
     })
 
-    it('falls back to "Something went wrong" when an unsubscribe fails without a server message', async () => {
+    it('falls back to "Something went wrong" when hiding fails without a server message', async () => {
       vi.mocked(unsubscribeFolder).mockRejectedValueOnce(new TypeError('Failed to fetch'))
       mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders }))
 
       render(<Page />)
-      const receiptsRow = screen.getByText('Receipts').closest('li')!
-      fireEvent.click(receiptsRow.querySelector('[role="switch"]')!)
+      await pick('Receipts', 'Hide from folder list')
 
       await expectBottomMessage('alert', 'danger', 'Something went wrong')
     })
@@ -591,46 +603,14 @@ describe('FolderSettingsSection account and subscriptions', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 
-  it('shows no subscription switches when the server does not report subscriptions', async () => {
+  it('is one list when the server does not report subscriptions', async () => {
     mockedUseFolders.mockReturnValue(makeFoldersResult({ data: folders, subscriptionKnown: false }))
 
     render(<Page />)
 
-    expect(screen.getByText('Receipts')).toBeInTheDocument()
-    expect(screen.queryAllByRole('switch')).toHaveLength(0)
-    expect(screen.queryByText('Subscribed')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('list')).toHaveLength(1)
+    expect(screen.queryByText('Hidden')).not.toBeInTheDocument()
     expect(names(await rowMenuItems('Receipts'))).toContain('Rename…')
-  })
-
-  it('names each switch after its folder when subscriptions are known', () => {
-    mockedUseFolders.mockReturnValue(
-      makeFoldersResult({
-        data: [
-          ...folders,
-          { name: 'Old mail', delimiter: '/', attributes: ['\\Subscribed'], uidValidity: 1, exists: 0, unseen: 0, uidNext: 1 },
-        ],
-      }),
-    )
-
-    render(<Page />)
-
-    expect(screen.queryByRole('switch', { name: 'Inbox Subscribed' })).not.toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Clients Subscribed' })).not.toBeChecked()
-    expect(screen.getByRole('switch', { name: 'Receipts Subscribed' })).toBeChecked()
-    expect(screen.getByRole('switch', { name: 'Old mail Subscribed' })).toBeChecked()
-    expect(screen.queryByRole('switch', { name: 'Subscribed' })).not.toBeInTheDocument()
-  })
-
-  it('toggles a switch from its visible label', async () => {
-    vi.mocked(subscribeFolder).mockReset()
-    vi.mocked(subscribeFolder).mockResolvedValueOnce(undefined)
-
-    render(<Page />)
-    const clientsRow = screen.getByText('Clients').closest('li')
-    if (clientsRow === null) throw new Error('no Clients row')
-    fireEvent.click(within(clientsRow).getByText('Subscribed'))
-
-    await waitFor(() => expect(subscribeFolder).toHaveBeenCalledWith('acct-1', 'Clients'))
   })
 
   it('shows folder display names and keeps the server name as the title', () => {

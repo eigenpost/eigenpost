@@ -88,13 +88,12 @@ account without that folder.
 
 ## Folder order
 
-The person's own order of their non-special folders is a preference, `folderOrder:<accountId>`
-([preferences.md](preferences.md#folder-order)). Special folders always keep the role order Inbox, Drafts, Sent,
-Archive, All mail, Flagged, Spam, Trash and come first; the junk-role folder is shown as "Spam".
+The person's own order of their folders is a preference, `folderOrder:<accountId>`
+([preferences.md](preferences.md#folder-order)). Without one, special folders come first in the role order Inbox,
+Drafts, Sent, Archive, All mail, Flagged, Spam, Trash; the junk-role folder is shown as "Spam". A stored order that
+names no special folder sorts only the others.
 
 ### Test vectors: folder sort
-
-Special folders keep the role order Inbox, Drafts, Sent, Archive, All mail, Flagged, Spam, Trash.
 
 | Server order | Stored order | Shown |
 |---|---|---|
@@ -102,10 +101,12 @@ Special folders keep the role order Inbox, Drafts, Sent, Archive, All mail, Flag
 | Trash, Work, INBOX, Bills | Bills, Work | INBOX, Trash, Bills, Work |
 | Work, Bills, Notes | Bills | Bills, Work, Notes |
 | Work, Bills | Old, Bills, Work | Bills, Work |
-| INBOX, Work | INBOX, Work | INBOX, Work (special folders in the stored order are ignored) |
+| INBOX, Work | INBOX, Work | INBOX, Work |
+| Trash, Work, INBOX, Bills | Work, INBOX, Trash, Bills | Work, INBOX, Trash, Bills |
+| Trash, Work, INBOX, Sent, Bills | Trash, Work, INBOX | Trash, Work, Bills, INBOX, Sent |
 
-Folders the stored order doesn't name follow the named ones in server order; names no longer on the server are
-ignored.
+A folder the stored order doesn't name follows the one before it in the order without special folders moved; names
+no longer on the server are ignored.
 
 ## Search
 

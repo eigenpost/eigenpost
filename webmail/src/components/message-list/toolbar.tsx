@@ -47,6 +47,7 @@ import { hasFilters } from '@/lib/mail-route'
 import { FilterChips } from './filter-chips'
 import { FilterPanel, type FilterPanelHandle } from './filter-panel'
 import { displayFolderName } from './helpers'
+import { FolderIcon } from '@/components/folder-icon'
 import { PaneBottomBar, ToolbarIconButton } from '@/components/pane-toolbar'
 import { paneCommand, type PaneAction } from '@/components/pane-action'
 import { Unavailable, UnavailableIf, UnavailableMenuItem } from '@eigenpost/ui/components/unavailable'
@@ -91,6 +92,7 @@ export interface SelectionBarProps {
   block?: { several: boolean; run: () => void; unavailableReason?: string } | null
   /** Forward as attachment: every ticked message, attached to one new message. */
   forward?: { run: () => void; unavailableReason?: string } | null
+  accountId: string
   moveDestinations: Folder[]
   handleBulkAction: (kind: BulkActionKind, destFolder?: string) => Promise<void>
   requestBulkAction: (kind: 'move' | 'delete', destFolder?: string) => void
@@ -216,6 +218,7 @@ export function SelectionBar(props: SelectionBarProps) {
     bulkPending,
     isViewingArchive,
     isViewingTrash,
+    accountId,
     moveDestinations,
     requestBulkAction,
     onArchive,
@@ -359,6 +362,7 @@ export function SelectionBar(props: SelectionBarProps) {
             <DropdownMenuContent align="end" className="w-auto">
               {moveDestinations.map((candidate) => (
                 <DropdownMenuItem key={candidate.name} title={candidate.name} onClick={() => moveTo(candidate.name)}>
+                  <FolderIcon accountId={accountId} folder={candidate} />
                   <span className="truncate">{displayFolderName(candidate.name, folders)}</span>
                 </DropdownMenuItem>
               ))}
@@ -433,6 +437,7 @@ export function SelectionBar(props: SelectionBarProps) {
                       title={candidate.name}
                       onClick={() => moveTo(candidate.name)}
                     >
+                      <FolderIcon accountId={accountId} folder={candidate} />
                       <span className="truncate">{displayFolderName(candidate.name, folders)}</span>
                     </DropdownMenuItem>
                   ))}
@@ -457,6 +462,7 @@ export function SelectionBottomBar(props: SelectionActionsProps) {
     bulkPending,
     isViewingArchive,
     isViewingTrash,
+    accountId,
     moveDestinations,
     requestBulkAction,
     onArchive,
@@ -513,6 +519,7 @@ export function SelectionBottomBar(props: SelectionActionsProps) {
       destinations: moveDestinations.map((candidate) => ({
         value: candidate.name,
         label: displayFolderName(candidate.name, folders),
+        icon: <FolderIcon accountId={accountId} folder={candidate} />,
       })),
       onPick: (value) => requestBulkAction('move', value),
     })

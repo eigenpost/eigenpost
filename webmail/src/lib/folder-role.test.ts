@@ -174,6 +174,8 @@ describe('sortFolders (contract vectors)', () => {
     [['Work', 'Bills', 'Notes'], ['Bills'], ['Bills', 'Work', 'Notes']],
     [['Work', 'Bills'], ['Old', 'Bills', 'Work'], ['Bills', 'Work']],
     [['INBOX', 'Work'], ['INBOX', 'Work'], ['INBOX', 'Work']],
+    [['Trash', 'Work', 'INBOX', 'Bills'], ['Work', 'INBOX', 'Trash', 'Bills'], ['Work', 'INBOX', 'Trash', 'Bills']],
+    [['Trash', 'Work', 'INBOX', 'Sent', 'Bills'], ['Trash', 'Work', 'INBOX'], ['Trash', 'Work', 'Bills', 'INBOX', 'Sent']],
   ])('%j with %j shows %j', (list, order, want) => {
     expect(names(list, order)).toEqual(want)
   })
