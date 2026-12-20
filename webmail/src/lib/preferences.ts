@@ -247,6 +247,37 @@ export function folderOrderOf(prefs: Preferences, accountId: string): string[] |
   return isValidFolderOrder(value) ? value : null
 }
 
+/** One field per mail account: the icon of the person's folders, by server name. */
+const FOLDER_ICONS_PREFIX = 'folderIcons:'
+
+/** Icon names from `lib/folder-icons.ts`; an absent folder has the plain one. */
+export type StoredFolderIcons = Record<string, string>
+export type FolderIconsField = `${typeof FOLDER_ICONS_PREFIX}${string}`
+
+export function folderIconsKey(accountId: string): FolderIconsField {
+  return `${FOLDER_ICONS_PREFIX}${accountId}`
+}
+
+export function isFolderIconsField(field: string): field is FolderIconsField {
+  return field.startsWith(FOLDER_ICONS_PREFIX)
+}
+
+/** The contract's rule: up to 200 folder names, each with an icon's name. */
+export function isValidFolderIcons(value: unknown): value is StoredFolderIcons {
+  if (!isRecord(value)) return false
+  const entries = Object.entries(value)
+  return (
+    entries.length <= 200 &&
+    entries.every(([folder, icon]) => folder !== '' && [...folder].length <= 1000 && typeof icon === 'string' && /^[a-z-]{1,32}$/.test(icon))
+  )
+}
+
+/** The folder icons stored for `accountId`, none when nothing is. */
+export function folderIconsOf(prefs: Preferences, accountId: string): StoredFolderIcons {
+  const value = prefs[folderIconsKey(accountId)]
+  return isValidFolderIcons(value) ? value : {}
+}
+
 /** One field per mail account: the folders whose new mail notifies. Absent is the Inbox
  * alone; `[]` is none. */
 const NOTIFY_FOLDERS_PREFIX = 'notifyFolders:'
@@ -420,6 +451,7 @@ export function parsePreferences(doc: unknown): Preferences {
   for (const [key, value] of Object.entries(doc)) {
     if (isKnownField(key) && !isValidPreference(key, value) && !isKeptAsSent(key, value)) continue
     if (key.startsWith(FOLDER_ORDER_PREFIX) && !isValidFolderOrder(value)) continue
+    if (isFolderIconsField(key) && !isValidFolderIcons(value)) continue
     if (key.startsWith(NOTIFY_FOLDERS_PREFIX) && !isValidNotifyFolders(value)) continue
     if (key.startsWith(CALENDAR_DEFAULT_PREFIX) && !isValidCalendarDefault(value)) continue
     if (key.startsWith(CALENDAR_HIDDEN_PREFIX) && !isValidCalendarHidden(value)) continue

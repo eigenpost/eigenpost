@@ -53,6 +53,7 @@ A field that is absent takes the default the app uses.
 | `notifications`, `notifySound`, `notifySystem`, `notifyBanner`, `notifyDetail` | see [Notifications](#notifications) |
 | `notifyFolders:<accountId>` | see [Notifications](#notifications) |
 | `folderOrder:<accountId>` | see [Folder order](#folder-order) |
+| `folderIcons:<accountId>` | see [Folder icons](#folder-icons) |
 | `savedSearches:<accountId>` | see [Saved searches](#saved-searches) |
 | `calendarView` | `week` (default), `month`: the calendar page's view |
 | `calendarWeekStart` | `monday` (default), `sunday`, `saturday` |
@@ -118,6 +119,23 @@ it, as with every field. How it sorts the folder list is in
 | an array of 501 names | 400, field `folderOrder:a1` |
 | a body making the document > 16384 bytes | 400 |
 | a request body over 32768 bytes | 400 |
+
+## Folder icons
+
+One field per account, `folderIcons:<accountId>`: an object of up to 200 folders by server name (1 to 1,000
+characters), each with its icon's name (1 to 32 characters, `a-z` and `-`). The app owns the names
+(`webmail/src/lib/folder-icons.ts`) and shows one it doesn't know as the plain folder, which has no entry.
+
+### Test vectors: folder icons
+
+| PATCH body | Result |
+|---|---|
+| `{"folderIcons:a1":{"Work":"briefcase","Bills":"receipt"}}` | 200, stored |
+| `{"folderIcons:a1":null}` | 200, removed |
+| `{"folderIcons:a1":["Work"]}` | 400, field `folderIcons:a1` |
+| `{"folderIcons:a1":{"":"star"}}` | 400, field `folderIcons:a1` |
+| `{"folderIcons:a1":{"Work":null}}` | 400, field `folderIcons:a1` |
+| `{"folderIcons:a1":{"Work":"<svg>"}}` | 400, field `folderIcons:a1` |
 
 ## Saved searches
 

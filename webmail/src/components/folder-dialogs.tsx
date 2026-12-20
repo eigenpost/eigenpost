@@ -1,5 +1,5 @@
 /**
- * New folder, New subfolder, Rename, Move, Hide or Show, Delete all (or Empty) and Delete
+ * New folder, New subfolder, Rename, Change icon, Move, Hide or Show, Delete all (or Empty) and Delete
  * for a folder, with their dialogs: one set for Settings → Folders and the sidebar's
  * right-click menu alike. The caller owns the `useFolderActions` instance, so a row
  * elsewhere can show the same pending state.
@@ -14,6 +14,7 @@ import {
   FolderPenIcon,
   FolderPlusIcon,
   FolderXIcon,
+  SmilePlusIcon,
   Trash2Icon,
 } from 'lucide-react'
 import { useContext, useId, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
@@ -32,11 +33,13 @@ import { DeleteAllDialog } from '@/components/delete-all-dialog'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
+import { FolderIconDialog } from '@/components/folder-icon'
 import type { MenuAction } from '@/components/action-menu'
 import { NotifyContext } from '@eigenpost/ui/lib/notify'
 import { ApiError } from '@/lib/api'
 import type { UseFolderActionsResult } from '@/hooks/use-folder-actions'
 import { folderDisplayName, folderEmpties, folderRole, ignoresReadState, isOwnFolder, type FolderRole } from '@/lib/folder-role'
+import { useFolderIcons, type FolderIcons } from '@/hooks/use-folder-icons'
 import { useFolderOrder, type FolderOrder } from '@/hooks/use-folder-order'
 import type { Folder, SpecialFolders } from '@eigenpost/api/types'
 import { t, useT } from '@/i18n'
@@ -95,7 +98,7 @@ export interface FolderMenuExtras {
   subscriptionKnown?: boolean
 }
 
-/** A folder's right-click items: Mark all as read; New subfolder…, Rename…, Move to;
+/** A folder's right-click items: Mark all as read; New subfolder…, Rename…, Change icon…, Move to;
  * Move up and down; Hide or Show; Delete all… or Empty Trash…, Delete folder…. The ones
  * that remove mail or the folder come last, in their own group, so they never sit next to
  * an everyday action. A folder the server made can't be renamed, moved, hidden or deleted. */
@@ -132,6 +135,7 @@ export function folderMenuGroups(
         ? [{ id: 'createIn', label: t('shell.folderDialogs.newSubfolderMenu'), icon: <FolderPlusIcon />, run: () => dialogs.createIn(folder), disabled: pending }]
         : []),
       ...(own ? [{ id: 'rename', label: t('shell.folderDialogs.renameMenu'), icon: <FolderPenIcon />, run: () => dialogs.rename(folder), disabled: pending }] : []),
+      ...(own ? [{ id: 'icon', label: t('shell.folderIcon.menu'), icon: <SmilePlusIcon />, run: () => dialogs.changeIcon(folder) }] : []),
       ...(moveTargets.length > 0
         ? [
             {
@@ -200,6 +204,8 @@ export interface FolderDialogs {
   /** New subfolder…: a folder inside `parent`. */
   createIn: (parent: Folder) => void
   rename: (folder: Folder) => void
+  /** Change icon…: the picture in the folder list. */
+  changeIcon: (folder: Folder) => void
   /** Where `folder` can move to; `name: ''` is the top level. */
   moveTargets: (folder: Folder) => { name: string; label: string }[]
   /** Moves `folder` inside the folder named `parent`, or to the top level with ''. */
@@ -212,6 +218,8 @@ export interface FolderDialogs {
   dialogs: ReactNode
   /** The person's own folders' order: Move up and Move down, and a rename keeps its place. */
   order: FolderOrder
+  /** The icons the person gave their folders. */
+  icons: FolderIcons
 }
 
 export function useFolderDialogs({
@@ -236,7 +244,10 @@ export function useFolderDialogs({
   const t = useT()
   const formId = useId()
   const order = useFolderOrder(accountId, folders, specialFolders?.rejects ?? null)
+  const icons = useFolderIcons(accountId, folders)
   const notify = useContext(NotifyContext)
+  const [iconTarget, setIconTarget] = useState<string | null>(null)
+  const iconFolder = folders?.find((folder) => folder.name === iconTarget)
   const [createOpen, setCreateOpen] = useState(false)
   // Where New folder puts it: null is the top level.
   const [createParent, setCreateParent] = useState<Folder | null>(null)
@@ -298,6 +309,7 @@ export function useFolderDialogs({
       return
     }
     order.rename(folder.name, to)
+    icons.rename(folder.name, to, folder.delimiter)
     onRenamed?.(folder.name, to)
   }
 
@@ -321,6 +333,7 @@ export function useFolderDialogs({
     const outcome = await actions.renameFolder(renameTarget, to)
     if (!outcome.ok) return
     order.rename(renameTarget, to)
+    icons.rename(renameTarget, to, folders?.find((folder) => folder.name === renameTarget)?.delimiter ?? '')
     onRenamed?.(renameTarget, to)
     closeRename(false)
   }
@@ -336,6 +349,8 @@ export function useFolderDialogs({
     if (deleteTarget === null) return
     const outcome = await actions.deleteFolder(deleteTarget)
     if (!outcome.ok) return
+    // A new folder by the same name starts plain.
+    if (icons.of(deleteTarget) !== undefined) icons.set(deleteTarget, null)
     onRemoved?.(deleteTarget)
     closeDelete(false)
   }
@@ -418,6 +433,13 @@ export function useFolderDialogs({
         </DialogContent>
       </Dialog>
 
+      <FolderIconDialog
+        folder={iconFolder ? folderLabel(iconFolder) : null}
+        icon={iconFolder ? icons.of(iconFolder.name) : undefined}
+        onChange={(icon) => iconFolder && icons.set(iconFolder.name, icon)}
+        onClose={() => setIconTarget(null)}
+      />
+
       <DeleteAllDialog
         open={deleteAllFolder !== null}
         onOpenChange={(open) => {
@@ -472,9 +494,11 @@ export function useFolderDialogs({
       setRenameTarget(folder.name)
       setRenameValue(folder.name)
     },
+    changeIcon: (folder) => setIconTarget(folder.name),
     remove: setDeleteTarget,
     deleteAll: setDeleteAllTarget,
     dialogs,
     order,
+    icons,
   }
 }

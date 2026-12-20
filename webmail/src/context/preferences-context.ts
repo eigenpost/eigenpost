@@ -4,16 +4,17 @@
  * document after sign-in, changes saved in the background.
  */
 import { createContext, useContext } from 'react'
-import type { CalendarAccountField, KnownPreferences, PreferenceField, Preferences, SavedSearch } from '@/lib/preferences'
+import type { CalendarAccountField, FolderIconsField, KnownPreferences, PreferenceField, Preferences, SavedSearch, StoredFolderIcons } from '@/lib/preferences'
 
 export interface PreferencesValue {
   /** Absent field = its default (`preferenceOf`). Unknown fields are carried. */
   preferences: Preferences
   /** Applies at once and saves in the background; `null` removes the field (default). Also takes
-   * an account's default calendar id and its hidden calendar ids. */
+   * an account's default calendar id, its hidden calendar ids and its folders' icons. */
   setPreference: {
     <K extends PreferenceField>(field: K, value: NonNullable<KnownPreferences[K]> | null): void
     (field: CalendarAccountField, value: string | string[] | null): void
+    (field: FolderIconsField, value: StoredFolderIcons | null): void
   }
   /** Removes the pane widths. */
   resetLayout: () => void

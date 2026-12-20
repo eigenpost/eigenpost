@@ -1,7 +1,7 @@
 /**
  * `FolderList` renders a column of icon-only `SidebarMenu` buttons on the icon rail
  * (`app-sidebar.tsx`) from the live folder list its parent (`App.tsx`) fetches via
- * `useFolders` — an icon per folder (from its role, `lib/folder-role.ts`) with its unread
+ * `useFolders` — an icon per folder (from its role, `lib/folder-role.ts`, or the person's choice) with its unread
  * count: on the collapsed rail a small count under the icon (never over it) plus a hover
  * tooltip for the name, expanded the name and the count beside it. Names are display
  * names (`folderDisplayName`); the server name stays the key, the value selected and,
@@ -21,7 +21,6 @@ import {
   CircleAlertIcon,
   ExternalLinkIcon,
   FileTextIcon,
-  FolderIcon,
   FolderPlusIcon,
   InboxIcon,
   MoreHorizontalIcon,
@@ -37,6 +36,7 @@ import type { Folder, SpecialFolders } from '@eigenpost/api/types'
 import { folderDisplayName, folderRole, isOwnFolder, junkFolderName, sameFolder, type FolderRole } from '@/lib/folder-role'
 import { carries, FOLDER_DRAG_TYPE, MESSAGES_DRAG_TYPE } from '@/lib/drag'
 import { whileDragging } from '@/lib/drag-cancel'
+import { OwnFolderIcon } from '@/components/folder-icon'
 import { ActionSheet } from '@/components/action-sheet'
 import { Button } from '@eigenpost/ui/components/button'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
@@ -62,9 +62,9 @@ function hasMenu(groups: MenuAction[][]): boolean {
   return all.length >= 2 && !all.every((action) => action.disabled && action.unavailableReason === undefined)
 }
 
-/** Folder menu items that need no server: a new tab reads the cache too, and the order is
- * the person's preference. */
-const LOCAL_FOLDER_ACTIONS = ['tab', 'moveUp', 'moveDown']
+/** Folder menu items that need no server: a new tab reads the cache too, and the order and
+ * the icon are the person's preferences. */
+const LOCAL_FOLDER_ACTIONS = ['tab', 'icon', 'moveUp', 'moveDown']
 
 export interface FolderListProps {
   folders: Folder[] | null
@@ -312,7 +312,7 @@ export function FolderList({
       {selectableFolders.map((folder) => {
         const role = folderRole(folder.name, folder.attributes, rejects)
         const isSelected = (selectedFolder !== null && sameFolder(folder.name, selectedFolder)) || folder.name === spamCurrent
-        const Icon = (role && ROLE_ICONS[role]) ?? FolderIcon
+        const RoleIcon = role ? ROLE_ICONS[role] : undefined
         // Drafts shows how many there are (they are never unread), as most mail apps do.
         const drafts = role === 'drafts'
         const unread = unreadCounts ? (drafts ? folder.exists : showsUnreadCount(role) ? folder.unseen : 0) : 0
@@ -411,7 +411,7 @@ export function FolderList({
                 hidden(folder) && 'text-muted-foreground',
               )}
             >
-              <Icon />
+              {RoleIcon ? <RoleIcon /> : <OwnFolderIcon icon={dialogs.icons.of(folder.name)} />}
               {!iconOnly && <span title={label !== folder.name ? folder.name : undefined}>{label}</span>}
             </SidebarMenuButton>
             {!iconOnly && unread > 0 && (

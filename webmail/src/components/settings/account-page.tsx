@@ -54,7 +54,7 @@ import { folderDisplayName, folderRole, sortFolders } from '@/lib/folder-role'
 import { dropAccount } from '@/lib/mail-cache/store'
 import { offeredForNotifying, MAX_NOTIFY_FOLDERS } from '@/lib/notify-folders'
 import { sameFolder } from '@/lib/folder-role'
-import { folderOrderOf, notifyFoldersOf, preferenceOf } from '@/lib/preferences'
+import { folderIconsKey, folderOrderOf, notifyFoldersOf, preferenceOf } from '@/lib/preferences'
 import { accountProvider, featureOffText, managedAtText, needsAccess } from '@/lib/provider-features'
 import { ACCOUNT_PAGE_LABEL, ACCOUNT_ROWS, accountPath, type AccountPageId } from '@/lib/settings-index'
 import { getLanguage, useT, type Translate } from '@/i18n'
@@ -428,8 +428,9 @@ function ThisAccountGroup({ account, accounts, onChanged }: { account: AccountLi
     try {
       await removeAccount(account.id)
       void dropAccount(account.id)
-      // Its folder order and notified folders go with it.
+      // Its folder order, folder icons and notified folders go with it.
       preferences?.setFolderOrder(account.id, null)
+      preferences?.setPreference(folderIconsKey(account.id), null)
       preferences?.setNotifyFolders(account.id, null)
       const primary = accounts.find((entry) => entry.isPrimary && entry.id !== account.id)
       if (activeAccountId === account.id && primary !== undefined) setActiveAccountId(primary.id)
