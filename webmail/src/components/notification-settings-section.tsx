@@ -143,7 +143,7 @@ export function NotificationSettingsSection() {
         />
       </SettingsGroup>
 
-      <SettingsGroup title={t('settings.accounts.notifyFolders')}>
+      <SettingsGroup title={t('settings.section.accounts')}>
         {accounts === null && accountsError !== null && (
           <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-destructive">
             <span>{t('settings.notifications.accountsLoadFailed')}</span>
@@ -163,7 +163,7 @@ export function NotificationSettingsSection() {
             key={account.id}
             to={accountPath(account.id, 'notifications')}
             label={accountAddress(account)}
-            value={enabled ? notifiedText(notifyFoldersOf(preferences, account.id), t) : t('settings.accounts.notificationsAreOff')}
+            value={enabled ? notifiedText(notifyFoldersOf(preferences, account.id), t) : t('settings.choice.off')}
           />
         ))}
       </SettingsGroup>

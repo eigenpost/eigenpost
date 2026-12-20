@@ -181,7 +181,7 @@ describe('AccountPage: the mail summary', () => {
     expect(screen.getByRole('link', { name: /^Junk/ })).toHaveAccessibleName('Junk, Normal')
     expect(screen.getByRole('link', { name: /^Junk/ })).toHaveAttribute('href', '/settings/accounts/acct-2/junk')
     expect(screen.getByRole('link', { name: /^Folders, 1$/ })).toHaveAttribute('href', '/settings/accounts/acct-2/folders')
-    expect(screen.getByRole('link', { name: /^Folders that notify/ })).toHaveAttribute('href', '/settings/accounts/acct-2/notifications')
+    expect(screen.getByRole('link', { name: /^Notifications/ })).toHaveAttribute('href', '/settings/accounts/acct-2/notifications')
     expect(getJunkSettings).toHaveBeenCalledWith('acct-2')
   })
 
@@ -196,7 +196,7 @@ describe('AccountPage: the mail summary', () => {
     expect(screen.getAllByText('Not available on this server')).toHaveLength(1)
     const rows = rowsOf('Mail')
     expect(rows[0]).toMatch(/^Folders/)
-    expect(rows[1]).toMatch(/^Folders that notify/)
+    expect(rows[1]).toMatch(/^Notifications/)
     expect(rows[2]).toBe('Auto-reply, Filters, and JunkNot available on this server')
     expect(line.closest('a')).toBeNull()
     expect(screen.queryByRole('link', { name: /^Auto-reply/ })).not.toBeInTheDocument()
@@ -378,7 +378,7 @@ describe('AccountSubPage: folders that notify', () => {
     })
   }
 
-  const boxes = () => within(screen.getByRole('list', { name: 'Folders that notify' })).getAllByRole('checkbox')
+  const boxes = () => within(screen.getByRole('list', { name: 'Notifications' })).getAllByRole('checkbox')
 
   it('lists only the folders that can notify, Inbox ticked, with the way back to the account', () => {
     withFolders(FOLDERS)

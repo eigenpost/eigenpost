@@ -296,10 +296,10 @@ function NotifyRow({ accountId }: { accountId: string }) {
   const on = preferenceOf(preferences, 'notifications')
   const names = notifyFoldersOf(preferences, accountId)
   const value = !on
-    ? t('settings.accounts.notificationsAreOff')
+    ? t('settings.choice.off')
     : names.length === 1
       ? folderDisplayName(names[0], folderRole(names[0], []))
-      : formatCount(names.length)
+      : t('settings.notifications.folderCount', { count: names.length })
   return <LinkRow to={accountPath(accountId, 'notifications')} label={t(ACCOUNT_PAGE_LABEL.notifications)} value={value} />
 }
 
