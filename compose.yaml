@@ -202,3 +202,12 @@ services:
     network_mode: host
     profiles: [tools]
     entrypoint: ["/eigenpost", "keys"]
+
+  # `docker compose run --rm config server-remove …`: edits the operator file, which the services only read.
+  config:
+    <<: *admin
+    network_mode: host
+    profiles: [tools]
+    volumes:
+      - ./config:/etc/eigenpost
+    entrypoint: ["/eigenpost", "config"]
