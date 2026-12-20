@@ -437,7 +437,7 @@
   "admin.domains.catchAllClearTitle": "{{domain}}의 캐치올을 해제하시겠습니까?",
   "admin.domains.catchAllClearWarning": "알 수 없는 주소로 오는 메일은 거부됩니다.",
   "admin.domains.routedElsewhere": "아직 다른 서버로 연결됩니다",
-  "admin.domains.routedElsewhereRun": "서버에서 실행한 뒤 웹메일을 다시 시작하세요:",
+  "admin.domains.routedElsewhereRun": "서버에서 실행하세요:",
   "admin.domains.copyCommand": "명령 복사",
   "admin.health.title": "점검",
   "admin.health.passedOf": "{{total}}개 중 {{passed}}개 통과",

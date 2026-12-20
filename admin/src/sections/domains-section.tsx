@@ -463,11 +463,11 @@ export function MailAppsSection() {
   )
 }
 
-/** The domain's mail still goes to another server: the operator removes its entry, then restarts. */
+/** The domain's mail still goes to another server: the operator removes its entry and restarts. */
 function RoutedElsewhere({ domain }: { domain: string }) {
   const t = useT()
-  // The webmail runs in the install's container, so the command goes through compose, from the install's folder.
-  const command = `docker compose run --rm backend config server-remove ${domain}`
+  // For the install's folder. All three services read the operator file at start.
+  const command = `docker compose run --rm config server-remove ${domain} && docker compose restart auth webmail admin`
   return (
     <Notice tone="warning">
       <div className="flex flex-col gap-2">

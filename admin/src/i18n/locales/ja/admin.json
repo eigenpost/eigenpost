@@ -437,7 +437,7 @@
   "admin.domains.catchAllClearTitle": "{{domain}}のキャッチオールを解除しますか?",
   "admin.domains.catchAllClearWarning": "不明なアドレス宛てのメールは拒否されます。",
   "admin.domains.routedElsewhere": "まだ別のサーバーに振り分けられています",
-  "admin.domains.routedElsewhereRun": "サーバーで実行してから、Webメールを再起動してください:",
+  "admin.domains.routedElsewhereRun": "サーバーで実行してください:",
   "admin.domains.copyCommand": "コマンドをコピー",
   "admin.health.title": "チェック",
   "admin.health.passedOf": "{{total}}件中{{passed}}件合格",

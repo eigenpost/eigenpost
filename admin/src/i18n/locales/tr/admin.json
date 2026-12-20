@@ -447,7 +447,7 @@
   "admin.domains.catchAllClearTitle": "{{domain}} için tümünü yakalama temizlensin mi?",
   "admin.domains.catchAllClearWarning": "Bilinmeyen adreslere giden posta reddedilir.",
   "admin.domains.routedElsewhere": "Hâlâ başka bir sunucuya yönlendiriliyor",
-  "admin.domains.routedElsewhereRun": "Sunucuda çalıştırın, ardından web postayı yeniden başlatın:",
+  "admin.domains.routedElsewhereRun": "Sunucuda çalıştırın:",
   "admin.domains.copyCommand": "Komutu kopyala",
   "admin.health.title": "Denetimler",
   "admin.health.passedOf": "{{total}} denetimin {{passed}} tanesi geçti",

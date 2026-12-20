@@ -383,7 +383,7 @@
   "admin.domains.catchAllClearTitle": "¿Quitar la captura total de {{domain}}?",
   "admin.domains.catchAllClearWarning": "Se rechaza el correo a direcciones desconocidas.",
   "admin.domains.routedElsewhere": "Aún se dirige a otro servidor",
-  "admin.domains.routedElsewhereRun": "Ejecuta en el servidor y reinicia el webmail:",
+  "admin.domains.routedElsewhereRun": "Ejecuta en el servidor:",
   "admin.domains.copyCommand": "Copiar comando",
   "admin.health.title": "Comprobaciones",
   "admin.health.passedOf": "{{passed}} de {{total}} superadas",

@@ -383,7 +383,7 @@
   "admin.domains.catchAllClearTitle": "Rimuovere il catch-all di {{domain}}?",
   "admin.domains.catchAllClearWarning": "La posta agli indirizzi sconosciuti verrà rifiutata.",
   "admin.domains.routedElsewhere": "Ancora instradato a un altro server",
-  "admin.domains.routedElsewhereRun": "Esegui sul server, poi riavvia il webmail:",
+  "admin.domains.routedElsewhereRun": "Esegui sul server:",
   "admin.domains.copyCommand": "Copia comando",
   "admin.health.title": "Controlli",
   "admin.health.passedOf": "{{passed}} di {{total}} superati",

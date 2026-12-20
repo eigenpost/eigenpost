@@ -467,7 +467,7 @@
   "admin.domains.catchAllClearTitle": "Сбросить catch-all для {{domain}}?",
   "admin.domains.catchAllClearWarning": "Почта на неизвестные адреса будет отклоняться.",
   "admin.domains.routedElsewhere": "Всё ещё направлен на другой сервер",
-  "admin.domains.routedElsewhereRun": "Выполните на сервере, затем перезапустите веб-почту:",
+  "admin.domains.routedElsewhereRun": "Выполните на сервере:",
   "admin.domains.copyCommand": "Копировать команду",
   "admin.health.title": "Проверки",
   "admin.health.passedOf": "Пройдено {{passed}} из {{total}}",

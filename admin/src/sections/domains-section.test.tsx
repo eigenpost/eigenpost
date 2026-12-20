@@ -98,7 +98,7 @@ describe('Domains: the list', () => {
     await waitFor(() => expect(addDomain).toHaveBeenCalledWith('example.net'))
     const notice = await screen.findByRole('alert')
     expect(notice).toHaveTextContent('Still routed to another server')
-    expect(within(notice).getByText('docker compose run --rm backend config server-remove example.net')).toBeInTheDocument()
+    expect(within(notice).getByText('docker compose run --rm config server-remove example.net && docker compose restart auth webmail admin')).toBeInTheDocument()
     expect(within(notice).getByRole('button', { name: 'Copy command' })).toBeInTheDocument()
   })
 

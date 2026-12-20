@@ -447,7 +447,7 @@
   "admin.domains.catchAllClearTitle": "Catch-all für {{domain}} entfernen?",
   "admin.domains.catchAllClearWarning": "E-Mails an unbekannte Adressen werden abgelehnt.",
   "admin.domains.routedElsewhere": "Noch an einen anderen Server geleitet",
-  "admin.domains.routedElsewhereRun": "Auf dem Server ausführen, dann das Webmail neu starten:",
+  "admin.domains.routedElsewhereRun": "Auf dem Server ausführen:",
   "admin.domains.copyCommand": "Befehl kopieren",
   "admin.health.title": "Prüfungen",
   "admin.health.passedOf": "{{passed}} von {{total}} bestanden",

@@ -447,7 +447,7 @@
   "admin.domains.catchAllClearTitle": "Clear the catch-all for {{domain}}?",
   "admin.domains.catchAllClearWarning": "Mail to unknown addresses is refused.",
   "admin.domains.routedElsewhere": "Still routed to another server",
-  "admin.domains.routedElsewhereRun": "Run on the server, then restart the webmail:",
+  "admin.domains.routedElsewhereRun": "Run on the server:",
   "admin.domains.copyCommand": "Copy command",
   "admin.health.title": "Checks",
   "admin.health.passedOf": "{{passed}} of {{total}} passed",
