@@ -1,4 +1,4 @@
-# The simulated internet: a DNS server, a certificate authority, two fresh servers and a mail client,
+# The simulated internet: a DNS server, a certificate authority, three fresh servers and a mail client,
 # alone on a private network. Nothing here reaches the real internet once the images are present.
 # test/run.sh drives it; the folder in SIM_WORK (test/work/<project>) holds what it generates and is
 # shared with the containers.
@@ -86,6 +86,14 @@ services:
     networks:
       sim:
         ipv4_address: ${SIM_NET:-203.0.113}.20
+
+  # A server with the webmail alone (install.sh --webmail-only), for mailboxes kept on the outside server.
+  front:
+    <<: *server
+    hostname: front
+    networks:
+      sim:
+        ipv4_address: ${SIM_NET:-203.0.113}.50
 
   # A person's mail program and browser, out on the network. run.sh also loads its image into the
   # servers, which have no internet, to run the web site that was there before the install.

@@ -100,6 +100,15 @@ which shows mail from strangers, doesn't open the server:
 The database owner's password goes to `migrate` alone. All run as user 65532, so the folders a container is
 given, not file modes, keep them apart.
 
+## The webmail alone
+
+`--webmail-only` installs everything but mox and its resolver. Which parts run is `COMPOSE_PROFILES` in `.env`:
+`mail` (mox and the resolver), `proxy` (Caddy, which does the HTTPS mox does otherwise), or neither with
+`--own-proxy`. The folder `mail/` in this repository holds the mail server's share of `install.sh`, read only when the
+install has one. Such an install has `EIGENPOST_WEBMAIL_HOST` in `.env` where others have the mail host, and
+that is how a re-run knows it. `Caddyfile` is the bundle's, written on every run from the hosts in `.env`; the
+certificates are in `caddy/`, outside the snapshots, since Caddy gets new ones by itself.
+
 ## The admin password
 
 One random password in two forms: the admin app reads it in plain from `admin-keys/mox-admin-password`, and

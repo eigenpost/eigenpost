@@ -1,5 +1,5 @@
 #!/bin/sh
-# Proves install.sh end to end on a simulated internet (test/compose.yaml): two fresh servers install
+# Proves install.sh end to end on a simulated internet (test/compose.yaml): three fresh servers install
 # from nothing, the server under test's zone files are imported into the DNS while the other server
 # publishes its own through a fake Cloudflare (--dns cloudflare), Pebble issues the certificates, the
 # server under test is set up through its printed setup link as a browser would (the first administrator,
@@ -10,7 +10,8 @@
 # without losing anything, or undoes itself when it fails, and --rollback goes back. The other server
 # installs unattended, with --admin, and its re-run adds an admin host and sites, keeping its person
 # signed in; its administrator orders a wildcard certificate, proved through the DNS provider, which mox
-# serves. Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
+# serves. A third server gets the webmail alone (--webmail-only), for a mailbox on the other server
+# (test/front.sh). Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
 # phase took.
 #
 # Needs Docker with the compose plugin, Eigenpost's images in $AUTH_IMAGE, $WEBMAIL_IMAGE and $ADMIN_IMAGE
@@ -66,6 +67,7 @@ MOX_IMAGE=${MOX_IMAGE:-eigenpost-mox:sieve}
 
 POSTGRES_IMAGE=$(pin postgres)
 RESOLVER_IMAGE=$(pin resolver)
+PROXY_IMAGE=$(pin proxy)
 # The client's image, built from test/client, also runs the web site that was on the server before the
 # install, and the fake Cloudflare, which names it too.
 CLIENT_IMAGE=$(sed -n 's/^    image: \(eigenpost-test-client:.*\)$/\1/p' "$TEST/compose.yaml" | sort -u)
@@ -118,6 +120,9 @@ cleanup() {
 		log "Logs of the outside server's services and of the fake Cloudflare"
 		sim exec -T outside sh -c 'cd /opt/eigenpost 2>/dev/null && docker compose logs --tail 60 auth webmail admin' ||
 			log "no outside logs to show"
+		log "Logs of the webmail-only server"
+		sim exec -T front sh -c 'cd /opt/eigenpost 2>/dev/null && docker compose logs --tail 60 proxy auth webmail admin' ||
+			log "no webmail-only logs to show"
 		sim logs --tail 60 cloudflare || log "no fake Cloudflare logs to show"
 	fi
 	docker rm -f "$CLIENT" >/dev/null 2>&1 || log "no client container to remove"
@@ -197,6 +202,7 @@ docker image inspect "$MOX_IMAGE" >/dev/null 2>&1 || docker pull "$MOX_IMAGE" ||
 	die "no $MOX_IMAGE image; build it with: make mox-image MOX_SRC=../mox, or test the pinned one with PINNED=1"
 docker image inspect "$POSTGRES_IMAGE" >/dev/null 2>&1 || docker pull "$POSTGRES_IMAGE"
 docker image inspect "$RESOLVER_IMAGE" >/dev/null 2>&1 || docker pull "$RESOLVER_IMAGE"
+docker image inspect "$PROXY_IMAGE" >/dev/null 2>&1 || docker pull "$PROXY_IMAGE"
 # The earlier release's Eigenpost; its mox, database and resolver are the ones under test.
 PREVIOUS_IMAGE=
 if [ -n "$PREVIOUS" ]; then
@@ -257,7 +263,8 @@ printf 'mail IN A %s.10\n' "$SIM_NET" >"$WORK/zones/example.com.records"
 # must leave alone.
 printf 'mail IN A %s.20\n@ IN TXT "sim-site-verification=1"\n' "$SIM_NET" >"$WORK/zones/example.org.records"
 # Another domain, a client's own, holding an admin host and nothing else until the install's records.
-: >"$WORK/zones/example.net.records"
+# The server front's hosts are there from the start: its install runs beside the writes to this zone.
+printf 'post IN A %s.50\npost-admin IN A %s.50\n' "$SIM_NET" "$SIM_NET" >"$WORK/zones/example.net.records"
 printf '10 IN PTR mail.example.com.\n20 IN PTR mail.example.org.\n' >"$WORK/zones/$REVERSE_ZONE.records"
 for zone in example.com example.org example.net "$REVERSE_ZONE"; do write_zone "$zone"; done
 
@@ -294,14 +301,14 @@ load_into() {
 }
 
 phase "the simulated internet"
-log "Starting DNS, Pebble, the fake Cloudflare and two fresh servers, and saving the images for them meanwhile"
+log "Starting DNS, Pebble, the fake Cloudflare and three fresh servers, and saving the images for them meanwhile"
 # The images the servers load (they have no internet), saved while the servers start.
 # shellcheck disable=SC2086 # PREVIOUS_IMAGE is one image or none
-job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$SIM_RESOLVER_IMAGE" "$AUTH_IMAGE" "$WEBMAIL_IMAGE" "$ADMIN_IMAGE" "$CLIENT_IMAGE" $PREVIOUS_IMAGE
-sim up -d dns pebble cloudflare server outside
+job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$SIM_RESOLVER_IMAGE" "$PROXY_IMAGE" "$AUTH_IMAGE" "$WEBMAIL_IMAGE" "$ADMIN_IMAGE" "$CLIENT_IMAGE" $PREVIOUS_IMAGE
+sim up -d dns pebble cloudflare server outside front
 # The client, in the background for the whole run: its calls are processes in it.
 sim run -d --name "$CLIENT" --entrypoint tail client -f /dev/null >/dev/null 2>&1 || die "the client did not start"
-for box in server outside; do
+for box in server outside front; do
 	tries=0
 	until sim exec -T "$box" docker info >/dev/null 2>&1; do
 		tries=$((tries + 1))
@@ -313,10 +320,11 @@ await_dns mail.example.com "$SIM_NET.10"
 pass "simulated internet up"
 
 phase "loading the images"
-log "Loading the images into the two servers at once"
+log "Loading the images into the three servers at once"
 await_jobs
 job load-server load_into server images.tar
 job load-outside load_into outside images.tar
+job load-front load_into front images.tar
 await_jobs
 rm -f "$WORK/images.tar"
 
@@ -377,6 +385,7 @@ install() {
 		"$box" sh "${INSTALL_FROM:-/src}/install.sh" --yes "$@" >"$WORK/$box-$run.log" 2>&1 || status=$?
 	cat "$WORK/$box-$run.log"
 	[ "${status:-0}" -eq 0 ] || die "install.sh on $box failed ($status)"
+	[ "$box" != front ] || return 0
 	# mox looks names up through its own resolver, which asks the simulation's DNS.
 	grep -q "^mox's resolver asks $SIM_NET.53 " "$WORK/$box-$run.log" || die "install.sh on $box set up no resolver"
 	sim exec -T "$box" sh -c 'cd /opt/eigenpost && docker compose exec -T mox cat /etc/resolv.conf' |
@@ -428,7 +437,7 @@ for s in auth webmail admin; do if holds $s "$(sed -n 's/^POSTGRES_PASSWORD=//p'
 holds admin '/admin-keys$'
 holds auth '/auth-keys$'
 test -s admin-keys/admin-keyset.json
-test -s admin-keys/mox-admin-password
+if test -d mox; then test -s admin-keys/mox-admin-password; fi
 test -s auth-keys/access-token-key
 if ls keys config | grep -E 'admin|setup-code|access-token-key'; then exit 1; fi
 EOF
@@ -615,7 +624,10 @@ pass "contacts from outside: /.well-known/carddav leads to CardDAV over HTTPS, a
 
 # --- 5 and 6. Mail out and in ---------------------------------------------------------------------
 
-phase "mail scenarios"
+phase "mail scenarios, with the webmail-only server beside them"
+# shellcheck source=test/front.sh
+. "$TEST/front.sh"
+job front front_server
 
 OUT_SUBJECT="sim out $(date +%s)"
 IN_SUBJECT="sim in $(date +%s)"
@@ -676,6 +688,9 @@ client set-auto-reply "$ALICE_TOKEN" "{\"on\": false, \"subject\": \"Away $STAMP
 pass "the auto-reply reached the outside mailbox once for two messages, signed for example.com"
 
 # --- 7. Upgrade -----------------------------------------------------------------------------------
+
+# The webmail-only server's mailbox is on the outside server, which the upgrades restart.
+await_jobs
 
 phase "upgrades"
 

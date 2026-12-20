@@ -1,5 +1,6 @@
 # Eigenpost's server bundle: mox, the webmail, the admin app, auth and their database on one machine. install.sh copies this file
-# into the install folder and writes .env beside it; run it from there with that .env.
+# into the install folder and writes .env beside it; run it from there with that .env. COMPOSE_PROFILES there
+# says which parts run beside the services: mail (mox and its resolver), or proxy without a mail server.
 #
 # Everything uses the host's network. mox needs the machine's real addresses for mail (the address a
 # message comes from decides spam checks and SPF), and on the host's network everything else
@@ -20,11 +21,12 @@ x-service: &service
   # mox answers its admin interface only to its own name, so they reach mox by the mail host's name,
   # here on loopback rather than the public address where nothing private listens.
   extra_hosts:
-    - "${EIGENPOST_MAIL_HOST}:127.0.0.1"
+    - "${EIGENPOST_MAIL_HOST:-mox.invalid}:127.0.0.1"
   depends_on:
     migrate: {condition: service_completed_successfully}
-    # They read mox's domains at start; before then their people would go to discovery.
-    mox: {condition: service_healthy}
+    # They read mox's domains at start; before then their people would go to discovery. An install
+    # without a mail server has no mox.
+    mox: {condition: service_healthy, required: false}
   restart: unless-stopped
 
 x-env: &env
@@ -87,7 +89,8 @@ services:
   # which the system's resolver doesn't, so mox can trust signed records and use DANE.
   resolver:
     <<: *logging
-    image: ${RESOLVER_IMAGE}
+    image: ${RESOLVER_IMAGE:-}
+    profiles: [mail]
     network_mode: host
     volumes:
       # Writable: the image's start makes the file the unbound user's.
@@ -107,7 +110,8 @@ services:
   # (mox/config/mox.conf).
   mox:
     <<: *logging
-    image: ${MOX_IMAGE}
+    image: ${MOX_IMAGE:-}
+    profiles: [mail]
     network_mode: host
     working_dir: /mox
     command: ["mox", "serve"]
@@ -176,6 +180,18 @@ services:
 
   admin:
     <<: [*logging, *service, *admin]
+
+  # HTTPS for an install without a mail server: takes 80 and 443, gets the certificates and passes each
+  # host on to its app (Caddyfile, which install.sh writes).
+  proxy:
+    <<: *logging
+    image: ${PROXY_IMAGE:-}
+    profiles: [proxy]
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/data
+    restart: unless-stopped
 
   # `docker compose run --rm keys init|add|rotate|retire`.
   keys:

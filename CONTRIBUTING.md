@@ -5,9 +5,9 @@ How the installer is tested and released. Why it is built the way it is: [docs/d
 ## Test
 
 `make test` runs the install end to end on a simulated internet in containers, then tears it down. The
-simulation has a DNS server, Let's Encrypt's test CA (Pebble), a mail client (`test/client`, a small Go program the test builds), and two fresh servers:
+simulation has a DNS server, Let's Encrypt's test CA (Pebble), a mail client (`test/client`, a small Go program the test builds), and three fresh servers:
 `example.com`, the install under test, and `example.org`, someone else's mail server, installed
-unattended with `--admin`.
+unattended with `--admin`; the third gets the webmail alone.
 
 It checks, in order:
 
@@ -24,6 +24,9 @@ It checks, in order:
 - **Mail:** both directions, with DKIM, SPF and DMARC passing; a filter files a message at delivery
   without a new-mail event for the inbox; a forward keeps its DKIM signature; an auto-reply goes out once
   for two messages.
+- **The webmail alone:** `--webmail-only` installs no mail server, gets its own certificates, is set up with a
+  mailbox on `example.org`, reads and sends; it runs again, goes behind another web server (`--own-proxy`) and
+  comes back with `--rollback`.
 - **Upgrade:** a re-run keeps every generated file and the people and mail.
 - **Rollback:** an upgrade whose services break the database and never start undoes itself; an upgrade
   that went through comes back with `--rollback`.

@@ -307,14 +307,23 @@ func cmdSetupRefused(args []string) {
 }
 
 func cmdSetup(args []string) {
+	choice, bundled := map[string]any{"kind": "bundled"}, true
+	if len(args) == 4 {
+		choice, bundled = map[string]any{
+			"kind": "existing",
+			"imap": map[string]any{"host": args[3], "port": 993, "tls": "tls"},
+			"smtp": map[string]any{"host": args[3], "port": 465, "tls": "tls"},
+		}, false
+		args = args[:3]
+	}
 	want(args, 3)
 	code, address, password := args[0], args[1], args[2]
 	// As the page takes it from ?code=: case and dashes don't matter.
 	require("the code", api("POST", "/api/v1/setup/code", "", map[string]string{"code": strings.ToLower(code)}), 204, "")
-	if state := setupState(); get(state.body, "step") != "server" {
+	if state := setupState(); get(state.body, "step") != "server" || get(state.body, "bundled") != bundled {
 		fail("after the code: %s", state.raw)
 	}
-	server := require("the bundled server", api("POST", "/api/v1/setup/server", "", map[string]string{"kind": "bundled"}), 200, "")
+	server := require("the mail server", api("POST", "/api/v1/setup/server", "", choice), 200, "")
 	fmt.Fprintf(os.Stderr, "server: %s\n", jsonText(server.raw))
 	body := require("the first administrator",
 		api("POST", "/api/v1/setup/administrator", "", map[string]string{"address": address, "password": password}), 200, "").body

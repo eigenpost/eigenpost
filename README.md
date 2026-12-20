@@ -1,7 +1,8 @@
 # Eigenpost server
 
 One script that turns a fresh Linux server into a mail server with Eigenpost's webmail: the
-[mox](https://github.com/mjl-/mox) mail server, the webmail and admin app, their database, and HTTPS.
+[mox](https://github.com/mjl-/mox) mail server, the webmail and admin app, their database, and HTTPS. Your
+mail is somewhere else already? It also installs [the webmail alone](#only-the-webmail).
 
 > **In development.** Eigenpost is not 1.0 yet; releases may bring breaking changes. Each release's
 > notes say how to upgrade to it.
@@ -9,7 +10,7 @@ One script that turns a fresh Linux server into a mail server with Eigenpost's w
 ## What you need
 
 - A Linux server with a public IP address, and root access.
-- Docker with the compose plugin, or rootful Podman with compose.
+- Docker with the compose plugin (2.20.2 or newer), or rootful Podman with compose.
 - A domain whose DNS you control.
 - Outgoing port 25 open. Many hosting providers block it; ask yours to open it.
 - Reverse DNS (PTR) for the server's address set to the mail host, for example `mail.example.com`. Your
@@ -43,6 +44,25 @@ The install asks for the mail domain, the mail host (default `mail.<domain>`) an
 After setup the webmail is at `https://<mail host>` and the admin app at `https://<admin host>`. Lost
 the link? Run `sh install.sh` again: it prints it until setup is done.
 
+### Only the webmail
+
+For mail that stays where it is, on another mail server or at Gmail:
+
+```sh
+sh install.sh --webmail-only
+```
+
+It asks for the webmail's host and the admin app's host. The domain, mail host, port 25 and reverse DNS above
+don't apply; only ports 80 and 443 need to be open. The setup link asks where the mail is and for the first
+administrator, who signs in with an existing mailbox and its password (at Gmail, an app password).
+
+The install brings its own HTTPS. If a web server already has ports 80 and 443, add `--own-proxy`: the install
+then leaves them alone and prints what to pass on, the webmail's host to `127.0.0.1:8090` and the admin
+app's to `127.0.0.1:8091`.
+
+Upgrading and going back work as below. The admin app's pages that manage a mail server are there but disabled.
+An admin host added later needs `sh install.sh --admin-host <host>` too, for its certificate.
+
 ### Firewall
 
 If a firewall sits in front of the server, open:
@@ -61,6 +81,7 @@ If a firewall sits in front of the server, open:
 |---|---|
 | `--domain`, `--mail-host`, `--admin-host` | answer the questions up front; repeat `--admin-host` for more addresses of the admin app |
 | `--dir` | install somewhere other than `/opt/eigenpost` |
+| `--webmail-only`, `--webmail-host`, `--own-proxy` | [only the webmail](#only-the-webmail) |
 | `--yes` | never ask; fail if an answer is missing |
 | `--ip`, `--public-ip` | the addresses mox listens on, and the public one behind a one-to-one NAT |
 | `--admin alice@example.com` | unattended: makes this mailbox the first administrator, prints its password once, skips browser setup |

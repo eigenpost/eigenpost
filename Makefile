@@ -19,7 +19,7 @@ test-pinned:
 	PINNED=1 test/run.sh
 
 lint:
-	docker run --rm -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -s sh install.sh scripts/release-json.sh test/run.sh test/rollback.sh
+	docker run --rm -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -x -s sh install.sh scripts/release-json.sh test/run.sh test/rollback.sh test/front.sh
 
 webmail-images:
 	docker build -f $(WEBMAIL_SRC)/docker/Dockerfile --build-arg SERVICE=auth -t $(AUTH_IMAGE) $(WEBMAIL_SRC)

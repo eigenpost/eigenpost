@@ -35,8 +35,9 @@ const usage = `
                                                      and require the copy in Sent
     client mailboxes TOKEN DOMAIN                    print the domain's mailboxes
     client setup-refused                             require setup to be open and refuse without the code
-    client setup CODE ADDRESS PASSWORD               give the code, choose the bundled server and create
-                                                     the first administrator; print an access token
+    client setup CODE ADDRESS PASSWORD [HOST]        give the code, choose the bundled server, or with HOST
+                                                     the mail server there (993 and 465), and make the
+                                                     first administrator; print an access token
     client setup-step STEP                           require setup to be at STEP
     client put-setting TOKEN KEY JSON                set an admin app setting
     client finish-setup TOKEN                        end setup
