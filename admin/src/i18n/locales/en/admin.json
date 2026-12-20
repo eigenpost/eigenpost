@@ -1145,7 +1145,7 @@
   "admin.domainAccess.addQuestion": "What accounts can {{domain}} add?",
   "admin.domainAccess.blocklistLead": "{{domain}} can't add these, and its own addresses listed here can't sign in.",
   "admin.domainAccess.defaultMixed": "Custom rules",
-  "admin.access.defaults": "Default access for every domain. Each domain can change what can be added and where to sign in, under {{{domains}}}.",
+  "admin.access.defaults": "Default access for every domain. Each domain can change what can be added and where to sign in, under {{domains}}.",
   "admin.section.signInProviders": "Sign-in providers",
   "admin.signInProviders.google": "Gmail and Google Workspace. Without it, their accounts connect with app passwords.",
   "admin.signInProviders.microsoft": "Outlook.com and Microsoft 365. Their accounts can't connect without it.",

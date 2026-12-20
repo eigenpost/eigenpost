@@ -1197,7 +1197,7 @@
   "admin.domainAccess.addQuestion": "Какие аккаунты может добавлять {{domain}}?",
   "admin.domainAccess.blocklistLead": "{{domain}} не может добавлять эти аккаунты, а его собственные адреса из списка не могут входить.",
   "admin.domainAccess.defaultMixed": "Свои правила",
-  "admin.access.defaults": "Доступ по умолчанию для всех доменов. Каждый домен может изменить, что можно добавлять и где входить, в разделе «{{{domains}}}».",
+  "admin.access.defaults": "Доступ по умолчанию для всех доменов. Каждый домен может изменить, что можно добавлять и где входить, в разделе «{{domains}}».",
   "admin.section.signInProviders": "Провайдеры входа",
   "admin.signInProviders.google": "Gmail и Google Workspace. Без него их аккаунты подключаются по паролям приложений.",
   "admin.signInProviders.microsoft": "Outlook.com и Microsoft 365. Без него их аккаунты подключить нельзя.",

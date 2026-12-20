@@ -1119,7 +1119,7 @@
   "admin.domainAccess.addQuestion": "{{domain}} 可以添加哪些账户？",
   "admin.domainAccess.blocklistLead": "{{domain}} 无法添加这些，且此处列出的它自己的地址无法登录。",
   "admin.domainAccess.defaultMixed": "自定义规则",
-  "admin.access.defaults": "所有域名的默认访问设置。每个域名可在{{{domains}}}下更改可添加的账户和登录位置。",
+  "admin.access.defaults": "所有域名的默认访问设置。每个域名可在{{domains}}下更改可添加的账户和登录位置。",
   "admin.section.signInProviders": "登录提供方",
   "admin.signInProviders.google": "Gmail 和 Google Workspace。不设置时，其账户使用应用专用密码连接。",
   "admin.signInProviders.microsoft": "Outlook.com 和 Microsoft 365。不设置则其账户无法连接。",

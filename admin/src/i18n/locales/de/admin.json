@@ -1145,7 +1145,7 @@
   "admin.domainAccess.addQuestion": "Welche Konten darf {{domain}} hinzufügen?",
   "admin.domainAccess.blocklistLead": "{{domain}} kann diese nicht hinzufügen, und eigene Adressen, die hier aufgeführt sind, können sich nicht anmelden.",
   "admin.domainAccess.defaultMixed": "Eigene Regeln",
-  "admin.access.defaults": "Standardzugriff für jede Domain. Jede Domain kann ändern, was hinzugefügt werden kann und wo man sich anmeldet, unter {{{domains}}}.",
+  "admin.access.defaults": "Standardzugriff für jede Domain. Jede Domain kann ändern, was hinzugefügt werden kann und wo man sich anmeldet, unter {{domains}}.",
   "admin.section.signInProviders": "Anmeldeanbieter",
   "admin.signInProviders.google": "Gmail und Google Workspace. Ohne ihn verbinden sich deren Konten mit App-Passwörtern.",
   "admin.signInProviders.microsoft": "Outlook.com und Microsoft 365. Deren Konten können sich ohne ihn nicht verbinden.",

@@ -1119,7 +1119,7 @@
   "admin.domainAccess.addQuestion": "{{domain}}が追加できるアカウントは?",
   "admin.domainAccess.blocklistLead": "{{domain}}はこれらを追加できず、ここに載っている自身のアドレスはサインインできません。",
   "admin.domainAccess.defaultMixed": "カスタムルール",
-  "admin.access.defaults": "すべてのドメインの既定のアクセスです。各ドメインは、{{{domains}}}で追加できるものとサインインする場所を変更できます。",
+  "admin.access.defaults": "すべてのドメインの既定のアクセスです。各ドメインは、{{domains}}で追加できるものとサインインする場所を変更できます。",
   "admin.section.signInProviders": "サインインプロバイダ",
   "admin.signInProviders.google": "GmailとGoogle Workspace。設定しないと、これらのアカウントはアプリパスワードで接続します。",
   "admin.signInProviders.microsoft": "Outlook.comとMicrosoft 365。設定しないと、これらのアカウントは接続できません。",
