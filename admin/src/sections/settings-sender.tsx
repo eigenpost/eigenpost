@@ -11,7 +11,7 @@ import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
-import { useAdministratorAddress } from '@/setup/setup-address'
+import { useAdministratorAddress } from '@/administrator-address'
 import { adminErrorText } from '@/use-admin'
 import { useT, type TranslationKey } from '@/i18n'
 

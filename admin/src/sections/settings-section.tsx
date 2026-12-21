@@ -340,7 +340,7 @@ function AdminHostsCard({
         error={error}
         errorField={field}
         footer={
-          <SaveButton busy={busy} dirty={dirty} reason={empty ? t('admin.setup.hosts.needOne') : undefined} />
+          <SaveButton busy={busy} dirty={dirty} reason={empty ? t('admin.hosts.needOne') : undefined} />
         }
       >
         <h2 className="text-base font-semibold">{t('admin.hosts.names')}</h2>

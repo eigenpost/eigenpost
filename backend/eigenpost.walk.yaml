@@ -1,5 +1,7 @@
-# A fresh install for walking first-run setup (make walk-setup): only the bundled mail server, as the
-# install script writes it. Everything else is chosen in the setup steps.
+# A fresh install for walking first-run setup (make walk-setup): the bundled mail server and the admin app's
+# address, as the install script writes them. Everything else is chosen in setup.
+admin:
+  hosts: ["admin.walk.localhost"]
 bundled:
   imap: {host: "mox", port: 1143, tls: "starttls"}
   smtp: {host: "mox", port: 1587, tls: "starttls"}

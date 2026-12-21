@@ -6,17 +6,17 @@ version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
-    target-branch: release/0.16
+    target-branch: release/1.0
     schedule:
       interval: weekly
     groups:
       go:
         update-types: [minor, patch]
 
-  # The pnpm workspace: webmail, admin and core/packages/*, one lockfile at the root.
+  # The pnpm workspace: webmail, admin, installer and core/packages/*, one lockfile at the root.
   - package-ecosystem: npm
     directory: /
-    target-branch: release/0.16
+    target-branch: release/1.0
     schedule:
       interval: weekly
     groups:
@@ -25,7 +25,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: release/0.16
+    target-branch: release/1.0
     schedule:
       interval: weekly
     groups:
@@ -33,10 +33,14 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: docker
-    directories: [/docker, /docker/dovecot]
-    target-branch: release/0.16
+    directories: [/docker, /docker/dovecot, /installer/images]
+    target-branch: release/1.0
     schedule:
       interval: weekly
     groups:
       images:
         update-types: [minor, patch]
+    ignore:
+      # A new major version of Postgres can't open the old one's data; that move needs its own upgrade path.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

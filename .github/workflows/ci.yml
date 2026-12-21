@@ -1,6 +1,6 @@
 # The checks every push to main or a release branch, and every pull request, must pass: the same as the
 # pre-push hook (make check-refs, make test, make test-integration), split so a failure names its part,
-# and the production image starting (make test-image).
+# the production images starting (make test-image), and the install (make test-install).
 name: checks
 
 on:
@@ -35,7 +35,7 @@ jobs:
         run: "! git grep -I -n -i -e 'imap[i]o'"
       - name: Vet
         run: go vet ./...
-      - name: The admin and the webmail import only themselves and core
+      - name: Each service imports only itself and core
         run: scripts/check-boundaries.sh
       - name: Build
         run: go build ./...
@@ -49,7 +49,7 @@ jobs:
   # a page per file), so dividing it is what shortens it. `frontend` waits for both; it is the check
   # the branches require.
   frontend-checks:
-    name: 'frontend: types, lint, admin app'
+    name: 'frontend: types, lint, admin app, setup'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,6 +73,11 @@ jobs:
           pnpm --filter admin exec tsc -b
           pnpm --filter admin lint
           pnpm --filter admin exec vitest run
+      - name: Setup
+        run: |
+          pnpm --filter installer exec tsc -b
+          pnpm --filter installer lint
+          pnpm --filter installer exec vitest run
       - name: Translations complete
         working-directory: webmail
         run: node scripts/i18n-check.ts --complete
@@ -182,7 +187,8 @@ jobs:
       - name: Test
         run: make test-integration TEST_BUILD=
 
-  # The production images build and run: migrate, the keys, the three services and their pages.
+  # The production images build and run: migrate, the keys, the services and their pages. The install's test
+  # takes them from here.
   image:
     runs-on: ubuntu-latest
     steps:
@@ -215,5 +221,41 @@ jobs:
           tags: eigenpost-admin:check
           cache-from: type=gha,scope=admin
           cache-to: type=gha,mode=max,scope=admin
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: SERVICE=installer
+          load: true
+          tags: eigenpost-installer:check
+          cache-from: type=gha,scope=installer
+          cache-to: type=gha,mode=max,scope=installer
       - name: Run
-        run: docker/image-smoke.sh eigenpost-auth:check eigenpost-webmail:check eigenpost-admin:check
+        run: docker/image-smoke.sh eigenpost-auth:check eigenpost-webmail:check eigenpost-admin:check eigenpost-installer:check
+      - name: Keep the images
+        run: docker save eigenpost-auth:check eigenpost-webmail:check eigenpost-admin:check eigenpost-installer:check | gzip -1 > images.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images
+          path: images.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  # The install end to end on a simulated internet (installer/test/run.sh): the images above, in the bundle a
+  # release publishes, with the published mox it pins.
+  install:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Shell scripts
+        run: make -C installer lint
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+      - run: docker load -i images.tar.gz
+      - name: Test
+        run: >-
+          make test-install AUTH_IMAGE=eigenpost-auth:check WEBMAIL_IMAGE=eigenpost-webmail:check
+          ADMIN_IMAGE=eigenpost-admin:check INSTALLER_IMAGE=eigenpost-installer:check

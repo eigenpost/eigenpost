@@ -63,11 +63,12 @@ A pull request has to pass the same checks GitHub runs on it:
 make test              # backend tests with the race detector, the frontend tests, translation checks
 make test-integration  # backend against real mail and database servers, in containers
 make test-image        # the production images build and start: migrate, keys, the services
+make test-install      # the install end to end, after `make -C installer images` (installer/docs/testing.md)
 make lint              # go vet, the import boundaries and the frontend linter
 ```
 
-The frontend also has to typecheck: `pnpm --filter webmail exec tsc -b` and `pnpm --filter admin exec tsc -b`. Go code
-is formatted with `gofmt`.
+The frontend also has to typecheck: `pnpm --filter webmail exec tsc -b`, and the same for `admin` and
+`installer`. Go code is formatted with `gofmt`.
 
 `make hooks` installs a pre-push hook that runs the test suites before a push that brings new code, so a
 failure shows up on your machine first. Commits already on GitHub (a release tag, a new branch at a pushed
@@ -90,8 +91,8 @@ change.
 
 ## Conventions
 
-- **Three services and a core.** Auth (`auth/`), the webmail (`webmail/`) and the admin app (`admin/`) never import
-  each other's code, Go or TypeScript; what they share goes in `core/`. [docs/architecture.md](docs/architecture.md#layout) has
+- **Services and a core.** Auth (`auth/`), the webmail (`webmail/`), the admin app (`admin/`) and the installer
+  (`installer/`) never import each other's code, Go or TypeScript; what they share goes in `core/`. [docs/architecture.md](docs/architecture.md#layout) has
   the layout; `make lint` checks the rule.
 - **The API is the contract.** The backend and frontend share no source files. A new endpoint or field is
   described in [docs/api/](docs/api/README.md) first, and a rule both sides need is implemented on each side
@@ -125,7 +126,9 @@ For maintainers.
 2. Merge it with a merge commit (not squash), so the release's history stays whole on `main`.
 3. Tag the merge commit on `main`: `git tag -a vX.Y.0 -m "vX.Y.0" && git push origin vX.Y.0`, then delete the
    release branch and cut the next one from `main`.
-4. The release workflow publishes the images and the release page, then rebuilds the site so its docs and
+4. The release workflow publishes the images, then the release page with what operators install from:
+   `eigenpost-server.tar.gz`, the installer's bundle, and `release.json`, its version, images and checksum and
+   from which version it upgrades by itself. Then it rebuilds the site so its docs and
    landing page follow. Without its `SITE_PAGES_TOKEN` secret that last job fails, saying to run
    `gh workflow run pages --repo eigenpost/eigenpost.github.io` by hand.
 
@@ -133,9 +136,10 @@ The release workflow refuses to publish unless the mox the checks ran against (`
 `.github/workflows/ci.yml`) carries one of the fork's release tags, such as `v0.0.15.4`: Eigenpost is only
 released tested against a mox operators can get. Release mox first when Eigenpost needs a new one.
 
-A published image reaches people through the installer (`eigenpost/installer`): Dependabot proposes the new pin
-there, its install test runs with this exact image, the maintainers' own server runs it first, and only then
-is the pin merged and an installer release cut.
+A release reaches people the moment its page is up, since installs take the latest one. The install test must have
+passed on the release's last commit, with the upgrade from the previous release (`PREVIOUS`,
+[installer/docs/testing.md](installer/docs/testing.md)), and the maintainers' own server runs a build of it first.
+Up to 0.19 the installer had a repository and versions of its own, `eigenpost/installer`.
 
 Each release's database migrations must still work with the previous release's code: add a column or table in
 one release and remove the old one in a later release, never both at once. Going back a release is then an

@@ -2,10 +2,10 @@
 # `make walk-setup-down`: sh -s add|remove <walk-mox.sh.
 #
 # add: the sites a real install writes in domains.conf, web handlers that forward every path: the webmail's,
-# named eigenpost, here webmail.walk.localhost, and the admin app's, here admin.walk.localhost, which setup
-# copies for each admin app host. Idempotent.
+# named eigenpost, here webmail.walk.localhost, and the admin app's, here admin.walk.localhost, which the admin
+# app copies for each host it adds; and the mail domain, walk.example.org. Idempotent.
 #
-# remove: every web handler for a *.walk.localhost host (that site, and the admin hosts setup copied
+# remove: every web handler for a *.walk.localhost host (that site, and the admin hosts copied
 # from it), and the mailboxes and domain a walk creates at walk.example.org, so the next walk starts
 # from nothing. The dev stack's own handlers, domains and mailboxes are left as they are.
 set -eu
@@ -32,6 +32,8 @@ replace() {
 
 case "${1:-}" in
 add)
+	grep -qxF "$T$domain:" "$conf" ||
+		mox -config "$dir/mox.conf" config domain add "$domain" "postmaster@$domain" postmaster
 	if grep -qxF "$T${T}Domain: $host" "$conf"; then
 		exit 0
 	fi

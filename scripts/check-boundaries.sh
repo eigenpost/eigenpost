@@ -1,8 +1,8 @@
 #!/bin/sh
-# Auth, the admin app and the webmail never import each other, so each is a service of its own: Go under
-# auth/, admin/ and webmail/ may import core/, never one another; core/ imports none of them.
-# backend/, the tools and the test that runs all three, may import anything. The same holds for the
-# TypeScript under admin/src, webmail/src and core/packages. `make lint` and CI run this.
+# Auth, the admin app, the webmail and setup never import each other, so each is a service of its own: Go
+# under auth/, admin/, webmail/ and installer/ may import core/, never one another; core/ imports none of
+# them. backend/, the tools and the test that runs them all, may import anything. The same holds for the
+# TypeScript under admin/src, webmail/src, installer/src and core/packages. `make lint` and CI run this.
 set -eu
 cd "$(dirname "$0")/.."
 module=$(go list -m)
@@ -12,11 +12,11 @@ module=$(go list -m)
 go_imports() {
 	for tags in '' 'integration,provider'; do
 		go list -tags "$tags" -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' \
-			./core/... ./auth/... ./webmail/... ./admin/...
+			./core/... ./auth/... ./webmail/... ./admin/... ./installer/server/...
 	done
 }
 
-# One side per path: core, webmail, admin, backend, or other (the standard library, dependencies).
+# One side per path: core, auth, webmail, admin, installer, backend, or other (the standard library, dependencies).
 side='function side(p) {
 	if (index(p, m "/") != 1) return "other"
 	split(substr(p, length(m) + 2), part, "/")
@@ -36,9 +36,9 @@ crossings=$(go_imports | awk -v m="$module" "$side"'
 	}
 }' | sort -u)
 
-# TypeScript: where each relative import lands, and imports of the other app by its package name.
+# TypeScript: where each relative import lands, and imports of another app by its package name.
 ts_crossings=$(
-	for dir in admin/src webmail/src core/packages; do
+	for dir in admin/src webmail/src installer/src core/packages; do
 		grep -rEo --include='*.ts' --include='*.tsx' \
 			"(from|import)[[:space:]]*\(?[[:space:]]*['\"][^'\"]+['\"]" "$dir" || true
 	done | awk -F: '{
@@ -49,21 +49,22 @@ ts_crossings=$(
 		file = $1
 		sub(/\/[^\/]*$/, "", file)
 		if (spec ~ /^\./) print $1 "\t" file "/" spec
-		else if (spec ~ /^(webmail|admin)(\/|$)/) print $1 "\t" spec "/BARE"
+		else if (spec ~ /^(webmail|admin|installer)(\/|$)/) print $1 "\t" spec "/BARE"
 	}' | while IFS="$(printf '\t')" read -r file target; do
 		case $target in
 		*/BARE) to=${target%%/*} ;;
 		*) to=$(realpath -m --relative-to=. "$target" | cut -d/ -f1) ;;
 		esac
 		from=$(echo "$file" | cut -d/ -f1)
-		case "$from:$to" in
-		admin:webmail | webmail:admin | core:webmail | core:admin) echo "$file imports ${target%/BARE}" ;;
+		case $to in
+		"$from") ;;
+		webmail | admin | installer) echo "$file imports ${target%/BARE}" ;;
 		esac
 	done | sort -u
 )
 
 if [ -n "$crossings$ts_crossings" ]; then
-	echo "Imports across auth, the admin app and the webmail (each may import only itself and core/):"
+	echo "Imports across auth, the admin app, the webmail and setup (each may import only itself and core/):"
 	[ -z "$crossings" ] || echo "$crossings"
 	[ -z "$ts_crossings" ] || echo "$ts_crossings"
 	exit 1

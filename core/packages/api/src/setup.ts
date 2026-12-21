@@ -1,8 +1,8 @@
 // Setting up an install from the browser before its first administrator exists
-// (docs/api/setup-and-settings.md). These routes need no session; all but the first need the setup
-// cookie `POST setup/code` sets.
-import type { LoginResult, SetupServerRequest, SetupServerResult, SetupState } from './types'
-import { DEFAULT_BASE_URL, authorizedFetch, send, throwApiError } from './core'
+// (docs/api/setup-and-settings.md), which only the installer's pages do. These routes need no session; all
+// but the first two need the setup cookie `POST setup/code` sets.
+import type { SetupPurpose, SetupResult, SetupServerRequest, SetupServerResult, SetupState } from './types'
+import { DEFAULT_BASE_URL, send, throwApiError } from './core'
 
 const SETUP = '/api/v1/setup'
 
@@ -39,20 +39,13 @@ export async function setupServer(request: SetupServerRequest, baseUrl: string =
   return (await response.json()) as SetupServerResult
 }
 
-/** POST /api/v1/setup/administrator: answers as sign-in does, with the session cookie. */
-export async function setupAdministrator(
-  address: string,
-  password: string,
-  baseUrl: string = DEFAULT_BASE_URL,
-): Promise<LoginResult> {
-  const response = await post('/administrator', { address, password }, baseUrl)
-  return (await response.json()) as LoginResult
+/** POST /api/v1/setup/administrator: makes the first administrator; they sign in to the admin app themselves. */
+export async function setupAdministrator(address: string, password: string, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
+  await post('/administrator', { address, password }, baseUrl)
 }
 
-/** POST /api/v1/admin/setup/finish: ends setup; the code stops working. */
-export async function finishSetup(baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
-  const response = await authorizedFetch(`${baseUrl}/api/v1/admin/setup/finish`, { method: 'POST' }, baseUrl)
-  if (!response.ok) {
-    await throwApiError(response)
-  }
+/** POST /api/v1/setup/purpose: sets who may sign in and ends setup; the code stops working. */
+export async function setupPurpose(purpose: SetupPurpose, baseUrl: string = DEFAULT_BASE_URL): Promise<SetupResult> {
+  const response = await post('/purpose', { purpose }, baseUrl)
+  return (await response.json()) as SetupResult
 }

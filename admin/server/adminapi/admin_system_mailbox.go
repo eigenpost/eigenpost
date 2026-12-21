@@ -332,7 +332,7 @@ func (d SettingsAdmin) putSystemMail(w http.ResponseWriter, r *http.Request, adm
 	key := config.KeySystemMail
 	current, err := d.Settings.Get(key)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	before, beforeInvitations, beforeErr := d.sendingMailboxes(ctx, current.Value.(settings.SystemMail))
@@ -340,7 +340,7 @@ func (d SettingsAdmin) putSystemMail(w http.ResponseWriter, r *http.Request, adm
 	if !picked {
 		entry, err := d.Settings.Put(ctx, key, body, adminID)
 		if err != nil {
-			writeSettingError(w, r, err)
+			api.WriteSettingError(w, r, err)
 			return
 		}
 		d.kept(r, adminID, key, "")
@@ -376,7 +376,7 @@ func (d SettingsAdmin) putSystemMail(w http.ResponseWriter, r *http.Request, adm
 		return
 	}
 	if err := d.Settings.Check(key, shape); err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	systemKey, made, err := b.makeKey(ctx, p.system.account, systemSendKey)
@@ -410,7 +410,7 @@ func (d SettingsAdmin) putSystemMail(w http.ResponseWriter, r *http.Request, adm
 	entry, err := d.Settings.Put(ctx, key, value, adminID)
 	if err != nil {
 		b.takeBack(ctx, keys)
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	d.kept(r, adminID, key, p.system.address, "invitations", p.invitations.address)
@@ -419,11 +419,11 @@ func (d SettingsAdmin) putSystemMail(w http.ResponseWriter, r *http.Request, adm
 	api.WriteJSON(w, http.StatusOK, entry)
 }
 
-// kept records a setting kept, and tells setup.
+// kept records a setting kept, and tells Changed.
 func (d SettingsAdmin) kept(r *http.Request, adminID, key, target string, attrs ...any) {
 	audit(r, d.Activity, adminID, "settings."+key, target, attrs...)
-	if d.Changed != nil && d.Changed(r.Context(), key) {
-		audit(r, d.Activity, adminID, "setup.finish", "")
+	if d.Changed != nil {
+		d.Changed(key)
 	}
 }
 
@@ -462,7 +462,7 @@ func (d SettingsAdmin) testFromSystemMailbox(w http.ResponseWriter, r *http.Requ
 		// What the body leaves out comes from the setting in force.
 		entry, err := d.Settings.Get(config.KeySystemMail)
 		if err != nil {
-			writeSettingError(w, r, err)
+			api.WriteSettingError(w, r, err)
 			return
 		}
 		v := entry.Value.(settings.SystemMail)

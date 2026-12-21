@@ -3,7 +3,8 @@
 The rest of these pages put Eigenpost in front of a mail server you already run. This one is for
 starting from nothing: one script installs the mail server too, and the admin app manages it.
 
-The script lives in its own repository, [eigenpost/installer](https://github.com/eigenpost/installer). It installs:
+The script comes with every [release](https://github.com/eigenpost/eigenpost/releases/latest), as
+`eigenpost-server.tar.gz`. It installs:
 
 - [Eigenpost's mox](https://github.com/eigenpost/mox), the mail server: SMTP, IMAP, DKIM, SPF, DMARC, MTA-STS, and HTTPS
   certificates over ACME;
@@ -23,6 +24,9 @@ The script lives in its own repository, [eigenpost/installer](https://github.com
 As root, on the server:
 
 ```sh
+curl -fLO https://github.com/eigenpost/eigenpost/releases/latest/download/eigenpost-server.tar.gz
+tar -xzf eigenpost-server.tar.gz
+cd eigenpost-server
 sh install.sh
 ```
 
@@ -32,17 +36,15 @@ reverse DNS and says what it found, then prints the DNS records to set and a set
 `https://<admin host>/setup?code=…`. Set the records at your DNS provider; certificates follow within a
 minute of them resolving.
 
-Open the link. The browser does the rest: the first administrator's mailbox and password, who may sign
-in, the admin app's addresses (any names, on any domain; each gets its certificate through mox, once its
-record points at the server) and the brand. The code works for that one setup;
-running the install again prints the current one. Once setup is finished the link answers nothing.
+Open the link. Setup asks for the first administrator's mailbox and password and who the server is for, then the
+admin app takes its place. The code works for that one setup; running the install again prints the current one.
 
 For an unattended install, `--admin alice@example.com` names the first administrator instead: the
 install prints that mailbox's one-time password, the admin app answers at `admin.<domain>` (or the
 `--admin-host` names) and there is no browser setup.
 
-Administrators sign in to the admin app at its addresses. More addresses are added there, under
-**Settings**; it also has:
+Administrators sign in to the admin app at its addresses. More are added there, under **Settings**: any names, on
+any domain, each with its certificate once its record points at the server. It also has:
 
 - **Domains:** add more, with each domain's records split into type, name and value, and the server's
   checks of what's set.
@@ -91,4 +93,4 @@ everything it generated stays, the sites among them, and once setup is finished 
 - mox is not yet 1.0.
 - Everything runs on one server.
 
-[How the install is built, and why](https://github.com/eigenpost/installer/blob/main/docs/design.md).
+[How the install is built, and why](https://github.com/eigenpost/eigenpost/blob/main/installer/docs/design.md).

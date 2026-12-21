@@ -1,6 +1,6 @@
 /**
- * Where someone is in a run of steps, as setup and the dashboard's wizards show it. The bar is a row of
- * segments with a line under it ("Step 2 of 6"): setup's look, and a phone's. The rail lists every step
+ * Where someone is in a run of steps, as the dashboard's wizards show it. The bar is a row of
+ * segments with a line under it ("Step 2 of 6"), for a phone. The rail lists every step
  * by its title, numbered. Both are lists with `aria-current="step"` on the current one, and any step
  * already reached (done, skipped, or passed and come back from) opens on a click.
  *
@@ -23,7 +23,7 @@ export interface IndicatorStep {
 
 /** What a screen reader says for a step: "Server, done", "Contacts and filters, optional". */
 function spoken(step: IndicatorStep, t: ReturnType<typeof useT>): string {
-  if (step.state === 'done') return t('admin.setup.stepDone', { step: step.label })
+  if (step.state === 'done') return t('admin.steps.done', { step: step.label })
   if (step.state === 'skipped') return t('admin.steps.skipped', { step: step.label })
   if (step.optional) return t('admin.steps.optionalStep', { step: step.label })
   return step.label

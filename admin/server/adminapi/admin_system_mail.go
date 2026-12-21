@@ -60,7 +60,7 @@ func (d SettingsAdmin) testSystemMail(w http.ResponseWriter, r *http.Request, ad
 	}
 	trial, err := d.Settings.TrySystemMail(body)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	if d.MailTest == nil || d.SenderFor == nil {

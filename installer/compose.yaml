@@ -1,0 +1,221 @@
+# Eigenpost's server bundle: mox, the webmail, the admin app, auth and their database on one machine, and
+# setup, which runs until a new install is set up. install.sh copies this file into the install folder and
+# writes .env beside it; run it from there with that .env. COMPOSE_PROFILES there says which parts run beside
+# auth and the webmail: mail (mox and its resolver), or proxy without a mail server, and admin.
+#
+# Everything uses the host's network. mox needs the machine's real addresses for mail (the address a
+# message comes from decides spam checks and SPF), and on the host's network everything else
+# can listen on the loopback interface alone, where mox's private side is too. Nothing but mox
+# listens on a public address.
+name: eigenpost
+
+# Docker keeps logs forever by default, which fills a small server's disk.
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
+# auth, the webmail, the admin app and setup are one image each. Each gets its own user of the database and
+# only the secrets it needs; setup, which stands in for the admin app, gets the admin app's.
+x-service: &service
+  network_mode: host
+  # mox answers its admin interface only to its own name, so they reach mox by the mail host's name,
+  # here on loopback rather than the public address where nothing private listens.
+  extra_hosts:
+    - "${EIGENPOST_MAIL_HOST:-mox.invalid}:127.0.0.1"
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+    # They read mox's domains at start; before then their people would go to discovery. An install
+    # without a mail server has no mox.
+    mox: {condition: service_healthy, required: false}
+  restart: unless-stopped
+
+x-env: &env
+  EIGENPOST_AUTH_URL: http://127.0.0.1:8092
+  EIGENPOST_CONFIG: /etc/eigenpost/eigenpost.yaml
+  EIGENPOST_KEYSET_FILE: /etc/eigenpost-keys/keyset.json
+  EIGENPOST_COOKIE_SECURE: "true"
+  # Trades people's passwords for tokens at mox's identity service, and renews them.
+  EIGENPOST_IDENTITY_CLIENT_SECRET: ${EIGENPOST_IDENTITY_CLIENT_SECRET:-}
+  # The Turnstile widget's secret; with turnstile.siteKey in the operator file, sign-in needs the human check.
+  EIGENPOST_TURNSTILE_SECRET: ${EIGENPOST_TURNSTILE_SECRET:-}
+  # Extra certificate authorities beside the system's, as a test gives them; empty is none.
+  SSL_CERT_FILE: ${EIGENPOST_WEBMAIL_CA:-}
+
+# What auth and the admin app both need.
+x-people: &people
+  # Set only by an unattended install, which skips the browser setup.
+  EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: ${EIGENPOST_BOOTSTRAP_ADMIN_EMAIL:-}
+  # The system mailbox's secret, when the operator file's systemMail signs in with one.
+  EIGENPOST_SYSTEM_MAIL_SECRET: ${EIGENPOST_SYSTEM_MAIL_SECRET:-}
+
+x-admin: &admin
+  image: ${ADMIN_IMAGE}
+  environment: &admin-env
+    <<: [*env, *people]
+    EIGENPOST_ADDR: 127.0.0.1:8091
+    EIGENPOST_DATABASE_URL: &admin-db postgres://eigenpost_admin:${ADMIN_DB_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-eigenpost}?sslmode=disable
+    EIGENPOST_MASTER_KEY: ${EIGENPOST_MASTER_KEY}
+    EIGENPOST_ADMIN_KEYSET_FILE: /etc/eigenpost-admin-keys/admin-keyset.json
+    # A new install's one-time setup code goes there.
+    EIGENPOST_DATA_DIR: /etc/eigenpost-admin-keys
+    # The DNS provider's API token, when the operator file's dns names one (install.sh --dns).
+    EIGENPOST_DNS_TOKEN: ${EIGENPOST_DNS_TOKEN:-}
+  volumes:
+    - ./config:/etc/eigenpost:ro
+    # Writable: the admin app rotates the keys.
+    - ./keys:/etc/eigenpost-keys
+    # Its own keys and mox's admin password. No other service may have them.
+    - ./admin-keys:/etc/eigenpost-admin-keys
+
+services:
+  postgres:
+    <<: *logging
+    image: ${POSTGRES_IMAGE}
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "port=5432"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eigenpost}
+      POSTGRES_DB: ${POSTGRES_DB:-eigenpost}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_USER:-eigenpost}", "-d", "${POSTGRES_DB:-eigenpost}"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # mox's DNS resolver, on its own loopback address (resolver/resolv.conf): it checks DNSSEC signatures,
+  # which the system's resolver doesn't, so mox can trust signed records and use DANE.
+  resolver:
+    <<: *logging
+    image: ${RESOLVER_IMAGE:-}
+    profiles: [mail]
+    network_mode: host
+    volumes:
+      # Writable: the image's start makes the file the unbound user's.
+      - ./resolver/unbound.conf:/etc/unbound/unbound.conf
+      # unbound-host -r, the install's check, asks the resolver as mox does.
+      - ./resolver/resolv.conf:/etc/resolv.conf:ro
+    healthcheck:
+      test: ["CMD", "unbound-control", "status"]
+      interval: 30s
+      start_period: 1m
+      start_interval: 2s
+      retries: 3
+    restart: unless-stopped
+
+  # Takes 25, 465, 993 and 4190 (ManageSieve, when the image has it) for mail and 80 and 443 for the
+  # web on the public addresses, and IMAP, submission, ManageSieve and its admin interface on loopback
+  # (mox/config/mox.conf).
+  mox:
+    <<: *logging
+    image: ${MOX_IMAGE:-}
+    profiles: [mail]
+    network_mode: host
+    working_dir: /mox
+    command: ["mox", "serve"]
+    # Reaps the processes the health check leaves behind; without it they fill the process limit.
+    init: true
+    environment:
+      # Tells mox it runs in a container, so it writes no service files of its own.
+      MOX_DOCKER: "yes"
+    volumes:
+      - ./mox/config:/mox/config
+      - ./mox/data:/mox/data
+      - ./resolver/resolv.conf:/etc/resolv.conf:ro
+    depends_on:
+      resolver: {condition: service_healthy}
+    healthcheck:
+      # Through mox's own control socket, so it holds whatever its listeners are: plain HTTP on 1080 as
+      # installed, or HTTPS where the operator gave the internal listener a certificate.
+      test: ["CMD", "mox", "config", "account", "list"]
+      # mox logs every control command, so check rarely once it runs, and often only while it starts.
+      interval: 30s
+      start_period: 2m
+      start_interval: 2s
+      retries: 3
+    restart: unless-stopped
+
+  # Brings the database up to this version and makes each service's user of it, then exits; the services
+  # start only after it. Only this has the owner's password.
+  migrate:
+    <<: *logging
+    image: ${ADMIN_IMAGE}
+    network_mode: host
+    command: ["migrate"]
+    environment:
+      EIGENPOST_DATABASE_URL: ${EIGENPOST_DATABASE_URL}
+      EIGENPOST_AUTH_DATABASE_URL: &auth-db postgres://eigenpost_auth:${AUTH_DB_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-eigenpost}?sslmode=disable
+      EIGENPOST_WEBMAIL_DATABASE_URL: &webmail-db postgres://eigenpost_webmail:${WEBMAIL_DB_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-eigenpost}?sslmode=disable
+      EIGENPOST_ADMIN_DATABASE_URL: *admin-db
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  # Signing in, sessions and people. Only the webmail and the admin app ask it anything.
+  auth:
+    <<: [*logging, *service]
+    image: ${AUTH_IMAGE}
+    environment:
+      <<: [*env, *people]
+      EIGENPOST_ADDR: 127.0.0.1:8092
+      EIGENPOST_DATABASE_URL: *auth-db
+      EIGENPOST_DATA_DIR: /data
+    volumes:
+      - ./config:/etc/eigenpost:ro
+      - ./keys:/etc/eigenpost-keys:ro
+      # The key it signs access tokens with. No other service may have it.
+      - ./auth-keys:/data
+
+  webmail:
+    <<: [*logging, *service]
+    image: ${WEBMAIL_IMAGE}
+    environment:
+      <<: *env
+      EIGENPOST_ADDR: 127.0.0.1:8090
+      EIGENPOST_DATABASE_URL: *webmail-db
+    volumes:
+      - ./config:/etc/eigenpost:ro
+      - ./keys:/etc/eigenpost-keys:ro
+
+  # A new install's setup, in the browser, at the admin app's address: until it is finished the admin app
+  # waits, then takes the address over. On every start after that it ends at once.
+  setup:
+    <<: [*logging, *service, *admin]
+    image: ${INSTALLER_IMAGE}
+    profiles: [admin]
+    restart: on-failure
+
+  # On unless install.sh --remove admin took it off.
+  admin:
+    <<: [*logging, *service, *admin]
+    profiles: [admin]
+
+  # HTTPS for an install without a mail server: takes 80 and 443, gets the certificates and passes each
+  # host on to its app (Caddyfile, which install.sh writes).
+  proxy:
+    <<: *logging
+    image: ${PROXY_IMAGE:-}
+    profiles: [proxy]
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/data
+    restart: unless-stopped
+
+  # `docker compose run --rm keys init|add|rotate|retire`.
+  keys:
+    <<: *admin
+    network_mode: host
+    profiles: [tools]
+    entrypoint: ["/eigenpost", "keys"]
+
+  # `docker compose run --rm config server-remove …`: edits the operator file, which the services only read.
+  config:
+    <<: *admin
+    network_mode: host
+    profiles: [tools]
+    volumes:
+      - ./config:/etc/eigenpost
+    entrypoint: ["/eigenpost", "config"]

@@ -5,20 +5,21 @@ it. The REST API the services and the apps share is described in [api/](api/READ
 
 ## Layout
 
-The repository is split by service: auth, the webmail, the admin app, and the core they all use. One Go module at the root holds all the Go code.
+The repository is split by service: auth, the webmail, the admin app, the installer with first-time setup, and the core they all use. One Go module at the root holds all the Go code.
 
 | Folder | Holds |
 |---|---|
 | `core/` | Go the services share under `core/server/` (sign-in and sessions, config, settings, secrets, identity, mail protocols, mail-server administration, migrations, the shared REST handlers in `api`, the start-up they share in `app`), and the npm packages under `core/packages/` (`@eigenpost/ui`, `api`, `i18n`, `session`) |
 | `webmail/` | The webmail's React app at its root, its Go under `webmail/server/` (`webmailapp` starts it; `webmailapi` and the mail, calendar, push and assistant packages) |
-| `admin/` | The admin app's React app at its root, its Go under `admin/server/` (`adminapp` starts it; `adminapi`, DNS, certificates, imports, setup) |
+| `admin/` | The admin app's React app at its root, its Go under `admin/server/` (`adminapp` starts it; `adminapi`, DNS, certificates, imports) |
 | `auth/` | Auth's Go under `auth/server/` (`authapp` mounts its routes); its screens are in `core/packages/session`, shown by both apps |
-| `backend/` | The seed and translation tools, the dev and test stacks, and the test that runs all three services |
+| `installer/` | The install script and its bundle, and first-time setup: its React app, its Go under `installer/server/` (`setupapp` starts it; `setupapi`, `setup`) |
+| `backend/` | The seed and translation tools, the dev and test stacks, and the test that runs the services together |
 
-`auth/`, `admin/` and `webmail/` never import one another, in Go or TypeScript; all may import `core/`, which
+`auth/`, `admin/`, `webmail/` and `installer/` never import one another, in Go or TypeScript; all may import `core/`, which
 imports none of them. `scripts/check-boundaries.sh` checks it, in `make lint` and CI. `auth/server/cmd/auth-api`,
-`webmail/server/cmd/webmail-api` and `admin/server/cmd/admin-api` are the services, each with an image of its own,
-on one database; each hears what the others change through it (`core/server/changes`).
+`webmail/server/cmd/webmail-api`, `admin/server/cmd/admin-api` and `installer/server/cmd/installer-api` are the
+services, each with an image of its own, on one database; each hears what the others change through it (`core/server/changes`).
 
 **Auth is a service nobody reaches directly.** It answers `api.AuthRoutes`: signing in and out, sessions, second
 factors, recovery, and the accounts and preferences people add. `webmail-api` and `admin-api` pass those on to
@@ -31,7 +32,12 @@ factors, recovery, and the accounts and preferences people add. `webmail-api` an
   taken-over webmail holds opens nothing in the admin app.
 - **Proof for an app password** (`TokenSigner.mintGrant`) is signed too, since auth verifies the person and the webmail
   makes the password. Every other verification stays in auth's memory.
-- **Setup signs the first administrator in through auth** as well (`api.SetupLogin`).
+- **Setup proves the first administrator's password through auth** as well (`api.SetupLogin`), and signs out again.
+
+**Setup is a service that ends.** It answers at the admin app's address, with the admin's keys and database user, while
+the admin app waits (`app.AwaitSetup`) and serves nothing. Once setup is done it exits 0, and exits at once on every
+later start; stopped half-way it exits with an error, so `restart: on-failure` brings it back. The one-time code
+authorises every step, as nobody has a session yet.
 
 **A mailbox's sign-in is renewed under a lock** (`identity.WithLock`): mox ends a session whose refresh token is used
 twice, and every service renews. Shared start-up (`core/server/app`) names nothing of any one service: each fills its

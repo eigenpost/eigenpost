@@ -25,8 +25,8 @@ import {
   type InvitationsDraft,
   type SignInMode,
 } from '@/sections/settings-sender-draft'
-import { emptyEndpoint, endpointPortValid } from '@/server-endpoint'
-import { EndpointFields } from '@/server-fields'
+import { emptyEndpoint, endpointPortValid } from '@eigenpost/session/server-endpoint'
+import { EndpointFields } from '@eigenpost/session/server-fields'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { useOfflineReason } from '@/offline'
 import { useT, type TranslationKey } from '@/i18n'

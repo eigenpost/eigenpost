@@ -2082,7 +2082,8 @@ export interface KeysState {
   resealFailed: boolean
 }
 
-export type SetupStep = 'code' | 'server' | 'administrator' | 'signin' | 'hosts' | 'brand' | 'done'
+/** `signin` is the server's purpose, which decides who may sign in. */
+export type SetupStep = 'code' | 'server' | 'administrator' | 'signin' | 'done'
 
 /** `GET /api/v1/setup`. */
 export interface SetupState {
@@ -2090,10 +2091,19 @@ export interface SetupState {
   step: SetupStep
   /** A mail server Eigenpost installed was found. */
   bundled: boolean
-  /** As `GET /api/v1/admin/app` has them; absent from older servers. */
-  publicAddresses?: PublicAddresses
-  /** The shortest password the first administrator's server takes; `null` when unknown, absent from older servers. */
-  passwordMinLength?: number | null
+  /** The shortest password the first administrator's server takes; `null` when unknown. */
+  passwordMinLength: number | null
+  /** At the purpose, the administrator's domain, when the mail server isn't one Eigenpost installed. */
+  domain: string | null
+}
+
+/** Mail for the server's own domains, or a webmail for anyone. */
+export type SetupPurpose = 'own' | 'anyone'
+
+/** Where the admin app and the webmail are, once setup is done; `webmail` is null when none is known. */
+export interface SetupResult {
+  admin: string
+  webmail: string | null
 }
 
 /** `POST /api/v1/setup/server`. */

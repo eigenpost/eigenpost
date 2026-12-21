@@ -24,8 +24,8 @@ const (
 // http://auth:8080.
 const AuthURLEnv = "EIGENPOST_AUTH_URL"
 
-// authURL is AuthURLEnv's, required of a process auth isn't part of.
-func authURL() (*url.URL, error) {
+// AuthURL is AuthURLEnv's, required of a process auth isn't part of.
+func AuthURL() (*url.URL, error) {
 	value := os.Getenv(AuthURLEnv)
 	if value == "" {
 		return nil, fmt.Errorf("%s is not set: it is where the auth service answers", AuthURLEnv)
@@ -39,7 +39,7 @@ func authURL() (*url.URL, error) {
 
 // PassToAuth has auth answer its routes asked for here, and returns where it is.
 func (s *Server) PassToAuth() *url.URL {
-	target, err := authURL()
+	target, err := AuthURL()
 	if err != nil {
 		s.Logger.Error("cannot reach auth", "error", err)
 		os.Exit(1)

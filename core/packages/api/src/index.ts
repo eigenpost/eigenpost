@@ -322,7 +322,6 @@ export {
   getImport,
   stopImport,
   probeImport,
-  handoff,
   listMailboxAppPasswords,
   removeMailboxAppPassword,
   getDomainSecondFactor,
@@ -332,4 +331,4 @@ export {
   listUserSessions,
   endUserSession,
 } from './admin'
-export { getSetup, enterSetupCode, setupServer, setupAdministrator, finishSetup } from './setup'
+export { getSetup, enterSetupCode, setupServer, setupAdministrator, setupPurpose } from './setup'

@@ -73,7 +73,7 @@ func (h *mailAdminHandlers) addListedDomain(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if h.Settings == nil {
-		writeSettingError(w, r, settings.ErrNoDatabase)
+		api.WriteSettingError(w, r, settings.ErrNoDatabase)
 		return
 	}
 	v, err := h.listedAccess()
@@ -90,7 +90,7 @@ func (h *mailAdminHandlers) addListedDomain(w http.ResponseWriter, r *http.Reque
 		domains = append(domains, d)
 	}
 	if err := h.putListedDomains(r, adminID, v, append(domains, map[string]string{"domain": domain})); err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	audit(r, h.Activity, adminID, "domain.add", domain)
@@ -121,7 +121,7 @@ func (h *mailAdminHandlers) removeListedDomain(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if err := h.putListedDomains(r, adminID, v, domains); err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	audit(r, h.Activity, adminID, "domain.remove", domain)

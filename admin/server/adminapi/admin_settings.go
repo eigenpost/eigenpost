@@ -20,7 +20,6 @@ import (
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/auth"
 	"github.com/eigenpost/eigenpost/core/server/config"
-	"github.com/eigenpost/eigenpost/core/server/discovery"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 	"github.com/eigenpost/eigenpost/core/server/settings"
 )
@@ -65,9 +64,8 @@ type SettingsAdmin struct {
 	// addresses in the access setting to the bundled mail server's web
 	// server before they are kept, as AdminHosts; nil without one.
 	WebmailHosts func(ctx context.Context, hosts []string) error
-	// Changed, when set, hears of each setting kept: setup moves on when its
-	// screens are answered. It reports whether the setting finished setup.
-	Changed func(ctx context.Context, key string) (setupFinished bool)
+	// Changed, when set, hears of each setting kept.
+	Changed func(key string)
 	// Users finds the administrator saving the access rules, so rules that
 	// would refuse them are refused; nil skips that check.
 	Users UserLookup
@@ -149,31 +147,10 @@ func (d SettingsAdmin) list(w http.ResponseWriter, r *http.Request, _ string) {
 	api.WriteJSON(w, http.StatusOK, all)
 }
 
-func writeSettingNotFound(w http.ResponseWriter) {
-	api.WriteJSON(w, http.StatusNotFound, map[string]any{"error": "not_found", "message": "no such setting"})
-}
-
-// writeSettingError answers a value the settings can't take, or a failure.
-func writeSettingError(w http.ResponseWriter, r *http.Request, err error) {
-	var invalid *config.SettingError
-	switch {
-	case errors.Is(err, settings.ErrUnknownKey):
-		writeSettingNotFound(w)
-	case errors.As(err, &invalid):
-		field := invalid.Field
-		if field == "" {
-			field = invalid.Key
-		}
-		api.WriteInvalid(w, field, invalid.Reason)
-	default:
-		api.WriteInternalError(w, r, err)
-	}
-}
-
 func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID string) {
 	key := r.PathValue("key")
 	if _, err := d.Settings.Get(key); err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, api.MaxJSONBodyBytes)
@@ -242,7 +219,7 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 		}
 		hosts, err := config.NewAdminHosts(v.Hosts)
 		if err != nil {
-			writeSettingError(w, r, err)
+			api.WriteSettingError(w, r, err)
 			return
 		}
 		// The mail server serves them first, so a host is never named
@@ -256,7 +233,7 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 	if key == config.KeyAccess && d.WebmailHosts != nil {
 		_, _, domains, err := d.Settings.ParseAccess(body)
 		if err != nil {
-			writeSettingError(w, r, err)
+			api.WriteSettingError(w, r, err)
 			return
 		}
 		before := d.webmailHosts()
@@ -277,12 +254,12 @@ func (d SettingsAdmin) put(w http.ResponseWriter, r *http.Request, adminID strin
 	}
 	entry, err := d.Settings.Put(r.Context(), key, body, adminID)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	audit(r, d.Activity, adminID, "settings."+key, "")
-	if d.Changed != nil && d.Changed(r.Context(), key) {
-		audit(r, d.Activity, adminID, "setup.finish", "")
+	if d.Changed != nil {
+		d.Changed(key)
 	}
 	if key == config.KeyAdminHosts || webmailChanged {
 		publishAll(r, d.Activity, adminID, d.DNS)
@@ -427,7 +404,7 @@ func (d SettingsAdmin) remove(w http.ResponseWriter, r *http.Request, adminID st
 	}
 	entry, err := d.Settings.Delete(r.Context(), key)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	if key == config.KeySystemMail {
@@ -477,7 +454,7 @@ func (d SettingsAdmin) testServer(w http.ResponseWriter, r *http.Request, _ stri
 	}
 	server, err := v.Check(config.KeyMailServers, "")
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	which := d.Test(r.Context(), server)
@@ -534,7 +511,7 @@ func (d SettingsAdmin) checkHosts(w http.ResponseWriter, r *http.Request, _ stri
 	}
 	hosts, err := config.NewAdminHosts(body.Hosts)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	timeout := hostCheckTimeout
@@ -594,13 +571,6 @@ func (d SettingsAdmin) resolveHost(ctx context.Context, host string) []netip.Add
 	return out
 }
 
-// discoveredNothing tells a discovery that found nothing from one that
-// failed: discovery giving up in its own time, while the request still waits,
-// found nothing either.
-func discoveredNothing(ctx context.Context, err error) bool {
-	return errors.Is(err, discovery.ErrNotFound) || errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil
-}
-
 // findServer finds a domain's mail servers the way setup does, and tests
 // them before offering them.
 func (d SettingsAdmin) findServer(w http.ResponseWriter, r *http.Request, _ string) {
@@ -624,7 +594,7 @@ func (d SettingsAdmin) findServer(w http.ResponseWriter, r *http.Request, _ stri
 	}
 	server, err := d.Discover(r.Context(), name)
 	switch {
-	case discoveredNothing(r.Context(), err):
+	case api.DiscoveredNothing(r.Context(), err):
 		slog.Default().InfoContext(r.Context(), "settings: no mail server found", "domain", name, "error", err)
 		notFound()
 		return
@@ -633,8 +603,8 @@ func (d SettingsAdmin) findServer(w http.ResponseWriter, r *http.Request, _ stri
 		return
 	}
 	if which := d.Test(r.Context(), server); which != "" {
-		writeUnreachable(w, which)
+		api.WriteUnreachable(w, which)
 		return
 	}
-	api.WriteJSON(w, http.StatusOK, serverJSON(server))
+	api.WriteJSON(w, http.StatusOK, api.ServerJSON(server))
 }

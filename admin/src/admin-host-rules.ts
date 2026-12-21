@@ -1,5 +1,5 @@
 /**
- * What decides the admin app's addresses: which hosts can be one here, which to start setup with, the
+ * What decides the admin app's addresses: which hosts can be one here, the
  * host in use that a list leaves out, whether a host already reaches this server, asked of the host
  * itself, what each name points at in public DNS, asked of the server, and a refused save in words
  * that name the address it was about.
@@ -14,7 +14,7 @@ import { t as translate } from '@/i18n'
 export interface HostRules {
   /** Eigenpost runs the mail server: its web server takes names only. */
   bundled: boolean
-  /** Hosts the webmail answers on (its address's, and the mail host setup runs on beside Eigenpost's own server). */
+  /** Hosts the webmail answers on (its address's, and the mail host beside Eigenpost's own server). */
   webmailHosts: readonly string[]
 }
 
@@ -38,17 +38,6 @@ function hereCanBeAdminHost(rules: HostRules): boolean {
   return validFor(rules)(here) && !rules.webmailHosts.includes(here)
 }
 
-/**
- * The hosts to start setup with: those already set, else `admin.<domain>`, and the host in use when it
- * can be one. Beside the mail server Eigenpost installed, setup runs on the mail host, which is the
- * webmail's: it is never added there.
- */
-export function startingHosts(existing: readonly string[], domain: string, rules: HostRules): string[] {
-  const here = currentHost()
-  const base = (existing.length > 0 ? [...existing] : domain === '' ? [] : [`admin.${domain}`]).filter(validFor(rules))
-  return hereCanBeAdminHost(rules) && !base.includes(here) ? [...base, here] : base
-}
-
 /** The host in use, when a list without it would stop the admin app opening here and it could be listed. */
 export function leftOutHost(hosts: readonly string[], rules: HostRules): string | null {
   const here = currentHost()
@@ -56,7 +45,7 @@ export function leftOutHost(hosts: readonly string[], rules: HostRules): string 
 }
 
 /** The admin app on `host`, on this page's scheme and port. */
-export function hostUrl(host: string): string {
+function hostUrl(host: string): string {
   const { protocol, port } = window.location
   return `${protocol}//${isIPv6(host) ? `[${host}]` : host}${port ? `:${port}` : ''}/`
 }
@@ -163,17 +152,17 @@ export function hostsErrorText(err: unknown, sent: readonly string[]): string {
   const code: string | undefined = err.code
   switch (code) {
     case 'host_in_use':
-      return host === null ? translate('admin.setup.hosts.someInUse') : translate('admin.setup.hosts.inUse', { host })
+      return host === null ? translate('admin.hosts.someInUse') : translate('admin.hosts.inUse', { host })
     case 'invalid_request':
-      return host === null ? translate('admin.settings.saveFailed') : translate('admin.setup.hosts.invalid', { host })
+      return host === null ? translate('admin.settings.saveFailed') : translate('admin.hosts.invalid', { host })
     case 'web_server_refused':
-      return translate('admin.setup.hosts.refused')
+      return translate('admin.hosts.refused')
     case 'webmail_site_missing':
-      return translate('admin.setup.hosts.webmailSiteMissing')
+      return translate('admin.hosts.webmailSiteMissing')
     case 'mail_server_unavailable':
       return translate('admin.mailServerUnavailable')
     case 'administrator_required':
-      return translate('admin.setup.hosts.administratorRequired')
+      return translate('admin.hosts.administratorRequired')
     default:
       return translate('admin.settings.saveFailed')
   }

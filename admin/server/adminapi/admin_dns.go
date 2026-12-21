@@ -43,12 +43,12 @@ type sentDNS struct {
 func (d SettingsAdmin) checkSentDNS(w http.ResponseWriter, r *http.Request, sent sentDNS) (config.DNS, string, dnspub.Reach, bool) {
 	dns, err := config.NewDNS(sent.Provider, sent.Fields)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return config.DNS{}, "", dnspub.Reach{}, false
 	}
 	current, err := d.Settings.Get(config.KeyDNS)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return config.DNS{}, "", dnspub.Reach{}, false
 	}
 	token := ""
@@ -111,7 +111,7 @@ func (d SettingsAdmin) putDNS(w http.ResponseWriter, r *http.Request, adminID st
 	}
 	entry, err := d.Settings.Put(r.Context(), config.KeyDNS, value, adminID)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	audit(r, d.Activity, adminID, "settings."+config.KeyDNS, "")
@@ -123,7 +123,7 @@ func (d SettingsAdmin) putDNS(w http.ResponseWriter, r *http.Request, adminID st
 // first zone it reaches, saving nothing.
 func (d SettingsAdmin) checkDNS(w http.ResponseWriter, r *http.Request, _ string) {
 	if _, err := d.Settings.Get(config.KeyDNS); err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	// Read as PUT settings/dns reads it, so the value read can be sent back.

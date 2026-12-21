@@ -1,5 +1,5 @@
 /**
- * The admin app: setup while the install has no administrator yet, then its own sign-in (administrators only, two-factor and Google/Microsoft included), then
+ * The admin app: its own sign-in (administrators only, two-factor and Google/Microsoft included), then
  * the shell with one page per section. The session is this host's own: signing in here never signs
  * in to the webmail, or the other way round.
  */
@@ -22,7 +22,6 @@ import { DomainLayout } from '@/sections/domains-section'
 import { MailboxPage } from '@/sections/mailbox-page'
 import { applyTheme, useTheme } from '@/device-prefs'
 import { BundledOnly } from '@/bundled-only'
-import { SetupGate } from '@/setup/setup-gate'
 
 /** `<html lang dir>` and the components' reading direction follow the language showing. */
 function LanguageRoot({ children }: { children: ReactNode }) {
@@ -78,48 +77,46 @@ export function App() {
         <LanguageRoot>
           <BrowserRouter>
             <NotifyProvider>
-              <SetupGate>
-                <Routes>
-                  <Route path="/login" element={<LoginRoute />} />
-                  <Route
-                    element={
-                      <ProtectedRoute>
-                        <AdminGate />
-                      </ProtectedRoute>
-                    }
-                  >
-                    {SECTIONS.map((section) =>
-                      section.path === '' ? (
-                        <Route key="" index element={<section.Component />} />
-                      ) : (
-                        <Route
-                          key={section.path}
-                          path={section.path}
-                          element={section.bundledOnly ? <BundledOnly section={section} /> : <section.Component />}
-                        />
-                      ),
-                    )}
-                    {Object.entries(MOVED_PAGES).map(([from, to]) => (
-                      <Route key={from} path={from} element={<Moved from={from} to={to} />} />
+              <Routes>
+                <Route path="/login" element={<LoginRoute />} />
+                <Route
+                  element={
+                    <ProtectedRoute>
+                      <AdminGate />
+                    </ProtectedRoute>
+                  }
+                >
+                  {SECTIONS.map((section) =>
+                    section.path === '' ? (
+                      <Route key="" index element={<section.Component />} />
+                    ) : (
+                      <Route
+                        key={section.path}
+                        path={section.path}
+                        element={section.bundledOnly ? <BundledOnly section={section} /> : <section.Component />}
+                      />
+                    ),
+                  )}
+                  {Object.entries(MOVED_PAGES).map(([from, to]) => (
+                    <Route key={from} path={from} element={<Moved from={from} to={to} />} />
+                  ))}
+                  <Route path="domains/:domain/mailboxes/:address/:tab?" element={<MailboxPage />} />
+                  <Route path="domains/:domain" element={<DomainLayout />}>
+                    {DOMAIN_PAGES.map((page) => (
+                      <Route
+                        key={page.path}
+                        {...(page.path === '' ? { index: true } : { path: page.path })}
+                        element={page.bundledOnly ? <BundledOnly section={page} /> : <page.Component />}
+                      />
                     ))}
-                    <Route path="domains/:domain/mailboxes/:address/:tab?" element={<MailboxPage />} />
-                    <Route path="domains/:domain" element={<DomainLayout />}>
-                      {DOMAIN_PAGES.map((page) => (
-                        <Route
-                          key={page.path}
-                          {...(page.path === '' ? { index: true } : { path: page.path })}
-                          element={page.bundledOnly ? <BundledOnly section={page} /> : <page.Component />}
-                        />
-                      ))}
-                      {Object.entries(MOVED_DOMAIN_PAGES).map(([from, to]) => (
-                        <Route key={from} path={from} element={<Moved from={`domains/:domain/${from}`} to={`../${to}`} />} />
-                      ))}
-                    </Route>
-                    <Route path="brands/:id/:page?" element={<BrandEditor />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
+                    {Object.entries(MOVED_DOMAIN_PAGES).map(([from, to]) => (
+                      <Route key={from} path={from} element={<Moved from={`domains/:domain/${from}`} to={`../${to}`} />} />
+                    ))}
                   </Route>
-                </Routes>
-              </SetupGate>
+                  <Route path="brands/:id/:page?" element={<BrandEditor />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
+              </Routes>
             </NotifyProvider>
           </BrowserRouter>
         </LanguageRoot>

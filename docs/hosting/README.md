@@ -9,7 +9,7 @@ your machine holds.
 Starting with no mail server at all? [Eigenpost with its own mail server](server.md) installs one with the webmail.
 
 They do it by hand with Docker Compose. The installer can do it for you, HTTPS, upgrades and going back
-included: `sh install.sh --webmail-only`, from [eigenpost/installer](https://github.com/eigenpost/installer#only-the-webmail).
+included: `sh install.sh --webmail-only`, from [the installer](https://github.com/eigenpost/eigenpost/tree/main/installer#only-the-webmail).
 
 ## What you need
 
@@ -44,6 +44,7 @@ Postgres comes with the compose file; you don't install it.
 | `migrate` | Brings the database schema up to the same version and makes each service's user of the database, then exits. Runs before every start of the services. |
 | `webmail` | `ghcr.io/eigenpost/webmail`: the app people read their mail in, published on `127.0.0.1:8090` by default. |
 | `admin` | `ghcr.io/eigenpost/admin`: the admin app, published on `127.0.0.1:8091` by default. Only it has the admin's secrets. |
+| `setup` | `ghcr.io/eigenpost/installer`: a new install's setup in the browser, at the admin app's address. The admin app waits for it; once setup is done it ends, and ends at once on every later start. |
 | `auth` | `ghcr.io/eigenpost/auth`: signing in, sessions and people. Published nowhere: the other two pass on what is asked of it. |
 | `caddy` | Optional (`COMPOSE_PROFILES=caddy`): takes ports 80 and 443 and gets the certificate. |
 | `keys`, `config`, `invite` | One-off tools (`run --rm`): the keyset, the access lists, invitations. |
