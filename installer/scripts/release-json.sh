@@ -1,39 +1,28 @@
 #!/bin/sh
-# Prints release.json, the manifest a release publishes beside its archive: what it installs, from which
-# version it upgrades by itself, and the archive's checksum.
-#   scripts/release-json.sh v2.1.0 eigenpost-server.tar.gz
+# Prints release.json, the manifest a release publishes beside its bundle: the images it installs, from which
+# version it upgrades by itself, and the bundle's checksum.
+#   scripts/release-json.sh 2.1.0 eigenpost-server.tar.gz
 set -eu
 
-tag=$1
+version=$1
 archive=$2
-version=${tag#v}
 printf '%s' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || {
-	echo "not a release tag: $tag" >&2
+	echo "not a version: $version" >&2
 	exit 1
 }
-pins=$(dirname "$0")/../images/Dockerfile
-pin() { sed -n "s/^FROM \([^ ]*\) AS $1\$/\1/p" "$pins"; }
-eigenpost=$(pin webmail)
-eigenpost=${eigenpost##*:}
-for service in auth admin; do
-	case $(pin "$service") in
-	*:"$eigenpost") ;;
-	*)
-		echo "images/Dockerfile pins $service at another version than the webmail's $eigenpost" >&2
-		exit 1
-		;;
-	esac
-done
-images=$(sed -n 's/^FROM \([^ ]*\) AS \(.*\)$/    "\2": "\1"/p' "$pins" | sed '$!s/$/,/')
+images=$(
+	for service in auth webmail admin installer; do echo "$service ghcr.io/eigenpost/$service:$version"; done
+	sed -n 's/^FROM \([^ ]*\) AS \(.*\)$/\2 \1/p' "$(dirname "$0")/../images/Dockerfile"
+)
+images=$(printf '%s\n' "$images" | sed 's/^\([^ ]*\) \(.*\)$/    "\1": "\2"/; $!s/$/,/')
 
 # A new major version needs steps by hand first, so an older major never upgrades to it by itself.
 cat <<EOF
 {
   "version": "$version",
-  "eigenpost": "$eigenpost",
   "autoFrom": "${version%%.*}.0.0",
-  "notes": "https://github.com/eigenpost/server/releases/tag/$tag",
-  "archive": "https://github.com/eigenpost/server/releases/download/$tag/eigenpost-server.tar.gz",
+  "notes": "https://github.com/eigenpost/eigenpost/releases/tag/v$version",
+  "archive": "https://github.com/eigenpost/eigenpost/releases/download/v$version/eigenpost-server.tar.gz",
   "sha256": "$(sha256sum "$archive" | cut -d ' ' -f 1)",
   "images": {
 $images

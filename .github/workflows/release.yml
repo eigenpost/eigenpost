@@ -1,5 +1,6 @@
-# A version tag publishes ghcr.io/eigenpost/auth, webmail and admin, which carry the database migrations, for x86 and ARM, tagged with the version and latest, then the release page from
-# .github/releases/<version>.md.
+# A version tag publishes ghcr.io/eigenpost/auth, webmail, admin and installer (a new install's setup), which
+# carry the database migrations, for x86 and ARM, tagged with the version and latest; then the release page
+# from .github/releases/<version>.md, with the bundle operators install and upgrade from (installer/).
 # The tag goes on main, after the checks passed there.
 name: release
 
@@ -49,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [auth, webmail, admin]
+        service: [auth, webmail, admin, installer]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,8 +82,8 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.service }}
 
-  # The release page, from the notes written for this version; a tag without them fails here, after the
-  # image, so the missing page shows.
+  # The release page, from the notes written for this version, with the bundle and release.json; a tag without
+  # notes fails here, after the images, so the missing page shows.
   page:
     needs: image
     runs-on: ubuntu-latest
@@ -97,12 +98,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          notes=".github/releases/${TAG#v}.md"
+          version=${TAG#v}
+          notes=".github/releases/$version.md"
           [ -f "$notes" ] || { echo "No $notes: write the release notes, then run this workflow again for $TAG."; exit 1; }
+          installer/scripts/bundle.sh "$version" eigenpost-server.tar.gz
+          installer/scripts/release-json.sh "$version" eigenpost-server.tar.gz >release.json
+          jq . release.json
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes-file "$notes"
+            gh release upload "$TAG" eigenpost-server.tar.gz release.json --clobber
           else
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes"
+            # The bundle goes up with the page: installs and upgrades take the latest release's.
+            gh release create "$TAG" eigenpost-server.tar.gz release.json --verify-tag --title "$TAG" --notes-file "$notes"
           fi
 
   # The public docs are built from main, so the site is rebuilt once a release is out. SITE_PAGES_TOKEN may

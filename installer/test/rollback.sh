@@ -57,6 +57,7 @@ sim exec -T \
 	-e EIGENPOST_AUTH_IMAGE=eigenpost-service:broken \
 	-e EIGENPOST_WEBMAIL_IMAGE=eigenpost-service:broken \
 	-e EIGENPOST_ADMIN_IMAGE=eigenpost-service:broken \
+	-e EIGENPOST_INSTALLER_IMAGE=eigenpost-service:broken \
 	-e EIGENPOST_MOX_IMAGE="$MOX_IMAGE" \
 	-e EIGENPOST_PORT25_CHECK="$OUTSIDE_IP" \
 	-e EIGENPOST_START_TIMEOUT=30 \

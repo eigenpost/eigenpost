@@ -1,7 +1,7 @@
 GO_CACHES = docker volume create eigenpost-go-mod >/dev/null && docker volume create eigenpost-go-build >/dev/null
 
 .PHONY: hooks up down db-down local-up local-dns local-down local-reset local-caldav-check logs seed new-mail \
-        mox-image test test-backend test-frontend test-integration test-image test-providers check-refs check-boundaries scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
+        mox-image test test-backend test-frontend test-integration test-image test-install test-providers check-refs check-boundaries scan-history keys-init keys-add keys-rotate keys-retire lint lint-backend lint-frontend \
         walk-setup walk-setup-down invite invites invite-resend invite-cancel setup-stalwart
 
 DB       = docker compose -f database/compose.yaml
@@ -29,11 +29,11 @@ up:
 	$(BACKEND) up --detach --build --remove-orphans
 	$(FRONTEND) up --detach
 
-# A fresh, never-set-up Eigenpost for walking first-run setup at http://localhost:8081, on its own empty
+# A fresh, never-set-up Eigenpost for walking first-run setup at http://admin.walk.localhost:8081, on its own empty
 # database; needs `make up`. Prints the setup link, code included, once it's ready. Run again to start over. Like an
 # install, the dev mox gets a site for the webmail and one for the admin app (webmail. and
-# admin.walk.localhost, forwarding to the walk), which setup's admin app addresses are copied from;
-# walk-setup-down removes them, the walk's admin hosts and its walk.example.org mailboxes (backend/walk-mox.sh).
+# admin.walk.localhost, forwarding to the walk), which the admin app's further addresses are copied from, and the mail domain walk.example.org;
+# walk-setup-down removes them all (backend/walk-mox.sh).
 WALK_MOX = $(MAIL) exec -T mox sh -s
 
 walk-setup: walk-setup-down
@@ -41,8 +41,8 @@ walk-setup: walk-setup-down
 	$(WALK_MOX) add <backend/walk-mox.sh
 	docker compose -f backend/compose.walk.yaml up --detach
 	@echo "Waiting for the setup code…"
-	@until docker compose -f backend/compose.walk.yaml exec -T walk-admin test -s /data/setup-code 2>/dev/null; do sleep 2; done
-	@printf 'Set up: http://localhost:8081/setup?code=%s\n' "$$(docker compose -f backend/compose.walk.yaml exec -T walk-admin cat /data/setup-code)"
+	@until docker compose -f backend/compose.walk.yaml exec -T walk-setup test -s /data/setup-code 2>/dev/null; do sleep 2; done
+	@printf 'Set up: http://admin.walk.localhost:8081/setup?code=%s\n' "$$(docker compose -f backend/compose.walk.yaml exec -T walk-setup cat /data/setup-code)"
 
 walk-setup-down:
 	docker compose -f backend/compose.walk.yaml down --remove-orphans --volumes
@@ -146,7 +146,7 @@ keys-retire:
 check-refs:
 	scripts/check-spec-refs.sh
 
-# The admin app and the webmail never import each other; both may import core/ (scripts/check-boundaries.sh).
+# Auth, the webmail, the admin app and setup never import each other; all may import core/ (scripts/check-boundaries.sh).
 check-boundaries:
 	scripts/check-boundaries.sh
 
@@ -166,6 +166,7 @@ test-frontend:
 	cd webmail && node scripts/i18n-check.ts --complete
 	cd webmail && timeout 600 pnpm exec vitest run
 	cd admin && timeout 600 pnpm exec vitest run
+	cd installer && timeout 600 pnpm exec vitest run
 
 # Runs in backend/compose.test.yaml's own network and always tears it down. CI passes TEST_BUILD= after
 # loading the Dovecot image it keeps.
@@ -180,12 +181,18 @@ MOX_SRC ?= ../mox
 mox-image:
 	docker build -t eigenpost-mox:sieve $(MOX_SRC)
 
-# Builds the three production images and starts them as the stack does, on an empty Postgres.
+# Builds the four production images and starts them as the stack does, on an empty Postgres.
 test-image:
 	docker build -f docker/Dockerfile --build-arg SERVICE=auth -t eigenpost-auth:check .
 	docker build -f docker/Dockerfile --build-arg SERVICE=webmail -t eigenpost-webmail:check .
 	docker build -f docker/Dockerfile --build-arg SERVICE=admin -t eigenpost-admin:check .
-	docker/image-smoke.sh eigenpost-auth:check eigenpost-webmail:check eigenpost-admin:check
+	docker build -f docker/Dockerfile --build-arg SERVICE=installer -t eigenpost-installer:check .
+	docker/image-smoke.sh eigenpost-auth:check eigenpost-webmail:check eigenpost-admin:check eigenpost-installer:check
+
+# The install end to end, on a simulated internet, with the four images `make -C installer images` builds
+# (installer/test/run.sh).
+test-install:
+	installer/test/run.sh
 
 # Real providers (backend/.env.providers, from providers.env.example). Sends and deletes real mail.
 test-providers:
@@ -199,4 +206,4 @@ lint-backend:
 	scripts/check-boundaries.sh
 
 lint-frontend:
-	pnpm --filter webmail lint && pnpm --filter admin lint
+	pnpm --filter webmail lint && pnpm --filter admin lint && pnpm --filter installer lint

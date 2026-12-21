@@ -1,7 +1,7 @@
-# Eigenpost's server bundle: mox, the webmail, the admin app, auth and their database on one machine. install.sh copies this file
-# into the install folder and writes .env beside it; run it from there with that .env. COMPOSE_PROFILES there
-# says which parts run beside auth and the webmail: mail (mox and its resolver), or proxy without a mail
-# server, and admin.
+# Eigenpost's server bundle: mox, the webmail, the admin app, auth and their database on one machine, and
+# setup, which runs until a new install is set up. install.sh copies this file into the install folder and
+# writes .env beside it; run it from there with that .env. COMPOSE_PROFILES there says which parts run beside
+# auth and the webmail: mail (mox and its resolver), or proxy without a mail server, and admin.
 #
 # Everything uses the host's network. mox needs the machine's real addresses for mail (the address a
 # message comes from decides spam checks and SPF), and on the host's network everything else
@@ -15,8 +15,8 @@ x-logging: &logging
     driver: json-file
     options: {max-size: 10m, max-file: "5"}
 
-# auth, the webmail and the admin app are one image each. Each gets its own user of the database and only
-# the secrets it needs.
+# auth, the webmail, the admin app and setup are one image each. Each gets its own user of the database and
+# only the secrets it needs; setup, which stands in for the admin app, gets the admin app's.
 x-service: &service
   network_mode: host
   # mox answers its admin interface only to its own name, so they reach mox by the mail host's name,
@@ -178,6 +178,14 @@ services:
     volumes:
       - ./config:/etc/eigenpost:ro
       - ./keys:/etc/eigenpost-keys:ro
+
+  # A new install's setup, in the browser, at the admin app's address: until it is finished the admin app
+  # waits, then takes the address over. On every start after that it ends at once.
+  setup:
+    <<: [*logging, *service, *admin]
+    image: ${INSTALLER_IMAGE}
+    profiles: [admin]
+    restart: on-failure
 
   # On unless install.sh --remove admin took it off.
   admin:

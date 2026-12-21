@@ -24,7 +24,8 @@ x-server: &server
   # The local socket only: without TLS the image would also open the engine on TCP to the network.
   command: ["--host=unix:///var/run/docker.sock"]
   volumes:
-    - ..:/src:ro
+    # The bundle run.sh makes, and an earlier release's when it is given one.
+    - ${SIM_WORK:-./work/eigenpost-sim}/eigenpost-server:/src:ro
     - ${PREVIOUS:-..}:/previous:ro
     - ${SIM_WORK:-./work/eigenpost-sim}:/work
     - ${SIM_WORK:-./work/eigenpost-sim}/resolv.conf:/etc/resolv.conf:ro

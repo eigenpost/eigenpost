@@ -15,7 +15,7 @@ front_server() {
 	log "Installing the webmail alone"
 	install front 1 "$SIM_NET.20" --webmail-only --webmail-host post.example.net --admin-host post-admin.example.net
 	services=$(sim exec -T front sh -c 'cd /opt/eigenpost && docker compose ps --services | sort | tr "\n" " "')
-	[ "$services" = "admin auth postgres proxy webmail " ] || die "a webmail-only install runs: $services"
+	[ "$services" = "admin auth postgres proxy setup webmail " ] || die "a webmail-only install runs: $services"
 	sim exec -T front sh -c 'cd /opt/eigenpost && ! test -e mox && ! grep -Eq "^(MOX|RESOLVER)_IMAGE=|^EIGENPOST_MAIL_HOST=" .env && ! grep -q "^bundled:" config/eigenpost.yaml' ||
 		die "a webmail-only install set up a mail server"
 	check_secrets front
@@ -24,7 +24,7 @@ front_server() {
 post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed other records: $records"
 	client wait-https https://post.example.net/healthz https://post-admin.example.net/healthz
 	client title https://post.example.net/ "Eigenpost"
-	client title https://post-admin.example.net/ "Eigenpost administration"
+	client title https://post-admin.example.net/ "Set up Eigenpost"
 	client closed post.example.net 25 143 587 993 8090 8091 8092 5432
 	pass "the webmail alone: no mox, its own certificates, both apps over HTTPS, the services closed from outside"
 
@@ -32,11 +32,9 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	code=$(sed -n 's|^Set up: *https://post-admin\.example\.net/setup?code=||p' "$WORK/front-1.log")
 	[ -n "$code" ] || die "the webmail-only install printed no setup link"
 	refused front "setup isn't finished" --remove admin
-	token=$(client_at post-admin.example.net setup "$code" bob@example.org "$BOB_PASSWORD" mail.example.org)
-	client_at post-admin.example.net setup-step signin
-	client_at post-admin.example.net put-setting "$token" access '{"rules": [{"match": "example.org", "signIn": true, "addAccount": true}, {"match": "*", "signIn": false, "addAccount": false}], "blocklist": []}'
-	client_at post-admin.example.net finish-setup "$token"
-	client_at post-admin.example.net setup-closed "$code"
+	client_at post-admin.example.net setup "$code" bob@example.org "$BOB_PASSWORD" mail.example.org
+	client title https://post-admin.example.net/ "Eigenpost administration"
+	client_at post-admin.example.net login bob@example.org "$BOB_PASSWORD" >/dev/null
 	cookie=$(client_at post.example.net login-cookie bob@example.org "$BOB_PASSWORD")
 	token=$(client_at post.example.net renew "$cookie")
 	client_at post.example.net account-opens "$token" bob@example.org

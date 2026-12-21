@@ -1,6 +1,6 @@
 # A throwaway, never-set-up Eigenpost for walking first-run setup: its own empty database (eigenpost_walk on the
 # dev Postgres) and its own keys, the dev page servers and the dev mox. `make walk-setup` starts it fresh, with
-# the admin app at http://localhost:8081 and the webmail at http://localhost:8082, and prints the setup code;
+# setup, then the admin app, at http://admin.walk.localhost:8081 and the webmail at http://localhost:8082, and prints the setup link;
 # `make walk-setup-down` removes it.
 name: eigenpost-walk
 
@@ -61,24 +61,35 @@ services:
 
   walk-admin:
     <<: *go
-    environment:
+    environment: &admin-env
       <<: *env
       EIGENPOST_DATABASE_URL: postgres://eigenpost_admin:admin@postgres:5432/eigenpost_walk?sslmode=disable
       EIGENPOST_DATA_DIR: /data
       EIGENPOST_ADMIN_KEYSET_FILE: /data/admin-keyset.json
       EIGENPOST_DEV_ADMIN_FRONTEND: http://admin:5174
-    volumes:
+    volumes: &admin-volumes
       - ..:/src:ro
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
       - keys:/keys
       - ../.dev/mox-ca:/run/dev/mox-ca:ro
       - ./dev-mox-admin-password:/run/eigenpost-admin/mox-admin-password:ro
-    tmpfs: [/data]
+      - admin-data:/data
     ports:
       - "8081:8080"
     depends_on: *migrated
     command: ["go", "run", "./admin/server/cmd/admin-api"]
+
+  # At the admin app's address until it is finished, as in an install.
+  walk-setup:
+    image: eigenpost-go
+    network_mode: "service:walk-admin"
+    environment:
+      <<: *admin-env
+      EIGENPOST_DEV_ADMIN_FRONTEND: http://installer:5175
+    volumes: *admin-volumes
+    depends_on: *migrated
+    command: ["go", "run", "./installer/server/cmd/installer-api"]
 
 networks:
   eigenpost:
@@ -87,6 +98,7 @@ networks:
 
 volumes:
   keys:
+  admin-data:
   go-mod:
     name: eigenpost-go-mod
     external: true

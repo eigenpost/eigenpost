@@ -36,12 +36,10 @@ const usage = `
     client mailboxes TOKEN DOMAIN                    print the domain's mailboxes
     client setup-refused                             require setup to be open and refuse without the code
     client setup CODE ADDRESS PASSWORD [HOST]        give the code, choose the bundled server, or with HOST
-                                                     the mail server there (993 and 465), and make the
-                                                     first administrator; print an access token
-    client setup-step STEP                           require setup to be at STEP
+                                                     the mail server there (993 and 465), make the first
+                                                     administrator, let its own people sign in, and wait
+                                                     for the admin app to take setup's place
     client put-setting TOKEN KEY JSON                set an admin app setting
-    client finish-setup TOKEN                        end setup
-    client setup-closed CODE                         require setup to be over and the code to answer 404
     client send HOST USER PASSWORD TO SUBJECT        send over submission (465)
     client closed HOST PORT...                       fail if any port answers from outside
     client caldav HOST USER PASSWORD                 require /.well-known/caldav to lead to calendars that
@@ -97,10 +95,7 @@ var commands = map[string]func([]string){
 	"webmail-send":      cmdWebmailSend,
 	"setup-refused":     cmdSetupRefused,
 	"setup":             cmdSetup,
-	"setup-step":        cmdSetupStep,
 	"put-setting":       cmdPutSetting,
-	"finish-setup":      cmdFinishSetup,
-	"setup-closed":      cmdSetupClosed,
 	"send":              cmdSend,
 	"expect":            cmdExpect,
 	"closed":            cmdClosed,

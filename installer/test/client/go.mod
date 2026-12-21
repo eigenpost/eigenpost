@@ -1,4 +1,4 @@
-module github.com/eigenpost/server/test/client
+module github.com/eigenpost/eigenpost/installer/test/client
 
 go 1.27.0
 

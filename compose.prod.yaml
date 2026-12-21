@@ -7,10 +7,10 @@
 # COMPOSE_PROFILES below only from the shell or --env-file, never from env_file.
 # Three services, one image each: the webmail on EIGENPOST_PUBLISH (default 127.0.0.1:8090) and the admin app
 # on EIGENPOST_ADMIN_PUBLISH (127.0.0.1:8091), for the server's own proxy, and auth, which only those two
-# reach. On a server without a proxy, COMPOSE_PROFILES=caddy adds Caddy on 80/443 for HTTPS.
+# reach. A fourth, setup, answers in the admin app's place until a new install is set up. On a server without a proxy, COMPOSE_PROFILES=caddy adds Caddy on 80/443 for HTTPS.
 # Each service is given its own user of the database and only the secrets it needs.
-# They run the published images, EIGENPOST_VERSION of ghcr.io/eigenpost/auth, webmail and admin (latest if
-# unset); EIGENPOST_IMAGES names another place, such as ones built here.
+# They run the published images, EIGENPOST_VERSION of ghcr.io/eigenpost/auth, webmail, admin and installer
+# (latest if unset); EIGENPOST_IMAGES names another place, such as ones built here.
 # The project names the certificate volumes, so it never changes.
 name: eigenpost-prod
 
@@ -20,6 +20,8 @@ x-webmail: &webmail
   image: ${EIGENPOST_IMAGES:-ghcr.io/eigenpost/}webmail:${EIGENPOST_VERSION:-latest}
 x-admin: &admin
   image: ${EIGENPOST_IMAGES:-ghcr.io/eigenpost/}admin:${EIGENPOST_VERSION:-latest}
+x-installer: &installer
+  image: ${EIGENPOST_IMAGES:-ghcr.io/eigenpost/}installer:${EIGENPOST_VERSION:-latest}
 
 # A mail server on this same machine: its name often maps to 127.0.1.1 in the host's
 # /etc/hosts, and Docker's DNS hands that to the container, which then dials itself.
@@ -132,6 +134,15 @@ services:
       - "${EIGENPOST_ADMIN_PUBLISH:-127.0.0.1:8091}:8080"
     depends_on: *migrated
     restart: unless-stopped
+
+  # A new install's setup, in the browser, at the admin app's address (it shares its network): the admin app
+  # waits until it is finished. On every start after that it ends at once.
+  setup:
+    <<: [*logging, *installer]
+    network_mode: "service:admin"
+    environment: *admin-env
+    volumes: *admin-volumes
+    restart: on-failure
 
   # `make ... PROD=1` edits config/eigenpost.yaml through this one-off container (the services mount it
   # read-only); restart them after.

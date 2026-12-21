@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Eigenpost on one fresh Linux server: the mox mail server, the webmail, the admin app, auth
-# and their database. mox owns ports 80 and 443 itself, gets its certificates over ACME, and forwards the
+# and their database, and setup, which runs in the browser once and is gone. mox owns ports 80 and 443 itself, gets its certificates over ACME, and forwards the
 # mail host's web requests to the webmail and the admin hosts' to the admin app, on the loopback interface.
 #
 # Run as root. It asks three things, the mail domain, the mail host and the admin app's host, or takes
@@ -25,15 +25,15 @@
 #   --redirect www.example.com=https://example.org/       redirected elsewhere
 # They are kept in sites.conf in the install folder; a re-run keeps them and adds the ones it is given.
 #
-# Running it again upgrades: it pulls the versions images/Dockerfile pins and restarts, and keeps every
+# Running it again upgrades: it pulls this release's versions and restarts, and keeps every
 # file it generated before, so mailboxes, mail, users and settings stay. An --admin-host given on a
 # re-run is added to the ones already there.
 #
 # For tests, these environment variables replace the real internet:
 #   EIGENPOST_ACME_DIRECTORY   the certificate authority's ACME directory (default Let's Encrypt)
 #   EIGENPOST_EXTRA_CA         a PEM file of extra certificate authorities mox and the webmail trust
-#   EIGENPOST_AUTH_IMAGE, EIGENPOST_WEBMAIL_IMAGE, EIGENPOST_ADMIN_IMAGE
-#                              the images to run instead of the pinned ones
+#   EIGENPOST_AUTH_IMAGE, EIGENPOST_WEBMAIL_IMAGE, EIGENPOST_ADMIN_IMAGE, EIGENPOST_INSTALLER_IMAGE
+#                              the images to run instead of this release's
 #   EIGENPOST_MOX_IMAGE        the mox image to run instead of the pinned one
 #   EIGENPOST_RESOLVER_IMAGE   the resolver image to run instead of the pinned one
 #   EIGENPOST_PORT25_CHECK     host[:port] the outbound port 25 check connects to
@@ -232,9 +232,19 @@ if [ -d "$DIR" ]; then DIR=$(cd "$DIR" && pwd); fi
 SRC=$(cd "$(dirname "$0")" && pwd)
 [ -f "$SRC/compose.yaml" ] || die "compose.yaml must sit beside install.sh"
 
-# The versions this bundle runs are pinned in images/Dockerfile, one FROM line per image, so that
-# Dependabot finds them and proposes newer releases; nothing builds it. Changing them there and
-# re-running is the upgrade.
+# Eigenpost's own images are this release's: scripts/bundle.sh writes its version in VERSION, which a
+# checkout of the source hasn't got.
+VERSION=
+[ ! -f "$SRC/VERSION" ] || VERSION=$(cat "$SRC/VERSION")
+# The image of Eigenpost's service $1, "" without a version.
+own_image() { [ -z "$VERSION" ] || printf 'ghcr.io/eigenpost/%s:%s' "$1" "$VERSION"; }
+AUTH_IMAGE=${EIGENPOST_AUTH_IMAGE:-$(own_image auth)}
+WEBMAIL_IMAGE=${EIGENPOST_WEBMAIL_IMAGE:-$(own_image webmail)}
+ADMIN_IMAGE=${EIGENPOST_ADMIN_IMAGE:-$(own_image admin)}
+INSTALLER_IMAGE=${EIGENPOST_INSTALLER_IMAGE:-$(own_image installer)}
+
+# The others are pinned in images/Dockerfile, one FROM line per image, so that Dependabot finds them and
+# proposes newer releases; nothing builds it.
 PINS=$SRC/images/Dockerfile
 [ -f "$PINS" ] || die "images/Dockerfile must sit beside install.sh: it pins the versions to run"
 # The image of the FROM line named $1 (its "AS" name), which must appear exactly once.
@@ -244,9 +254,6 @@ pin() {
 	sed -n "s/^FROM \([^ ]*\) AS $1\$/\1/p" "$PINS"
 }
 MOX_IMAGE_PIN=$(pin mox)
-AUTH_IMAGE_PIN=$(pin auth)
-WEBMAIL_IMAGE_PIN=$(pin webmail)
-ADMIN_IMAGE_PIN=$(pin admin)
 POSTGRES_IMAGE_PIN=$(pin postgres)
 RESOLVER_IMAGE_PIN=$(pin resolver)
 PROXY_IMAGE_PIN=$(pin proxy)
@@ -305,7 +312,7 @@ BACKUPS=$DIR/backups
 SNAPSHOTS_KEPT=3
 SNAPSHOT_FILES='.env compose.yaml Caddyfile sites.conf config keys admin-keys auth-keys'
 # Each service's image, by its name in .env.
-IMAGE_KEYS='MOX_IMAGE AUTH_IMAGE WEBMAIL_IMAGE ADMIN_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE PROXY_IMAGE'
+IMAGE_KEYS='MOX_IMAGE AUTH_IMAGE WEBMAIL_IMAGE ADMIN_IMAGE INSTALLER_IMAGE POSTGRES_IMAGE RESOLVER_IMAGE PROXY_IMAGE'
 SNAP=
 # Set once the snapshot is made: a failure from then on undoes the upgrade.
 ARMED=
@@ -439,6 +446,8 @@ snapshot() {
 		[ -n "$ref" ] || continue
 		# An install behind a web server of its own names the proxy's image without having it.
 		[ "$key" != PROXY_IMAGE ] || has_profile proxy || continue
+		# Setup goes with the admin app.
+		[ "$key" != INSTALLER_IMAGE ] || has_profile admin || continue
 		id=$("$ENGINE" image inspect --format '{{.Id}}' "$ref") || snapshot_failed "the image $ref, which runs now, is not on this server"
 		printf '%s %s %s\n' "$key" "$ref" "$id"
 	done >"$SNAP/images"
@@ -822,11 +831,11 @@ if [ -n "$ADD_PART$REMOVE_PART" ]; then
 	[ -f "$DIR/.env" ] || die "no install in $DIR; pass --dir"
 	[ -z "$ADD_PART" ] || NO_ADMIN=
 	if [ -n "$REMOVE_PART" ] && [ -z "$NO_ADMIN" ]; then
-		case $(here http://127.0.0.1:8091/api/v1/setup 2>/dev/null) in
-		*'"needed":false'*) NO_ADMIN=1 ;;
-		*'"needed":true'*) die "setup isn't finished, and only the admin app can finish it. Nothing was changed" ;;
-		*) die "the admin app doesn't say whether setup is finished; see: $ENGINE compose -f $DIR/compose.yaml logs admin. Nothing was changed" ;;
-		esac
+		# Setup's one-time code is there until it is finished; before 1.0 it was beside the keys.
+		if [ -e "$DIR/admin-keys/setup-code" ] || [ -e "$DIR/keys/setup-code" ]; then
+			die "setup isn't finished: open its link first, or run install.sh again to see it. Nothing was changed"
+		fi
+		NO_ADMIN=1
 	fi
 fi
 
@@ -1119,6 +1128,11 @@ if [ -n "$WEBMAIL_ONLY" ] && [ -z "$OWN_PROXY" ] && [ -z "$(running proxy)" ] &&
 	die "a web server already uses port 80 or 443. Pass --own-proxy to put it in front of the webmail, or stop it. Nothing was changed"
 fi
 
+for image in "$AUTH_IMAGE" "$WEBMAIL_IMAGE" "$ADMIN_IMAGE" "$INSTALLER_IMAGE"; do
+	[ -n "$image" ] ||
+		die "this folder is not a release (it has no VERSION file): get one from https://github.com/eigenpost/eigenpost/releases, or name the images to run in EIGENPOST_AUTH_IMAGE and the others. Nothing was changed"
+done
+
 # An upgrade saves what it is about to change, and from then on a failure puts it back. A new install,
 # or one that never finished starting, has nothing to go back to.
 if [ -f "$DIR/.env" ]; then
@@ -1159,21 +1173,19 @@ chmod 644 "$DIR/compose.yaml"
 
 rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
-AUTH_IMAGE=${EIGENPOST_AUTH_IMAGE:-$AUTH_IMAGE_PIN}
-WEBMAIL_IMAGE=${EIGENPOST_WEBMAIL_IMAGE:-$WEBMAIL_IMAGE_PIN}
-ADMIN_IMAGE=${EIGENPOST_ADMIN_IMAGE:-$ADMIN_IMAGE_PIN}
 MOX_IMAGE=${EIGENPOST_MOX_IMAGE:-$MOX_IMAGE_PIN}
 RESOLVER_IMAGE=${EIGENPOST_RESOLVER_IMAGE:-$RESOLVER_IMAGE_PIN}
 PROXY_IMAGE=$PROXY_IMAGE_PIN
 # The parts compose.yaml runs beside the services.
 if [ -z "$WEBMAIL_ONLY" ]; then BASE=mail; elif [ -z "$OWN_PROXY" ]; then BASE=proxy; else BASE=; fi
-# And the services that run Eigenpost's own code and read its operator file.
+# And the services that run Eigenpost's own code and read its operator file. Setup stands in for the admin app
+# until it is finished, then ends at once on every start.
 if [ -n "$NO_ADMIN" ]; then
 	PROFILES=$BASE
 	SERVICES="auth webmail"
 else
 	PROFILES=${BASE:+$BASE,}admin
-	SERVICES="auth webmail admin"
+	SERVICES="auth webmail setup admin"
 fi
 
 step "Settings"
@@ -1186,6 +1198,7 @@ if [ -f "$DIR/.env" ]; then
 		-e "s|^AUTH_IMAGE=.*|AUTH_IMAGE=$AUTH_IMAGE|" \
 		-e "s|^WEBMAIL_IMAGE=.*|WEBMAIL_IMAGE=$WEBMAIL_IMAGE|" \
 		-e "s|^ADMIN_IMAGE=.*|ADMIN_IMAGE=$ADMIN_IMAGE|" \
+		-e "s|^INSTALLER_IMAGE=.*|INSTALLER_IMAGE=$INSTALLER_IMAGE|" \
 		-e "s|^POSTGRES_IMAGE=.*|POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN|" \
 		-e "s|^RESOLVER_IMAGE=.*|RESOLVER_IMAGE=$RESOLVER_IMAGE|" \
 		-e "s|^PROXY_IMAGE=.*|PROXY_IMAGE=$PROXY_IMAGE|" \
@@ -1193,9 +1206,9 @@ if [ -f "$DIR/.env" ]; then
 		"$DIR/.env"
 	# Installs from before the resolver have no line for it.
 	[ -n "$WEBMAIL_ONLY" ] || grep -q '^RESOLVER_IMAGE=' "$DIR/.env" || sed -i "/^POSTGRES_IMAGE=/a RESOLVER_IMAGE=$RESOLVER_IMAGE" "$DIR/.env"
-	# Those from before 1.0 have one image for all three services.
+	# Those from before 1.0 have one image for everything.
 	grep -q '^AUTH_IMAGE=' "$DIR/.env" ||
-		sed -i "/^WEBMAIL_IMAGE=/a AUTH_IMAGE=$AUTH_IMAGE\nADMIN_IMAGE=$ADMIN_IMAGE" "$DIR/.env"
+		sed -i "/^WEBMAIL_IMAGE=/a AUTH_IMAGE=$AUTH_IMAGE\nADMIN_IMAGE=$ADMIN_IMAGE\nINSTALLER_IMAGE=$INSTALLER_IMAGE" "$DIR/.env"
 	grep -q '^EIGENPOST_ADMIN_HOSTS=' "$DIR/.env" ||
 		printf 'EIGENPOST_ADMIN_HOSTS=%s\n' "$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')" >>"$DIR/.env"
 else
@@ -1218,6 +1231,7 @@ EIGENPOST_MAIL_HOST=$MAIL_HOST"
 AUTH_IMAGE=$AUTH_IMAGE
 WEBMAIL_IMAGE=$WEBMAIL_IMAGE
 ADMIN_IMAGE=$ADMIN_IMAGE
+INSTALLER_IMAGE=$INSTALLER_IMAGE
 POSTGRES_IMAGE=$POSTGRES_IMAGE_PIN
 $part_lines
 EIGENPOST_ADMIN_HOSTS=$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')
@@ -1230,7 +1244,7 @@ POSTGRES_PASSWORD=$db_password
 EIGENPOST_DATABASE_URL=postgres://eigenpost:$db_password@127.0.0.1:5432/eigenpost?sslmode=disable
 EIGENPOST_MASTER_KEY=$master_key
 EOF
-	# Naming the administrator outright tells the admin app to skip the browser setup.
+	# Naming the administrator outright skips the browser setup.
 	if [ -n "$ADMIN" ]; then
 		printf '\n# The first administrator, named by --admin; the browser setup is skipped.\nEIGENPOST_BOOTSTRAP_ADMIN_EMAIL=%s\n' "$ADMIN" >>"$DIR/.env"
 	fi
@@ -1270,6 +1284,7 @@ for key in $IMAGE_KEYS; do
 	case $key:$BASE in
 	MOX_IMAGE:mail | RESOLVER_IMAGE:mail | PROXY_IMAGE:proxy) ;;
 	MOX_IMAGE:* | RESOLVER_IMAGE:* | PROXY_IMAGE:*) continue ;;
+	INSTALLER_IMAGE:*) [ -z "$NO_ADMIN" ] || continue ;;
 	esac
 	if "$ENGINE" image inspect "$image" >/dev/null 2>&1; then
 		say "$image present"
@@ -1474,7 +1489,7 @@ if [ -n "$config_changed" ]; then
 fi
 # Caddy reads its file at start.
 [ -z "$proxy_changed" ] || compose restart proxy >/dev/null
-say "Running: ${MAIL_HOST:+mox }$SERVICES"
+say "Running: ${MAIL_HOST:+mox }auth webmail$([ -n "$NO_ADMIN" ] || echo " admin")"
 
 # The first mailbox's password, for an administrator named outright: set once, shown once, never
 # stored here.
@@ -1486,20 +1501,11 @@ if [ -n "$ADMIN" ] && ! [ -f "$DIR/.first-mailbox" ]; then
 	say "Password set for $ADMIN"
 fi
 
-# Whether the browser setup is still to do, as the admin app says. It writes a new one-time code to its
-# own folder at every start until setup finishes, and removes it then; it answers only once that is
-# done, so the file read after this is the running admin app's.
-setup_state=
-[ -n "$NO_ADMIN" ] || setup_state=$(here http://127.0.0.1:8091/api/v1/setup 2>/dev/null) ||
-	die "the admin app did not say whether setup is done; see: $ENGINE compose -f $DIR/compose.yaml logs admin"
+# While the browser setup is still to do, its one-time code is in the admin app's folder: setup writes a new
+# one at every start, before it answers, and removes it once it is finished. Something answered at the admin
+# app's address above, so a code there now is the running setup's.
 setup_code=
-case $setup_state in
-*'"needed":true'*)
-	[ -s "$DIR/admin-keys/setup-code" ] ||
-		die "the admin app wrote no setup code; it is in its log: $ENGINE compose -f $DIR/compose.yaml logs admin"
-	setup_code=$(tr -d '[:space:]' <"$DIR/admin-keys/setup-code")
-	;;
-esac
+[ ! -s "$DIR/admin-keys/setup-code" ] || setup_code=$(tr -d '[:space:]' <"$DIR/admin-keys/setup-code")
 
 # The admin app's hosts as mox serves them: the install's, and those set in the admin app since, by
 # their handlers' stored name.

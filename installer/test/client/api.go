@@ -302,8 +302,9 @@ func cmdSetupRefused(args []string) {
 		403, "setup_code_invalid")
 	require("a wrong code", api("POST", "/api/v1/setup/code", "", map[string]string{"code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"}),
 		403, "setup_code_invalid")
-	require("setup finish without a session", api("POST", "/api/v1/admin/setup/finish", "", nil), 401, "")
-	fmt.Println("setup open at step code; server, administrator and a wrong code refused with 403 setup_code_invalid")
+	require("purpose without the code", api("POST", "/api/v1/setup/purpose", "", map[string]string{"purpose": "own"}),
+		403, "setup_code_invalid")
+	fmt.Println("setup open at step code; every step and a wrong code refused with 403 setup_code_invalid")
 }
 
 func cmdSetup(args []string) {
@@ -325,21 +326,26 @@ func cmdSetup(args []string) {
 	}
 	server := require("the mail server", api("POST", "/api/v1/setup/server", "", choice), 200, "")
 	fmt.Fprintf(os.Stderr, "server: %s\n", jsonText(server.raw))
-	body := require("the first administrator",
-		api("POST", "/api/v1/setup/administrator", "", map[string]string{"address": address, "password": password}), 200, "").body
-	if get(body, "status") != "ok" || !truthy(get(body, "accessToken")) {
-		fail("the first administrator: %v", body)
+	require("the first administrator",
+		api("POST", "/api/v1/setup/administrator", "", map[string]string{"address": address, "password": password}), 204, "")
+	if state := setupState(); get(state.body, "step") != "signin" {
+		fail("after the first administrator: %s", state.raw)
 	}
-	fmt.Println(str("accessToken", get(body, "accessToken")))
-}
-
-func cmdSetupStep(args []string) {
-	want(args, 1)
-	state := setupState()
-	if step := get(state.body, "step"); step != args[0] {
-		fail("setup at %s, want %s: %s", jsonText(field(state.raw, "step")), strconv.Quote(args[0]), state.raw)
+	where := require("the purpose", api("POST", "/api/v1/setup/purpose", "", map[string]string{"purpose": "own"}), 200, "")
+	if admin, _ := get(where.body, "admin").(string); !strings.HasPrefix(admin, "https://"+env("WEBMAIL_HOST")) {
+		fail("the admin app after setup: %s", where.raw)
 	}
-	fmt.Printf("setup at step %s\n", args[0])
+	// The admin app has no such path. Between the two the web server has nothing to pass on to.
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(time.Second) {
+		a := api("GET", "/api/v1/setup", "", nil)
+		if a.status == 404 {
+			break
+		}
+		if time.Now().After(deadline) {
+			fail("a minute after setup, GET /api/v1/setup still answers %s", a)
+		}
+	}
+	fmt.Println("set up; the admin app answers in setup's place")
 }
 
 func cmdPutSetting(args []string) {
@@ -350,22 +356,6 @@ func cmdPutSetting(args []string) {
 		fail("settings/%s: %s", key, a.raw)
 	}
 	fmt.Printf("%s: %s\n", key, jsonText(field(a.raw, "value")))
-}
-
-func cmdFinishSetup(args []string) {
-	want(args, 1)
-	require("setup finish", api("POST", "/api/v1/admin/setup/finish", args[0], nil), 204, "")
-	fmt.Println("setup finished")
-}
-
-func cmdSetupClosed(args []string) {
-	want(args, 1)
-	state := setupState()
-	if get(state.body, "needed") != false || get(state.body, "step") != "done" {
-		fail("setup after finishing: %s", state.raw)
-	}
-	require("the code after setup", api("POST", "/api/v1/setup/code", "", map[string]string{"code": args[0]}), 404, "not_found")
-	fmt.Println("setup done; the code answers 404 not_found")
 }
 
 func cmdSetFilters(args []string) {
