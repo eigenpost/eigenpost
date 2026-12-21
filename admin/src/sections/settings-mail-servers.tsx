@@ -27,8 +27,8 @@ import { DropdownMenuItem } from '@eigenpost/ui/components/dropdown-menu'
 import { useBundled } from '@/app-info-state'
 import { SettingCard } from '@/sections/settings-card'
 import { EntryList, EntryName } from '@/sections/access-rows'
-import { EndpointFields, EndpointText } from '@/server-fields'
-import { PART_NAME, emptyEndpoint, emptyServer, endpointComplete } from '@/server-endpoint'
+import { EndpointFields, EndpointText } from '@eigenpost/session/server-fields'
+import { PART_NAME, emptyEndpoint, emptyServer, endpointComplete } from '@eigenpost/session/server-endpoint'
 import { isHostName } from '@/patterns'
 import { adminErrorText } from '@/use-admin'
 import { useOfflineReason } from '@/offline'
@@ -272,7 +272,7 @@ export function ServerDialog({
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setFindError(t('admin.settings.mailServers.notFound'))
       else if (err instanceof ApiError && err.code === 'mail_server_unreachable' && err.which !== undefined) {
-        setFindError(t('admin.setup.server.unreachable', { server: t(PART_NAME[err.which]) }))
+        setFindError(t('admin.server.unreachable', { server: t(PART_NAME[err.which]) }))
       } else setFindError(adminErrorText(err, 'admin.settings.mailServers.findFailed'))
     } finally {
       setBusy(null)
@@ -421,7 +421,7 @@ export function ServerDialog({
             <Notice tone="danger" id={`${id}-test-failed`}>
               {test.which === null
                 ? t('admin.settings.mailServers.testFailed')
-                : t('admin.setup.server.unreachable', { server: t(PART_NAME[test.which]) })}
+                : t('admin.server.unreachable', { server: t(PART_NAME[test.which]) })}
             </Notice>
           )}
           {error !== null && <Notice tone="danger">{error}</Notice>}

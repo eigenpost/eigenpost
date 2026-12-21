@@ -21,6 +21,7 @@ services:
       - i18n-node-modules:/app/core/packages/i18n/node_modules
       - session-node-modules:/app/core/packages/session/node_modules
       - admin-node-modules:/app/admin/node_modules
+      - installer-node-modules:/app/installer/node_modules
       - pnpm-store:/pnpm-store
     # Installing on start keeps node_modules in step with the lockfile.
     command: ["sh", "-c", "corepack enable && pnpm install --frozen-lockfile --store-dir /pnpm-store && exec pnpm exec vite --host 0.0.0.0"]
@@ -50,6 +51,7 @@ services:
       - node-modules:/app/node_modules
       - frontend-node-modules:/app/webmail/node_modules
       - admin-node-modules:/app/admin/node_modules
+      - installer-node-modules:/app/installer/node_modules
       - ui-node-modules:/app/core/packages/ui/node_modules
       - api-node-modules:/app/core/packages/api/node_modules
       - i18n-node-modules:/app/core/packages/i18n/node_modules
@@ -62,6 +64,14 @@ services:
     ports:
       - "5174:5174"
     networks: [eigenpost]
+
+  # Setup's Vite dev server, which `make walk-setup` shows (EIGENPOST_DEV_ADMIN_FRONTEND, http://installer:5175).
+  # Published for its hot reload socket, as the others are.
+  installer:
+    extends: {service: admin}
+    working_dir: /app/installer
+    ports: !override
+      - "5175:5175"
 
 networks:
   eigenpost:
@@ -76,4 +86,5 @@ volumes:
   i18n-node-modules:
   session-node-modules:
   admin-node-modules:
+  installer-node-modules:
   pnpm-store:

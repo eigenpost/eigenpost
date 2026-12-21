@@ -1,4 +1,5 @@
 packages:
   - "webmail"
   - "admin"
+  - "installer"
   - "core/packages/*"

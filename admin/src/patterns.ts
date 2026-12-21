@@ -1,4 +1,4 @@
-/** The names the lists in Settings and setup take: host names, and patterns of who may. */
+/** The names the lists in Settings take: host names, and patterns of who may. */
 
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/
 const LOCAL = /^[^\s@]+$/

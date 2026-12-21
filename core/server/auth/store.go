@@ -465,14 +465,6 @@ type Store interface {
 	// returns how many.
 	PruneSignIns(ctx context.Context, cutoff time.Time) (int64, error)
 
-	// CreateHandoff keeps a handoff link under tokenHash, the token itself
-	// never reaching the store, and deletes those expired before now.
-	CreateHandoff(ctx context.Context, tokenHash string, handoff Handoff, now time.Time) error
-	// UseHandoff deletes the handoff kept under tokenHash and returns it, so
-	// it works once; ErrLinkInvalid when there is none. Whether it expired is
-	// the caller's to check.
-	UseHandoff(ctx context.Context, tokenHash string) (Handoff, error)
-
 	// RevokeAllAssistantConnections revokes every assistant connection of
 	// userID not already revoked, as a password change ends every session.
 	RevokeAllAssistantConnections(ctx context.Context, userID string, at time.Time) error

@@ -1,7 +1,7 @@
 /**
- * The admin app's own addresses, as setup and Settings both edit them. The host this page is open on
+ * The admin app's own addresses, as Settings edits them. The host this page is open on
  * is tagged, offered when it isn't listed, and kept unless the person confirms leaving it out, since
- * after setup the admin app only answers on the hosts listed; except the webmail's own host (an admin
+ * the admin app only answers on the hosts listed; except the webmail's own host (an admin
  * host there would hide the webmail) and, beside the mail server Eigenpost installed, an IP address, which
  * its web server can't serve. The DNS records each name needs point it at the server's public address; a name only this
  * machine or a private network resolves gets none, nor does the one in use. What each name points at

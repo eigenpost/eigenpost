@@ -32,7 +32,7 @@ func (d SettingsAdmin) putHumanCheck(w http.ResponseWriter, r *http.Request, adm
 	}
 	// The value's own checks first, so Cloudflare is asked only about one that can be kept.
 	if err := d.Settings.Check(key, body); err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	if strings.TrimSpace(sent.SiteKey) != "" {
@@ -76,7 +76,7 @@ func (d SettingsAdmin) putHumanCheck(w http.ResponseWriter, r *http.Request, adm
 	}
 	entry, err := d.Settings.Put(r.Context(), key, body, adminID)
 	if err != nil {
-		writeSettingError(w, r, err)
+		api.WriteSettingError(w, r, err)
 		return
 	}
 	audit(r, d.Activity, adminID, "settings."+key, "")

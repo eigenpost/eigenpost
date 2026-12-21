@@ -15,7 +15,7 @@ import { FRAME } from '@/frame'
 import { useOfflineReason } from '@/offline'
 import { AdminLoadError, EmptyLine, SectionHeading } from '@/sections/admin-shared'
 import { STAGE_TEXT } from '@/sections/settings-sender'
-import { useAdministratorAddress } from '@/setup/setup-address'
+import { useAdministratorAddress } from '@/administrator-address'
 import { adminErrorText, useAdminLoad } from '@/use-admin'
 import { useT, type Translate, type TranslationKey } from '@/i18n'
 

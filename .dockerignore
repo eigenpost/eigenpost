@@ -2,6 +2,8 @@
 **/node_modules
 webmail/dist
 admin/dist
+installer/dist
+installer/test/work
 backend/tmp
 bin
 # Patterns are anchored at the root: without **/ these miss backend/.env and backend/.env.providers.

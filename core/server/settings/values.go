@@ -215,7 +215,7 @@ func endpointOf(e config.Endpoint) Endpoint {
 	return Endpoint{Host: e.Host, Port: e.Port, TLS: string(e.TLS)}
 }
 
-func serverOf(s config.Server) Server {
+func ServerOf(s config.Server) Server {
 	out := Server{IMAP: endpointOf(s.IMAP), SMTP: endpointOf(s.SMTP)}
 	if s.Sieve != nil {
 		sieve := endpointOf(*s.Sieve)
@@ -227,11 +227,11 @@ func serverOf(s config.Server) Server {
 func mailServersOf(ms config.MailServers) MailServers {
 	out := MailServers{Domains: []DomainServer{}}
 	if ms.Default != nil {
-		d := serverOf(*ms.Default)
+		d := ServerOf(*ms.Default)
 		out.Default = &d
 	}
 	for _, d := range ms.Domains {
-		out.Domains = append(out.Domains, DomainServer{Domain: d.Domain, Server: serverOf(d.Server)})
+		out.Domains = append(out.Domains, DomainServer{Domain: d.Domain, Server: ServerOf(d.Server)})
 	}
 	return out
 }

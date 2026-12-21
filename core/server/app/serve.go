@@ -47,8 +47,8 @@ func (s *Server) Serve() {
 		}
 	}
 	// The admin app, on its own hosts: a session there is its own, since the
-	// session cookie names no domain. The hosts can change in the admin app,
-	// and setup shows it on every host, so it's served whenever it's built.
+	// session cookie names no domain. The hosts can change in the admin app, so
+	// it's served whenever it's built.
 	if s.Service == Admin {
 		adminSite, err = siteHandler(s.Logger, "the admin app", "EIGENPOST_ADMIN_WEB_DIR", "EIGENPOST_DEV_ADMIN_FRONTEND",
 			os.Getenv("EIGENPOST_ADMIN_WEB_DIR"), os.Getenv("EIGENPOST_DEV_ADMIN_FRONTEND"), s.pagePolicy...)
@@ -57,8 +57,8 @@ func (s *Server) Serve() {
 			os.Exit(1)
 		}
 	}
-	if s.Service == Admin && adminSite == nil && (len(s.OperatorConfig.AdminHosts()) > 0 || (s.SetupNeeded != nil && s.SetupNeeded())) {
-		s.Logger.Warn("the admin app has hosts or setup to show, but neither EIGENPOST_ADMIN_WEB_DIR nor EIGENPOST_DEV_ADMIN_FRONTEND is set: it has no pages", "hosts", s.OperatorConfig.AdminHosts())
+	if s.Service == Admin && adminSite == nil && len(s.OperatorConfig.AdminHosts()) > 0 {
+		s.Logger.Warn("the admin app has hosts to show, but neither EIGENPOST_ADMIN_WEB_DIR nor EIGENPOST_DEV_ADMIN_FRONTEND is set: it has no pages", "hosts", s.OperatorConfig.AdminHosts())
 	}
 	if webmail != nil || adminSite != nil {
 		s.Mux.Handle("/", web.ByHost(s.AdminHere, adminSite, webmail))
@@ -90,6 +90,8 @@ func (s *Server) Serve() {
 	select {
 	case <-ctx.Done():
 		s.Logger.Info("shutting down")
+	case <-s.Finished:
+		s.Logger.Info("done")
 	case err := <-serveErr:
 		if err != nil {
 			s.Logger.Error("server error", "error", err)

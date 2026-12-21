@@ -163,11 +163,11 @@ function webAddressErrorText(err: unknown, host: string | null): string {
     case 'invalid_request':
       return err instanceof ApiError && err.field?.endsWith('.webmail') === true ? t('admin.domainAccess.addressInvalid') : adminErrorText(err, 'admin.settings.saveFailed')
     case 'host_in_use':
-      return t('admin.setup.hosts.inUse', { host: hostOf(host) ?? '' })
+      return t('admin.hosts.inUse', { host: hostOf(host) ?? '' })
     case 'webmail_site_missing':
-      return t('admin.setup.hosts.webmailSiteMissing')
+      return t('admin.hosts.webmailSiteMissing')
     case 'web_server_refused':
-      return t('admin.setup.hosts.refused')
+      return t('admin.hosts.refused')
     default:
       return adminErrorText(err, 'admin.settings.saveFailed')
   }

@@ -16,6 +16,8 @@
     "./provider-buttons": "./src/provider-buttons.tsx",
     "./provider-sign-in": "./src/provider-sign-in.ts",
     "./return-to": "./src/return-to.ts",
+    "./server-endpoint": "./src/server-endpoint.ts",
+    "./server-fields": "./src/server-fields.tsx",
     "./session-context": "./src/session-context.tsx",
     "./session-state": "./src/session-state.ts",
     "./sign-in-messages": "./src/sign-in-messages.ts",

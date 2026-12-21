@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
-import { getAdminApp, getSession, getSetup, listAccounts, listDomains } from '@eigenpost/api'
+import { getAdminApp, getSession, listAccounts, listDomains } from '@eigenpost/api'
 import type { AccessRule, AccessSetting, AdminAppInfo, AdminDomain, Setting } from '@eigenpost/api/types'
 import { NotifyProvider } from '@eigenpost/ui/components/notice-host'
 import { TooltipProvider } from '@eigenpost/ui/components/tooltip'
@@ -32,9 +32,8 @@ export function access(patterns: AccessRule[] = []): Setting<AccessSetting> {
   return { value: { rules: [both('own'), ...services, ...patterns, both('*')], domains: [], blocklist: [] }, source: 'default', fileSet: false }
 }
 
-/** The answers behind sign-in: setup done, an administrator signed in, the app's information, domains. */
+/** The answers behind sign-in: an administrator signed in, the app's information, domains. */
 export function signedInAdmin({ app = {}, domains = [domain('example.org')] }: { app?: Partial<AdminAppInfo>; domains?: AdminDomain[] } = {}) {
-  vi.mocked(getSetup).mockResolvedValue({ needed: false, step: 'done', bundled: true })
   vi.mocked(getSession).mockResolvedValue({
     userId: 'u1',
     isAdministrator: true,

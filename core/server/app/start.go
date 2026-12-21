@@ -71,11 +71,11 @@ type Server struct {
 	Creds            MailCredentials
 
 	// What the service adds as it starts. Each may be nil.
-	SignedIn       func(userID string)    // after a sign-in on the bundled mox
-	ChoicesChanged func(userID string)    // a person's preferences or accounts changed, here or elsewhere
-	AccountChanged func(accountID string) // an account's sign-in changed or it is gone, here or elsewhere
-	AdminHere      func(host string) bool // which hosts get the admin app's pages
-	SetupNeeded    func() bool
+	SignedIn       func(userID string)       // after a sign-in on the bundled mox
+	ChoicesChanged func(userID string)       // a person's preferences or accounts changed, here or elsewhere
+	AccountChanged func(accountID string)    // an account's sign-in changed or it is gone, here or elsewhere
+	AdminHere      func(host string) bool    // which hosts get the admin app's pages
+	Finished       <-chan struct{}           // closed when the service's work is done and it should stop, as setup's is
 	StopSending    func(ctx context.Context) // ends the sends in flight, as the server stops
 	EndStreams     func()                    // ends what never finishes by itself, as the server stops
 	SievePool      *sieve.Pool               // keeps each account's ManageSieve connection between calls

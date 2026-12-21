@@ -31,6 +31,8 @@ const localesDirs = [
   fileURLToPath(new URL("../../core/packages/i18n/locales/", import.meta.url)),
   // The admin app's own phrases, in the same languages.
   fileURLToPath(new URL("../../admin/src/i18n/locales/", import.meta.url)),
+  // Setup's own, in the same languages.
+  fileURLToPath(new URL("../../installer/src/i18n/locales/", import.meta.url)),
 ];
 const complete = process.argv.includes("--complete");
 

@@ -2,13 +2,15 @@
 
 package backend
 
-// Auth, the admin app and the webmail as three processes on one database: auth-api, admin-api and
-// webmail-api, with the operator file they all read, and each with its own keys and its own user of the database.
+// Eigenpost's services as processes of their own on one database: auth-api, admin-api, webmail-api and, on
+// a new install, installer-api, with the operator file they all read, and each with its own keys and its own
+// user of the database.
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -26,7 +28,9 @@ import (
 	"time"
 
 	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/installer/server/setup"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -111,8 +115,8 @@ func (h half) eventually(what string, done func() bool) {
 	}
 }
 
-// browser is someone's session cookie and an access token.
-type browser struct{ session, token string }
+// browser is someone's session cookie and an access token, or before anyone has one the setup's cookie.
+type browser struct{ session, token, setup string }
 
 // call sends body, url.Values as a multipart form and anything else as JSON, and returns the answer.
 func (h half) call(as browser, method, path string, body any) (int, []byte, *http.Response) {
@@ -151,6 +155,9 @@ func (h half) call(as browser, method, path string, body any) (int, []byte, *htt
 	}
 	if as.session != "" {
 		req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: as.session})
+	}
+	if as.setup != "" {
+		req.AddCookie(&http.Cookie{Name: setup.CookieName, Value: as.setup})
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -248,75 +255,109 @@ func dropAfter(t *testing.T, users ...string) {
 	})
 }
 
+// install is a migrated database, the programs built, and the folder and environment they start with.
+type install struct {
+	t                                *testing.T
+	dir, operatorFile                string
+	env                              []string
+	database                         string
+	authUser, webmailUser, adminUser string
+}
+
+// newInstall is one with live as its own mail server; operatorFile begins its operator file.
+func newInstall(t *testing.T, live *moxtest.Mox, operatorFile string) install {
+	t.Helper()
+	in := install{t: t, authUser: moxtest.Unique("auth"), webmailUser: moxtest.Unique("webmail"), adminUser: moxtest.Unique("admin")}
+	dropAfter(t, in.authUser, in.webmailUser, in.adminUser)
+	in.database, in.dir = ownDatabase(t), t.TempDir()
+	in.write("webmail/index.html", "<!doctype html><head></head><body>the webmail</body>")
+	in.write("admin/index.html", "<!doctype html><head></head><body>the admin app</body>")
+	in.write("setup/index.html", "<!doctype html><head></head><body>setup</body>")
+	in.write("mox-admin-password", live.AdminPassword)
+	in.operatorFile = operatorFile + fmt.Sprintf(`bundled:
+  imap: {host: %[1]q, port: %[2]d, tls: "starttls"}
+  smtp: {host: %[1]q, port: %[3]d, tls: "starttls"}
+  admin: %[4]q
+  adminPasswordFile: mox-admin-password
+  identity: {url: %[5]q, clientId: %[6]q}
+admin: {hosts: ["admin.example.test"]}
+webmail: "http://mail.example.test"
+`, live.Host, live.IMAPPort, moxtest.SubmissionPort, live.AdminURL, live.IdentityURL(), os.Getenv("EIGENPOST_TEST_MOX_IDENTITY_CLIENT"))
+	in.env = append(os.Environ(), "EIGENPOST_DATABASE_URL="+in.database,
+		"EIGENPOST_MASTER_KEY=n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=", // the dev stack's throwaway key
+		"EIGENPOST_KEYSET_FILE="+filepath.Join(in.dir, "keys", "keyset.json"),
+		"EIGENPOST_DATA_DIR="+in.dir,
+		"EIGENPOST_COOKIE_SECURE=false",
+		"EIGENPOST_IDENTITY_CLIENT_SECRET="+os.Getenv("EIGENPOST_TEST_MOX_IDENTITY_SECRET"),
+		"EIGENPOST_WEB_DIR="+filepath.Join(in.dir, "webmail"),
+		"EIGENPOST_ADMIN_WEB_DIR="+filepath.Join(in.dir, "admin"),
+		"EIGENPOST_CONFIG="+in.write("eigenpost.yaml", in.operatorFile))
+	if err := os.MkdirAll(filepath.Join(in.dir, "keys"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.Command("go", "build", "-buildvcs=false", "-o", in.dir+"/",
+		"github.com/eigenpost/eigenpost/auth/server/cmd/auth-api", "github.com/eigenpost/eigenpost/admin/server/cmd/admin-api",
+		"github.com/eigenpost/eigenpost/webmail/server/cmd/webmail-api", "github.com/eigenpost/eigenpost/installer/server/cmd/installer-api")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build the services: %v: %s", err, out)
+	}
+	migrate := exec.Command(filepath.Join(in.dir, "webmail-api"), "migrate")
+	migrate.Env = append(slices.Clone(in.env), "EIGENPOST_AUTH_DATABASE_URL="+in.as(in.authUser), "EIGENPOST_WEBMAIL_DATABASE_URL="+in.as(in.webmailUser), "EIGENPOST_ADMIN_DATABASE_URL="+in.as(in.adminUser))
+	if out, err := migrate.CombinedOutput(); err != nil {
+		t.Fatalf("migrate: %v: %s", err, out)
+	}
+	return in
+}
+
+// as is the database's address for user.
+func (in install) as(user string) string {
+	in.t.Helper()
+	u, err := url.Parse(in.database)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	u.User = url.UserPassword(user, "a-password")
+	return u.String()
+}
+
+// write puts a file in the install's folder and returns its path.
+func (in install) write(name, content string) string {
+	in.t.Helper()
+	path := filepath.Join(in.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		in.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		in.t.Fatal(err)
+	}
+	return path
+}
+
+// ownCopies are the keyset and the operator file away from the admin's secrets, for auth and the webmail,
+// once the keyset is made.
+func (in install) ownCopies() (keys, file string) {
+	in.t.Helper()
+	keyset, err := os.ReadFile(filepath.Join(in.dir, "keys", "keyset.json"))
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	return "EIGENPOST_KEYSET_FILE=" + in.write("own/keyset.json", string(keyset)), "EIGENPOST_CONFIG=" + in.write("own/eigenpost.yaml", in.operatorFile)
+}
+
 func TestServices_Integration_ThreeProcesses(t *testing.T) {
 	imapHost, imapPort := os.Getenv("EIGENPOST_TEST_IMAP_HOST"), os.Getenv("EIGENPOST_TEST_IMAP_PORT")
 	if imapHost == "" {
 		t.Skip("set EIGENPOST_TEST_IMAP_HOST to a mail server to sign in at")
 	}
-	identityClient := os.Getenv("EIGENPOST_TEST_MOX_IDENTITY_CLIENT")
 	live := moxtest.Real(t)
-	authUser, webmailUser, adminUser := moxtest.Unique("auth"), moxtest.Unique("webmail"), moxtest.Unique("admin")
-	dropAfter(t, authUser, webmailUser, adminUser)
-	database := ownDatabase(t)
-	as := func(user string) string {
-		u, err := url.Parse(database)
-		if err != nil {
-			t.Fatal(err)
-		}
-		u.User = url.UserPassword(user, "a-password")
-		return u.String()
-	}
-	dir := t.TempDir()
-	write := func(name, content string) string {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	write("webmail/index.html", "<!doctype html><head></head><body>the webmail</body>")
-	write("admin/index.html", "<!doctype html><head></head><body>the admin app</body>")
-	write("mox-admin-password", live.AdminPassword)
-	operatorFile := fmt.Sprintf(`servers:
+	in := newInstall(t, live, fmt.Sprintf(`servers:
   - domains: ["example.com"]
     imap: {host: %[1]q, port: %[2]s, tls: "none"}
     smtp: {host: %[1]q, port: 3025, tls: "none"}
     username: "localpart"
-bundled:
-  imap: {host: %[3]q, port: %[4]d, tls: "starttls"}
-  smtp: {host: %[3]q, port: %[5]d, tls: "starttls"}
-  admin: %[6]q
-  adminPasswordFile: mox-admin-password
-  identity: {url: %[7]q, clientId: %[8]q}
-admin: {hosts: ["admin.example.test"]}
-webmail: "http://mail.example.test"
-`, imapHost, imapPort, live.Host, live.IMAPPort, moxtest.SubmissionPort, live.AdminURL, live.IdentityURL(), identityClient)
-	env := append(os.Environ(), "EIGENPOST_DATABASE_URL="+database,
-		"EIGENPOST_MASTER_KEY=n5GnWrxpKgbQa+8Yr4ji9sCI3LucCFTRj2IibUNGvOU=", // the dev stack's throwaway key
-		"EIGENPOST_KEYSET_FILE="+filepath.Join(dir, "keys", "keyset.json"),
-		"EIGENPOST_DATA_DIR="+dir,
-		"EIGENPOST_COOKIE_SECURE=false",
-		"EIGENPOST_IDENTITY_CLIENT_SECRET="+os.Getenv("EIGENPOST_TEST_MOX_IDENTITY_SECRET"),
-		"EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=test@example.com",
-		"EIGENPOST_WEB_DIR="+filepath.Join(dir, "webmail"),
-		"EIGENPOST_ADMIN_WEB_DIR="+filepath.Join(dir, "admin"),
-		"EIGENPOST_CONFIG="+write("eigenpost.yaml", operatorFile))
-	if err := os.MkdirAll(filepath.Join(dir, "keys"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	build := exec.Command("go", "build", "-buildvcs=false", "-o", dir+"/",
-		"github.com/eigenpost/eigenpost/auth/server/cmd/auth-api", "github.com/eigenpost/eigenpost/admin/server/cmd/admin-api", "github.com/eigenpost/eigenpost/webmail/server/cmd/webmail-api")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build the three: %v: %s", err, out)
-	}
-	migrate := exec.Command(filepath.Join(dir, "webmail-api"), "migrate")
-	migrate.Env = append(slices.Clone(env), "EIGENPOST_AUTH_DATABASE_URL="+as(authUser), "EIGENPOST_WEBMAIL_DATABASE_URL="+as(webmailUser), "EIGENPOST_ADMIN_DATABASE_URL="+as(adminUser))
-	if out, err := migrate.CombinedOutput(); err != nil {
-		t.Fatalf("migrate: %v: %s", err, out)
-	}
+`, imapHost, imapPort))
+	dir, write, as, authUser, webmailUser, adminUser := in.dir, in.write, in.as, in.authUser, in.webmailUser, in.adminUser
+	env := append(in.env, "EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=test@example.com")
 
 	// Auth starts last, as it can: the others refuse every sign-in until its key is there.
 	authAddress := freeAddress(t)
@@ -324,12 +365,7 @@ webmail: "http://mail.example.test"
 	admin := startHalf(t, "admin.example.test", append(slices.Clone(env), "EIGENPOST_DATABASE_URL="+as(adminUser)), filepath.Join(dir, "admin-api"))
 
 	// The webmail has no way to the admin's secrets or auth's, and doesn't start with one.
-	write("own/eigenpost.yaml", operatorFile)
-	keyset, err := os.ReadFile(filepath.Join(dir, "keys", "keyset.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ownKeys, ownFile := "EIGENPOST_KEYSET_FILE="+write("own/keyset.json", string(keyset)), "EIGENPOST_CONFIG="+filepath.Join(dir, "own", "eigenpost.yaml")
+	ownKeys, ownFile := in.ownCopies()
 	for secret, with := range map[string][]string{
 		"admin-keyset.json":   {ownFile},
 		"mox-admin-password":  {ownKeys},
@@ -433,4 +469,118 @@ webmail: "http://mail.example.test"
 	}
 	admin.must(http.StatusUnauthorized, me, "GET", "/api/v1/auth/session", nil)
 	webmail.must(http.StatusOK, reader, "GET", "/api/v1/auth/session", nil)
+}
+
+// A new install: setup answers at the admin app's address, while the admin app waits, and once the last step
+// is done it stops and the admin app takes the address over, for the administrator just made.
+func TestServices_Integration_Setup(t *testing.T) {
+	live := moxtest.Real(t)
+	in := newInstall(t, live, "")
+	domain := moxtest.Unique("setup") + ".example.org"
+	giveDomain(t, live, domain)
+	address, authAddress := freeAddress(t), freeAddress(t)
+	env := append(slices.Clone(in.env), "EIGENPOST_AUTH_URL=http://"+authAddress, "EIGENPOST_DATABASE_URL="+in.as(in.adminUser))
+
+	// The admin app first, so that only its waiting keeps it off the address.
+	var waiting bytes.Buffer
+	admin := exec.Command(filepath.Join(in.dir, "admin-api"))
+	admin.Env = append(slices.Clone(env), "EIGENPOST_ADDR="+address)
+	admin.Stdout, admin.Stderr = &waiting, &waiting
+	if err := admin.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = admin.Process.Signal(syscall.SIGTERM) // how it ended is reported below
+		if err := admin.Wait(); err != nil {
+			t.Errorf("the admin app stopped with %v", err)
+		}
+		if t.Failed() {
+			t.Logf("the admin app logged:\n%s", waiting.String())
+		}
+	})
+	setupEnv := append(slices.Clone(env), "EIGENPOST_ADMIN_WEB_DIR="+filepath.Join(in.dir, "setup"))
+	page := startAt(t, address, "admin.example.test", setupEnv, filepath.Join(in.dir, "installer-api"))
+	ownKeys, ownFile := in.ownCopies()
+	startAt(t, authAddress, "", append(slices.Clone(in.env), ownKeys, ownFile, "EIGENPOST_DATA_DIR="+filepath.Join(in.dir, "auth"), "EIGENPOST_DATABASE_URL="+in.as(in.authUser)), filepath.Join(in.dir, "auth-api"))
+	if body := string(page.must(http.StatusOK, browser{}, "GET", "/setup", nil)); !strings.Contains(body, "setup") {
+		t.Fatalf("setup's page is %q", body)
+	}
+
+	code, err := os.ReadFile(filepath.Join(in.dir, "setup-code"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, answer := page.call(browser{}, "POST", "/api/v1/setup/code", map[string]string{"code": strings.TrimSpace(string(code))})
+	if len(answer.Cookies()) != 1 {
+		t.Fatalf("the code answered %d without a cookie", answer.StatusCode)
+	}
+	withCode := browser{setup: answer.Cookies()[0].Value}
+	const password = "Alice-password-1"
+	alice := "alice@" + domain
+	page.must(http.StatusForbidden, browser{}, "POST", "/api/v1/setup/server", map[string]string{"kind": "bundled"})
+	page.must(http.StatusOK, withCode, "POST", "/api/v1/setup/server", map[string]string{"kind": "bundled"})
+	page.must(http.StatusNoContent, withCode, "POST", "/api/v1/setup/administrator", map[string]string{"address": alice, "password": password})
+	if where := string(page.must(http.StatusOK, withCode, "POST", "/api/v1/setup/purpose", map[string]string{"purpose": "own"})); !strings.Contains(where, "admin.example.test") {
+		t.Errorf("setup ended with %s", where)
+	}
+
+	page.eventually("the admin app at setup's address", func() bool {
+		resp, err := http.Get(page.base + "/healthz")
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return strings.Contains(string(page.must(http.StatusOK, browser{}, "GET", "/", nil)), "the admin app")
+	})
+	page.must(http.StatusNotFound, browser{}, "GET", "/api/v1/setup", nil)
+	page.must(http.StatusOK, page.signIn(alice, password), "GET", "/api/v1/admin/settings", nil)
+	if _, err := os.Stat(filepath.Join(in.dir, "setup-code")); !os.IsNotExist(err) {
+		t.Errorf("the code's file outlived setup: %v", err)
+	}
+	// Run again, as every start of an install does, it has nothing to do.
+	again := exec.Command(filepath.Join(in.dir, "installer-api"))
+	again.Env = append(setupEnv, "EIGENPOST_ADDR="+address)
+	if out, err := again.CombinedOutput(); err != nil || !strings.Contains(string(out), "setup is done") {
+		t.Errorf("setup after setup ended with %v: %s", err, out)
+	}
+}
+
+// giveDomain gives live domain, as the install script does before setup, and takes it and its mailboxes away
+// after the test.
+func giveDomain(t *testing.T, live *moxtest.Mox, domain string) {
+	t.Helper()
+	admin, err := mailadmin.NewMox(live.AdminURL, live.AdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	postmaster := "postmaster@" + domain
+	if err := admin.DomainAdd(ctx, domain, postmaster, "postmaster"); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.SetDomainSecondFactor(ctx, domain, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// In the order mox allows: what delivers to a mailbox, the mailboxes, the domain, then the postmaster,
+		// which takes the domain's reports until the domain goes.
+		localparts, aliases, err := admin.DomainLocalparts(ctx, domain)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		for alias := range aliases {
+			err = errors.Join(err, admin.AliasRemove(ctx, alias, domain))
+		}
+		for localpart, account := range localparts {
+			if account != postmaster {
+				err = errors.Join(err, admin.AccountRemove(ctx, account))
+			} else if localpart == "postmaster" {
+				err = errors.Join(err, admin.AddressRemove(ctx, postmaster))
+			}
+		}
+		if err := errors.Join(err, admin.DomainRemove(ctx, domain), admin.AccountRemove(ctx, postmaster)); err != nil {
+			t.Errorf("clean up %s: %v", domain, err)
+		}
+	})
 }

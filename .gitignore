@@ -1,4 +1,4 @@
-# --- Go (core/, webmail/server/, admin/server/, backend/) ---
+# --- Go (core/, each service's server/, backend/) ---
 backend/eigenpost
 backend/seed
 backend/*.exe

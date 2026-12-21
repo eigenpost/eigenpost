@@ -136,9 +136,7 @@ type settingsFixture struct {
 	keys     *fakeKeys
 	fake     *moxtest.Server
 	changed  []string
-	// finishesSetup is the setting whose change finishes setup.
-	finishesSetup string
-	handler       http.Handler
+	handler  http.Handler
 }
 
 func newSettingsFixture(t *testing.T) *settingsFixture {
@@ -164,10 +162,7 @@ webmail: "https://mail.example.com"
 			}
 			return ""
 		},
-		Changed: func(_ context.Context, key string) bool {
-			f.changed = append(f.changed, key)
-			return key == f.finishesSetup
-		},
+		Changed: func(key string) { f.changed = append(f.changed, key) },
 		Discover: func(ctx context.Context, domain string) (config.Server, error) {
 			switch domain {
 			case "example.org":
@@ -338,16 +333,6 @@ func TestSettingsAdminSecretNeverShown(t *testing.T) {
 	if !strings.Contains(logs.String(), "event=admin.settings.systemMail") {
 		t.Error("the change isn't in the log")
 	}
-}
-
-// The admin hosts are setup's last step: keeping them finishes it, in the
-// activity log as such.
-func TestSettingsAdminHostsFinishSetup(t *testing.T) {
-	t.Parallel()
-	f := newSettingsFixture(t)
-	f.finishesSetup = config.KeyAdminHosts
-	f.expect("PUT", "/api/v1/admin/settings/adminHosts", `{"hosts":["admin.example.com"]}`, 200, "")
-	f.activity.expect(t, adminID+" settings.adminHosts ", adminID+" setup.finish ")
 }
 
 // On the bundled server the admin hosts reach mox's web server before they

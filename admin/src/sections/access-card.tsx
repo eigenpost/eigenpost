@@ -22,7 +22,7 @@ import { AnswerGroup, EntryField, EntryList, LeaveGuard, ListOption } from '@/se
 import { matchEntry, noneFor } from '@/access-entries'
 import { decide, entryChoices, isBuiltIn } from '@/access-rules'
 import { addAnswer, addToList, applyAdd, applySignIn, listOf, reanswer, removeFromList, signInAnswer, type AddAnswer, type ListField, type ListMemory, type SignInAnswer } from '@/access-answers'
-import { useAdministratorAddress } from '@/setup/setup-address'
+import { useAdministratorAddress } from '@/administrator-address'
 import { useBundled } from '@/app-info-state'
 import { useDomains } from '@/domains-state'
 import { useAdminLoad } from '@/use-admin'

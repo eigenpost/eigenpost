@@ -1,5 +1,5 @@
 /**
- * One step at a time, as setup, the external accounts' setup and Import mail show it: the row of steps
+ * One step at a time, as the external accounts' setup and Import mail show it: the row of steps
  * (each done, skipped, current or ahead), the step's heading with "Optional" beside it where it can be
  * skipped, what the step asks, and Back, Skip and the way on at the bottom. Every step reached so far
  * opens again from the row, also after going back. On a phone the row folds into segments and "Step 3
@@ -55,8 +55,6 @@ export function Wizard({
   marks = {},
   onSelect,
   onSubmit,
-  layout = 'rail',
-  headingLevel = 'h3',
   title,
   actions,
   children,
@@ -74,9 +72,6 @@ export function Wizard({
    * is already prevented. Only with `actions`, which make the step a form.
    */
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void
-  /** `rail` lists the titles beside the step where there is room; `bar` is always the segments. */
-  layout?: 'rail' | 'bar'
-  headingLevel?: 'h1' | 'h2' | 'h3'
   /** The heading, when it isn't the step's title. */
   title?: string
   actions?: ReactNode
@@ -112,20 +107,19 @@ export function Wizard({
     reachable: onSelect !== undefined && index !== current && (index <= reached || marks[item.id] !== undefined),
   }))
   const inRange = current >= 0 && current < steps.length
-  const caption = inRange ? t('admin.setup.stepOf', { step: current + 1, count: steps.length }) : undefined
-  const Heading = headingLevel
+  const caption = inRange ? t('admin.steps.of', { step: current + 1, count: steps.length }) : undefined
 
   const head = (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <Heading
+      <h3
         ref={heading}
         tabIndex={-1}
         data-wizard-heading
         aria-describedby={caption === undefined ? undefined : captionId}
-        className={cn('font-semibold tracking-tight text-balance outline-none', headingLevel === 'h3' ? 'text-base' : 'text-lg')}
+        className="text-base font-semibold tracking-tight text-balance outline-none"
       >
         {title ?? step?.label}
-      </Heading>
+      </h3>
       {step?.optional && <span className="text-xs text-muted-foreground">{t('admin.steps.optional')}</span>}
       {caption !== undefined && (
         <span id={captionId} className="sr-only">
@@ -145,8 +139,8 @@ export function Wizard({
     return (
       <WizardForm onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" data-wizard data-wizard-focus={focusOnOpen}>
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          {layout === 'rail' && rail('w-56 shrink-0 overflow-y-auto py-6 ps-4 pe-2 max-sm:hidden')}
-          {bar(cn('shrink-0 px-4 pt-4', layout === 'rail' && 'sm:hidden'))}
+          {rail('w-56 shrink-0 overflow-y-auto py-6 ps-4 pe-2 max-sm:hidden')}
+          {bar('shrink-0 px-4 pt-4 sm:hidden')}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-6">
             {head}
             {children}
@@ -164,19 +158,13 @@ export function Wizard({
       {actions}
     </div>
   )
-  const content =
-    layout === 'bar' ? (
-      <div className="flex flex-col gap-4">
-        {bar()}
-        {body}
-      </div>
-    ) : (
-      <div className="grid gap-6 sm:grid-cols-[13rem_minmax(0,1fr)]">
-        {bar('sm:hidden')}
-        {rail('max-sm:hidden')}
-        {body}
-      </div>
-    )
+  const content = (
+    <div className="grid gap-6 sm:grid-cols-[13rem_minmax(0,1fr)]">
+      {bar('sm:hidden')}
+      {rail('max-sm:hidden')}
+      {body}
+    </div>
+  )
   return actions === undefined ? (
     <div data-wizard data-wizard-focus={focusOnOpen}>
       {content}
@@ -246,14 +234,14 @@ export function WizardActions({
         {back ??
           (onBack !== undefined && (
             <Button type="button" variant="ghost" disabled={backDisabled} onClick={onBack}>
-              {t('admin.setup.back')}
+              {t('admin.steps.back')}
             </Button>
           ))}
       </div>
       <div className="ms-auto flex flex-wrap items-center gap-2">
         {onSkip !== undefined && (
           <Button type="button" variant="outline" disabled={skipDisabled} onClick={onSkip}>
-            {t('admin.setup.skip')}
+            {t('admin.steps.skip')}
           </Button>
         )}
         {children}
