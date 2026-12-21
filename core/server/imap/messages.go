@@ -556,6 +556,7 @@ func (s *Session) selectFolderValidity(ctx context.Context, folder string) (*ima
 	}
 
 	s.mu.Lock()
+	s.openFolder = folder
 	s.selectedFolder = folder
 	s.selectedUIDValidity = data.UIDValidity
 	s.selectedFlags = selectionFlags(data)
