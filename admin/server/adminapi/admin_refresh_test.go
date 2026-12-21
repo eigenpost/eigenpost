@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 func TestRefresher(t *testing.T) {

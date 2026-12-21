@@ -8,11 +8,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/identity"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/sieve"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // fillSieve gives accountID Sieve settings when it has none, as

@@ -8,13 +8,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/admin/server/publicaddr"
-	"github.com/eigenpost/webmail/admin/server/setup"
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
+	"github.com/eigenpost/eigenpost/admin/server/setup"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/settings"
 )
 
 // SetupBundled is what setup asks of the bundled mail server.

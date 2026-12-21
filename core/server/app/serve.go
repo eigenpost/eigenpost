@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/brand"
-	"github.com/eigenpost/webmail/core/server/web"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/brand"
+	"github.com/eigenpost/eigenpost/core/server/web"
 )
 
 // serve adds the pages, then answers until the process is told to stop, and shuts down in order.

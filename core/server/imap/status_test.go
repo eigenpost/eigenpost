@@ -3,7 +3,7 @@ package imap
 import (
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // A server may answer STATUS of the selected folder from what the

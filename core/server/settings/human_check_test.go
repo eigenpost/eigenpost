@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/turnstile"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/turnstile"
 )
 
 // The file's check serves until the admin app's is stored; the stored one

@@ -20,7 +20,9 @@ unless you'd rather not be named.
 
 ## Scope
 
-This repository: the webmail's backend, frontend and the published image. Problems in the mail servers it
-connects to (IMAP, SMTP, ManageSieve, CardDAV) belong to their makers; report those to them.
+This repository: the webmail, the admin app, auth and their published images. Problems in the install script
+belong to [the installer](https://github.com/eigenpost/installer/security), and in Eigenpost's mail server to
+[its mox](https://github.com/eigenpost/mox/security). Problems in other mail servers it
+connects to belong to their makers; report those to them.
 
 There is no bug bounty.

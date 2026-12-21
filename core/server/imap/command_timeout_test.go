@@ -13,7 +13,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // within runs fn and fails the test if it has not returned within limit,

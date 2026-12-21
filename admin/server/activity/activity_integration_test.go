@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/migrations/migrationstest"
+	"github.com/eigenpost/eigenpost/core/server/migrations/migrationstest"
 )
 
 func TestLog_Integration(t *testing.T) {

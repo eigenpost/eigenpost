@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 const sendWithBccJSON = `{"from":"me@example.com","to":["to@example.com"],"bcc":["hidden@example.com"],"subject":"Hi","textBody":"Hello"}`

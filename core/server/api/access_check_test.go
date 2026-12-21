@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // expiresSessionCookie reports whether rec's response clears the session

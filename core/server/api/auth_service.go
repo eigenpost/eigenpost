@@ -14,8 +14,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/proxyproto"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/proxyproto"
 )
 
 // What the webmail and the admin app tell auth about a request they pass on:

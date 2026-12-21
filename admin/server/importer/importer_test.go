@@ -14,10 +14,10 @@ import (
 
 	"github.com/emersion/go-vcard"
 
-	"github.com/eigenpost/webmail/core/server/contacts"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/contacts"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 const (

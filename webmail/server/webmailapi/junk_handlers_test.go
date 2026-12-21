@@ -8,12 +8,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
-	"github.com/eigenpost/webmail/core/server/imap/pool"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/pool"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 // bundledHost is the bundled server's IMAP host in these tests.

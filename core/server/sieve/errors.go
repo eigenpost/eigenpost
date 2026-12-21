@@ -3,7 +3,7 @@ package sieve
 import (
 	"fmt"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // ErrReauthRequired, ErrUnavailable, and ErrUnsupported are re-exported (via

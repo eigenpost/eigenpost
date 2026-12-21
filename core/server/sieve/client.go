@@ -18,7 +18,7 @@ import (
 
 	sasl "github.com/emersion/go-sasl"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // defaultPort is RFC 5804's registered ManageSieve port, used when

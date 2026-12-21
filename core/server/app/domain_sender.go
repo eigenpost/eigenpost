@@ -9,10 +9,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // domainSendKey names the send key Eigenpost makes on each domain's noreply.

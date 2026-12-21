@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/admin/server/dnspub/cftest"
-	"github.com/eigenpost/webmail/admin/server/publicaddr"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub/cftest"
+	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 // newPublisher is a publisher for example.com on a fake mox, through a fake

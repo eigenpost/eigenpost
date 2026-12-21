@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
 )
 
 // SieveManager is what the Sieve auto-reply needs from ManageSieve: the script

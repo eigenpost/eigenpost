@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
 )
 
 // AccountKeyColumn is where each ACME account's private key is kept, sealed

@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/adminapi"
-	"github.com/eigenpost/webmail/admin/server/dnspub"
-	"github.com/eigenpost/webmail/admin/server/publicaddr"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/repeat"
-	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/eigenpost/admin/server/adminapi"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub"
+	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/repeat"
+	"github.com/eigenpost/eigenpost/core/server/settings"
 )
 
 // dnsClient reaches the DNS provider's API. Extra certificate authorities,

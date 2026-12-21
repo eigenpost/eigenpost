@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // checkSignInRace signs addr in twice at once: both pass the "no such user"

@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 // asSaved is a configuration as mox read it back, ready to save again: its

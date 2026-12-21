@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // The grant keeps which scopes it holds: mail alone still signs in, and calendar access is

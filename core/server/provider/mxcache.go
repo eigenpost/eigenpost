@@ -6,7 +6,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/ttlcache"
+	"github.com/eigenpost/eigenpost/core/server/ttlcache"
 )
 
 // MX answers are kept as discovery keeps its results: an answer (or "no such

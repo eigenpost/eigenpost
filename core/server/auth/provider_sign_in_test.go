@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // googleLogin is a finished Google sign-in for address with a new grant.

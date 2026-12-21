@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/conversation"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
-	"github.com/eigenpost/webmail/core/server/imap/pool"
-	"github.com/eigenpost/webmail/core/server/sieve"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/conversation"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/pool"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // addressJSON mirrors addressResponse's JSON shape for decoding REST

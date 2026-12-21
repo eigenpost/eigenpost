@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // BundledServer is the mail server installed beside Eigenpost, which Eigenpost

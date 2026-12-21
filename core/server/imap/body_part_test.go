@@ -11,7 +11,7 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // wrapBase64 encodes data as a mail body would carry it: base64 in

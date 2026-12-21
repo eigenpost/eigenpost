@@ -9,11 +9,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/discovery"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/sieve"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/discovery"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // fakeServers is what fakeResolver returns for a domain.

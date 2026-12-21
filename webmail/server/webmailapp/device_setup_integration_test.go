@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/webmail/server/devicesetup"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/webmail/server/devicesetup"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 )
 
 func TestDeviceSetupAgainstMox(t *testing.T) {

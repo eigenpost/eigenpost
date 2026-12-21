@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/identity"
 )
 
 // emailFactorFixture is the server factor fixture whose account also has the

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // The values as the API shows and takes them.

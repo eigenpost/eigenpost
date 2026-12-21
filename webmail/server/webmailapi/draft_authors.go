@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // DraftAuthors says which drafts of an account an assistant connection

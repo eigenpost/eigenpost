@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/identity"
 )
 
 // FactorsPath is where the person's own second factors on the bundled server

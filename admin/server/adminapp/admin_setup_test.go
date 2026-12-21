@@ -5,10 +5,10 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/eigenpost/webmail/admin/server/publicaddr"
-	"github.com/eigenpost/webmail/core/server/app"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
+	"github.com/eigenpost/eigenpost/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 // The bundled server's listeners give the public addresses: the NAT address

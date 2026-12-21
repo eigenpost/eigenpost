@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 )
 
 // handleFetchBodyPart implements GET .../messages/{uid}/parts/{partPath}:

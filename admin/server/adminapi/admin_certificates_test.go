@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/dnscert"
-	"github.com/eigenpost/webmail/admin/server/dnspub"
-	"github.com/eigenpost/webmail/admin/server/dnspub/cftest"
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/admin/server/dnscert"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub/cftest"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // selfSignedPEM stands in for a CA's certificate for names.

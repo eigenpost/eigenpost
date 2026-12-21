@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
 )
 
 // Rules reads and replaces one account's filter rules where its provider keeps them. The

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/webmail/server/calendar"
-	"github.com/eigenpost/webmail/webmail/server/calendar/caldavtest"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar/caldavtest"
 )
 
 // plistValue is a property list value as the test reads it: a string, an int, a bool, a

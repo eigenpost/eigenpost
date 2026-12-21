@@ -18,13 +18,13 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/core/server/contacts"
-	imapengine "github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
-	"github.com/eigenpost/webmail/core/server/mailadmin/stalwarttest"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
-	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/contacts"
+	imapengine "github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/stalwarttest"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
 )
 
 // integrationSource is a real server to copy from, with a mailbox on it and

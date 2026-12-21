@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 type systemAddressJSON struct {

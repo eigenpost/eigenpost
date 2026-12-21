@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // HandoffAuth is what the handoff routes ask of the accounts.

@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/eigenpost/webmail/auth/server/authapp"
-	"github.com/eigenpost/webmail/core/server/app"
+	"github.com/eigenpost/eigenpost/auth/server/authapp"
+	"github.com/eigenpost/eigenpost/core/server/app"
 )
 
 func main() {

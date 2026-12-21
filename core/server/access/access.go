@@ -13,9 +13,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/external"
-	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/external"
+	"github.com/eigenpost/eigenpost/core/server/provider"
 )
 
 // Use is what an address is to be used for.

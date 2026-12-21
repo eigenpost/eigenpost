@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // SignInsRoutes are the person's own sign-in history, the sessions signed

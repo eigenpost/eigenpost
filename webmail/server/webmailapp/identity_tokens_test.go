@@ -15,15 +15,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/app"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/identity"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
-	"github.com/eigenpost/webmail/core/server/sieve"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // identityAccountStore keeps one account in memory: the parts of auth.Store

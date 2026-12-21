@@ -25,8 +25,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -308,7 +308,7 @@ webmail: "http://mail.example.test"
 		t.Fatal(err)
 	}
 	build := exec.Command("go", "build", "-buildvcs=false", "-o", dir+"/",
-		"github.com/eigenpost/webmail/auth/server/cmd/auth-api", "github.com/eigenpost/webmail/admin/server/cmd/admin-api", "github.com/eigenpost/webmail/webmail/server/cmd/webmail-api")
+		"github.com/eigenpost/eigenpost/auth/server/cmd/auth-api", "github.com/eigenpost/eigenpost/admin/server/cmd/admin-api", "github.com/eigenpost/eigenpost/webmail/server/cmd/webmail-api")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the three: %v: %s", err, out)
 	}

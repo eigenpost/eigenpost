@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // A mailbox's second factors are the person's own: an administrator sees their

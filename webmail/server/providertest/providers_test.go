@@ -23,11 +23,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/pool"
-	"github.com/eigenpost/webmail/core/server/smtp"
-	"github.com/eigenpost/webmail/webmail/server/live"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/pool"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
+	"github.com/eigenpost/eigenpost/webmail/server/live"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 )
 
 // provider is one real mail account, read from EIGENPOST_PROVIDER_<NAME>_*

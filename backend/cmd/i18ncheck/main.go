@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
 )
 
 const source = "en"

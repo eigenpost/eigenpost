@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Capabilities implements Manager by connecting fresh and returning the

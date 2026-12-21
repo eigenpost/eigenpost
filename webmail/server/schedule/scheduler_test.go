@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/smtp"
-	"github.com/eigenpost/webmail/webmail/server/push"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
+	"github.com/eigenpost/eigenpost/webmail/server/push"
 )
 
 // storedMessage is a message as compose stores it in Scheduled, Bcc and all.

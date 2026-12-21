@@ -12,9 +12,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/identity"
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // A mailbox on the bundled server signed in with tokens keeps its second

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // newSignatureUser creates a user with a primary account in fs.

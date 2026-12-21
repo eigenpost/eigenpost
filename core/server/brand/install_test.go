@@ -11,7 +11,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // installSetup is a config with a branded address that has an icon (mail.example.org), one with a

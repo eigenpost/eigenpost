@@ -11,7 +11,7 @@ import (
 
 	"github.com/emersion/go-message/mail"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Sender is the SMTP-facing capability this package exposes. Callers obtain

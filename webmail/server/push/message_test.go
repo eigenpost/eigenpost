@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/eigenpost/webmail/webmail/server/live"
+	"github.com/eigenpost/eigenpost/webmail/server/live"
 )
 
 func arrived(count int, msgs ...live.ArrivedMessage) live.ArrivedData {

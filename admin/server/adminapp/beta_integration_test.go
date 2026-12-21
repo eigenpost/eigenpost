@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/activity"
-	"github.com/eigenpost/webmail/admin/server/setup"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/migrations/migrationstest"
-	"github.com/eigenpost/webmail/core/server/secrets"
-	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/eigenpost/admin/server/activity"
+	"github.com/eigenpost/eigenpost/admin/server/setup"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/migrations/migrationstest"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/settings"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

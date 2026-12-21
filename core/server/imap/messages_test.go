@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // TestListMessages_Mapping is a table-driven test for Session.ListMessages

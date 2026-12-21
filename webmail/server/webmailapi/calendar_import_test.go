@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 )
 
 func importRequest(t *testing.T, h http.Handler, target, field, file string) (int, map[string]any) {

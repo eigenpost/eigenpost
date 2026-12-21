@@ -47,7 +47,7 @@ bundled server when it makes it, else by the webmail. Values are samples, never 
 `https://mail.example.com/#token=sample`, `mailbox` and `address` `alex@example.com` (`a***@example.net` for
 `recoveryAddressChanged`), `code` `123456`, `name` `Phone`, and for `newSignIn`, `factorAdded`, `factorRemoved` and
 `appPasswordCreated` also `device` `Firefox on Linux` and `ip` `192.0.2.10`; for `newVersion`, `version` `0.18.0` and
-`link` `https://github.com/eigenpost/webmail/releases`.
+`link` `https://github.com/eigenpost/eigenpost/releases`.
 
 | Method and path | Request | Response |
 |---|---|---|

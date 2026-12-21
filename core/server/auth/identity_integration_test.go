@@ -9,9 +9,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/identity"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 // A stored password out of date no longer stops a reset on the bundled

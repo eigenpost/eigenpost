@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
 
 	"github.com/emersion/go-message/mail"
 )

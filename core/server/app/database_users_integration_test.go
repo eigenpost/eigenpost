@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
-	"github.com/eigenpost/webmail/core/server/migrations/migrationstest"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/migrations/migrationstest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"

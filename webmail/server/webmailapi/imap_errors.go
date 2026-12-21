@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // writeJunkFolderError answers a spam action whose junk folder could not

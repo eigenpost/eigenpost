@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/repeat"
+	"github.com/eigenpost/eigenpost/core/server/repeat"
 )
 
 // failingFirst answers status to the first request and 207 with the body it got after that.

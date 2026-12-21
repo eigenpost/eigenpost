@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // callRaw sends a call the client never makes, to prove the server refuses it.

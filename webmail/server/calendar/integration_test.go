@@ -23,10 +23,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
-	"github.com/eigenpost/webmail/core/server/mailadmin/stalwarttest"
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/stalwarttest"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 	"github.com/emersion/go-ical"
 )
 

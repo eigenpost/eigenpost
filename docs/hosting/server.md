@@ -1,15 +1,14 @@
 # Eigenpost with its own mail server
 
-The rest of these pages put the webmail in front of a mail server you already run. This one is for
-starting from nothing: one script installs the mail server too, and the webmail's Administration area
-manages it.
+The rest of these pages put Eigenpost in front of a mail server you already run. This one is for
+starting from nothing: one script installs the mail server too, and the admin app manages it.
 
-The script lives in its own repository, [eigenpost/server](https://github.com/eigenpost/server). It installs:
+The script lives in its own repository, [eigenpost/installer](https://github.com/eigenpost/installer). It installs:
 
-- [mox](https://github.com/mjl-/mox), the mail server: SMTP, IMAP, DKIM, SPF, DMARC, MTA-STS, and HTTPS
+- [Eigenpost's mox](https://github.com/eigenpost/mox), the mail server: SMTP, IMAP, DKIM, SPF, DMARC, MTA-STS, and HTTPS
   certificates over ACME;
-- the webmail, served by mox at `https://<mail host>`;
-- Postgres for the webmail.
+- the webmail, at `https://<mail host>`, and the admin app, at `https://admin.<domain>`, both served through mox;
+- auth, which both sign in through, and Postgres.
 
 ## What you need
 
@@ -27,16 +26,16 @@ As root, on the server:
 sh install.sh
 ```
 
-It asks two things, the mail domain and the mail host (`mail.<domain>` by default), checks port 25 and
+It asks for the mail domain, the mail host (`mail.<domain>` by default) and the admin app's host
+(`admin.<domain>` by default), checks port 25 and
 reverse DNS and says what it found, then prints the DNS records to set and a setup link,
-`https://<mail host>/setup?code=…`. Set the records at your DNS provider; certificates follow within a
+`https://<admin host>/setup?code=…`. Set the records at your DNS provider; certificates follow within a
 minute of them resolving.
 
 Open the link. The browser does the rest: the first administrator's mailbox and password, who may sign
 in, the admin app's addresses (any names, on any domain; each gets its certificate through mox, once its
-record points at the server) and the brand. The code works for that one setup; a restart of the webmail
-replaces it, and running the install again prints the current one. Once setup is finished the link
-answers nothing.
+record points at the server) and the brand. The code works for that one setup;
+running the install again prints the current one. Once setup is finished the link answers nothing.
 
 For an unattended install, `--admin alice@example.com` names the first administrator instead: the
 install prints that mailbox's one-time password, the admin app answers at `admin.<domain>` (or the
@@ -52,8 +51,7 @@ Administrators sign in to the admin app at its addresses. More addresses are add
 - **Brand:** name, logo and colour per domain.
 - **External accounts:** people use their existing Google and Microsoft accounts ([Providers](providers.md)).
 
-A domain added there signs in at once. Filters and auto-reply show as not available: mox has no
-interface for Eigenpost to manage them.
+A domain added there signs in at once. People set up their own filters and auto-reply in the webmail.
 
 Incoming mail can be protected with DANE: the install gives mox fixed host keys, and once a domain is
 DNSSEC-signed at its DNS host its records include TLSA records for the mail host, so sending servers can
@@ -91,8 +89,6 @@ everything it generated stays, the sites among them, and once setup is finished 
 ## Limits
 
 - mox is not yet 1.0.
-- mox sees every webmail sign-in as coming from the server itself, so its slowdown after failed sign-ins
-  applies to everyone together.
-- One server; no quotas; no import from another mail server yet.
+- Everything runs on one server.
 
-How the install is built and why is in the repository's README, under **Decisions**.
+[How the install is built, and why](https://github.com/eigenpost/installer/blob/main/docs/design.md).

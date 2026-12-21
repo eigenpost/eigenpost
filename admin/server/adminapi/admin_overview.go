@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // signInBurst is how many failed sign-ins in the last hour Overview flags.

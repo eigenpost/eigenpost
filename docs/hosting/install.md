@@ -1,6 +1,6 @@
 # Install
 
-This puts Eigenpost webmail on one machine, behind HTTPS, at `webmail.example.com`, with the admin app at
+This puts Eigenpost on one machine, behind HTTPS, at `webmail.example.com`, with the admin app at
 `admin.example.com`, for mailboxes on `mail.example.com`. Replace them with your own names.
 
 ## Compose commands
@@ -27,7 +27,7 @@ the release tag, here `v0.5.1` (or take them from the release's source archive):
 
 ```sh
 mkdir -p /opt/eigenpost && cd /opt/eigenpost
-base=https://raw.githubusercontent.com/eigenpost/webmail/v0.5.1
+base=https://raw.githubusercontent.com/eigenpost/eigenpost/v0.5.1
 curl -fsSLO "$base/compose.prod.yaml"
 curl -fsSLO "$base/.env.prod.example"
 curl -fsSLO "$base/backend/eigenpost.example.yaml"

@@ -1,14 +1,15 @@
-# Hosting Eigenpost webmail
+# Hosting Eigenpost
 
-Eigenpost webmail is a webmail for mail you already have. People sign in with their email address and
+These pages set up Eigenpost for mail you already have: the webmail and the admin app, in front of your mail
+server. People sign in with their email address and
 mailbox password, and Eigenpost talks to their mail server for them. The mail stays on the mail server;
 Eigenpost keeps only its own users, sessions, settings and the mailbox passwords, sealed with keys only
 your machine holds.
 
 Starting with no mail server at all? [Eigenpost with its own mail server](server.md) installs one with the webmail.
 
-These pages set it up by hand with Docker Compose. The same installer also does it for you, HTTPS, upgrades and
-going back included: `sh install.sh --webmail-only`, from [eigenpost/server](https://github.com/eigenpost/server#only-the-webmail).
+They do it by hand with Docker Compose. The installer can do it for you, HTTPS, upgrades and going back
+included: `sh install.sh --webmail-only`, from [eigenpost/installer](https://github.com/eigenpost/installer#only-the-webmail).
 
 ## What you need
 

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // The other services hold auth's public key alone: they check what auth signed and can sign nothing.

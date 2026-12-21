@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/changes"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
-	"github.com/eigenpost/webmail/core/server/migrations/migrationstest"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/core/server/changes"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/migrations/migrationstest"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
 )
 
 // The webmail alone signs in to the mail server with the key the admin makes: the two share one, and

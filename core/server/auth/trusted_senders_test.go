@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // checkTrustedSendersStore is the Store contract for trusted_senders (spec

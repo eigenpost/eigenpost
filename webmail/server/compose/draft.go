@@ -3,7 +3,7 @@ package compose
 import (
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // Draft is a message as its author wrote it, before it is composed. The

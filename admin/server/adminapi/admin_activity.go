@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/activity"
-	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/eigenpost/admin/server/activity"
+	"github.com/eigenpost/eigenpost/core/server/api"
 )
 
 // ActivityLog keeps the admin app's activity log.

@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/webmail/server/push"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/webmail/server/push"
 )
 
 // PushDeviceStore is the part of push.Store the device routes use.

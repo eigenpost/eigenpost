@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/access"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/access"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // sessionCount is how many sessions fs holds.

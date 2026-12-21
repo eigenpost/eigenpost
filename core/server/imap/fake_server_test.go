@@ -3,7 +3,7 @@ package imap
 import (
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // The fake IMAP server lives in imaptest so other packages' tests (the

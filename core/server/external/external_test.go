@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // countingMX answers MX from a table and counts the questions.

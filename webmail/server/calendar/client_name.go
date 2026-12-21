@@ -3,8 +3,8 @@ package calendar
 import (
 	"net/http"
 
-	"github.com/eigenpost/webmail/core/server/proxyproto"
-	"github.com/eigenpost/webmail/core/server/version"
+	"github.com/eigenpost/eigenpost/core/server/proxyproto"
+	"github.com/eigenpost/eigenpost/core/server/version"
 )
 
 // WithClientAddressTo sends the address of the person a request is made for, as

@@ -5,7 +5,7 @@ import (
 	"net"
 	"sort"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // DNS is what discovery asks of the resolver: SRV records (RFC 6186) and

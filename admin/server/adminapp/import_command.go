@@ -15,10 +15,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/adminapi"
-	"github.com/eigenpost/webmail/admin/server/importer"
-	"github.com/eigenpost/webmail/core/server/app"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/admin/server/adminapi"
+	"github.com/eigenpost/eigenpost/admin/server/importer"
+	"github.com/eigenpost/eigenpost/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

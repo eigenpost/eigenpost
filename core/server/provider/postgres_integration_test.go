@@ -11,8 +11,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

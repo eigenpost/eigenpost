@@ -54,7 +54,7 @@ func github(t *testing.T, tag string) (*httptest.Server, *atomic.Int32) {
 		if r.Header.Get("User-Agent") != "Eigenpost" {
 			t.Errorf("User-Agent %q", r.Header.Get("User-Agent"))
 		}
-		_, _ = io.WriteString(w, `{"tag_name":"`+tag+`","html_url":"https://github.com/eigenpost/webmail/releases/tag/`+tag+`"}`)
+		_, _ = io.WriteString(w, `{"tag_name":"`+tag+`","html_url":"https://github.com/eigenpost/eigenpost/releases/tag/`+tag+`"}`)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, &hits
@@ -84,7 +84,7 @@ func TestCheckMailsOncePerVersion(t *testing.T) {
 	mailed := &memMailed{}
 	c := checker(srv, "0.16.0", &on, mailed, &mails)
 	c.Check(context.Background())
-	if rel, ok := c.Available(); !ok || rel.Version != "0.17.0" || rel.URL != "https://github.com/eigenpost/webmail/releases/tag/v0.17.0" {
+	if rel, ok := c.Available(); !ok || rel.Version != "0.17.0" || rel.URL != "https://github.com/eigenpost/eigenpost/releases/tag/v0.17.0" {
 		t.Fatalf("Available() = %+v, %v", rel, ok)
 	}
 	c.Check(context.Background())

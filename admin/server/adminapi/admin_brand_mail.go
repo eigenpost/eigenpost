@@ -5,12 +5,12 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/brand"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/i18n"
-	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/brand"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/identity"
 )
 
 // BrandMailer makes system mail in a brand's look as the install does: the
@@ -81,7 +81,7 @@ func samplesFor(kind string) map[string]string {
 	case "newSignIn", "factorAdded", "factorRemoved", "appPasswordCreated":
 		values["device"], values["ip"] = "Firefox on Linux", "192.0.2.10"
 	case "newVersion":
-		values["version"], values["link"] = "0.18.0", "https://github.com/eigenpost/webmail/releases"
+		values["version"], values["link"] = "0.18.0", "https://github.com/eigenpost/eigenpost/releases"
 	}
 	return values
 }

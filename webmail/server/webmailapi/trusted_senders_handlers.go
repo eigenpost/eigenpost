@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // TrustedSenderStore is the part of auth.Store the trusted-senders routes

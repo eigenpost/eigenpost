@@ -3,10 +3,10 @@ package webmailapp
 import (
 	"context"
 
-	"github.com/eigenpost/webmail/core/server/app"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/webmail/server/mcp"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/webmail/server/mcp"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 )
 
 // userMail is a mail session opened for a user named outright: a pooled

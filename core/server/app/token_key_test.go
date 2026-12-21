@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
 )
 
 func TestLoadTokens(t *testing.T) {

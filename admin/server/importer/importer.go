@@ -16,8 +16,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/contacts"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/contacts"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // MaxMailboxes is the most mailboxes one import takes.

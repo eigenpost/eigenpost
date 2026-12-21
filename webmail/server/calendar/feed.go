@@ -18,7 +18,7 @@ import (
 
 	"github.com/emersion/go-ical"
 
-	"github.com/eigenpost/webmail/core/server/repeat"
+	"github.com/eigenpost/eigenpost/core/server/repeat"
 )
 
 // Limits on fetching a calendar link.

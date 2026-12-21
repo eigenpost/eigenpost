@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // fakeInviteServer is a mail server holding mailboxes, for invitations.

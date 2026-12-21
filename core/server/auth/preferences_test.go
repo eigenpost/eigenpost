@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // docOf parses a JSON object as a Preferences document for comparisons.

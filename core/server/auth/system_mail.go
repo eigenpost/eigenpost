@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/i18n"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // SystemMessage is one of Eigenpost's own emails, before it's rendered.

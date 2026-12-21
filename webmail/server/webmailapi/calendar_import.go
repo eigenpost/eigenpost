@@ -7,8 +7,8 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 	"github.com/emersion/go-ical"
 )
 

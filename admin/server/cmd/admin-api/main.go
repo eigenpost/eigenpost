@@ -9,10 +9,10 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/eigenpost/webmail/admin/server/adminapp"
-	"github.com/eigenpost/webmail/admin/server/setup"
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/app"
+	"github.com/eigenpost/eigenpost/admin/server/adminapp"
+	"github.com/eigenpost/eigenpost/admin/server/setup"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/app"
 )
 
 func main() {

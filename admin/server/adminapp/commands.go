@@ -3,8 +3,8 @@ package adminapp
 import (
 	"os"
 
-	"github.com/eigenpost/webmail/core/server/app"
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // RunCommand runs the operator's command args name and returns the exit status; false when they name none.

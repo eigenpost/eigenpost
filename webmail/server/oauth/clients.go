@@ -16,8 +16,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/eigenpost/webmail/core/server/repeat"
-	"github.com/eigenpost/webmail/core/server/ttlcache"
+	"github.com/eigenpost/eigenpost/core/server/repeat"
+	"github.com/eigenpost/eigenpost/core/server/ttlcache"
 )
 
 // Client limits. A name is kept whole for the consent page; the connection made from it is cut

@@ -1,4 +1,4 @@
-# Eigenpost webmail architecture notes
+# Eigenpost architecture notes
 
 How each area works and the traps in it, one section per area. Read the section for an area before changing
 it. The REST API the services and the apps share is described in [api/](api/README.md).
@@ -864,17 +864,18 @@ keeps it in `webmail_mail_key`, sealed with the webmail's keyset. When mox refus
   sealed before keysets still open. Rotation re-seals them, and retiring the RAW key ends the fallback.
 - **Keys change while running.** `eigenpost keys add|rotate|retire` (the [hosting guide](hosting/) covers
   keys). Rotation is compare-and-set per value, so a password changed meanwhile is never overwritten.
-- **The master key** only signs access tokens (`auth.TokenSigner`) and seeds `keys init`.
+- **The master key** only seeds `keys init`; auth signs access tokens with a key of its own.
 
 Traps:
 
 - Each column has its own associated data, so the same password stored for IMAP and SMTP is sealed twice;
   copying the bytes from one column to another makes them unreadable.
-- The running server keeps the keysets it loaded; after `keys add` or `keys retire`, restart it.
+- A running service goes on sealing with the keyset it loaded; after `keys add` or `keys retire` on the command
+  line, restart the services.
 
 ## New version notice
 
-`admin/server/release.Checker` asks GitHub for the latest webmail release (`releases/latest`, `User-Agent: Eigenpost`,
+`admin/server/release.Checker` asks GitHub for the latest Eigenpost release (`releases/latest`, `User-Agent: Eigenpost`,
 nothing else about the install) a minute after start and then daily, through the repeat transport. Only a build
 with a release version (`version.Release()`, set by `-ldflags`) checks; a dev build never does. The admin setting
 `versionCheck` (on by default, kept beside the operator configuration like `humanCheck`) is read before each

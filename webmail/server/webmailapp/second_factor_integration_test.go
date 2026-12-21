@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/app"
 
 	// Second factors kept by the bundled mail server, against the test network's
 	// mox with its identity service and a real PostgreSQL: the webmail's own
@@ -34,11 +34,11 @@ import (
 
 	goimap "github.com/emersion/go-imap/v2"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/identity"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 	gosmtp "github.com/emersion/go-smtp"
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"

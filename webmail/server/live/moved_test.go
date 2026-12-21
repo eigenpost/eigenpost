@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // TestNotifier_MovedInIsNoNews: a message the person put back in the Inbox

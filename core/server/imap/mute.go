@@ -10,7 +10,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
-	"github.com/eigenpost/webmail/core/server/conversation"
+	"github.com/eigenpost/eigenpost/core/server/conversation"
 )
 
 // The reads and writes behind muting a conversation: Eigenpost marks every

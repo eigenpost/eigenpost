@@ -3,7 +3,7 @@ package sieve
 import (
 	"context"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Manager is the ManageSieve-facing capability this package exposes. Callers

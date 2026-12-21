@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/recovery"
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/admin/server/recovery"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // memRecoveries is a recovery trail in memory.

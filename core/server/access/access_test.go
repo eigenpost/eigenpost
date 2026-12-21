@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // tableMX answers MX from a table, fails for the names in fail, and counts

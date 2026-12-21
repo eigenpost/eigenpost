@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // User is one distinct logged-in identity.

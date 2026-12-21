@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 func listUIDs(t *testing.T, ctx context.Context, l *Lease, folder string) map[uint32][]string {

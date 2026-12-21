@@ -14,10 +14,10 @@ import (
 
 	"github.com/emersion/go-vcard"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/contacts"
-	"github.com/eigenpost/webmail/webmail/server/datamove"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/contacts"
+	"github.com/eigenpost/eigenpost/webmail/server/datamove"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 )
 
 func TestContactsOnMox_Integration(t *testing.T) {

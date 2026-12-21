@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // maxPreferencesBodyBytes caps a PATCH /api/v1/preferences body: over it is 400

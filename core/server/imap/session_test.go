@@ -14,7 +14,7 @@ import (
 
 	"github.com/emersion/go-imap/v2/imapclient"
 
-	"github.com/eigenpost/webmail/core/server/leakcheck"
+	"github.com/eigenpost/eigenpost/core/server/leakcheck"
 )
 
 // TestSession_ConnectCloseCapabilities_HappyPath proves the full

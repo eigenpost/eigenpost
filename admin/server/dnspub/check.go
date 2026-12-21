@@ -18,7 +18,7 @@ import (
 
 	"github.com/libdns/libdns"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // What a token check finds wrong, as the API names it.

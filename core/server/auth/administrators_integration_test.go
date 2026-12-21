@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/migrations/migrationstest"
+	"github.com/eigenpost/eigenpost/core/server/migrations/migrationstest"
 )
 
 // Two administrators taking each other's role at once leave exactly one.

@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
 )
 
 // GmailBaseURL is the Gmail API.
