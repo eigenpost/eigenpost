@@ -161,4 +161,4 @@ database.
 ## More
 
 - [How it is built, and why](docs/design.md)
-- [Testing it](docs/testing.md), and [how it is released](../CONTRIBUTING.md#releases)
+- [Testing it](https://github.com/eigenpost/eigenpost/blob/main/installer/docs/testing.md), and [how it is released](https://github.com/eigenpost/eigenpost/blob/main/CONTRIBUTING.md#releases)

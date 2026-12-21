@@ -749,6 +749,8 @@ outside_rerun() {
 		die "the test could not take the host keys out of mox.conf"
 	if [ -n "$PREVIOUS" ]; then
 		log "Upgrading the outside server from $PREVIOUS_IMAGE, then taking it back"
+		# The earlier release's installer removed it as an old webmail image; a server with internet pulls it.
+		docker save "$WEBMAIL_IMAGE" | sim exec -T outside docker load
 		install outside upgrade "$SIM_NET.10"
 		check_secrets outside
 		client wait-https https://mail.example.org/healthz https://admin.example.org/healthz
