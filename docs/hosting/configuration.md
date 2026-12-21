@@ -20,7 +20,7 @@ Compose reads these from `--env-file .env.prod` to build the stack; the services
 | Name | Default | What it does |
 |---|---|---|
 | `EIGENPOST_VERSION` | `latest` | The release to run, such as `0.5.1`: the images' tag. Pin it: `latest` moves on every release ([Upgrading](upgrading.md)). |
-| `EIGENPOST_IMAGES` | `ghcr.io/eigenpost/` | What comes before `auth`, `webmail` and `admin` in the images' names. Set it to run images you built ([Install](install.md#from-a-checkout-with-your-own-images)). |
+| `EIGENPOST_IMAGES` | `ghcr.io/eigenpost/` | What comes before `auth`, `webmail`, `admin` and `installer` in the images' names. Set it to run images you built ([Install](install.md#from-a-checkout-with-your-own-images)). |
 | `EIGENPOST_ADMIN_PUBLISH` | `127.0.0.1:8091` | As `EIGENPOST_PUBLISH`, for the admin app. |
 | `EIGENPOST_PUBLISH` | `127.0.0.1:8090` | Where the host publishes the webmail's port, for your own proxy. Keep it on loopback: ports Docker publishes skip the host firewall. |
 | `EIGENPOST_LOCAL_MAIL_HOST` | unset (`mail.invalid`) | The mail server's name, when it runs on this same machine. Eigenpost then reaches it through the host ([Network](network.md#a-mail-server-on-the-same-machine)). |
@@ -81,7 +81,7 @@ Don't put these in `.env.prod`; `compose.prod.yaml` and the images set them.
 | `EIGENPOST_CONFIG` | `/etc/eigenpost/eigenpost.yaml` | The operator file, mounted from `./config`. |
 | `EIGENPOST_KEYSET_FILE` | `/etc/eigenpost-keys/keyset.json` | The keyset, mounted from `./keys`. When the file doesn't exist, the admin app makes it on start, as `keys init` does, and logs that it did. Unset, it's `keyset.json` in `EIGENPOST_DATA_DIR`. |
 | `EIGENPOST_ADMIN_KEYSET_FILE` | `/etc/eigenpost-admin-keys/admin-keyset.json` | The admin app's own keyset. Unset, it's `admin-keyset.json` beside the other. Auth and the webmail don't start when they can read it. |
-| `EIGENPOST_DATA_DIR` | the keyset's folder | Where a service keeps its own files: auth's `access-token-key`, the admin app's `setup-code`, the one-time code of a new install's setup, and the keyset when `EIGENPOST_KEYSET_FILE` is unset. |
+| `EIGENPOST_DATA_DIR` | the keyset's folder | Where a service keeps its own files: auth's `access-token-key`, setup's `setup-code`, a new install's one-time code, and the keyset when `EIGENPOST_KEYSET_FILE` is unset. |
 | `EIGENPOST_WEB_DIR`, `EIGENPOST_ADMIN_WEB_DIR` | `/web` | The built app inside the webmail's and the admin's image. |
 | `EIGENPOST_DEV_FRONTEND` | unset | Development only: proxies the page to a Vite dev server instead. Can't be set with `EIGENPOST_WEB_DIR`. |
 

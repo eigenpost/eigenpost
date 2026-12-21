@@ -10,7 +10,7 @@ AGPL.
   your DNS provider.
 - **Mail server**: [Eigenpost's mox](https://github.com/eigenpost/mox), when you want one.
 
-[The installer](https://github.com/eigenpost/installer) sets it up with one script.
+[The installer](installer/README.md) sets it up with one script.
 
 <p>
   <img src="docs/images/desktop-light.png" alt="The inbox with a conversation open, a second message and a reply tiled beside it" width="100%">
@@ -24,12 +24,13 @@ AGPL.
 | Folder | |
 |---|---|
 | `webmail/` | The webmail: its React app, and its Go service in `webmail/server/` |
-| `admin/` | The admin app, the same way, with first-time setup |
+| `admin/` | The admin app, the same way |
+| `installer/` | The install script, and first-time setup in the browser, the same way |
 | `auth/` | The authentication service both apps use |
 | `core/` | What they share, in Go and TypeScript |
 | `docs/` | The [documentation](https://eigenpost.github.io/docs/) |
 
-Each of the three services has an image of its own; they share one Postgres database.
+Each service has an image of its own; they share one Postgres database.
 
 ## Develop
 

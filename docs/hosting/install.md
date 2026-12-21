@@ -21,8 +21,8 @@ checkout of the repository, its `make ... PROD=1` targets run the same commands 
 
 ## 1. Get the files
 
-Three images hold the program, `ghcr.io/eigenpost/auth`, `webmail` and `admin`, always at the same version. The
-rest are a few files from the release you run. Download them from
+Four images hold the program, `ghcr.io/eigenpost/auth`, `webmail`, `admin` and `installer` (first-time setup),
+always at the same version. The rest are a few files from the release you run. Download them from
 the release tag, here `v0.5.1` (or take them from the release's source archive):
 
 ```sh
@@ -40,8 +40,8 @@ Run everything below from this folder. `compose.prod.yaml` mounts these from it:
 |---|---|---|
 | `.env.prod` | none: Compose reads it | Your settings; step 2. |
 | `config/` | every service (read-only), `config` | `eigenpost.yaml`, and any brand images it names; step 2. A folder, not a file, so the `config` tool can replace the file. |
-| `keys/` | `admin` and its tools; `auth` and `webmail` (read-only) | `keyset.json`, made in step 3. Owned by user 65532. |
-| `admin-keys/` | `admin` and its tools | `admin-keyset.json` and a new install's `setup-code`, made at the first start. Owned by user 65532. |
+| `keys/` | `admin`, `setup` and their tools; `auth` and `webmail` (read-only) | `keyset.json`, made in step 3. Owned by user 65532. |
+| `admin-keys/` | `admin`, `setup` and their tools | `admin-keyset.json` and a new install's `setup-code`, made at the first start. Owned by user 65532. |
 | `auth-keys/` | `auth` | `access-token-key`, made at the first start. Owned by user 65532. |
 | `docker/Caddyfile` | `caddy` | Only with `COMPOSE_PROFILES=caddy`. Unchanged, unless you put Cloudflare in front ([Network](network.md#behind-cloudflare-optional)). |
 
@@ -52,7 +52,7 @@ The database and Caddy's certificates live in named volumes (`pgdata`, `caddy-da
 To run images you built, clone the repository, check out the release, and build them:
 
 ```sh
-for s in auth webmail admin; do docker build -f docker/Dockerfile --build-arg SERVICE=$s -t eigenpost-$s:0.5.1 .; done
+for s in auth webmail admin installer; do docker build -f docker/Dockerfile --build-arg SERVICE=$s -t eigenpost-$s:0.5.1 .; done
 ```
 
 Then set `EIGENPOST_IMAGES=eigenpost-` in `.env.prod`. The tag must match `EIGENPOST_VERSION`.
@@ -125,20 +125,21 @@ explains them. `init` refuses to overwrite a keyset that exists.
 
 ```sh
 eigenpost up -d
-eigenpost logs -f auth webmail admin
+eigenpost logs -f auth webmail setup admin
 ```
 
-`migrate` creates the database tables and exits, then the services start. The logs are JSON; look for
+`migrate` creates the database tables and exits, then the services start. The admin app logs `waiting for setup`
+and stays quiet until step 6 is done; until then `setup` answers at its address. The logs are JSON; look for
 `operator configuration loaded` and any `operator configuration:` warnings, such as open sign-in.
 
 Check it answers:
 
 ```sh
 curl -fsS http://127.0.0.1:8090/healthz     # the webmail: prints ok
-curl -fsS http://127.0.0.1:8091/healthz     # the admin app: prints ok
+curl -fsS http://127.0.0.1:8091/healthz     # setup, then the admin app: prints ok
 ```
 
-With the bundled Caddy, skip to [step 6](#6-first-sign-in).
+With the bundled Caddy, skip to [step 6](#6-setup-and-first-sign-in).
 
 ## 5. Reverse proxy
 
@@ -184,22 +185,25 @@ failed sign-ins are counted per real client. `172.16.0.0/12` covers Eigenpost's 
 (`EIGENPOST_SUBNET`, `172.30.0.0/24`), which is where the bundled Caddy, and with Docker a host proxy
 through the published loopback ports, reach them from. More in [Network](network.md).
 
-## 6. First sign-in
+## 6. Setup and first sign-in
 
 1. `curl -I https://webmail.example.com` shows a `content-security-policy` header and a certificate
    your browser trusts.
-2. Open `https://webmail.example.com` and sign in with a mailbox address and its password. Eigenpost picks
-   the mail server from `servers`, then `default`, then the domain's DNS.
-3. Open a message, and send yourself one.
-4. To make that address Eigenpost's administrator, add it to `.env.prod` and restart:
+2. Print the setup code:
 
    ```sh
-   echo 'EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=alice@example.com' >> .env.prod
-   eigenpost up -d
+   sudo cat admin-keys/setup-code
    ```
 
-   The log says `promoted matching User to administrator`. Administrators sign in at
-   `https://admin.example.com`.
+   Open `https://admin.example.com/setup`, enter it, and go through the steps: where the mail is, the first
+   administrator, who signs in with a mailbox address and its password, and who the server is for. Then the admin
+   app takes setup's place, and that person signs in to it.
+3. Open `https://webmail.example.com` and sign in. Eigenpost picks the mail server from `servers`, then
+   `default`, then the domain's DNS.
+4. Open a message, and send yourself one.
+
+To skip setup, name the first administrator in `.env.prod` before the first start, with
+`EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=alice@example.com`. They become one when they first sign in to the webmail.
 
 If sign-in fails with "Mail server not responding" and the mail server runs on this same machine, see
 [Network](network.md#a-mail-server-on-the-same-machine).

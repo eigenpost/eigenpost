@@ -4,21 +4,23 @@ JSON; errors as in `docs/api/errors.md`. Times RFC 3339 UTC.
 
 ## Setup (no session)
 
+Served by the setup service, at the admin app's address, until setup is done; from then on the admin app is
+there, which has none of these paths (`404 not_found`).
+
 | Method and path | Body / answer |
 |---|---|
-| `GET /api/v1/setup` | `{needed, step, bundled}`; `needed` false once setup finished (then `step` `"done"`) |
-| `POST /api/v1/setup/code` | `{code}` → 204 and a host-only `eigenpost_setup` cookie (1 hour); `403 setup_code_invalid`; `404 not_found` when not needed |
-| `POST /api/v1/setup/server` | `{kind: "bundled"}` \| `{kind: "existing", domain}` \| `{kind: "existing", imap: {host, port, tls}, smtp: {host, port, tls}}` → `{imap, smtp, sieve}` (`sieve` null when none; for `bundled`, the `bundled` block's `sieve`); `422 mail_server_unreachable` with `which: "imap"\|"smtp"` |
-| `POST /api/v1/setup/administrator` | `{address, password}` → as `POST /api/v1/auth/login` answers (session cookie, access token). Bundled: creates the mailbox (and its domain if new); existing: signs in at the server. The person becomes the first administrator. `422 password_rejected`, `401 invalid_credentials` |
+| `GET /api/v1/setup` | `{needed, step, bundled, passwordMinLength, domain}`. `passwordMinLength` is the shortest password the first administrator's server takes, `null` when unknown; `domain` is the administrator's at step `signin` with an existing server, else `null` |
+| `POST /api/v1/setup/code` | `{code}` → 204 and a host-only `eigenpost_setup` cookie (1 hour); `403 setup_code_invalid` |
+| `POST /api/v1/setup/server` | `{kind: "bundled"}` \| `{kind: "existing", domain}` \| `{kind: "existing", imap: {host, port, tls}, smtp: {host, port, tls}}` → `{imap, smtp, sieve}` (`sieve` null when none; for `bundled`, the `bundled` block's `sieve`); `422 mail_server_unreachable` with `which: "imap"\|"smtp"`; `404 not_found` for a domain nothing is found for |
+| `POST /api/v1/setup/administrator` | `{address, password}` → 204. Bundled: creates the mailbox, and its domain while the server has none (`400 invalid_request`, `field: "address"` for a domain it doesn't have); existing: signs in at the server, to prove the password. The person becomes the first administrator; nobody is signed in. `422 password_rejected`, `401 invalid_credentials` |
+| `POST /api/v1/setup/purpose` | `{purpose: "own" \| "anyone"}` → `{admin, webmail}`, the two apps' addresses (`webmail` null when unknown), and setup is done. `own`: the server's own domains may sign in, or with an existing server the administrator's; `anyone`: every address. `422 signin_locks_you_out` when the operator file's rules would then stop the administrator |
 
-`step` is one of `code`, `server`, `administrator`, `signin`, `hosts`, `done`; it's stored, so an
-interrupted setup resumes. `tls` is `tls`, `starttls` or `none`. All setup routes except `GET` need the
-setup cookie; after `administrator`, the remaining steps use the admin routes below with the new session,
-and `POST /api/v1/admin/setup/finish` → 204 ends setup (`step` `done`; the code and cookie stop working).
+`step` is one of `code`, `server`, `administrator`, `signin` (the purpose), `done`; it's stored, so an
+interrupted setup resumes. `tls` is `tls`, `starttls` or `none`. Every route but `GET` and `code` needs the
+setup cookie: `403 setup_code_invalid` without it.
 
-The code: 6 groups of 4 letters and digits, written at first start to the log and to
-`<data dir>/setup-code` (mode 0600), replaced on each start while setup isn't finished. Wrong codes count
-against the sign-in rate limit.
+The code: 6 groups of 4 letters and digits, written at each start to the log and to
+`<data dir>/setup-code` (mode 0600) while setup isn't finished. Wrong codes count against the sign-in rate limit.
 
 ## Settings (administrators)
 
@@ -66,14 +68,13 @@ last resealing pass stopped before finishing (some secrets are still sealed with
 clears it and starts a new pass.
 `POST /api/v1/admin/keys/rotate` → 202; a new active key in each keyset, stored secrets resealed in the background
 (`resealing` true meanwhile). Written to the activity log as `keys.rotate`; settings changes as
-`settings.<key>`; setup as `setup.finish`.
+`settings.<key>`.
 
 ## Bundled-only pages on other servers
 
 `GET /api/v1/admin/app` gains `bundled: bool` and `publicAddresses: {ipv4: string|null, ipv6: string|null}`,
 the server's own public addresses for the records an admin host needs (from the bundled server's
-configuration, else the operator's setting or what the server's outgoing interface reports); `GET
-/api/v1/setup` carries the same `publicAddresses`. The mail routes keep answering `404 not_found` without a
+configuration, else the operator's setting or what the server's outgoing interface reports). The mail routes keep answering `404 not_found` without a
 bundled server.
 
 ## Answers in detail
@@ -83,23 +84,14 @@ bundled server.
   by any other route ends setup.
 - **The code** is sent as typed or pasted; case and dashes don't matter. The install's setup link carries it
   as `?code=`, which the page takes and removes from the address.
-- **Without the setup cookie**, `GET /api/v1/setup` answers `step: "code"` while the stored step is `server`
-  or `administrator`, and those two routes answer `403 setup_code_invalid`.
-- **`409 setup_done`**: another setup finished first, or setup isn't needed; the page sends the person to
-  sign in. A setup route after setup finished answers `404 not_found`, read the same way.
-- **The steps move on by themselves:** `PUT settings/access` moves `signin` to `hosts`, `PUT
-  settings/adminHosts` moves `hosts` to `done`: setup ends there. A stored `brand` step from before this
-  reads as `done`. Brand, two-factor, the webmail's address and sign-in providers are next steps on the
-  admin app's Overview, not setup steps; `POST admin/setup/finish` stays, answering `204` when setup is
-  already done.
-- **Ending signed in at the admin app's address.** Setup runs on whatever address the install's link names,
-  and the admin app then answers only on its own hosts, where the setup page's session cookie isn't sent.
-  `POST /api/v1/admin/handoff` with `{host}` (one of the admin hosts) answers `{url}`: a link on that host,
-  `<scheme>://<host><port>/api/v1/auth/handoff?token=…`, that works once within 60 seconds and signs the same
-  person in there (a new session, two-factor state carried over), then redirects to `/`. The token is random,
-  stored only as a hash, and bound to the user; an unknown, used or expired one redirects to `/login`. Not
-  an admin host: `400 invalid_request`, `field: "host"`. Any administrator may use it, not only during
-  setup; the scheme and port are the request's own.
+- **Without the setup cookie**, `GET /api/v1/setup` answers `step: "code"` whatever step is stored.
+- **`409 setup_done`**: another setup finished first; the page sends the person to the admin app. A setup
+  route after that answers `404 not_found`, read the same way.
+- **After the last step** the setup service stops and the admin app starts in its place; the page asks
+  `GET /api/v1/setup` until it answers 404, then opens `admin`. The administrator signs in there.
+- **The admin app's address:** an operator file that names none gets the one setup was opened at, saved as
+  `adminHosts`. Brand, two-factor, the webmail's address and sign-in providers are next steps on the admin
+  app's Overview.
 - **The existing-server step** saves the server as `mailServers.default` and signs in with the full address;
   a server that wants only the local part is set up in Settings afterwards.
 - **`DELETE settings/{key}`** answers `200` with the value now in force and its `source`.
@@ -124,8 +116,6 @@ bundled server.
 - **Finding a server in Settings:** `POST /api/v1/admin/settings/mailServers/find` `{domain}` → a server as
   in `mailServers` (`sieve` null when none), found the way setup finds one; `422 mail_server_unreachable`
   with `which` when found but not answering, `404 not_found` when nothing is found.
-- **Password rules before submit:** `GET /api/v1/setup` carries `passwordMinLength`, the shortest password the
-  first administrator's server takes (the bundled server's, else `null` when unknown).
 - **System emails** (`systemMail`): what Eigenpost sends itself, from one address: password resets, set-password
   links, invitations, sign-in codes and security notices.
   - **From a system mailbox on the bundled server** (`mailbox` set): the administrator picks the mailbox and the
@@ -147,9 +137,6 @@ bundled server.
   - Activity `settings.systemMail` names the mailbox, never a key.
 - **No sign-in for Eigenpost's sender:** `PUT settings/systemMail` with `username: ""` and `password: ""` means the
   server takes mail without signing in; the stored password is removed. Leaving `password` out keeps it.
-- **Nothing found:** `POST setup/server` with a domain that discovery finds nothing for answers `404 not_found`,
-  as `settings/mailServers/find` does; `422 mail_server_unreachable` is only for a server found but not
-  answering.
 - **Not locking oneself out:** as for `PUT settings/access` in [access.md](access.md).
 - **Brands without a bundled server:** a domain the access rules name as in [access.md](access.md) can be
   branded, besides the bundled server's domains and `servers`/`mailServers.domains` entries.

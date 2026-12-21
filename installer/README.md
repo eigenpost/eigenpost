@@ -1,11 +1,8 @@
-# Eigenpost server
+# The Eigenpost installer
 
 One script that turns a fresh Linux server into a mail server with Eigenpost's webmail: the
-[mox](https://github.com/mjl-/mox) mail server, the webmail and admin app, their database, and HTTPS. Your
+[mox](https://github.com/eigenpost/mox) mail server, the webmail and admin app, their database, and HTTPS. Your
 mail is somewhere else already? It also installs [the webmail alone](#only-the-webmail).
-
-> **In development.** Eigenpost is not 1.0 yet; releases may bring breaking changes. Each release's
-> notes say how to upgrade to it.
 
 ## What you need
 
@@ -20,16 +17,16 @@ mail is somewhere else already? It also installs [the webmail alone](#only-the-w
 
 ## Install
 
-Download the [latest release](https://github.com/eigenpost/server/releases/latest) and run it as root:
+Download the [latest release](https://github.com/eigenpost/eigenpost/releases/latest) and run it as root:
 
 ```sh
-curl -fLO https://github.com/eigenpost/server/releases/latest/download/eigenpost-server.tar.gz
+curl -fLO https://github.com/eigenpost/eigenpost/releases/latest/download/eigenpost-server.tar.gz
 tar -xzf eigenpost-server.tar.gz
 cd eigenpost-server
 sh install.sh
 ```
 
-Use a release, not `main`: a release has passed the full install test with the image versions it pins.
+It installs from a release only: the bundle knows which images are its own.
 
 The install asks for the mail domain, the mail host (default `mail.<domain>`) and the admin app's host (default
 `admin.<domain>`) and installs into
@@ -37,9 +34,8 @@ The install asks for the mail domain, the mail host (default `mail.<domain>`) an
 
 1. **DNS records.** Add them at your DNS provider, import the zone files it writes in `<install>/dns/`, or
    let the install publish them with `--dns` (below).
-2. **A setup link,** `https://<admin host>/setup?code=…`. Open it once the records are live. Setup in the
-   browser creates the first administrator, chooses who may sign in and sets the brand. More addresses for
-   the admin app can be added there.
+2. **A setup link,** `https://<admin host>/setup?code=…`. Open it once the records are live. Setup asks for the
+   first administrator and who the server is for, then the admin app takes its place.
 
 After setup the webmail is at `https://<mail host>` and the admin app at `https://<admin host>`. Lost
 the link? Run `sh install.sh` again: it prints it until setup is done.
@@ -128,7 +124,7 @@ by hand. To upgrade with the installer, run the new release over the old install
 
 ```sh
 rm -rf eigenpost-server eigenpost-server.tar.gz
-curl -fLO https://github.com/eigenpost/server/releases/latest/download/eigenpost-server.tar.gz
+curl -fLO https://github.com/eigenpost/eigenpost/releases/latest/download/eigenpost-server.tar.gz
 tar -xzf eigenpost-server.tar.gz
 cd eigenpost-server
 sh install.sh      # add --dir if you installed elsewhere
@@ -165,4 +161,4 @@ database.
 ## More
 
 - [How it is built, and why](docs/design.md)
-- [Testing and releases](CONTRIBUTING.md)
+- [Testing it](docs/testing.md), and [how it is released](../CONTRIBUTING.md#releases)

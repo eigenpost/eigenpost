@@ -381,7 +381,7 @@ first, 100 a page. `id` is a string; `next` is the `before` value for the next p
 `mailbox.add`, `mailbox.invite`, `mailbox.password`, `mailbox.disable`, `mailbox.enable`, `mailbox.remove`,
 `mailbox.limits`, `mailbox.setPasswordLink`, `mailbox.system.on`, `mailbox.system.off`, `mailbox.sendKey.add`,
 `mailbox.sendKey.remove`, `mailbox.appPassword.remove`, `mailbox.factors.reset`, `domain.second_factor`, `address.add`, `address.remove`, `alias.add`, `alias.update`, `alias.remove`,
-`brand.create`, `brand.set`, `brand.assign`, `brand.remove`, `auth.handoff` (target: the host signed in at), `provider.set`, `provider.remove`, `queue.retry`, `queue.hold`,
+`brand.create`, `brand.set`, `brand.assign`, `brand.remove`, `auth.handoff` (target: the host signed in at; written until 0.19), `provider.set`, `provider.remove`, `queue.retry`, `queue.hold`,
 `queue.release`, `queue.remove`, `hold_rule.add`, `hold_rule.remove`, `suppressed.remove` (target: the mailbox),
 `dkim.rotate`, `dkim.remove`, `user.grant_admin`, `user.revoke_admin`, `user.disable_2fa`,
 `user.sign_out`, `user.end_session` (target: the person's address), `invitation.add`, `invitation.resend`, `invitation.remove`, `settings.<key>` (the

@@ -85,8 +85,8 @@ and the old one's TTL passed, before mox uses it.
 
 ## Three services, each with its own secrets
 
-`auth` (signing in, sessions, people), `webmail` and `admin` are one image each, at one version. The webmail and
-the admin app pass on what is asked of auth. A service gets only what it needs, so a break-in at the webmail,
+`auth` (signing in, sessions, people), `webmail` and `admin` are one image each, at one version: the bundle's
+`VERSION`, which names them. The webmail and the admin app pass on what is asked of auth. A service gets only what it needs, so a break-in at the webmail,
 which shows mail from strangers, doesn't open the server:
 
 | | auth | webmail | admin |
@@ -97,6 +97,8 @@ which shows mail from strangers, doesn't open the server:
 | `EIGENPOST_MASTER_KEY`, `EIGENPOST_DNS_TOKEN` | | | yes |
 | its own database user, made by `migrate` | yes | yes | yes |
 
+A fourth, `setup`, stands in for the admin app until a new install is set up, with what the admin app gets.
+
 The database owner's password goes to `migrate` alone. All run as user 65532, so the folders a container is
 given, not file modes, keep them apart.
 
@@ -104,7 +106,7 @@ given, not file modes, keep them apart.
 
 `--webmail-only` installs everything but mox and its resolver. Which parts run is `COMPOSE_PROFILES` in `.env`:
 `mail` (mox and the resolver), `proxy` (Caddy, which does the HTTPS mox does otherwise), or neither with
-`--own-proxy`. The folder `mail/` in this repository holds the mail server's share of `install.sh`, read only when the
+`--own-proxy`. The folder `mail/` holds the mail server's share of `install.sh`, read only when the
 install has one. Such an install has `EIGENPOST_WEBMAIL_HOST` in `.env` where others have the mail host, and
 that is how a re-run knows it. `Caddyfile` is the bundle's, written on every run from the hosts in `.env`; the
 certificates are in `caddy/`, outside the snapshots, since Caddy gets new ones by itself.
@@ -113,7 +115,8 @@ certificates are in `caddy/`, outside the snapshots, since Caddy gets new ones b
 
 Only the admin app comes and goes (`--add`, `--remove`): its profile `admin` is in `COMPOSE_PROFILES` or not, and
 an ordinary run follows, snapshot included. Auth and the webmail are what an install is. A mail server can't be
-added to a webmail-only install, or taken off: that would move people's mail. The admin app's image stays, since
+added to a webmail-only install, or taken off: that would move people's mail. The admin app can't go before setup
+is finished, since nothing would be left to finish it. The admin app's image stays, since
 `migrate` and the one-off tools run from it. Beside mox its hosts answer with an error while it is off.
 
 ## The admin password
@@ -123,20 +126,22 @@ mox reads its bcrypt hash, written by `mox setadminpassword`.
 
 ## The first administrator, set up in the browser
 
-The install names no administrator. On its first start the admin app finds no one, writes a one-time
-code to its own folder (`admin-keys/setup-code`) and its log, and
-serves only setup until it finishes. The install asks the admin app whether setup is still to do and, if
-so, prints the link with that code, on the admin host, which an install always has. Setup then makes the
-first mailbox on mox, and the admin hosts it adds go into mox's web server as copies of the install's
-forward for its admin host. The admin app finds these handlers by name, so their names change only
-together with the admin app's.
+The install names no administrator. The service `setup` (`server/`, `src/`) starts with the others, at the admin
+app's address, `127.0.0.1:8091`. When there is no one yet it writes a one-time code to `admin-keys/setup-code` and
+its log and serves the setup pages, and the admin app waits. When setup is done, or was never needed, it exits and
+the admin app starts there; so does every later start. The two can't answer at once, and the admin app has no
+setup code in it. The install prints the link with the code from that file, on the admin host, which an install
+always has. Setup makes the first mailbox on mox.
+
+Admin hosts added in the admin app go into mox's web server as copies of the install's forward for its admin
+host. The admin app finds these handlers by name, so their names change only together with the admin app's.
 
 With `--admin`, the address goes to auth and the admin app as `EIGENPOST_BOOTSTRAP_ADMIN_EMAIL`, which skips setup;
 auth makes that person administrator at their first sign-in.
 
 ## Keys
 
-The install makes the keyset (`keys/keyset.json`) and the admin app its own (`admin-keys/admin-keyset.json`)
+The install makes the keyset (`keys/keyset.json`) and setup or the admin app the admin's (`admin-keys/admin-keyset.json`)
 at its first start; both folders are writable for it so it can rotate them. `docker compose run --rm keys …` keeps working.
 
 ## What a re-run changes
