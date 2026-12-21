@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/access"
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/access"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // switchRules are outside-service rules a test changes as it goes: the

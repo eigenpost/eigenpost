@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/brand"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/provider"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/brand"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
 )
 
 // memoryBrandRows is brand.Rows in memory, with the database's rules: unique

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/webmail/server/live"
+	"github.com/eigenpost/eigenpost/webmail/server/live"
 )
 
 // fakeStore is the manager's store in memory.

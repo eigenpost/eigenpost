@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/provider"
-	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
 )
 
 // BuildProviders builds the providers the operator configured, by name;

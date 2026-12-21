@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/smtp"
-	"github.com/eigenpost/webmail/webmail/server/compose"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
+	"github.com/eigenpost/eigenpost/webmail/server/compose"
 )
 
 // NewDraftHandlers builds the http.Handler serving the draft endpoints.

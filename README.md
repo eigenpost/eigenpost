@@ -1,13 +1,16 @@
-# Eigenpost webmail
+# Eigenpost
 
-A self-hosted webmail for the mail accounts people already have, on any IMAP server, Gmail and Outlook
-included. One install serves several domains, each with its own name, logo and colours. AI assistants can read
-your mail and draft replies; you send. Free software under the AGPL.
+Mail of your own, on your own server. Install the whole system, mail server included, or only the webmail for
+the mail accounts people already have, on any IMAP server, Gmail and Outlook included. Free software under the
+AGPL.
 
-With [Eigenpost's mox](https://github.com/eigenpost/mox) it becomes a mail system of your own: an admin app
-for domains, mailboxes and who may sign in, scheduled mail that goes out with the webmail stopped, and DNS
-records and certificates kept up through your DNS provider. [The installer](https://github.com/eigenpost/server)
-sets up all of it on one server.
+- **Webmail and calendar**, on any screen. One install serves several domains, each with its own name, logo and
+  colours. AI assistants can read your mail and draft replies; you send.
+- **Admin app** for domains, mailboxes and who may sign in, with DNS records and certificates kept up through
+  your DNS provider.
+- **Mail server**: [Eigenpost's mox](https://github.com/eigenpost/mox), when you want one.
+
+[The installer](https://github.com/eigenpost/installer) sets it up with one script.
 
 <p>
   <img src="docs/images/desktop-light.png" alt="The inbox with a conversation open, a second message and a reply tiled beside it" width="100%">
@@ -16,10 +19,21 @@ sets up all of it on one server.
 **[eigenpost.github.io](https://eigenpost.github.io)** · [Documentation](https://eigenpost.github.io/docs/) ·
 [Install](https://eigenpost.github.io/docs/hosting/install/) · [User's guide](https://eigenpost.github.io/docs/guide/)
 
+## What's in here
+
+| Folder | |
+|---|---|
+| `webmail/` | The webmail: its React app, and its Go service in `webmail/server/` |
+| `admin/` | The admin app, the same way, with first-time setup |
+| `auth/` | The authentication service both apps use |
+| `core/` | What they share, in Go and TypeScript |
+| `docs/` | The [documentation](https://eigenpost.github.io/docs/) |
+
+Each of the three services has an image of its own; they share one Postgres database.
+
 ## Develop
 
-Three Go services, auth, the webmail and the admin app, speak IMAP, SMTP and ManageSieve to the mail servers; the two
-React apps talk to them over one REST API. With Docker, no Go, Node or Postgres needed:
+With Docker, no Go, Node or Postgres needed:
 
 ```sh
 make up      # database, mail, the services and their pages, with hot reload

@@ -39,7 +39,7 @@ COPY $SERVICE/server/ $SERVICE/server/
 # The release, for how the service names itself to mail and calendar servers; empty says "dev".
 ARG VERSION=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-    -ldflags="-s -w -X github.com/eigenpost/webmail/core/server/version.version=$VERSION" -o /out/eigenpost "./$SERVICE/server/cmd/$SERVICE-api"
+    -ldflags="-s -w -X github.com/eigenpost/eigenpost/core/server/version.version=$VERSION" -o /out/eigenpost "./$SERVICE/server/cmd/$SERVICE-api"
 
 # Where each service's pages come from: the stages of the others aren't built.
 FROM web AS pages-webmail

@@ -13,12 +13,12 @@ import (
 
 	"github.com/tink-crypto/tink-go/v2/keyset"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/secrets"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
-	"github.com/eigenpost/webmail/webmail/server/calendar"
-	"github.com/eigenpost/webmail/webmail/server/calendar/caldavtest"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar/caldavtest"
 )
 
 const (

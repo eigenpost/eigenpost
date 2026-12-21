@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/activity"
+	"github.com/eigenpost/eigenpost/admin/server/activity"
 )
 
 type countingPruner struct {

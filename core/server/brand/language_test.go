@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // languageConfig has an address with a brand language (example.org, Arabic),

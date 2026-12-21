@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // keptSource is the attachments a draft keeps from the version it replaces

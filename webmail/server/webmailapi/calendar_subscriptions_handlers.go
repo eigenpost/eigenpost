@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 )
 
 // CalendarSubscriptionStore keeps each person's calendar subscriptions. *calendar.Store

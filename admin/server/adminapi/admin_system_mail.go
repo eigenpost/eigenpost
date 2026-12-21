@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/settings"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/settings"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // SystemMailTester sends the system mail test: a short message through a

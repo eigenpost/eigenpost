@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
-	"github.com/eigenpost/webmail/core/server/imap/pool"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap/pool"
 )
 
 // sendWithOrigin is a send body whose origin has the given action.

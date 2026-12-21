@@ -8,9 +8,9 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/i18n"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // A set-password link lets a mailbox's owner choose its password on the

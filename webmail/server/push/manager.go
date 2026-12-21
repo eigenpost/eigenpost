@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/eigenpost/webmail/webmail/server/live"
+	"github.com/eigenpost/eigenpost/webmail/server/live"
 )
 
 // ManagerStore is the part of Store the manager uses.

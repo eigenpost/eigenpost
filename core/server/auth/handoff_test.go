@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // newHandoffService is a service with alice an administrator and bob not,

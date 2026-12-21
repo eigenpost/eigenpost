@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 )
 
 func icsFile(events ...string) string {

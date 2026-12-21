@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // TestMarkAllReadRoute: the folder's uidValidity and uidNext go to the engine, and

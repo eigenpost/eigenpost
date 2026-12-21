@@ -12,7 +12,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/emersion/go-sasl"
 
-	imapengine "github.com/eigenpost/webmail/core/server/imap"
+	imapengine "github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 const (

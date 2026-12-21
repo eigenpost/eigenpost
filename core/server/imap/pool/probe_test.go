@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // Short probe timings for tests (production: 5 s stall, 10 s probe), with

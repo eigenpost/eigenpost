@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
 )
 
 // The rules for a reply or forward written on the server, for the drafts an

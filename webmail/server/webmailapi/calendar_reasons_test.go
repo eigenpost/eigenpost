@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eigenpost/webmail/webmail/server/calendar"
-	"github.com/eigenpost/webmail/webmail/server/calendar/caldavtest"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar/caldavtest"
 )
 
 // Each kind of account without calendars here says why; a Google account's calendars are

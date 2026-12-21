@@ -44,7 +44,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // integrationSMTPConfig reads the EIGENPOST_TEST_SMTP_* env vars and returns

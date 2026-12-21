@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 var errNoSuchHost = errors.New("fake dns: no such host")

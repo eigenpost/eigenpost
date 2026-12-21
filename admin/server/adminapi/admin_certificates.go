@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/dnscert"
-	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/eigenpost/admin/server/dnscert"
+	"github.com/eigenpost/eigenpost/core/server/api"
 )
 
 // maxCertificateNames bounds the names one certificate is ordered for.

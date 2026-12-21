@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
 )
 
 // SecretColumn is where a dashboard registration's client secret is kept,

@@ -3,8 +3,8 @@ package webmailapi
 import (
 	"net/url"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/searchfilter"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/searchfilter"
 )
 
 // searchFilterError is a search filter parameter the request got wrong.

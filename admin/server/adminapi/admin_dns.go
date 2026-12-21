@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/dnspub"
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/settings"
 )
 
 // DNSTokenCheck checks a DNS provider and its token before they are saved:

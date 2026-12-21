@@ -17,7 +17,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // Assistants checks connection secrets and keeps the activity log.

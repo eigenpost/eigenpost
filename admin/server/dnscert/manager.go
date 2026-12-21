@@ -18,8 +18,8 @@ import (
 
 	"golang.org/x/crypto/acme"
 
-	"github.com/eigenpost/webmail/admin/server/dnspub"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // Accounts keeps each directory's sealed account key; *PostgresAccounts is

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // DefaultLimiterMaxKeys bounds how many keys one Limiter tracks. Past it the

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // AssistantPeople is the part of auth.Service the assistant routes use: the

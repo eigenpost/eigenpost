@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/i18n"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 var (

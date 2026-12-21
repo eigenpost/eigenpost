@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/webmail/server/calendar"
-	"github.com/eigenpost/webmail/webmail/server/calendar/caldavtest"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar/caldavtest"
 )
 
 // invite is a calendar message about the event "planning", organised by bob, with alice (the

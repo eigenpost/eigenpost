@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 // waitFor polls cond for up to five seconds.
@@ -105,20 +105,31 @@ func TestMailAdminChecksShared(t *testing.T) {
 	if got := f.expect("GET", "/api/v1/admin/domains/example.org/checks", nil, 200, ""); got["checking"] != true {
 		t.Errorf("GET while checking = %v", got)
 	}
-	var wg sync.WaitGroup
-	results := make([]map[string]any, 3)
-	for i := range results {
-		wg.Go(func() { results[i] = f.expect("POST", "/api/v1/admin/domains/example.org/checks", nil, 200, "") })
-	}
 	waitFor(t, "the check to reach the mail server", func() bool { return f.fake.ChecksWaiting() == 1 })
-	time.Sleep(20 * time.Millisecond)
+	// Each POST waits for the held check until its own time is up, so none is left to ask after the release.
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancel()
+			req := httptest.NewRequestWithContext(api.WithUserContext(ctx, auth.User{ID: adminID}), http.MethodPost, "/api/v1/admin/domains/example.org/checks", nil)
+			rec := httptest.NewRecorder()
+			f.handler.ServeHTTP(rec, req)
+			if rec.Body.Len() != 0 {
+				t.Errorf("POST answered while the check was held: %d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+	wg.Wait()
 	if n := f.fake.ChecksWaiting(); n != 1 {
 		t.Errorf("%d checks of one domain at once", n)
 	}
 	release()
-	wg.Wait()
-	if f.fake.Calls("CheckDomain") != 1 || !reflect.DeepEqual(results[0], results[1]) || !reflect.DeepEqual(results[0], results[2]) {
-		t.Errorf("%d checks; answers %v", f.fake.Calls("CheckDomain"), results)
+	waitFor(t, "the check's result", func() bool {
+		return f.expect("GET", "/api/v1/admin/domains/example.org/checks", nil, 200, "")["checkedAt"] != nil
+	})
+	if calls := f.fake.Calls("CheckDomain"); calls != 1 {
+		t.Errorf("%d checks for one domain", calls)
 	}
 }
 

@@ -3,8 +3,8 @@ package app
 import (
 	"fmt"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/turnstile"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/turnstile"
 )
 
 // humanCheck checks the operator file's human check: its site key and the

@@ -10,7 +10,7 @@ import type { Translate } from '@/i18n'
 type Severity = 'problem' | 'warning' | 'notice'
 
 /** Where the upgrade is explained, for a new version. */
-const UPGRADE_GUIDE = 'https://github.com/eigenpost/webmail/blob/main/docs/hosting/upgrading.md'
+const UPGRADE_GUIDE = 'https://github.com/eigenpost/eigenpost/blob/main/docs/hosting/upgrading.md'
 
 /** One row of Needs attention: how bad, what, and where it's fixed (`null`: nowhere to send it). */
 export interface Concern {

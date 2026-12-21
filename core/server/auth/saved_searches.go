@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/eigenpost/webmail/core/server/searchfilter"
+	"github.com/eigenpost/eigenpost/core/server/searchfilter"
 )
 
 // savedSearchesPrefix starts one field per mail account, its id after the

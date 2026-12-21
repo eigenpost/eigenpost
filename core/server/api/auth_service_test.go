@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // authServer is auth with next behind it, as the other services reach it.

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // fakeAccess refuses the addresses it names and records what it was asked.

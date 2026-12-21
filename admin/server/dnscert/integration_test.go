@@ -21,10 +21,10 @@ import (
 
 	"github.com/emersion/go-smtp"
 
-	"github.com/eigenpost/webmail/admin/server/dnspub"
-	"github.com/eigenpost/webmail/admin/server/dnspub/cftest"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub"
+	"github.com/eigenpost/eigenpost/admin/server/dnspub/cftest"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // mailHost is the test mox's host name, in the test DNS.

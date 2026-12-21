@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/provider"
 )
 
 // access runs POST .../provider-access for feature as alice on account.

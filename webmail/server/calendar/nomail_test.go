@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eigenpost/webmail/webmail/server/calendar"
-	"github.com/eigenpost/webmail/webmail/server/calendar/caldavtest"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar/caldavtest"
 )
 
 // A source without mail (a linked account) keeps its events' guests as the server holds

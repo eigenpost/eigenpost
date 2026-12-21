@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
 )
 
 const graphRules = "/v1.0/me/mailFolders/inbox/messageRules"

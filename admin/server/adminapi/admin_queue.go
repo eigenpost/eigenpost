@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // rfc3339 is t as the contract writes times.

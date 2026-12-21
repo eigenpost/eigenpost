@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // NewTwoFactorHandlers builds an http.Handler serving the caller's own

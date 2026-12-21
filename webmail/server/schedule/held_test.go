@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/identity"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // fakeQueue is mox's queue for alice's account: each list gives the next

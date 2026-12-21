@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // newMailboxFixture is the dashboard with example.org and bob@example.org,

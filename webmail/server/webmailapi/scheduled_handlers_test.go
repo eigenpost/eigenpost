@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api/apitest"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/smtp"
-	"github.com/eigenpost/webmail/webmail/server/schedule"
+	"github.com/eigenpost/eigenpost/core/server/api/apitest"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
+	"github.com/eigenpost/eigenpost/webmail/server/schedule"
 )
 
 type fakeScheduleStore struct {

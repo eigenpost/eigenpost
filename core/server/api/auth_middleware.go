@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // userContextKey is the unexported context key RequireAccessToken/

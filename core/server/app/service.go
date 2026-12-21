@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"os"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // Service is the one this process is.

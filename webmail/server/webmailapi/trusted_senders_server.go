@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // TrustedSendersEntry is the METADATA entry, on mailbox "" of a person's

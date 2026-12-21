@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/provider"
 )
 
 // TokenSource hands out the access token a provider API takes.

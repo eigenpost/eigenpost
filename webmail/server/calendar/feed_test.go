@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 )
 
 const holidays = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Holidays//EN\r\n" +

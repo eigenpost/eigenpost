@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Config tunes a Pool.

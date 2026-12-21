@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/smtp"
-	"github.com/eigenpost/webmail/core/server/ttlcache"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/ttlcache"
 )
 
 // ErrNotFound reports that no step found both an IMAP and an SMTP server

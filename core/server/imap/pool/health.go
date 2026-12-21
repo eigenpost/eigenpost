@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Account health: one state per account, reachable (the default) or unreachable.

@@ -14,13 +14,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/discovery"
-	"github.com/eigenpost/webmail/core/server/secrets"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
-	"github.com/eigenpost/webmail/core/server/settings"
-	"github.com/eigenpost/webmail/core/server/web"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/discovery"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/core/server/settings"
+	"github.com/eigenpost/eigenpost/core/server/web"
 )
 
 // The first start without a keyset makes one, as `keys init` does, readable

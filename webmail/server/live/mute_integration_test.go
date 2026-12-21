@@ -17,9 +17,9 @@ import (
 	goimap "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
-	"github.com/eigenpost/webmail/webmail/server/live"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/webmail/server/live"
 )
 
 // Mute on arrival on real servers: a reply to a muted message is marked read

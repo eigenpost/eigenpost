@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/settings"
 )
 
 // withoutServerRoutes answer in place of the mail server's routes on an

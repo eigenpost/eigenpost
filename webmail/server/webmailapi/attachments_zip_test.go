@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // The vectors of contracts/attachments.md, "Test vectors: zip names".

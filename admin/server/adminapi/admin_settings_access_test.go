@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/access"
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/access"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // oneUser finds only the administrator, by the address they sign in with.

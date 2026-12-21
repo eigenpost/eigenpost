@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/pool"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/pool"
 )
 
 // watch is one (account, folder) being watched.

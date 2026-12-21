@@ -4,13 +4,13 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/eigenpost/webmail/core/server/access"
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/discovery"
-	"github.com/eigenpost/webmail/core/server/provider"
-	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/access"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/discovery"
+	"github.com/eigenpost/eigenpost/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
 )
 
 // MountProviderRoutes serves signing in through the configured providers.

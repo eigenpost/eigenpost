@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // domainVectors are the contract's for a domain's lists: own (serves

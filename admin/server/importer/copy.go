@@ -16,8 +16,8 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
-	"github.com/eigenpost/webmail/core/server/contacts"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/contacts"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 
 // Mailbox copies one mailbox of req, telling hooks how far it has got, and

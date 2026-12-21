@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/eigenpost/webmail/core/server/i18n"
-	"github.com/eigenpost/webmail/webmail/server/live"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
+	"github.com/eigenpost/eigenpost/webmail/server/live"
 )
 
 // Payload kinds.

@@ -9,7 +9,7 @@ import (
 	"os"
 	"sync/atomic"
 
-	"github.com/eigenpost/webmail/core/server/secrets"
+	"github.com/eigenpost/eigenpost/core/server/secrets"
 )
 
 // masterKeyEnvVar is the environment variable holding the base64-encoded

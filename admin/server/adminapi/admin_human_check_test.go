@@ -3,7 +3,7 @@ package adminapi
 import (
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // A secret Cloudflare refuses, or can't be asked about, is never kept; a

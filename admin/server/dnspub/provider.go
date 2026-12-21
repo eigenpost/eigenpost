@@ -22,7 +22,7 @@ import (
 	"github.com/libdns/rfc2136"
 	"github.com/libdns/route53"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // Provider is a DNS provider's records, as libdns gives them, and the zone

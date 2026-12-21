@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/stalwarttest"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/stalwarttest"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // Pins what the client was written from, so a Stalwart upgrade that changes it fails here.

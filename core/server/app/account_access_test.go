@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // The icon is linked at the mail's links' host, only over https and within the server's limit.

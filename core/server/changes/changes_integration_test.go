@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/brand"
-	"github.com/eigenpost/webmail/core/server/changes"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/migrations/migrationstest"
-	"github.com/eigenpost/webmail/core/server/secrets/secretstest"
-	"github.com/eigenpost/webmail/core/server/settings"
+	"github.com/eigenpost/eigenpost/core/server/brand"
+	"github.com/eigenpost/eigenpost/core/server/changes"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/migrations/migrationstest"
+	"github.com/eigenpost/eigenpost/core/server/secrets/secretstest"
+	"github.com/eigenpost/eigenpost/core/server/settings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"

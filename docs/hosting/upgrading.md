@@ -122,7 +122,7 @@ Since 0.14 the admin app's Access page keeps those rules; remove the old entries
 
 0.17 goes with [Eigenpost's mox](https://github.com/eigenpost/mox) `v0.0.15.9`, which writes the new-version mail.
 Upgrade them together; if the [install script](server.md) set your server up, run the 0.17 script again instead.
-Upgrade from 0.16. The backend then checks GitHub for a new Eigenpost release once a day; turn that off under
+Upgrade from 0.16. The admin app then checks GitHub for a new Eigenpost release once a day; turn that off under
 **Admin app › Updates** in the admin app.
 
 If the [install script](server.md) set your server up, its 0.17 run gives mox two fixed host keys, RSA 2048 and

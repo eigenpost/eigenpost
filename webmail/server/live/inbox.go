@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // inboxPoller keeps one account's inbox counts current for its watches,

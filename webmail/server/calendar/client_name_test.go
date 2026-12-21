@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/proxyproto"
-	"github.com/eigenpost/webmail/core/server/version"
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/core/server/proxyproto"
+	"github.com/eigenpost/eigenpost/core/server/version"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 )
 
 // headerLog is a calendar server that keeps the headers of every request it gets.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/conversation"
+	"github.com/eigenpost/eigenpost/core/server/conversation"
 )
 
 // Engine is the IMAP-facing capability this package exposes. Callers obtain an

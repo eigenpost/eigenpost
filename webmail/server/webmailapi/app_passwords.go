@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/identity"
 )
 
 // AppPasswordRoutes are the person's own app passwords, one per device or mail

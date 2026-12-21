@@ -1,4 +1,4 @@
-module github.com/eigenpost/webmail
+module github.com/eigenpost/eigenpost
 
 go 1.27.0
 

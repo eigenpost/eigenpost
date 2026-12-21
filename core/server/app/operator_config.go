@@ -3,7 +3,7 @@ package app
 import (
 	"log/slog"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // LoadOperatorConfig loads the operator configuration at path (EIGENPOST_CONFIG;

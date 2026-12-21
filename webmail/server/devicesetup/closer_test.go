@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/identity"
 )
 
 var start = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)

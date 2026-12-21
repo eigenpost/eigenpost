@@ -5,7 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/api"
 )
 
 // What the dashboard checks before asking the bundled mail server, so a

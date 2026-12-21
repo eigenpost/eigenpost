@@ -21,8 +21,8 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/core/server/mailadmin"
-	"github.com/eigenpost/webmail/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )
 
 // moxMailbox is a domain of the test's own on the real mox with its

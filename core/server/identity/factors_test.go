@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/proxyproto"
+	"github.com/eigenpost/eigenpost/core/server/proxyproto"
 )
 
 func TestPasswordGrantAsksForTheFactor(t *testing.T) {

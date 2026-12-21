@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

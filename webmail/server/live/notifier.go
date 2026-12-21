@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // A notifier serves one user's notification streams, across every account

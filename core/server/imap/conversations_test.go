@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/conversation"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/core/server/conversation"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
 )
 
 // replyFolder holds the contract's first vector's INBOX: A, and B replying

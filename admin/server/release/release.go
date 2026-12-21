@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/repeat"
+	"github.com/eigenpost/eigenpost/core/server/repeat"
 )
 
 // latestURL answers the latest release; prereleases and drafts are never it.
-const latestURL = "https://api.github.com/repos/eigenpost/webmail/releases/latest"
+const latestURL = "https://api.github.com/repos/eigenpost/eigenpost/releases/latest"
 
 const (
 	// startDelay lets the server finish starting before the first check.

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/leakcheck"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/leakcheck"
 )
 
 // testSieveConfig returns a SieveConfig pointed at addr ("host:port"),

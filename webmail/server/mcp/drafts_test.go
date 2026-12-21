@@ -16,10 +16,10 @@ import (
 
 	"github.com/emersion/go-message/mail"
 
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/imaptest"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/imaptest"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 )
 
 const originalRaw = "From: Bob <bob@example.org>\r\nTo: alice@example.com, dave@example.net\r\nCc: carol@example.net\r\n" +

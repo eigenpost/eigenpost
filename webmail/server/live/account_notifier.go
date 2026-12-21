@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/imap/pool"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap/pool"
 )
 
 // folderState is what a worker last read of one folder.

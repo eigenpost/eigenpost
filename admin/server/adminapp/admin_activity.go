@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/activity"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/admin/server/activity"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // pruneDailyEvery is how often the kept histories are pruned.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/identity"
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/identity"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // On the bundled mox a scheduled message is handed to mox when it is

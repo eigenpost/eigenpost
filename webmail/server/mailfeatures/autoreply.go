@@ -8,7 +8,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
 )
 
 // AutoReply reads and writes one account's auto-reply.

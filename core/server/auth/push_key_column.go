@@ -1,6 +1,6 @@
 package auth
 
-import "github.com/eigenpost/webmail/core/server/secrets"
+import "github.com/eigenpost/eigenpost/core/server/secrets"
 
 // PushPrivateKeyColumn is where the sealed VAPID private key lives. The table
 // holds one row, id 1.

@@ -3,10 +3,10 @@ package webmailapp
 import (
 	"context"
 
-	"github.com/eigenpost/webmail/core/server/app"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/webmail/server/live"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/webmail/server/live"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 )
 
 // mailboxesOf finds people's own mailboxes on the bundled server, for their

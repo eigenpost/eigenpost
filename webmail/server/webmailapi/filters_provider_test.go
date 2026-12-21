@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/provider"
 )
 
 // fakeRulesAPI is Gmail's filters or Graph's inbox rules: a list of rules kept as JSON objects,

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/core/server/provider"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/provider"
 )
 
 // The services, by the names the API gives them.

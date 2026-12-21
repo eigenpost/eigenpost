@@ -10,7 +10,7 @@ import (
 
 	gosmtp "github.com/emersion/go-smtp"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Probe checks that an SMTP server answers at host:port with mode: it

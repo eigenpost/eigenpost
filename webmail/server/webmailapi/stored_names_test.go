@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/api"
 )
 
 // Stored names: the address book's kind and the scripts' flag

@@ -1,6 +1,6 @@
 # Mail servers
 
-Eigenpost webmail works with any mail server that speaks IMAP and SMTP. Some features need more from the
+Eigenpost works with any mail server that speaks IMAP and SMTP. Some features need more from the
 server: filters and auto-reply need ManageSieve; password changes, "Forgot password?" and invitations
 need a server Eigenpost can manage accounts on; contacts live on the server where it offers CardDAV, and in
 Eigenpost otherwise.
@@ -23,5 +23,5 @@ every change against servers started for the run.
 
 ## Another server
 
-Run it with yours? Tell us how it went in an [issue](https://github.com/eigenpost/webmail/issues): the
+Run it with yours? Tell us how it went in an [issue](https://github.com/eigenpost/eigenpost/issues): the
 server and its version, what worked, and what didn't. It joins this table.

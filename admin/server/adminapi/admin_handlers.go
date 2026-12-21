@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/recovery"
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/admin/server/recovery"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // NewAdminHandlers builds an http.Handler serving the administrator-only

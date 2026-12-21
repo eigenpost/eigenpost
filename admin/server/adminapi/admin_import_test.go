@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/importer"
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/admin/server/importer"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 )
 
 // fakeImports runs no copy: it keeps the requests it was given and answers

@@ -18,7 +18,7 @@ import (
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/carddav"
 
-	"github.com/eigenpost/webmail/core/server/repeat"
+	"github.com/eigenpost/eigenpost/core/server/repeat"
 )
 
 // ErrUnavailable reports a mail server whose address book couldn't be reached.

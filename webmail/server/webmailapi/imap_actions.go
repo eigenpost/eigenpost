@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 func handleSetFlags(resolve ImapResolver) http.HandlerFunc {

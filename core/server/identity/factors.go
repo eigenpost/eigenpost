@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/proxyproto"
+	"github.com/eigenpost/eigenpost/core/server/proxyproto"
 )
 
 // Second factors are kept by the identity service: authenticator apps and

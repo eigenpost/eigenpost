@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // SourceBundled is the mail server installed beside Eigenpost, for a domain it

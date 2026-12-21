@@ -8,8 +8,8 @@ import (
 	"net/mail"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/webmail/server/calendar"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/webmail/server/calendar"
 )
 
 // WithInvitations lets message structures carry the invitation a message holds, placed in

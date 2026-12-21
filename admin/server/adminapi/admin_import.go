@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eigenpost/webmail/admin/server/importer"
-	"github.com/eigenpost/webmail/core/server/api"
+	"github.com/eigenpost/eigenpost/admin/server/importer"
+	"github.com/eigenpost/eigenpost/core/server/api"
 )
 
 // maxImportBodyBytes caps an import request: a thousand mailboxes with their

@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/api"
-	"github.com/eigenpost/webmail/core/server/auth"
-	"github.com/eigenpost/webmail/core/server/config"
-	"github.com/eigenpost/webmail/webmail/server/mcp"
-	"github.com/eigenpost/webmail/webmail/server/oauth"
-	"github.com/eigenpost/webmail/webmail/server/webmailapi"
+	"github.com/eigenpost/eigenpost/core/server/api"
+	"github.com/eigenpost/eigenpost/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/webmail/server/mcp"
+	"github.com/eigenpost/eigenpost/webmail/server/oauth"
+	"github.com/eigenpost/eigenpost/webmail/server/webmailapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

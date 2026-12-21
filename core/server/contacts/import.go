@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eigenpost/webmail/core/server/repeat"
+	"github.com/eigenpost/eigenpost/core/server/repeat"
 )
 
 // Imported is one card read from another server, with the id it is kept under.

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Origin kinds, as the compose request names them.

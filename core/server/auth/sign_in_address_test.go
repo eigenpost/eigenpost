@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // checkSignInAddressStore is the Store contract for users.sign_in_address.

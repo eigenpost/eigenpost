@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/discovery"
+	"github.com/eigenpost/eigenpost/core/server/discovery"
 )
 
 // docServer serves a client metadata document over TLS; body builds it from the document's own

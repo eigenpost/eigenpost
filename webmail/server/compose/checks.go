@@ -3,7 +3,7 @@ package compose
 import (
 	"fmt"
 
-	"github.com/eigenpost/webmail/core/server/smtp"
+	"github.com/eigenpost/eigenpost/core/server/smtp"
 )
 
 // MaxContentIDLength bounds an inline attachment's Content-ID.

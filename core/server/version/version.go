@@ -8,7 +8,7 @@ import (
 )
 
 // version is set at build time, as in
-// go build -ldflags "-X github.com/eigenpost/webmail/core/server/version.version=0.9.0".
+// go build -ldflags "-X github.com/eigenpost/eigenpost/core/server/version.version=0.9.0".
 // Empty, the module version Go recorded in the binary is used, else "dev".
 var version string
 

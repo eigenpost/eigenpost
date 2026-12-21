@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/config"
 )
 
 // VerifyAction is what a verification is for. A grant works for one action only.

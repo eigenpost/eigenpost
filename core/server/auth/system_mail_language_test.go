@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
 )
 
 // recordingMailer keeps each message whole, so a test can read its language

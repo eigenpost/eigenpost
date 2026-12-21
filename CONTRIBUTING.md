@@ -1,4 +1,4 @@
-# Contributing to Eigenpost webmail
+# Contributing to Eigenpost
 
 Thanks for wanting to help. This page covers how a change gets in: proposing it, the checks it has to pass,
 how commits are written, and the conventions the code keeps.
@@ -17,11 +17,11 @@ open release branch, never `main`; a pull request into `main` from any other bra
 check.
 
 ```sh
-git switch release/0.15 && git pull
+git switch release/1.0 && git pull
 git switch -c feat/my-change
 # ...commit...
 git push -u origin feat/my-change
-# open a pull request into release/0.15
+# open a pull request into release/1.0
 ```
 
 Keep a branch to one change and short-lived. Rebase it on its release branch rather than merging the release
@@ -130,10 +130,10 @@ For maintainers.
    `gh workflow run pages --repo eigenpost/eigenpost.github.io` by hand.
 
 The release workflow refuses to publish unless the mox the checks ran against (`MOX_REF` in
-`.github/workflows/ci.yml`) carries one of the fork's release tags, such as `v0.0.15.4`: the webmail is only
-released tested against a mox operators can get. Release mox first when the webmail needs a new one.
+`.github/workflows/ci.yml`) carries one of the fork's release tags, such as `v0.0.15.4`: Eigenpost is only
+released tested against a mox operators can get. Release mox first when Eigenpost needs a new one.
 
-A published image reaches people through the installer (`eigenpost/server`): Dependabot proposes the new pin
+A published image reaches people through the installer (`eigenpost/installer`): Dependabot proposes the new pin
 there, its install test runs with this exact image, the maintainers' own server runs it first, and only then
 is the pin merged and an installer release cut.
 

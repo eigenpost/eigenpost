@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eigenpost/webmail/core/server/i18n"
+	"github.com/eigenpost/eigenpost/core/server/i18n"
 )
 
 // TestShippedLanguagesPass runs the same check as the command over the

@@ -7,8 +7,8 @@ import (
 	"net"
 	"strings"
 
-	"github.com/eigenpost/webmail/core/server/imap"
-	"github.com/eigenpost/webmail/core/server/sieve"
+	"github.com/eigenpost/eigenpost/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/sieve"
 )
 
 // SieveClient is the ManageSieve an import speaks to either side.

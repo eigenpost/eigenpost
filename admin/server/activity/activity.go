@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eigenpost/webmail/core/server/auth"
+	"github.com/eigenpost/eigenpost/core/server/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

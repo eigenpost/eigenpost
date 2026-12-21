@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/eigenpost/webmail/core/server/imap"
+	"github.com/eigenpost/eigenpost/core/server/imap"
 )
 
 // Mute on arrival: new mail replying to a conversation the person muted is
