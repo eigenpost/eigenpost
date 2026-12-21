@@ -308,8 +308,16 @@ export function adaptMailColours(doc: Document, theme: MailRecolour): void {
 
   const forgotten = theme.ownDark ? forgottenSurfaces(order, page) : new Map<Read, Rgb>()
   for (const read of order) {
-    if (read.overImage) continue
     const { element } = read
+    if (read.overImage) {
+      // Set even though it stays as sent: the text fill of what is around the image is inherited, and wins
+      // over the text's own colour.
+      if (read.text !== null) {
+        element.style.setProperty('color', css(read.text), 'important')
+        element.style.setProperty(TEXT_FILL, css(read.text), 'important')
+      }
+      continue
+    }
     const background = theme.ownDark ? forgotten.get(read) : read.background === null ? undefined : darkBackground(read.background, page)
     if (background !== undefined) element.style.setProperty('background-color', css(background), 'important')
     const drawn = theme.ownDark ? read.behind : darkBackground(read.behind, page)
