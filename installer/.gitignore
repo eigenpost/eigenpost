@@ -1,0 +1,5 @@
+# What test/run.sh generates; it removes it after each run.
+test/work/
+
+# What go build leaves in test/client.
+/test/client/client

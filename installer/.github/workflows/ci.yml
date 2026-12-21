@@ -1,0 +1,21 @@
+# shellcheck over the install script and the end-to-end test, on every push and pull request; main's
+# protection requires it. The end-to-end test itself runs in e2e.yml.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: make lint
+      - name: No mention of the product's old name
+        # Spelled with a class so this line never matches itself.
+        run: "! git grep -I -n -i -e 'imap[i]o'"
