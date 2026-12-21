@@ -41,12 +41,13 @@ func (s *Session) leaveFolder(ctx context.Context, folder string) error {
 	if err != nil || !(hasCapability(caps, unselectCapability) || hasCapability(caps, imap4rev2Capability)) {
 		return nil
 	}
-	left := false
+	s.mu.Lock()
+	open := s.openFolder
+	s.mu.Unlock()
+	if !strings.EqualFold(open, folder) {
+		return nil
+	}
 	err = s.runReadCommand(ctx, func(c *imapclient.Client) error {
-		if m := c.Mailbox(); m == nil || !strings.EqualFold(m.Name, folder) {
-			return nil
-		}
-		left = true
 		return c.Unselect().Wait()
 	})
 	var refused *imap.Error
@@ -57,8 +58,9 @@ func (s *Session) leaveFolder(ctx context.Context, folder string) error {
 	if err != nil {
 		return err
 	}
-	if left {
-		s.ResetSelection()
-	}
+	s.mu.Lock()
+	s.openFolder = ""
+	s.mu.Unlock()
+	s.ResetSelection()
 	return nil
 }

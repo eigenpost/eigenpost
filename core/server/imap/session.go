@@ -59,6 +59,10 @@ type Session struct {
 	// selectedFlags are the flags selectedFolder's SELECT listed in FLAGS
 	// and PERMANENTFLAGS together; set and cleared with selectedFolder.
 	selectedFlags []string
+	// openFolder is the folder the server has selected on conn. Unlike
+	// selectedFolder it stays through ResetSelection. The library's own
+	// Mailbox can still be the one before for a moment after SELECT answers.
+	openFolder string
 	// greeting is the server's untagged greeting line (e.g. "* OK IMAP4rev1
 	// Server GreenMail v2.1.0 ready"), used only to work around known
 	// server bugs (partialFetchSafe).
@@ -161,6 +165,7 @@ func (s *Session) connectLocked(ctx context.Context, cfg SessionConfig) error {
 		s.wire = nil
 	}
 	s.capabilities = nil
+	s.openFolder = ""
 	s.selectedFolder = ""
 	s.selectedUIDValidity = 0
 	s.selectedFlags = nil
@@ -316,6 +321,7 @@ func (s *Session) Close(ctx context.Context) error {
 	s.conn = nil
 	s.wire = nil
 	s.capabilities = nil
+	s.openFolder = ""
 	s.selectedFolder = ""
 	s.selectedUIDValidity = 0
 	s.selectedFlags = nil

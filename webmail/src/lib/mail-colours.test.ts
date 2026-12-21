@@ -162,8 +162,20 @@ describe('adaptMailColours', () => {
         '<div style="background-image:linear-gradient(#2a4d69,#14283a)"><p id="gradient" style="color:#ffffff">Over</p></div>',
     )
     expect(computed(doc, 'over').text).toEqual({ r: 255, g: 255, b: 255, a: 1 })
-    expect(doc.getElementById('over')!.getAttribute('style')).toBe('color:#ffffff')
-    expect(doc.getElementById('gradient')!.getAttribute('style')).toBe('color:#ffffff')
+    expect(computed(doc, 'gradient').text).toEqual({ r: 255, g: 255, b: 255, a: 1 })
+  })
+
+  it('keeps text over an image as sent when its colour comes from the page around the image', () => {
+    const doc = mail(
+      '<div style="background-color:#ffffff;background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)">' +
+        '<p id="inherits">Under a banner</p><p><a id="own" style="color:#46178f">Link</a></p></div><p id="outside">Outside</p>',
+      '<style>body{background-color:#ffffff;color:#101010}</style>',
+    )
+    expect(computed(doc, 'inherits').text).toEqual({ r: 16, g: 16, b: 16, a: 1 })
+    expect(computed(doc, 'own').text).toEqual({ r: 70, g: 23, b: 143, a: 1 })
+    // Inherited from the page, this one wins over a colour of the link's own.
+    expect(doc.getElementById('own')!.style.getPropertyValue('-webkit-text-fill-color')).toBe('rgb(70, 23, 143)')
+    expect(luminance(computed(doc, 'outside').text)).toBeGreaterThan(0.5)
   })
 
   it("draws a bare page in the theme's background and lets the frame's own parts go dark", () => {

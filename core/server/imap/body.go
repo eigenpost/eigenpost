@@ -322,6 +322,7 @@ func (s *Session) fetchBodyLocked(ctx context.Context, folder string, uid uint32
 			s.logger().Error("imap: fetch body part: select failed", "accountID", s.AccountID, "folder", folder, "error", err)
 			return nil, fmt.Errorf("imap: fetch body part: select %q: %w", folder, selectFailure(folder, err))
 		}
+		s.openFolder = folder
 		s.selectedFolder = folder
 		s.selectedUIDValidity = data.UIDValidity
 		s.selectedFlags = selectionFlags(data)
@@ -544,6 +545,7 @@ func (r *bodyPartReader) abort() {
 	if s.conn == r.client {
 		s.conn = nil
 	}
+	s.openFolder = ""
 	s.selectedFolder = ""
 	s.selectedUIDValidity = 0
 	s.selectedFlags = nil
