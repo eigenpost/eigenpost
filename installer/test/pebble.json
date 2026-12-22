@@ -7,6 +7,10 @@
     "httpPort": 80,
     "tlsPort": 443,
     "ocspResponderURL": "",
-    "externalAccountBindingRequired": false
+    "externalAccountBindingRequired": false,
+    "profiles": {
+      "default": { "description": "As Let's Encrypt's classic", "validityPeriod": 7776000 },
+      "shortlived": { "description": "The one with addresses", "validityPeriod": 518400 }
+    }
   }
 }

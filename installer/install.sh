@@ -3,7 +3,8 @@
 #   curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh
 #
 # It downloads the newest release, checks it, and hands over to the eigenpost command in it, which stays on
-# the server for upgrades. Options are setup's, and answer its questions beforehand:
+# the server for upgrades and prints the link to setup in the browser. With options, which are eigenpost
+# setup's, it sets everything up right away instead:
 #   curl -fsSL … | sh -s -- --domain example.com --admin alice@example.com
 #
 # In an unpacked release (eigenpost-server.tar.gz) it installs that one and downloads nothing.
@@ -58,7 +59,8 @@ main() {
 		bundle=$work/eigenpost-server
 	fi
 
-	# Piped into sh, the script itself is on the standard input; setup's questions go to the terminal.
+	# Piped into sh, the script itself is on the standard input; what the options leave open is asked on the
+	# terminal.
 	if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then
 		"$bundle/bin/eigenpost-$arch" install "$@" </dev/tty
 	else

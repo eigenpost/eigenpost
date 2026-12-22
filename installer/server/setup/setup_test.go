@@ -105,7 +105,7 @@ func start(t *testing.T, store *memStore, dir string, opts ...Option) (*Service,
 }
 
 // A fresh install starts at the code, logged and written beside the data,
-// readable by the server alone; a restart replaces it.
+// readable by the server alone; a restart keeps it, and without the file there is a new one.
 func TestStartFresh(t *testing.T) {
 	dir := t.TempDir()
 	store := &memStore{}
@@ -132,8 +132,15 @@ func TestStartFresh(t *testing.T) {
 	}
 
 	again, next := start(t, store, dir)
+	if next != code || !again.CheckCode(code) {
+		t.Error("a restart doesn't keep the code")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	again, next = start(t, store, dir)
 	if next == "" || next == code || again.CheckCode(code) || !again.CheckCode(next) {
-		t.Error("a restart doesn't replace the code")
+		t.Error("without its file the code isn't replaced")
 	}
 }
 

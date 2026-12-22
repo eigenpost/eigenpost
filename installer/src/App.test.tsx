@@ -6,8 +6,20 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, enterSetupCode, getSetup, setupAdministrator, setupPurpose, setupServer } from '@eigenpost/api'
-import type { SetupState } from '@eigenpost/api/types'
+import {
+  ApiError,
+  enterSetupCode,
+  getInstall,
+  getInstallAddresses,
+  getSetup,
+  publishInstallAddresses,
+  setInstallAnswers,
+  setupAdministrator,
+  setupPurpose,
+  setupServer,
+  startInstall,
+} from '@eigenpost/api'
+import type { DnsRecord, InstallProgress, SetupState } from '@eigenpost/api/types'
 import { App } from '@/App'
 
 vi.mock('@eigenpost/api', async (original) => ({
@@ -17,6 +29,11 @@ vi.mock('@eigenpost/api', async (original) => ({
   setupServer: vi.fn(),
   setupAdministrator: vi.fn(),
   setupPurpose: vi.fn(),
+  setInstallAnswers: vi.fn(),
+  getInstallAddresses: vi.fn(),
+  publishInstallAddresses: vi.fn(),
+  startInstall: vi.fn(),
+  getInstall: vi.fn(),
 }))
 
 const CODE = 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ'
@@ -39,7 +56,7 @@ const setup = () => userEvent.setup()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  for (const call of [enterSetupCode, setupAdministrator]) vi.mocked(call).mockResolvedValue(undefined)
+  for (const call of [enterSetupCode, setupAdministrator, setInstallAnswers]) vi.mocked(call).mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -47,22 +64,17 @@ afterEach(() => {
 })
 
 describe('Setup: the code', () => {
-  it('asks for the code and nothing else, saying where it is, every step ahead shown not done', async () => {
+  it('asks for the code and nothing else, saying where it is', async () => {
     setupAt('code')
     open('/users')
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Set up')
     const field = screen.getByLabelText('Setup code')
     expect(field).toHaveAccessibleDescription("In the install's output or the server log")
-    const steps = within(screen.getByRole('list', { name: 'Setup steps' })).getAllByRole('listitem')
-    expect(steps).toHaveLength(3)
-    for (const step of steps) {
-      expect(step).not.toHaveAttribute('aria-current')
-      expect(step.textContent).not.toMatch(/done/)
-    }
+    expect(screen.queryByRole('list', { name: 'Setup steps' })).not.toBeInTheDocument()
   })
 
   it('enters the code from the setup link without showing it, and takes it out of the address', async () => {
-    setupAt('code', ['server'])
+    setupAt('code', ['server'], { bundled: false })
     open(`/?code=${CODE}`)
     expect(await screen.findByRole('heading', { level: 1, name: 'Mail server' })).toBeInTheDocument()
     expect(enterSetupCode).toHaveBeenCalledTimes(1)
@@ -81,7 +93,7 @@ describe('Setup: the code', () => {
 
   it('takes the code typed in any case, with or without dashes, and shows it in groups', async () => {
     const user = setup()
-    setupAt('code', ['server'])
+    setupAt('code', ['server'], { bundled: false })
     open('/')
     const field = await screen.findByLabelText('Setup code')
     await user.type(field, 'abcd efgh-jklmnpqr stuvwxyz')
@@ -124,15 +136,24 @@ describe('Setup: the code', () => {
 })
 
 describe('Setup: the mail server', () => {
-  it('takes the bundled server with one click', async () => {
-    const user = setup()
+  it('takes the bundled server without asking, one step fewer', async () => {
     setupAt('server', ['administrator'])
     vi.mocked(setupServer).mockResolvedValue({ imap: { host: 'mail.example.org', port: 993, tls: 'tls' }, smtp: { host: 'mail.example.org', port: 465, tls: 'tls' }, sieve: null })
     open('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'First administrator' })).toBeInTheDocument()
+    expect(setupServer).toHaveBeenCalledWith({ kind: 'bundled' })
+    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+  })
+
+  it('shows the bundled server that does not answer, to try again', async () => {
+    const user = setup()
+    setupAt('server', ['administrator'])
+    vi.mocked(setupServer).mockRejectedValueOnce(new ApiError({ status: 422, code: 'mail_server_unreachable', message: 'no', which: 'imap' }))
+    open('/')
     expect(await screen.findByText('Mail server on this machine')).toBeInTheDocument()
-    expect(screen.getByText('Found')).toBeInTheDocument()
+    vi.mocked(setupServer).mockResolvedValue({ imap: { host: 'mail.example.org', port: 993, tls: 'tls' }, smtp: { host: 'mail.example.org', port: 465, tls: 'tls' }, sieve: null })
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(setupServer).toHaveBeenCalledWith({ kind: 'bundled' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'First administrator' })).toBeInTheDocument()
   })
 
@@ -287,9 +308,6 @@ describe('Setup: what the server is for', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Ready' })).toBeInTheDocument()
     expect(screen.getByText('https://admin.example.org')).toBeInTheDocument()
     expect(screen.getByText('https://mail.example.org')).toBeInTheDocument()
-    for (const step of within(screen.getByRole('list', { name: 'Setup steps' })).getAllByRole('listitem')) {
-      expect(step.textContent).toMatch(/, done$/)
-    }
     expect(await screen.findByRole('button', { name: 'Open admin app' })).toBeEnabled()
   })
 
@@ -316,5 +334,79 @@ describe('Setup: what the server is for', () => {
     await user.click(screen.getByRole('radio', { name: /A webmail for any mail account/ }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(setupPurpose).toHaveBeenCalledWith('anyone'))
+  })
+})
+
+describe('Setup before anything is installed', () => {
+  const before = { answers: null, private: false, portsTaken: false }
+  const answers = { kind: 'mail', domain: 'example.org', mailHost: 'mail.example.org', adminHost: 'admin.example.org' } as const
+  const record = (name: string, state: DnsRecord['state'], found: string[] = []): DnsRecord => ({ name, type: 'A', value: '192.0.2.10', state, found })
+
+  it('asks what to run and its names, the usual ones following the domain until changed', async () => {
+    const user = setup()
+    setupAt('choose', ['addresses'], { bundled: false, before })
+    vi.mocked(getInstallAddresses).mockResolvedValue({ records: [record('mail.example.org', 'missing')], ready: false })
+    open('/')
+    expect(await screen.findByRole('radio', { name: 'Full mail server' })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByText('Step 2 of 4')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Mail domain'), 'Example.org')
+    expect(screen.getByLabelText('Mail server host name')).toHaveValue('mail.example.org')
+    const admin = screen.getByLabelText('Admin app host name')
+    await user.clear(admin)
+    await user.type(admin, 'mail.example.org')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(admin).toHaveFocus()
+    expect(admin).toHaveAccessibleDescription('The admin app needs a name of its own.')
+    expect(setInstallAnswers).not.toHaveBeenCalled()
+    await user.clear(admin)
+    await user.type(admin, 'manage.example.org')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(setInstallAnswers).toHaveBeenCalledWith({ kind: 'mail', domain: 'example.org', mailHost: 'mail.example.org', adminHost: 'manage.example.org' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Addresses' })).toBeInTheDocument()
+  })
+
+  it('offers no mail server where another web server has its ports', async () => {
+    setupAt('choose', [], { bundled: false, before: { ...before, portsTaken: true } })
+    open('/')
+    expect(await screen.findByRole('radio', { name: 'Full mail server' })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'Webmail only' })).toBeChecked()
+    expect(screen.getByText('Another web server uses port 80 or 443 here.')).toBeInTheDocument()
+  })
+
+  it('installs only once the names lead here, setting them at a provider and replacing only when told', async () => {
+    const user = setup()
+    setupAt('addresses', ['install'], { bundled: false, before: { ...before, answers } })
+    const wrong = { records: [record('mail.example.org', 'published'), record('admin.example.org', 'wrong', ['198.51.100.7'])], ready: false }
+    vi.mocked(getInstallAddresses).mockResolvedValue(wrong)
+    vi.mocked(publishInstallAddresses).mockResolvedValue(wrong)
+    vi.mocked(startInstall).mockResolvedValue({ operation: null, next: 'https://admin.example.org/setup?code=x', forwards: [] })
+    vi.mocked(getInstall).mockResolvedValue({ operation: { state: 'running', step: 'Images', error: '' }, next: 'https://admin.example.org/setup?code=x', forwards: [] })
+    open('/')
+    expect(await screen.findByText('Now 198.51.100.7')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+    await user.click(screen.getByRole('radio', { name: 'DNS provider' }))
+    await user.type(screen.getByLabelText('API token'), 'token')
+    await user.click(screen.getByRole('button', { name: 'Set records' }))
+    expect(publishInstallAddresses).toHaveBeenLastCalledWith({ provider: 'cloudflare', fields: {}, token: 'token', replace: false })
+    vi.mocked(publishInstallAddresses).mockResolvedValue({ records: [record('admin.example.org', 'published')], ready: true })
+    await user.click(await screen.findByRole('button', { name: 'Replace records' }))
+    expect(publishInstallAddresses).toHaveBeenLastCalledWith({ provider: 'cloudflare', fields: {}, token: 'token', replace: true })
+    expect(await screen.findByText('The names lead here.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Install' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Install' })).toBeInTheDocument()
+  })
+
+  it('says why an install failed and tries again, then waits for the admin address when this page’s server is gone', async () => {
+    const user = setup()
+    setupAt('install', [], { bundled: false, before: { ...before, answers } })
+    const at = (state: 'running' | 'failed', step: string, error = ''): InstallProgress => ({ operation: { state, step, error }, next: 'https://admin.example.org/setup?code=x', forwards: [] })
+    vi.mocked(getInstall).mockResolvedValue(at('failed', 'Images', 'could not download'))
+    vi.mocked(startInstall).mockResolvedValue(at('running', ''))
+    open('/')
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not download')
+    vi.mocked(getInstall).mockRejectedValue(new TypeError('Failed to fetch'))
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Setup goes on at admin.example.org.')).toBeInTheDocument()
   })
 })

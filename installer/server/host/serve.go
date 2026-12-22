@@ -10,6 +10,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/eigenpost/eigenpost/installer/server/answers"
 )
 
 // Socket is where the service listens. Only the containers given its folder reach it.
@@ -18,8 +20,9 @@ const Socket = "/run/eigenpost/eigenpost.sock"
 // containerGroup is the group Eigenpost's containers run as (distroless nonroot).
 const containerGroup = 65532
 
-// server is the root service: it answers what the install runs and could upgrade to, and upgrades it. It
-// takes no version, address, path or command from who asks, so the worst a caller can do is upgrade.
+// server is the root service: it answers what the install runs and could upgrade to, upgrades it, and makes a
+// new install from answers it checks itself. It takes no version, path, image or command from who asks, so on
+// a server with an install the worst a caller can do is upgrade it.
 type server struct {
 	host   *Host
 	logger *slog.Logger
@@ -45,6 +48,7 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", s.status)
 	mux.HandleFunc("POST /v1/upgrade", s.upgrade)
+	mux.HandleFunc("POST /v1/install", s.install)
 	return mux
 }
 
@@ -78,14 +82,67 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	s.answer(w, http.StatusOK, answer)
 }
 
-func (s *server) upgrade(w http.ResponseWriter, r *http.Request) {
+// lock keeps everything else off the install; ok is false when it was refused and answered.
+func (s *server) lock(w http.ResponseWriter) (release func(), ok bool) {
 	release, err := s.host.Lock()
 	if errors.Is(err, ErrBusy) {
 		s.fail(w, http.StatusConflict, "busy", err)
-		return
+		return nil, false
 	}
 	if err != nil {
-		s.fail(w, http.StatusInternalServerError, "upgrade_failed", err)
+		s.fail(w, http.StatusInternalServerError, "lock_failed", err)
+		return nil, false
+	}
+	return release, true
+}
+
+// install is a new install, once: afterwards it is refused.
+func (s *server) install(w http.ResponseWriter, r *http.Request) {
+	var a answers.Answers
+	body := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	body.DisallowUnknownFields()
+	if err := body.Decode(&a); err != nil {
+		s.fail(w, http.StatusBadRequest, "invalid_request", err)
+		return
+	}
+	if err := a.Check(); err != nil {
+		s.fail(w, http.StatusBadRequest, "invalid_request", err)
+		return
+	}
+	release, ok := s.lock(w)
+	if !ok {
+		return
+	}
+	if err := s.host.Installable(a); err != nil {
+		release()
+		if errors.Is(err, ErrInstalled) {
+			s.fail(w, http.StatusConflict, "installed", err)
+			return
+		}
+		s.fail(w, http.StatusInternalServerError, "install_failed", err)
+		return
+	}
+	// Written down before the answer: whoever asked then sees it running, never an earlier try's end.
+	if err := s.host.save(&Operation{Kind: "install", State: Running, Started: now()}); err != nil {
+		release()
+		s.fail(w, http.StatusInternalServerError, "install_failed", err)
+		return
+	}
+	s.work.Go(func() {
+		defer release()
+		s.logger.Info("installing", "kind", a.Kind)
+		if err := s.host.Install(a, os.Stdout); err != nil {
+			s.logger.Error("the install failed", "error", err)
+			return
+		}
+		s.logger.Info("installed")
+	})
+	s.answer(w, http.StatusAccepted, struct{}{})
+}
+
+func (s *server) upgrade(w http.ResponseWriter, r *http.Request) {
+	release, ok := s.lock(w)
+	if !ok {
 		return
 	}
 	rel, err := s.host.Upgradable(r.Context())

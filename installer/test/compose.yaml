@@ -43,7 +43,7 @@ services:
   # Let's Encrypt's test CA. It looks names up in the zones above and validates on ports 80 and 443,
   # as the real one does.
   pebble:
-    image: ghcr.io/letsencrypt/pebble:2.6.0
+    image: ghcr.io/letsencrypt/pebble:2.7.0
     command: ["-config", "/etc/pebble/config.json", "-dnsserver", "${SIM_NET:-203.0.113}.53:53"]
     environment:
       # No random waits or refused nonces: they test ACME clients, not installs.

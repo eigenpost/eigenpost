@@ -3,27 +3,39 @@
  * segments with "Step 2 of 3", the screen's title, then the screen. On a phone the card sits near the
  * top, where the keyboard leaves it in view.
  */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { BrandLogo } from '@eigenpost/session/brand-logo'
 import { brand, useBrand } from '@eigenpost/session/brand'
 import { Card, CardContent } from '@eigenpost/ui/components/card'
 import { cn } from '@eigenpost/ui/lib/utils'
+import { BundledContext } from '@/bundled'
 import { useT, type TranslationKey } from '@/i18n'
 
-/** The screens after the code, in order; the code is the way in, not a step, and Ready follows the last. */
-const STEPS = ['server', 'administrator', 'purpose'] as const
-const STEP_LABEL: Record<(typeof STEPS)[number], TranslationKey> = {
+/** The screens before anything is installed, at the server's own address; then those at the admin app's. The
+ * code is the way in, not a step, and Ready follows the last: neither shows the bar. A mail server
+ * Eigenpost installed is taken without a screen. */
+const BEFORE = ['run', 'names', 'addresses', 'install'] as const
+const AFTER = ['server', 'administrator', 'purpose'] as const
+type Step = (typeof BEFORE)[number] | (typeof AFTER)[number]
+const STEP_LABEL: Record<Step, TranslationKey> = {
+  run: 'setup.step.run',
+  names: 'setup.step.names',
+  addresses: 'setup.step.addresses',
+  install: 'setup.step.install',
   server: 'setup.step.server',
   administrator: 'setup.step.administrator',
   purpose: 'setup.step.purpose',
 }
 
-export function SetupShell({ screen, title, children }: { screen: 'code' | (typeof STEPS)[number] | 'ready'; title: string; children: ReactNode }) {
+export function SetupShell({ screen, title, children }: { screen: 'code' | Step | 'ready'; title: string; children: ReactNode }) {
+  const bundled = useContext(BundledContext)
+  const before = BEFORE.some((step) => step === screen)
+  const steps: readonly Step[] = before ? BEFORE : bundled && screen !== 'server' ? AFTER.filter((step) => step !== 'server') : AFTER
   const t = useT()
   useBrand()
   const name = brand.name
   const heading = useRef<HTMLHeadingElement>(null)
-  const current = screen === 'code' ? -1 : screen === 'ready' ? STEPS.length : STEPS.indexOf(screen)
+  const current = steps.findIndex((step) => step === screen)
   useEffect(() => {
     document.title = `${t('setup.title')} · ${name}`
   }, [t, name])
@@ -37,22 +49,22 @@ export function SetupShell({ screen, title, children }: { screen: 'code' | (type
       <BrandLogo className="text-sm" />
       <Card className="w-full max-w-md">
         <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <ol aria-label={t('setup.steps')} className="flex gap-1">
-              {STEPS.map((step, index) => (
-                <li key={step} aria-current={index === current ? 'step' : undefined} className="flex flex-1 items-center">
-                  <span
-                    aria-hidden="true"
-                    className={cn('block w-full rounded-full', index === current ? 'h-1.5 bg-primary' : index < current ? 'h-1 bg-primary/60' : 'h-1 bg-foreground/12')}
-                  />
-                  <span className="sr-only">{index < current ? t('setup.stepDone', { step: t(STEP_LABEL[step]) }) : t(STEP_LABEL[step])}</span>
-                </li>
-              ))}
-            </ol>
-            {current >= 0 && current < STEPS.length && (
-              <p className="text-xs text-muted-foreground tabular-nums">{t('setup.stepOf', { step: current + 1, count: STEPS.length })}</p>
-            )}
-          </div>
+          {current >= 0 && (
+            <div className="flex flex-col gap-2">
+              <ol aria-label={t('setup.steps')} className="flex gap-1">
+                {steps.map((step, index) => (
+                  <li key={step} aria-current={index === current ? 'step' : undefined} className="flex flex-1 items-center">
+                    <span
+                      aria-hidden="true"
+                      className={cn('block w-full rounded-full', index === current ? 'h-1.5 bg-primary' : index < current ? 'h-1 bg-primary/60' : 'h-1 bg-foreground/12')}
+                    />
+                    <span className="sr-only">{index < current ? t('setup.stepDone', { step: t(STEP_LABEL[step]) }) : t(STEP_LABEL[step])}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="text-xs text-muted-foreground tabular-nums">{t('setup.stepOf', { step: current + 1, count: steps.length })}</p>
+            </div>
+          )}
           <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight text-balance outline-none">
             {title}
           </h1>

@@ -19,8 +19,22 @@ there, which has none of these paths (`404 not_found`).
 interrupted setup resumes. `tls` is `tls`, `starttls` or `none`. Every route but `GET` and `code` needs the
 setup cookie: `403 setup_code_invalid` without it.
 
-The code: 6 groups of 4 letters and digits, written at each start to the log and to
-`<data dir>/setup-code` (mode 0600) while setup isn't finished. Wrong codes count against the sign-in rate limit.
+The code: 6 groups of 4 letters and digits, in the log and in `<data dir>/setup-code` (mode 0600) while setup isn't
+finished. A start keeps the code that file has. Wrong codes count against the sign-in rate limit.
+
+### Before anything is installed
+
+The installer's first pages, served at the server's own address over a certificate for it, or on
+`127.0.0.1:8093` for an SSH tunnel. The code and cookie are the same; the code opens the rest of setup too.
+
+| Method and path | Body / answer |
+|---|---|
+| `GET /api/v1/setup` | As above with `step` `choose`, `addresses` or `install`, and `before: {answers, private, portsTaken}`: what was answered (`null` at first), whether the server's own address is private, and whether another web server has port 80 or 443 |
+| `POST /api/v1/setup/answers` | `{kind: "mail", domain, mailHost, adminHost, publicIP?}` \| `{kind: "webmail", webmailHost, adminHost, publicIP?}` → 204; `400 invalid_request` with `field` |
+| `GET /api/v1/setup/addresses` | `{records: [{name, type, value, state, found}], ready}`, looked up now at the domain's own name servers. `state` is `published`, `missing` or `wrong`; a missing `AAAA` doesn't hold up `ready` |
+| `POST /api/v1/setup/addresses` | `{provider, fields, token, replace}`, as in the DNS setting, → the same answer once the records are set. Another address there stays unless `replace`. `422 dns_token_failed` with `problem`: `token`, `unreachable`, `no_zone`, `write`. The install keeps the provider |
+| `POST /api/v1/setup/install` | `{}` → as below; `409 not_ready`, `busy` or `installed` |
+| `GET /api/v1/setup/install` | `{operation: {state, step, error} \| null, next, forwards: [{host, to}]}`. `next` is where setup goes on; this service ends when the new ones start |
 
 ## Settings (administrators)
 

@@ -9,7 +9,9 @@ The decisions behind the install, for whoever changes it. Operators need only th
 - The `eigenpost` command (`server/cmd/eigenpost`) keeps the release under `/usr/local/lib/eigenpost/<version>`, with
   `current` and `previous` as links, so one step changes the version of everything. The same program is the root
   service, `eigenpost serve`, for the admin app: it listens on a socket only Eigenpost's containers can be given,
-  and takes no version, address or path from who asks. The worst a taken-over admin app can do with it is upgrade.
+  and takes no version, address, path or command from who asks. The worst a taken-over admin app can do with it is
+  upgrade; the page below can have it install, once, on a server with nothing on it, and every answer is checked
+  again on this side.
 - `engine.sh` does the work on the install, below. Only the command runs it, one at a time.
 
 An upgrade by the service ends with the service leaving, for systemd to start the new version's. Stopped during an
@@ -137,6 +139,22 @@ is finished, since nothing would be left to finish it. The admin app's image sta
 
 One random password in two forms: the admin app reads it in plain from `admin-keys/mox-admin-password`, and
 mox reads its bcrypt hash, written by `mox setadminpassword`.
+
+## The first pages, before anything is installed
+
+The install line without options starts one container, `eigenpost-setup`: the installer image with `preinstall`,
+unprivileged and read-only, given the service's socket and a folder of its own (`/var/lib/eigenpost/setup`). It asks
+what to run and the names, looks their records up at the domain's own name servers (a resolver would remember
+"no such name"), sets them with a DNS provider's token when given one, and asks the service to install.
+
+A DNS token may be typed there, so the page is never on plain HTTP over the network. It gets a certificate for the
+server's address from Let's Encrypt (the `shortlived` profile, proved on port 80). Where that can't work it listens on
+`127.0.0.1:8093` alone, for an SSH tunnel. No password for a mailbox or an administrator is asked before the admin
+app's address has its own certificate.
+
+mox or Caddy needs the page's ports, so the engine removes the container right before it starts the services, and
+leaves the same code for the setup at the admin app's address. The page left in the browser waits until that address
+answers, and moves there.
 
 ## The first administrator, set up in the browser
 

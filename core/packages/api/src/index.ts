@@ -331,4 +331,15 @@ export {
   listUserSessions,
   endUserSession,
 } from './admin'
-export { getSetup, enterSetupCode, setupServer, setupAdministrator, setupPurpose } from './setup'
+export {
+  getSetup,
+  enterSetupCode,
+  setupServer,
+  setupAdministrator,
+  setupPurpose,
+  setInstallAnswers,
+  getInstallAddresses,
+  publishInstallAddresses,
+  startInstall,
+  getInstall,
+} from './setup'
