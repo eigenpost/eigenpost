@@ -13,7 +13,8 @@ The decisions behind the install, for whoever changes it. Operators need only th
 - `engine.sh` does the work on the install, below. Only the command runs it, one at a time.
 
 An upgrade by the service ends with the service leaving, for systemd to start the new version's. Stopped during an
-upgrade, it finishes that first. Major versions are never automatic: a person has to have read the notes.
+upgrade, it finishes that first. A new major version is never the service's to bring: `eigenpost upgrade` links its
+notes and asks. An install from before 1.0 is refused; nothing here knows its layout.
 
 ## mox serves the web itself; no Caddy
 
@@ -166,14 +167,6 @@ Every other file is written only when it is missing: `.env`'s secrets, mox's con
 keys, the webmail's operator file. A marker keeps an unattended install's first mailbox password from
 being set twice. Admin hosts set in the admin app live in mox's `domains.conf` and the
 database; a re-run reads them from `domains.conf` to print their records.
-
-## From 0.19 to 1.0
-
-Until 1.0 one service, `backend`, was all three. The run that finds such an install moves the admin's keyset
-and mox's admin password from `keys/` and `config/` to `admin-keys/`, points `adminPasswordFile` there and the
-admin hosts' handlers at port 8091, and makes the database users' passwords; `migrate` makes the users. An
-install without an admin host gets `admin.<domain>`, since the mail host no longer opens the admin app.
-`--rollback` puts all of it back where 0.19 reads it. `PREVIOUS` in `test/run.sh` tests the whole road.
 
 ## Trusting a test CA
 

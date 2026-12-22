@@ -153,6 +153,23 @@ func (h *Host) Version() (string, error) {
 	return v, nil
 }
 
+// Supported is an error for an install from before 1.0, when one service was all three: nothing here
+// can work on it.
+func (h *Host) Supported() error {
+	webmail, err := h.Setting("WEBMAIL_IMAGE")
+	if err != nil {
+		return err
+	}
+	auth, err := h.Setting("AUTH_IMAGE")
+	if err != nil {
+		return err
+	}
+	if webmail != "" && auth == "" {
+		return fmt.Errorf("%s holds an Eigenpost from before 1.0, which doesn't upgrade. How to move to 1.0: https://github.com/eigenpost/eigenpost/blob/main/docs/hosting/upgrading.md#to-10\nNothing was changed", h.Dir)
+	}
+	return nil
+}
+
 // SetupLink is the address first-time setup waits at, "" once it is done.
 func (h *Host) SetupLink() (string, error) {
 	code, err := os.ReadFile(filepath.Join(h.Dir, "admin-keys", "setup-code"))

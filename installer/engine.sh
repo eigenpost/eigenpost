@@ -541,10 +541,6 @@ put_back_files() {
 		if [ -e "$DIR/$f" ]; then mv "$DIR/$f" "$REPLACED/$f" || return 1; fi
 		if [ -e "$1/files/$f" ]; then cp -a "$1/files/$f" "$DIR/$f" || return 1; fi
 	done
-	# 0.19 looks for the admin's keys beside the others; the upgrade to 1.0 had moved them.
-	if [ "${2:-}" != keys ] && [ ! -e "$1/files/admin-keys" ] && [ -f "$DIR/admin-keys/admin-keyset.json" ]; then
-		mv "$DIR/admin-keys/admin-keyset.json" "$DIR/keys/admin-keyset.json" || return 1
-	fi
 }
 put_back_mox_config() {
 	mkdir -p "$REPLACED/mox" || return 1
@@ -1088,11 +1084,6 @@ say "Addresses:      $IPS${PUBLIC_IP:+ (public $PUBLIC_IP)}"
 say "Folder:         $DIR"
 say "Engine:         $ENGINE"
 
-# Until 1.0 one service, backend, was all three.
-if [ -f "$DIR/compose.override.yaml" ] && grep -q '^  backend:' "$DIR/compose.override.yaml"; then
-	die "$DIR/compose.override.yaml changes the service backend, which is now three: auth, webmail and admin. Give each what it needs there, then run this again. Nothing was changed"
-fi
-
 # Another web server on the ports stops the install here, before it changes anything.
 listening() { cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$4 == "0A" && $2 ~ /:(0050|01BB)$/ { f = 1 } END { exit !f }'; }
 if [ -n "$WEBMAIL_ONLY" ] && [ -z "$OWN_PROXY" ] && [ -z "$(running proxy)" ] && listening; then
@@ -1175,13 +1166,6 @@ if [ -f "$DIR/.env" ]; then
 		-e "s|^PROXY_IMAGE=.*|PROXY_IMAGE=$PROXY_IMAGE|" \
 		-e "s|^EIGENPOST_ADMIN_HOSTS=.*|EIGENPOST_ADMIN_HOSTS=$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')|" \
 		"$DIR/.env"
-	# Installs from before the resolver have no line for it.
-	[ -n "$WEBMAIL_ONLY" ] || grep -q '^RESOLVER_IMAGE=' "$DIR/.env" || sed -i "/^POSTGRES_IMAGE=/a RESOLVER_IMAGE=$RESOLVER_IMAGE" "$DIR/.env"
-	# Those from before 1.0 have one image for everything.
-	grep -q '^AUTH_IMAGE=' "$DIR/.env" ||
-		sed -i "/^WEBMAIL_IMAGE=/a AUTH_IMAGE=$AUTH_IMAGE\nADMIN_IMAGE=$ADMIN_IMAGE\nINSTALLER_IMAGE=$INSTALLER_IMAGE" "$DIR/.env"
-	grep -q '^EIGENPOST_ADMIN_HOSTS=' "$DIR/.env" ||
-		printf 'EIGENPOST_ADMIN_HOSTS=%s\n' "$(printf '%s' "$ADMIN_HOSTS" | tr ' ' ',')" >>"$DIR/.env"
 else
 	db_password=$(rand_hex 24)
 	master_key=$(dd if=/dev/urandom bs=32 count=1 2>/dev/null | base64 | tr -d '\n')
@@ -1315,10 +1299,6 @@ hosts_yaml=$(for host in $ADMIN_HOSTS; do printf '"%s", ' "$host"; done | sed 's
 config_changed=
 if [ -f "$DIR/config/eigenpost.yaml" ]; then
 	say "eigenpost.yaml kept"
-	if grep -qxE '  adminPasswordFile: "?mox-admin-password"?' "$DIR/config/eigenpost.yaml"; then
-		sed -i 's|^  adminPasswordFile: .*|  adminPasswordFile: /etc/eigenpost-admin-keys/mox-admin-password|' "$DIR/config/eigenpost.yaml"
-		say "eigenpost.yaml: mox's administrator password is read from admin-keys/"
-	fi
 	# A host added on this run goes into the admin app's list.
 	if [ -n "$ADMIN_HOSTS" ] && ! grep -qxF "  hosts: [$hosts_yaml]" "$DIR/config/eigenpost.yaml"; then
 		if grep -q '^admin:$' "$DIR/config/eigenpost.yaml"; then

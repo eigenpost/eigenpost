@@ -99,16 +99,16 @@ func (h *Host) operate(op Operation, do func(step func(string)) error) error {
 // ErrNewest means there is nothing to upgrade to.
 var ErrNewest = errors.New("this is the newest version")
 
-// MajorError means the upgrade needs steps by hand first, which the release's notes have.
+// MajorError means the newest release is a new major version: someone has to read its notes first.
 type MajorError struct{ Release Release }
 
 func (e *MajorError) Error() string {
-	return fmt.Sprintf("Eigenpost %s needs steps by hand first: %s\nOnce they are done: eigenpost upgrade --major", e.Release.Version, e.Release.Notes)
+	return fmt.Sprintf("Eigenpost %s is a new major version; read its notes first: %s", e.Release.Version, e.Release.Notes)
 }
 
 // Upgradable is the release an upgrade of the install would go to: ErrNewest when there is none, a
-// *MajorError when it needs steps by hand and major doesn't say they are done.
-func (h *Host) Upgradable(ctx context.Context, major bool) (Release, error) {
+// *MajorError with the release when someone has to agree to it first.
+func (h *Host) Upgradable(ctx context.Context) (Release, error) {
 	installed, err := h.Installed()
 	if err != nil {
 		return Release{}, err
@@ -127,7 +127,7 @@ func (h *Host) Upgradable(ctx context.Context, major bool) (Release, error) {
 	if version != "" && !newer(r.Version, version) {
 		return Release{}, ErrNewest
 	}
-	if !major && !r.AutomaticFrom(version) {
+	if !r.AutomaticFrom(version) {
 		return Release{}, &MajorError{Release: r}
 	}
 	return r, nil

@@ -137,8 +137,8 @@ The release workflow refuses to publish unless the mox the checks ran against (`
 released tested against a mox operators can get. Release mox first when Eigenpost needs a new one.
 
 A release reaches people the moment its page is up, since installs take the latest one. The install test must have
-passed on the release's last commit, with the upgrade from the previous release (`PREVIOUS`,
-[installer/docs/testing.md](installer/docs/testing.md)), and the maintainers' own server runs a build of it first.
+passed on the release's last commit ([installer/docs/testing.md](installer/docs/testing.md)), and the maintainers' own
+server runs a build of it first.
 Up to 0.19 the installer had a repository and versions of its own, `eigenpost/installer`.
 
 Each release's database migrations must still work with the previous release's code: add a column or table in

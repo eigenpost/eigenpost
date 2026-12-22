@@ -83,8 +83,8 @@ served directly need a small web server on loopback first.
 ## Upgrade
 
 `eigenpost upgrade` brings the newest version and restarts; everything generated stays, the sites among them. A
-failed upgrade undoes itself, and `eigenpost rollback` takes back one that went through. From 0.19:
-[To 1.0](upgrading.md#to-10).
+failed upgrade undoes itself, and `eigenpost rollback` takes back one that went through. An Eigenpost
+from before 1.0 doesn't upgrade: [To 1.0](upgrading.md#to-10).
 
 ## Limits
 

@@ -170,25 +170,6 @@ dav_listeners() {
 		fi
 	done
 }
-# Installs from before contacts were on mox serve CalDAV only: each listener's CalDAV gets a CardDAV
-# beside it, on the same port, at CardDAV's own path. Reads mox.conf $1, writes the result.
-carddav_beside_caldav() {
-	awk '
-	function flush() {
-		if (head != "") {
-			print head
-			for (i = 1; i <= n; i++) if (body[i] !~ /^\t\t\tPath:/) print body[i]
-		}
-		head = ""
-		n = 0
-	}
-	head != "" && /^\t\t\t/ { body[++n] = $0; print; next }
-	{ flush() }
-	/^\t\tCalDAVHTTPS?:$/ { print; head = $0; sub(/CalDAV/, "CardDAV", head); next }
-	{ print }
-	END { flush() }
-	' "$1"
-}
 sieve_listener() {
 	say "${T}${T}ManageSieve:"
 	say "${T}${T}${T}Enabled: true"
@@ -204,21 +185,6 @@ loopback_unlimited() {
 }
 if [ -f "$MOXCONF/mox.conf" ]; then
 	say "mox.conf kept"
-	# Older installs lack it; one the operator set either way stays as it is.
-	if ! grep -q '^LoopbackUnlimited:' "$MOXCONF/mox.conf"; then
-		loopback_unlimited >>"$MOXCONF/mox.conf"
-		MOXCONF_CHANGED=1
-		say "mox.conf: loopback exempt from the per-IP limits"
-	fi
-	if ! grep -q "^${T}${T}CardDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf" &&
-		grep -q "^${T}${T}CalDAVHTTPS\{0,1\}:\$" "$MOXCONF/mox.conf"; then
-		carddav_beside_caldav "$MOXCONF/mox.conf" >"$MOXCONF/mox.conf.new"
-		# Written into the file, not moved over it: mox reads mox.conf as its own user, so it keeps its owner.
-		cat "$MOXCONF/mox.conf.new" >"$MOXCONF/mox.conf"
-		rm "$MOXCONF/mox.conf.new"
-		MOXCONF_CHANGED=1
-		say "mox.conf: contacts over CardDAV beside calendars"
-	fi
 else
 	{
 		say "# Written once by eigenpost setup. mox reads it at start; edit, then restart mox."
@@ -435,20 +401,6 @@ replace_file() {
 	mv "$1" "$2"
 }
 
-# Until 1.0 the webmail's address answered for the admin hosts too.
-awk '
-	/^\t-$/ { admin = 0 }
-	/^\t\tLogName: eigenpost-admin-/ { admin = 1 }
-	admin && $0 == "\t\t\tURL: http://127.0.0.1:8090/" { sub(/8090/, "8091") }
-	{ print }
-' "$DOMAINS_CONF" >"$MOXCONF/domains.conf.new"
-if cmp -s "$DOMAINS_CONF" "$MOXCONF/domains.conf.new"; then
-	rm "$MOXCONF/domains.conf.new"
-else
-	replace_file "$MOXCONF/domains.conf.new" "$DOMAINS_CONF"
-	say "domains.conf: the admin hosts go to the admin app"
-fi
-
 # The web handler domains.conf should hold for site $1 ("kind|host|URL"), named site-<host>. Redirects
 # are handlers too, not mox's WebDomainRedirects: the webmail saves mox's web server without those when
 # the admin app's hosts change, which would drop them.
@@ -526,16 +478,6 @@ for site in $SITES; do
 done
 
 # One administrator password, two forms: the admin app reads it in plain, mox reads its bcrypt hash.
-# Until 1.0 it was in config/, and the admin's keys in keys/, which the other services read.
-if [ -f "$DIR/config/mox-admin-password" ]; then
-	mv "$DIR/config/mox-admin-password" "$DIR/admin-keys/mox-admin-password"
-	say "mox administrator password moved to admin-keys/"
-fi
-if [ -f "$DIR/keys/admin-keyset.json" ]; then
-	mv "$DIR/keys/admin-keyset.json" "$DIR/admin-keys/admin-keyset.json"
-	say "admin-keyset.json moved to admin-keys/"
-fi
-rm -f "$DIR/keys/setup-code"
 if [ -f "$DIR/admin-keys/mox-admin-password" ]; then
 	say "mox administrator password kept"
 else

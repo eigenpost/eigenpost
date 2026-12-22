@@ -132,11 +132,11 @@ that trusted the proxy's address for `X-Forwarded-For` should now trust `127.0.0
 eigenpost upgrade
 ```
 
-It asks nothing, keeps your settings and sites, brings the new versions and restarts. A new major version (2.0 after
-1.x) can need steps by hand: the command then stops and names the release notes. Once you have done them, run
-`eigenpost upgrade --major`.
+It keeps your settings and sites, brings the new versions and restarts. Before a new major version (2.0 after 1.x) it
+links the release notes and asks whether to go on; otherwise it asks nothing.
 
-Coming from 0.19 or earlier? Follow [To 1.0](https://github.com/eigenpost/eigenpost/blob/main/docs/hosting/upgrading.md#to-10).
+An Eigenpost from before 1.0 doesn't upgrade:
+[move to a new install](https://github.com/eigenpost/eigenpost/blob/main/docs/hosting/upgrading.md#to-10).
 
 **Safety net.** Before changing anything, the upgrade saves a snapshot in `backups/` in the install
 folder: settings, the database and a verified backup of the mail. It keeps the last three. If the
@@ -146,7 +146,7 @@ and says why.
 **Going back later.** If an upgrade looked fine but wasn't:
 
 ```sh
-eigenpost rollback      # --yes to skip the question
+eigenpost rollback
 ```
 
 This restores the last snapshot. Mail received and changes made since the upgrade are not in the

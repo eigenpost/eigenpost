@@ -87,7 +87,7 @@ func newServer(t *testing.T, version, newest string) (h *Host, release *Release)
 	for name, body := range bundleFiles(version) {
 		write(t, filepath.Join(unpacked, name), body)
 	}
-	write(t, filepath.Join(h.Dir, ".env"), "WEBMAIL_IMAGE=ghcr.io/eigenpost/webmail:"+version+"\n")
+	write(t, filepath.Join(h.Dir, ".env"), "AUTH_IMAGE=ghcr.io/eigenpost/auth:"+version+"\nWEBMAIL_IMAGE=ghcr.io/eigenpost/webmail:"+version+"\n")
 	if err := h.Activate(unpacked); err != nil {
 		t.Fatal(err)
 	}
@@ -119,14 +119,14 @@ func expect(t *testing.T, h *Host, version string) {
 	}
 }
 
-func upgradeNow(t *testing.T, h *Host, major bool) error {
+func upgradeNow(t *testing.T, h *Host) error {
 	t.Helper()
 	release, err := h.Lock()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
-	r, err := h.Upgradable(context.Background(), major)
+	r, err := h.Upgradable(context.Background())
 	if err != nil {
 		return err
 	}
@@ -136,14 +136,14 @@ func upgradeNow(t *testing.T, h *Host, major bool) error {
 func TestUpgradeAndRollback(t *testing.T) {
 	h, _ := newServer(t, "1.0.0", "1.2.0")
 	expect(t, h, "1.0.0")
-	if err := upgradeNow(t, h, false); err != nil {
+	if err := upgradeNow(t, h); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, h, "1.2.0")
 	if op, err := h.LastOperation(); err != nil || op.State != Done || op.From != "1.0.0" || op.To != "1.2.0" || op.Step != "Done" {
 		t.Errorf("operation %+v (%v)", op, err)
 	}
-	if err := upgradeNow(t, h, false); !errors.Is(err, ErrNewest) {
+	if err := upgradeNow(t, h); !errors.Is(err, ErrNewest) {
 		t.Errorf("a second upgrade: %v, want ErrNewest", err)
 	}
 	if err := h.Rollback(io.Discard); err != nil {
@@ -155,7 +155,7 @@ func TestUpgradeAndRollback(t *testing.T) {
 func TestUpgrade_FailedKeepsTheOldVersion(t *testing.T) {
 	h, _ := newServer(t, "1.0.0", "1.2.0")
 	write(t, filepath.Join(h.Dir, "broken"), "")
-	if err := upgradeNow(t, h, false); err == nil || err.Error() != "the webmail did not start" {
+	if err := upgradeNow(t, h); err == nil || err.Error() != "the webmail did not start" {
 		t.Errorf("error %v, want the engine's reason", err)
 	}
 	expect(t, h, "1.0.0")
@@ -167,25 +167,37 @@ func TestUpgrade_FailedKeepsTheOldVersion(t *testing.T) {
 func TestUpgrade_WrongChecksumChangesNothing(t *testing.T) {
 	h, release := newServer(t, "1.0.0", "1.2.0")
 	release.SHA256 = strings.Repeat("0", 64)
-	if err := upgradeNow(t, h, false); err == nil || !strings.Contains(err.Error(), "checksum") {
+	if err := upgradeNow(t, h); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Errorf("error %v, want the checksum's", err)
 	}
 	expect(t, h, "1.0.0")
 }
 
-func TestUpgradable_MajorOnlyWhenTold(t *testing.T) {
-	for _, from := range []string{"0.19.0", "1.4.0"} {
-		to := map[string]string{"0.19.0": "1.0.0", "1.4.0": "2.0.0"}[from]
-		h, _ := newServer(t, from, to)
-		var major *MajorError
-		if err := upgradeNow(t, h, false); !errors.As(err, &major) || major.Release.Notes == "" {
-			t.Errorf("%s to %s: %v, want a MajorError with the notes", from, to, err)
-		}
-		expect(t, h, from)
-		if err := upgradeNow(t, h, true); err != nil {
-			t.Errorf("%s to %s once told: %v", from, to, err)
-		}
-		expect(t, h, to)
+func TestUpgradable_MajorVersionIsAskedAbout(t *testing.T) {
+	h, _ := newServer(t, "1.4.0", "2.0.0")
+	var major *MajorError
+	if err := upgradeNow(t, h); !errors.As(err, &major) || major.Release.Version != "2.0.0" || major.Release.Notes == "" {
+		t.Fatalf("%v, want a MajorError with the release and its notes", err)
+	}
+	expect(t, h, "1.4.0")
+	if err := h.Upgrade(t.Context(), major.Release, io.Discard); err != nil {
+		t.Errorf("once agreed to: %v", err)
+	}
+	expect(t, h, "2.0.0")
+}
+
+func TestSupported_RefusesFromBefore1(t *testing.T) {
+	h, _ := newServer(t, "1.0.0", "1.0.0")
+	if err := h.Supported(); err != nil {
+		t.Errorf("1.0.0: %v", err)
+	}
+	write(t, filepath.Join(h.Dir, ".env"), "WEBMAIL_IMAGE=ghcr.io/eigenpost/webmail:0.19.0\n")
+	if err := h.Supported(); err == nil || !strings.Contains(err.Error(), "#to-10") {
+		t.Errorf("0.19.0: %v, want the guide", err)
+	}
+	h.Dir = filepath.Join(t.TempDir(), "none")
+	if err := h.Supported(); err != nil {
+		t.Errorf("no install: %v", err)
 	}
 }
 

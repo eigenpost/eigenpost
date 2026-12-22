@@ -173,29 +173,18 @@ open what was moved, so going back needs the dump from before, as below.
 
 ## To 1.0
 
-1.0 is a new major version: one service becomes three (auth, the webmail and the admin app), and the `eigenpost`
-command takes the place of running the install script again. It doesn't upgrade by itself. These steps are for a
-server the [install script](server.md) set up, on 0.19; from an older version, go to 0.19 first.
+1.0 is built differently: an older Eigenpost that the [install script](server.md) set up doesn't upgrade to it. It is a
+new install, and the mail moves over. The old server keeps working until the end, so there is a way back.
 
-1. **Check two things.** If `/opt/eigenpost/compose.override.yaml` changes the service `backend`, give `auth`,
-   `webmail` and `admin` what they need there instead, and take `backend` out. Ports 8091 and 8092 on `127.0.0.1` must
-   be free: `ss -ltn | grep -E ':(8091|8092) '` prints nothing when they are.
-2. **Copy a backup off the server** ([Backup](backup.md)). The upgrade makes its own snapshot too, but keeps it there.
-3. **Get the command.** This changes nothing in the install:
+1. **[Install 1.0](server.md) on another server,** with a mail host name of its own, such as `mx.example.com`. Of the
+   DNS records it prints, add only those for its own host names; mail keeps going to the old server.
+2. **Copy the mail.** In the new admin app, open the domain, then **Import mail**, with the old mail host as the source
+   and each mailbox's password. It brings mail and filters, and contacts given the old server's address for them.
+3. **Move the domain.** Add the remaining records. Once new mail arrives on the new server, run the import again: it
+   brings only what came in meanwhile.
+4. **Tell people the new address,** and set up their mail apps again. Calendars and the webmail's settings don't move.
 
-   ```sh
-   curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh
-   ```
-
-   If the install isn't in `/opt/eigenpost`, end the line with `sh -s -- --dir <folder>`.
-4. **Upgrade.** Mail waits for a few minutes; other servers send it again.
-
-   ```sh
-   eigenpost upgrade --major
-   ```
-
-People stay signed in. A failed upgrade puts 0.19 back by itself; `eigenpost rollback` does it later, without the mail
-that came in since, which it keeps beside the install.
+Keep the old server until nobody misses anything.
 
 ## Going back
 

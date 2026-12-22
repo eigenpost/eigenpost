@@ -23,7 +23,8 @@ It checks, in order:
 - **The webmail alone:** `--webmail-only` installs no mail server, gets its own certificates, is set up with a
   mailbox on `example.org`, reads and sends; it runs again, goes behind another web server (`--own-proxy`) and
   comes back with `rollback`. This server is installed with the one line and kept with the `eigenpost` command.
-- **The command and its service:** a download with a wrong checksum is refused and leaves nothing; `eigenpost
+- **The command and its service:** a download with a wrong checksum, and an install from before
+  1.0, are refused and nothing changes; `eigenpost
   upgrade` brings the next version and `rollback` the one before; the root service upgrades for a container of
   Eigenpost's and answers no other user.
 - **Parts:** `--remove admin` takes the admin app off and leaves the webmail working, with and without a mail
@@ -37,9 +38,6 @@ It checks, in order:
   publishing the new records; its person stays signed in.
 - **Services:** auth, the webmail and the admin app each get only their own secrets.
 - **Secrets:** neither the mail server's admin password, the webmail's secret nor the DNS token shows in a log.
-
-`PREVIOUS=<folder>`, an earlier release's bundle, first installs the unattended server with that one and its
-images, then adds the `eigenpost` command, upgrades to this version with `--major`, takes it back and upgrades it again.
 
 It needs the four Eigenpost images, `eigenpost-<service>:dev`, which `make images` builds from this checkout.
 Eigenpost's mox is the published one `images/Dockerfile` pins; `MOX_IMAGE` names another. The pins sit in a

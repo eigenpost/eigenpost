@@ -31,8 +31,7 @@ const usage = `Usage: eigenpost <command>
   remove admin       take the admin app off this server; its settings stay
 
 Options:
-  --yes              don't ask (rollback)
-  --major            go ahead with a version that needs steps by hand, once they are done (upgrade)
+  --yes              don't ask (upgrade, rollback)
   --dir FOLDER       the install's folder (default /opt/eigenpost, or the one used last)
 `
 
@@ -72,6 +71,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := h.Supported(); err != nil {
+		return err
+	}
 	switch command {
 	case "status":
 		if err := none(args); err != nil {
@@ -81,11 +83,11 @@ func run(args []string) error {
 	case "setup":
 		return setup(h, args)
 	case "upgrade":
-		major, err := flag(args, "--major")
+		yes, err := flag(args, "--yes")
 		if err != nil {
 			return err
 		}
-		return upgrade(h, major)
+		return upgrade(h, yes)
 	case "rollback":
 		yes, err := flag(args, "--yes")
 		if err != nil {
@@ -163,14 +165,14 @@ func status(h *host.Host) error {
 	}
 	fmt.Printf("Eigenpost %s in %s\n", version, h.Dir)
 	var major *host.MajorError
-	r, err := h.Upgradable(context.Background(), false)
+	r, err := h.Upgradable(context.Background())
 	switch {
 	case err == nil:
 		fmt.Printf("Version %s is out: eigenpost upgrade\n", r.Version)
 	case errors.Is(err, host.ErrNewest):
 		fmt.Println("This is the newest version.")
 	case errors.As(err, &major):
-		fmt.Println("A newer version is out.", major)
+		fmt.Println(major)
 	default:
 		fmt.Println("Newest version unknown:", err)
 	}
@@ -229,17 +231,24 @@ func change(h *host.Host, args ...string) error {
 	return h.KeepDir()
 }
 
-func upgrade(h *host.Host, major bool) error {
+func upgrade(h *host.Host, yes bool) error {
 	release, err := h.Lock()
 	if err != nil {
 		return err
 	}
 	defer release()
-	r, err := h.Upgradable(context.Background(), major)
+	r, err := h.Upgradable(context.Background())
+	var major *host.MajorError
 	switch {
 	case errors.Is(err, host.ErrNewest):
 		fmt.Println("This is the newest version.")
 		return nil
+	case errors.As(err, &major):
+		fmt.Println(major)
+		if err := agree(yes, "upgrade"); err != nil {
+			return err
+		}
+		r = major.Release
 	case err != nil:
 		return err
 	}
@@ -252,23 +261,32 @@ func upgrade(h *host.Host, major bool) error {
 	return h.StartService()
 }
 
+// agree is an error unless yes was given or is typed now.
+func agree(yes bool, to string) error {
+	if yes {
+		return nil
+	}
+	fmt.Printf("Type yes to %s: ", to)
+	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if strings.TrimSpace(answer) != "yes" {
+		return errors.New("nothing was changed")
+	}
+	return nil
+}
+
 func rollback(h *host.Host, yes bool) error {
 	release, err := h.Lock()
 	if err != nil {
 		return err
 	}
 	defer release()
-	if !yes {
-		fmt.Println("This puts the server back as it was before the last upgrade: versions, settings, database and mail.")
-		fmt.Println("Mail and changes since then won't be on it; they are kept beside it.")
-		fmt.Print("Type yes to go back: ")
-		answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return err
-		}
-		if strings.TrimSpace(answer) != "yes" {
-			return errors.New("nothing was changed")
-		}
+	fmt.Println("This puts the server back as it was before the last upgrade: versions, settings, database and mail.")
+	fmt.Println("Mail and changes since then won't be on it; they are kept beside it.")
+	if err := agree(yes, "go back"); err != nil {
+		return err
 	}
 	if err := h.Rollback(os.Stdout); err != nil {
 		return err
@@ -277,7 +295,7 @@ func rollback(h *host.Host, yes bool) error {
 }
 
 // install makes the bundle this program came in the server's and sets Eigenpost up. An install that is there
-// is left as it is; one from before this command gets it.
+// is left as it is; one whose command is gone gets it back.
 func install(h *host.Host, args []string) error {
 	installed, err := h.Installed()
 	if err != nil {

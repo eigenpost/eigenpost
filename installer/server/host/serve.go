@@ -62,14 +62,17 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	answer := statusAnswer{Version: version, Operation: op}
 	// Asked of GitHub only when wanted: progress is read every few seconds.
 	if r.URL.Query().Has("newest") {
-		rel, err := s.host.Upgradable(r.Context(), true)
+		rel, err := s.host.Upgradable(r.Context())
+		var major *MajorError
 		switch {
 		case errors.Is(err, ErrNewest):
+		case errors.As(err, &major):
+			answer.Newest = &newest{Version: major.Release.Version, Notes: major.Release.Notes}
 		case err != nil:
 			s.fail(w, http.StatusBadGateway, "newest_unknown", err)
 			return
 		default:
-			answer.Newest = &newest{Version: rel.Version, Notes: rel.Notes, Automatic: rel.AutomaticFrom(version)}
+			answer.Newest = &newest{Version: rel.Version, Notes: rel.Notes, Automatic: true}
 		}
 	}
 	s.answer(w, http.StatusOK, answer)
@@ -85,7 +88,7 @@ func (s *server) upgrade(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusInternalServerError, "upgrade_failed", err)
 		return
 	}
-	rel, err := s.host.Upgradable(r.Context(), false)
+	rel, err := s.host.Upgradable(r.Context())
 	if err != nil {
 		release()
 		var major *MajorError

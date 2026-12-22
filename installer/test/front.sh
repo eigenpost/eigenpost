@@ -27,6 +27,14 @@ front_server() {
 	sim exec -T front sh -c '! test -e /usr/local/bin/eigenpost && ! test -e /opt/eigenpost && rmdir /usr/local/lib/eigenpost' ||
 		die "a refused download left something behind"
 	mv "$WORK/release-front/good.json" "$WORK/release-front/release.json"
+	sim exec -T front sh -c 'mkdir /opt/old && echo WEBMAIL_IMAGE=ghcr.io/eigenpost/webmail:0.19.0 >/opt/old/.env'
+	if on_front sh -c "$ONE_LINE --yes --dir /opt/old" >"$WORK/refused.front.log" 2>&1; then
+		die "an install from before 1.0 was taken"
+	fi
+	grep -q 'from before 1.0, which doesn.t upgrade' "$WORK/refused.front.log" || die "an install from before 1.0 was not named as the reason"
+	{ [ "$(sim exec -T front ls -A /opt/old)" = .env ] && ! sim exec -T front test -e /usr/local/bin/eigenpost; } ||
+		die "refusing an install from before 1.0 changed something"
+	pass "an install from before 1.0 is refused with the way to 1.0, and nothing changes"
 	ROAD="$ONE_LINE --yes" install front 1 "$SIM_NET.20" --webmail-only --webmail-host post.example.net --admin-host post-admin.example.net
 	services=$(sim exec -T front sh -c 'cd /opt/eigenpost && docker compose ps --services | sort | tr "\n" " "')
 	[ "$services" = "admin auth postgres proxy setup webmail " ] || die "a webmail-only install runs: $services"
@@ -118,12 +126,19 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	client wait-https https://post.example.net/healthz https://post-admin.example.net/healthz
 	client_at post.example.net account-opens "$(client_at post.example.net renew "$cookie")" bob@example.org
 	on_front eigenpost upgrade | grep -q 'This is the newest version' || die "a second upgrade did not say there is none"
+	# A new major version is asked about, with its notes.
+	cp "$WORK/release-front/release.json" "$WORK/next.json"
+	sed 's/"version": "[^"]*"/"version": "10.0.0"/; s/"autoFrom": "[^"]*"/"autoFrom": "10.0.0"/' "$WORK/next.json" >"$WORK/release-front/release.json"
+	if on_front sh -c 'echo no | eigenpost upgrade' >"$WORK/front-major.log" 2>&1; then die "a major version was not asked about"; fi
+	grep -q 'Eigenpost 10.0.0 is a new major version; read its notes first: http' "$WORK/front-major.log" || die "a major version: $(cat "$WORK/front-major.log")"
+	front_runs "$SIM_NEXT" || die "a refused major version changed something"
+	cp "$WORK/next.json" "$WORK/release-front/release.json"
 	on_front eigenpost rollback --yes >"$WORK/front-rollback.log" 2>&1 || {
 		cat "$WORK/front-rollback.log"
 		die "eigenpost rollback failed"
 	}
 	front_runs "$SIM_VERSION" || die "eigenpost rollback did not bring $SIM_VERSION and its command back"
-	pass "eigenpost upgrade brings the next version, bob still signed in; rollback brings the one before back, its command with it"
+	pass "eigenpost upgrade brings the next version, bob still signed in; a major version is asked about; rollback brings the one before back, its command with it"
 
 	# This server has no systemd: the service is started by hand, with the test's certificate authority, and ends for a restart after an upgrade.
 	next_images
