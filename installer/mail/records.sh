@@ -1,6 +1,6 @@
 # shellcheck shell=sh
-# The mail server's last part of install.sh: the DNS records, published through the provider or shown to
-# set by hand. It uses install.sh's settings and functions.
+# The mail server's last part of engine.sh: the DNS records, published through the provider or shown to
+# set by hand. It uses engine.sh's settings and functions.
 
 step "DNS records"
 say "Reverse DNS (PTR) of each address must be $MAIL_HOST; your server provider sets that, not your DNS"
@@ -19,7 +19,7 @@ if grep -q '^dns:' "$yaml"; then
 		say "Records marked manual are in no zone the token reaches; set them at your DNS provider."
 	fi
 	if [ -n "$dns_failed" ]; then
-		say "Some records could not be published (above); run install.sh again, or fix them in the admin"
+		say "Some records could not be published (above); run eigenpost setup again, or fix them in the admin"
 		say "app's domain health."
 	fi
 else
@@ -40,6 +40,6 @@ else
 		say "Or import these zone files at your DNS host, each into its zone:"
 		for f in "$DIR/dns/"*.zone; do say "  $f"; done
 	else
-		say "The zone files could not be written now; run install.sh again for them in $DIR/dns."
+		say "The zone files could not be written now; run eigenpost setup again for them in $DIR/dns."
 	fi
 fi

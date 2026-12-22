@@ -1,7 +1,10 @@
 # shellcheck shell=sh
-# The webmail without a mail server (install.sh --webmail-only), on the server front, for a mailbox kept on
-# the outside server. Sourced by run.sh, which runs front_server as a job while the outside server is idle;
+# The webmail without a mail server (--webmail-only), on the server front, for a mailbox kept on the outside
+# server, installed and kept as an operator does: the one-line install, the eigenpost command, its service. Sourced by run.sh, which runs front_server as a job while the outside server is idle;
 # it uses run.sh's helpers and what it made.
+
+# Runs a command on front as its operator would, with the releases of this test.
+on_front() { sim exec -T -e EIGENPOST_RELEASES="$RELEASES" front "$@"; }
 
 front_server() {
 	log "Refusing a webmail-only install where it can't go"
@@ -12,8 +15,19 @@ front_server() {
 	sim exec -T front sh -c 'killall nc; ! test -e /opt/eigenpost' || die "a refused webmail-only install wrote files"
 	pass "webmail-only refused with a mail server's flags, and where a web server has port 80, before anything is written"
 
-	log "Installing the webmail alone"
-	install front 1 "$SIM_NET.20" --webmail-only --webmail-host post.example.net --admin-host post-admin.example.net
+	log "Installing the webmail alone, with the one-line install"
+	serve_releases front
+	sed 's/"sha256": "[0-9a-f]*"/"sha256": "'"$(printf '%064d' 0)"'"/' "$WORK/release/release.json" >"$WORK/release/bad.json"
+	mv "$WORK/release/release.json" "$WORK/release/good.json"
+	mv "$WORK/release/bad.json" "$WORK/release/release.json"
+	if sim exec -T -e EIGENPOST_RELEASES="$RELEASES" front sh -c "$ONE_LINE --yes" >"$WORK/refused.front.log" 2>&1; then
+		die "a download with another checksum was installed"
+	fi
+	grep -q "doesn't match its checksum" "$WORK/refused.front.log" || die "a wrong checksum was not reported"
+	sim exec -T front sh -c '! test -e /usr/local/bin/eigenpost && ! test -e /opt/eigenpost && rmdir /usr/local/lib/eigenpost' ||
+		die "a refused download left something behind"
+	mv "$WORK/release/good.json" "$WORK/release/release.json"
+	ROAD="$ONE_LINE --yes" install front 1 "$SIM_NET.20" --webmail-only --webmail-host post.example.net --admin-host post-admin.example.net
 	services=$(sim exec -T front sh -c 'cd /opt/eigenpost && docker compose ps --services | sort | tr "\n" " "')
 	[ "$services" = "admin auth postgres proxy setup webmail " ] || die "a webmail-only install runs: $services"
 	sim exec -T front sh -c 'cd /opt/eigenpost && ! test -e mox && ! grep -Eq "^(MOX|RESOLVER)_IMAGE=|^EIGENPOST_MAIL_HOST=" .env && ! grep -q "^bundled:" config/eigenpost.yaml' ||
@@ -26,7 +40,13 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	client title https://post.example.net/ "Eigenpost"
 	client title https://post-admin.example.net/ "Set up Eigenpost"
 	client closed post.example.net 25 143 587 993 8090 8091 8092 5432
-	pass "the webmail alone: no mox, its own certificates, both apps over HTTPS, the services closed from outside"
+	on_front eigenpost status >"$WORK/front-status.log"
+	for line in "^Eigenpost $SIM_VERSION in /opt/eigenpost\$" '^This is the newest version' \
+		'^Set up: https://post-admin.example.net/setup?code=' '^webmail  *Up'; do
+		grep -q "$line" "$WORK/front-status.log" || die "eigenpost status lacks $line: $(cat "$WORK/front-status.log")"
+	done
+	on_front sh -c "$ONE_LINE" | grep -q 'already' || die "the one-line install on an install did not say it is there"
+	pass "the webmail alone from one line, a wrong checksum refused: no mox, its own certificates, both apps over HTTPS, the services closed from outside"
 
 	log "Setting it up with a mailbox on the outside server"
 	code=$(sed -n 's|^Set up: *https://post-admin\.example\.net/setup?code=||p' "$WORK/front-1.log")
@@ -46,16 +66,16 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	log "Upgrading it, putting it behind another web server, and going back"
 	front_files() { sim exec -T front sh -c 'cd /opt/eigenpost && sha256sum .env Caddyfile config/* keys/* admin-keys/* auth-keys/*'; }
 	front_files >"$WORK/front-before.sum"
-	install front 2 "$SIM_NET.20"
+	ROAD="eigenpost setup --yes" install front 2 "$SIM_NET.20"
 	front_files >"$WORK/front-after.sum"
 	diff "$WORK/front-before.sum" "$WORK/front-after.sum" || die "running the webmail-only install again rewrote its files"
 	client wait-https https://post.example.net/healthz
 	client_at post.example.net account-opens "$(client_at post.example.net renew "$cookie")" bob@example.org
 	pass "a webmail-only install runs again without its flags: files unchanged, bob still signed in"
-	install front 3 "$SIM_NET.20" --own-proxy
+	ROAD="eigenpost setup --yes" install front 3 "$SIM_NET.20" --own-proxy
 	client closed post.example.net 80 443
 	grep -q '^  https://post.example.net to http://127.0.0.1:8090$' "$WORK/front-3.log" || die "--own-proxy did not say what to pass on"
-	sim exec -T front sh /src/install.sh --rollback --yes >"$WORK/front-rollback.log" 2>&1 || {
+	on_front eigenpost rollback --yes >"$WORK/front-rollback.log" 2>&1 || {
 		cat "$WORK/front-rollback.log"
 		die "--rollback of a webmail-only install failed"
 	}
@@ -65,18 +85,66 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 
 	log "Taking the admin app off, and bringing it back"
 	refused front "--add and --remove take admin" --remove webmail
-	install front 4 "$SIM_NET.20" --remove admin
+	ROAD="eigenpost remove" install front 4 "$SIM_NET.20" admin
 	# Off stays off on a run without flags.
-	install front 5 "$SIM_NET.20"
+	ROAD="eigenpost setup --yes" install front 5 "$SIM_NET.20"
 	services=$(sim exec -T front sh -c 'cd /opt/eigenpost && docker compose ps -a --services | grep -vx migrate | sort | tr "\n" " "')
 	[ "$services" = "auth postgres proxy webmail " ] || die "without the admin app the install runs: $services"
-	grep -q '^Admin app: *off; to bring it back: sh install.sh --add admin' "$WORK/front-5.log" || die "the run without the admin app did not say how to bring it back"
+	grep -q '^Admin app: *off; to bring it back: eigenpost add admin' "$WORK/front-5.log" || die "the run without the admin app did not say how to bring it back"
 	client wait-https https://post.example.net/healthz
 	client_at post.example.net login bob@example.org "$BOB_PASSWORD" >/dev/null
-	install front 6 "$SIM_NET.20" --add admin
+	ROAD="eigenpost add" install front 6 "$SIM_NET.20" admin
 	client wait-https https://post-admin.example.net/healthz
 	client_at post-admin.example.net login bob@example.org "$BOB_PASSWORD" >/dev/null
 	front_files >"$WORK/front-after.sum"
 	diff "$WORK/front-before.sum" "$WORK/front-after.sum" || die "the admin app came back with other files"
 	pass "--remove admin takes only the admin app off, refused before setup is finished, and it stays off; --add admin brings it back as it was"
+
+	log "Upgrading to $SIM_NEXT with the command, going back, then through the service"
+	publish "$SIM_NEXT"
+	next_images() {
+		on_front sh -c "for s in auth webmail admin installer; do docker tag ghcr.io/eigenpost/\$s:$SIM_VERSION ghcr.io/eigenpost/\$s:$SIM_NEXT; done"
+	}
+	# The version the install runs, and whose command is on the path.
+	front_runs() {
+		[ "$(image_of front webmail)" = "ghcr.io/eigenpost/webmail:$1" ] &&
+			[ "$(on_front readlink /usr/local/lib/eigenpost/current)" = "$1" ] &&
+			on_front eigenpost status | grep -q "^Eigenpost $1 in"
+	}
+	next_images
+	on_front eigenpost status | grep -q "^Version $SIM_NEXT is out: eigenpost upgrade" || die "eigenpost status did not offer $SIM_NEXT"
+	ROAD="eigenpost upgrade" install front 7 "$SIM_NET.20"
+	front_runs "$SIM_NEXT" || die "eigenpost upgrade did not bring $SIM_NEXT"
+	client wait-https https://post.example.net/healthz https://post-admin.example.net/healthz
+	client_at post.example.net account-opens "$(client_at post.example.net renew "$cookie")" bob@example.org
+	on_front eigenpost upgrade | grep -q 'This is the newest version' || die "a second upgrade did not say there is none"
+	on_front eigenpost rollback --yes >"$WORK/front-rollback.log" 2>&1 || {
+		cat "$WORK/front-rollback.log"
+		die "eigenpost rollback failed"
+	}
+	front_runs "$SIM_VERSION" || die "eigenpost rollback did not bring $SIM_VERSION and its command back"
+	pass "eigenpost upgrade brings the next version, bob still signed in; rollback brings the one before back, its command with it"
+
+	# This server has no systemd: the service is started by hand, and ends for a restart after an upgrade.
+	next_images
+	on_front mkdir -p /run/eigenpost
+	sim exec -d -e EIGENPOST_RELEASES="$RELEASES" front sh -c 'eigenpost serve >/work/front-serve.log 2>&1'
+	tries=0
+	until on_front test -S /run/eigenpost/eigenpost.sock; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 30 ] || die "the service did not start: $(cat "$WORK/front-serve.log")"
+		sleep 1
+	done
+	as_container() { on_front docker run --rm --user "$1" --network none -v /run/eigenpost:/run/eigenpost "$CLIENT_IMAGE" /client service-upgrade /run/eigenpost/eigenpost.sock "$2"; }
+	if as_container 1000:1000 "$SIM_NEXT" >/dev/null 2>&1; then die "the service answers any user"; fi
+	as_container 65532:65532 "$SIM_NEXT" || die "the service did not upgrade: $(cat "$WORK/front-serve.log")"
+	tries=0
+	until front_runs "$SIM_NEXT"; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 60 ] || die "the service did not bring $SIM_NEXT: $(cat "$WORK/front-serve.log")"
+		sleep 1
+	done
+	client wait-https https://post.example.net/healthz https://post-admin.example.net/healthz
+	client_at post.example.net account-opens "$(client_at post.example.net renew "$cookie")" bob@example.org
+	pass "the service upgrades when a container of Eigenpost's asks, and answers no other user"
 }

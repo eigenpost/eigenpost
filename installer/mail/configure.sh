@@ -1,6 +1,6 @@
 # shellcheck shell=sh
-# The mail server's part of install.sh, which reads this file when the install has one: mox's resolver,
-# the checks of this server's network, and mox's configuration. It uses install.sh's settings and functions.
+# The mail server's part of engine.sh, which reads this file when the install has one: mox's resolver,
+# the checks of this server's network, and mox's configuration. It uses engine.sh's settings and functions.
 
 # mox looks names up through a resolver of its own that checks DNSSEC signatures: with it mox trusts a
 # signed domain's MX and can check a receiving server's certificate against its DANE records, where
@@ -10,7 +10,7 @@ step "Resolver"
 RESOLVER=127.0.0.153
 mkdir -p "$DIR/resolver"
 {
-	say "# Written by install.sh on every run; mox's DNS resolver."
+	say "# Written by eigenpost setup and upgrade; mox's DNS resolver."
 	say "server:"
 	say "${T}interface: $RESOLVER"
 	say "${T}access-control: 127.0.0.0/8 allow"
@@ -45,7 +45,7 @@ mkdir -p "$DIR/resolver"
 	say "${T}control-interface: /run/unbound.ctl"
 } >"$DIR/resolver/unbound.conf"
 # trust-ad: mox takes the resolver's word that an answer's signatures checked out.
-printf '# Written by install.sh on every run.\nnameserver %s\noptions edns0 trust-ad\n' "$RESOLVER" >"$DIR/resolver/resolv.conf"
+printf '# Written by eigenpost setup and upgrade.\nnameserver %s\noptions edns0 trust-ad\n' "$RESOLVER" >"$DIR/resolver/resolv.conf"
 chmod 644 "$DIR/resolver/unbound.conf" "$DIR/resolver/resolv.conf"
 compose up -d --force-recreate resolver >/dev/null
 tries=0
@@ -221,7 +221,7 @@ if [ -f "$MOXCONF/mox.conf" ]; then
 	fi
 else
 	{
-		say "# Written once by install.sh. mox reads it at start; edit, then restart mox."
+		say "# Written once by eigenpost setup. mox reads it at start; edit, then restart mox."
 		say "DataDir: ../data"
 		say "User: $MOX_UID"
 		say "LogLevel: info"
@@ -341,7 +341,7 @@ if [ -f "$MOXCONF/domains.conf" ]; then
 	say "domains.conf kept"
 else
 	{
-		say "# Written once by install.sh; from then on mox and the dashboard keep it."
+		say "# Written once by eigenpost setup; from then on mox and the dashboard keep it."
 		say "Domains:"
 		say "${T}$DOMAIN:"
 		say "${T}${T}LocalpartCatchallSeparator: +"

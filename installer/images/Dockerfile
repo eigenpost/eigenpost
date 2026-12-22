@@ -1,5 +1,5 @@
-# The images install.sh runs beside Eigenpost's own, one FROM line per image, named by its AS. Nothing builds
-# this file: install.sh and test/run.sh read the FROM lines, and it is a Dockerfile so that Dependabot finds
+# The images engine.sh runs beside Eigenpost's own, one FROM line per image, named by its AS. Nothing builds
+# this file: engine.sh and test/run.sh read the FROM lines, and it is a Dockerfile so that Dependabot finds
 # the pins and opens a pull request when a newer image is published, which the install's test then runs.
 #
 # mox is Eigenpost's build of v0.0.15, with Sieve, ManageSieve, calendars, contacts and the identity

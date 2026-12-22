@@ -1,6 +1,6 @@
 # A version tag publishes ghcr.io/eigenpost/auth, webmail, admin and installer (a new install's setup), which
 # carry the database migrations, for x86 and ARM, tagged with the version and latest; then the release page
-# from .github/releases/<version>.md, with the bundle operators install and upgrade from (installer/).
+# from .github/releases/<version>.md, with install.sh, and the bundle it and upgrades download (installer/).
 # The tag goes on main, after the checks passed there.
 name: release
 
@@ -93,6 +93,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Release page
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -106,10 +110,10 @@ jobs:
           jq . release.json
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes-file "$notes"
-            gh release upload "$TAG" eigenpost-server.tar.gz release.json --clobber
+            gh release upload "$TAG" eigenpost-server.tar.gz release.json installer/install.sh --clobber
           else
             # The bundle goes up with the page: installs and upgrades take the latest release's.
-            gh release create "$TAG" eigenpost-server.tar.gz release.json --verify-tag --title "$TAG" --notes-file "$notes"
+            gh release create "$TAG" eigenpost-server.tar.gz release.json installer/install.sh --verify-tag --title "$TAG" --notes-file "$notes"
           fi
 
   # The public docs are built from main, so the site is rebuilt once a release is out. SITE_PAGES_TOKEN may

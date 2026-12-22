@@ -63,7 +63,7 @@ sim exec -T \
 	-e EIGENPOST_START_TIMEOUT=30 \
 	-e EIGENPOST_RESOLVER_FORWARD="$SIM_NET.53" \
 	-e EIGENPOST_RESOLVER_IMAGE="$SIM_RESOLVER_IMAGE" \
-	server sh /src/install.sh --yes >"$WORK/server-failed.log" 2>&1 || failed_status=$?
+	server sh /src/engine.sh --yes >"$WORK/server-failed.log" 2>&1 || failed_status=$?
 cat "$WORK/server-failed.log"
 [ "$failed_status" -ne 0 ] || die "the upgrade to services that never start reported success"
 grep -q '^Snapshot: /opt/eigenpost/backups/' "$WORK/server-failed.log" || die "the upgrade said nowhere where its snapshot is"
@@ -107,13 +107,13 @@ client expect mail.example.com alice@example.com "$ALICE_PASSWORD" "sim after up
 server_sql 'CREATE TABLE sim_after_upgrade (kept boolean)' >/dev/null
 pass "an upgrade to other versions kept the last 3 snapshots, removing the oldest and saying so; mail came in after it"
 
-if sim exec -T server sh /src/install.sh --rollback </dev/null >"$WORK/refused.log" 2>&1; then
+if sim exec -T server sh /src/engine.sh --rollback </dev/null >"$WORK/refused.log" 2>&1; then
 	die "--rollback went ahead without asking"
 fi
 grep -q 'pass --yes' "$WORK/refused.log" || die "--rollback without a terminal did not ask for --yes"
 [ "$(image_of server webmail)" = eigenpost-webmail:next ] || die "a refused --rollback changed the install"
 
-sim exec -T server sh /src/install.sh --rollback --yes >"$WORK/server-rollback.log" 2>&1 || {
+sim exec -T server sh /src/engine.sh --rollback --yes >"$WORK/server-rollback.log" 2>&1 || {
 	cat "$WORK/server-rollback.log"
 	die "--rollback failed"
 }
