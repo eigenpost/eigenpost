@@ -368,21 +368,20 @@ pass "test CA trusted, the fake Cloudflare's certificate with it"
 
 # --- Releases -------------------------------------------------------------------------------------
 
-# Where a server finds the newest release: a web server on its loopback, over work/<project>/release.
+# Where a server finds the newest release: a web server on its loopback, over its own folder
+# work/<project>/release-<server>, since the servers' jobs run side by side.
 RELEASES=http://127.0.0.1:8099
-# Makes version $1 the newest release.
+# Makes version $1 the newest release for server $2.
 publish() {
-	rm -rf "$WORK/release.new"
-	mkdir "$WORK/release.new"
-	sh "$ROOT/scripts/bundle.sh" "$1" "$WORK/release.new/eigenpost-server.tar.gz"
-	sh "$ROOT/scripts/release-json.sh" "$1" "$WORK/release.new/eigenpost-server.tar.gz" >"$WORK/release.new/release.json"
-	cp "$ROOT/install.sh" "$WORK/release.new/"
-	chmod -R go=rX "$WORK/release.new"
-	mkdir -p "$WORK/release"
-	cp "$WORK/release.new/"* "$WORK/release/"
+	folder=$WORK/release-$2
+	mkdir -p "$folder"
+	sh "$ROOT/scripts/bundle.sh" "$1" "$folder/eigenpost-server.tar.gz"
+	sh "$ROOT/scripts/release-json.sh" "$1" "$folder/eigenpost-server.tar.gz" >"$folder/release.json"
+	cp "$ROOT/install.sh" "$folder/"
+	chmod -R go=rX "$folder"
 }
 serve_releases() {
-	sim exec -T "$1" docker run -d --name releases --network host -v /work/release:/release:ro "$PROXY_IMAGE" \
+	sim exec -T "$1" docker run -d --name releases --network host -v "/work/release-$1:/release:ro" "$PROXY_IMAGE" \
 		caddy file-server --root /release --listen 127.0.0.1:8099 >/dev/null
 	tries=0
 	until sim exec -T "$1" wget -q -O /dev/null "$RELEASES/release.json"; do
@@ -391,7 +390,8 @@ serve_releases() {
 		sleep 1
 	done
 }
-publish "$SIM_VERSION"
+publish "$SIM_VERSION" front
+[ -z "$PREVIOUS" ] || publish "$SIM_VERSION" outside
 ONE_LINE="wget -q -O - $RELEASES/install.sh | sh -s --"
 
 # --- 1. Install from nothing ----------------------------------------------------------------------
@@ -784,7 +784,10 @@ outside_rerun() {
 		# The earlier release's installer removed it as an old webmail image; a server with internet pulls it.
 		docker save "$WEBMAIL_IMAGE" | sim exec -T outside docker load
 		serve_releases outside
-		ROAD=$ONE_LINE install outside major "$SIM_NET.10"
+		sim exec -T -e EIGENPOST_RELEASES="$RELEASES" outside sh -c "$ONE_LINE" >"$WORK/outside-major.log" 2>&1 || {
+			cat "$WORK/outside-major.log"
+			die "the one-line install failed on $PREVIOUS_IMAGE"
+		}
 		grep -q 'needs steps by hand first' "$WORK/outside-major.log" || die "the one-line install did not say $PREVIOUS_IMAGE needs steps by hand"
 		if sim exec -T -e EIGENPOST_RELEASES="$RELEASES" outside eigenpost upgrade >/dev/null 2>&1; then
 			die "$PREVIOUS_IMAGE was upgraded without --major"

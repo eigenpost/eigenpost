@@ -17,16 +17,16 @@ front_server() {
 
 	log "Installing the webmail alone, with the one-line install"
 	serve_releases front
-	sed 's/"sha256": "[0-9a-f]*"/"sha256": "'"$(printf '%064d' 0)"'"/' "$WORK/release/release.json" >"$WORK/release/bad.json"
-	mv "$WORK/release/release.json" "$WORK/release/good.json"
-	mv "$WORK/release/bad.json" "$WORK/release/release.json"
+	sed 's/"sha256": "[0-9a-f]*"/"sha256": "'"$(printf '%064d' 0)"'"/' "$WORK/release-front/release.json" >"$WORK/release-front/bad.json"
+	mv "$WORK/release-front/release.json" "$WORK/release-front/good.json"
+	mv "$WORK/release-front/bad.json" "$WORK/release-front/release.json"
 	if sim exec -T -e EIGENPOST_RELEASES="$RELEASES" front sh -c "$ONE_LINE --yes" >"$WORK/refused.front.log" 2>&1; then
 		die "a download with another checksum was installed"
 	fi
 	grep -q "doesn't match its checksum" "$WORK/refused.front.log" || die "a wrong checksum was not reported"
 	sim exec -T front sh -c '! test -e /usr/local/bin/eigenpost && ! test -e /opt/eigenpost && rmdir /usr/local/lib/eigenpost' ||
 		die "a refused download left something behind"
-	mv "$WORK/release/good.json" "$WORK/release/release.json"
+	mv "$WORK/release-front/good.json" "$WORK/release-front/release.json"
 	ROAD="$ONE_LINE --yes" install front 1 "$SIM_NET.20" --webmail-only --webmail-host post.example.net --admin-host post-admin.example.net
 	services=$(sim exec -T front sh -c 'cd /opt/eigenpost && docker compose ps --services | sort | tr "\n" " "')
 	[ "$services" = "admin auth postgres proxy setup webmail " ] || die "a webmail-only install runs: $services"
@@ -101,7 +101,7 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	pass "--remove admin takes only the admin app off, refused before setup is finished, and it stays off; --add admin brings it back as it was"
 
 	log "Upgrading to $SIM_NEXT with the command, going back, then through the service"
-	publish "$SIM_NEXT"
+	publish "$SIM_NEXT" front
 	next_images() {
 		on_front sh -c "for s in auth webmail admin installer; do docker tag ghcr.io/eigenpost/\$s:$SIM_VERSION ghcr.io/eigenpost/\$s:$SIM_NEXT; done"
 	}
@@ -125,10 +125,11 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	front_runs "$SIM_VERSION" || die "eigenpost rollback did not bring $SIM_VERSION and its command back"
 	pass "eigenpost upgrade brings the next version, bob still signed in; rollback brings the one before back, its command with it"
 
-	# This server has no systemd: the service is started by hand, and ends for a restart after an upgrade.
+	# This server has no systemd: the service is started by hand, with the test's certificate authority, and ends for a restart after an upgrade.
 	next_images
 	on_front mkdir -p /run/eigenpost
-	sim exec -d -e EIGENPOST_RELEASES="$RELEASES" front sh -c 'eigenpost serve >/work/front-serve.log 2>&1'
+	sim exec -d -e EIGENPOST_RELEASES="$RELEASES" -e EIGENPOST_ACME_DIRECTORY=https://pebble:14000/dir \
+		-e EIGENPOST_EXTRA_CA=/work/ca.pem front sh -c 'eigenpost serve >/work/front-serve.log 2>&1'
 	tries=0
 	until on_front test -S /run/eigenpost/eigenpost.sock; do
 		tries=$((tries + 1))
