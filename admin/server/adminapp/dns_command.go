@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eigenpost/eigenpost/admin/server/dnspub"
-	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/app"
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
+	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/settings"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

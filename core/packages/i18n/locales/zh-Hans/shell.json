@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "已复制",
-  "shell.copyText.failed": "无法复制"
+  "shell.copyText.failed": "无法复制",
+  "shell.dns.provider": "提供商",
+  "shell.dns.token": "API 令牌",
+  "shell.dns.secretAccessKey": "私有访问密钥",
+  "shell.dns.tsigKey": "TSIG 密钥",
+  "shell.dns.other": "其他 DNS 提供商（RFC 2136）",
+  "shell.dns.tokenRefused": "提供商拒绝了该令牌。",
+  "shell.dns.unreachable": "无法连接提供商。",
+  "shell.dns.accessKeyId": "访问密钥 ID",
+  "shell.dns.region": "区域",
+  "shell.dns.server": "服务器",
+  "shell.dns.keyName": "密钥名称",
+  "shell.dns.keyAlgorithm": "密钥算法"
 }

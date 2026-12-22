@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/eigenpost/admin/server/dnspub"
-	"github.com/eigenpost/eigenpost/admin/server/dnspub/cftest"
 	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
+	"github.com/eigenpost/eigenpost/core/server/dnspub/cftest"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 )

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/auth"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 )
 
 // PeopleAdminAuth is what the admin app's people routes need from the auth

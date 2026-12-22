@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "Kopyalandı",
-  "shell.copyText.failed": "Kopyalanamadı"
+  "shell.copyText.failed": "Kopyalanamadı",
+  "shell.dns.provider": "Sağlayıcı",
+  "shell.dns.token": "API belirteci",
+  "shell.dns.secretAccessKey": "Gizli erişim anahtarı",
+  "shell.dns.tsigKey": "TSIG anahtarı",
+  "shell.dns.other": "Diğer DNS sağlayıcıları (RFC 2136)",
+  "shell.dns.tokenRefused": "Sağlayıcı belirteci reddetti.",
+  "shell.dns.unreachable": "Sağlayıcıya ulaşılamadı.",
+  "shell.dns.accessKeyId": "Erişim anahtarı kimliği",
+  "shell.dns.region": "Bölge",
+  "shell.dns.server": "Sunucu",
+  "shell.dns.keyName": "Anahtar adı",
+  "shell.dns.keyAlgorithm": "Anahtar algoritması"
 }

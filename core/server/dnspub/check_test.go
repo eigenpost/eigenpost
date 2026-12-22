@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eigenpost/eigenpost/admin/server/dnspub/cftest"
 	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/dnspub/cftest"
 )
 
 func TestCheckToken(t *testing.T) {

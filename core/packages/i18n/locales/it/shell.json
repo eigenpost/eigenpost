@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "Copiato",
-  "shell.copyText.failed": "Impossibile copiare"
+  "shell.copyText.failed": "Impossibile copiare",
+  "shell.dns.provider": "Provider",
+  "shell.dns.token": "Token API",
+  "shell.dns.secretAccessKey": "Chiave di accesso segreta",
+  "shell.dns.tsigKey": "Chiave TSIG",
+  "shell.dns.other": "Altri provider DNS (RFC 2136)",
+  "shell.dns.tokenRefused": "Il provider ha rifiutato il token.",
+  "shell.dns.unreachable": "Impossibile raggiungere il provider.",
+  "shell.dns.accessKeyId": "ID chiave di accesso",
+  "shell.dns.region": "Regione",
+  "shell.dns.server": "Server",
+  "shell.dns.keyName": "Nome chiave",
+  "shell.dns.keyAlgorithm": "Algoritmo della chiave"
 }

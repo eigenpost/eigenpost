@@ -8,6 +8,8 @@
     "./auth-shell": "./src/auth-shell.tsx",
     "./brand": "./src/brand.ts",
     "./brand-logo": "./src/brand-logo.tsx",
+    "./dns-provider": "./src/dns-provider.ts",
+    "./dns-provider-fields": "./src/dns-provider-fields.tsx",
     "./human-check": "./src/human-check.tsx",
     "./login-form": "./src/login-form.tsx",
     "./login-screen": "./src/login-screen.tsx",

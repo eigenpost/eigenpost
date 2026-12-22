@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "복사됨",
-  "shell.copyText.failed": "복사하지 못했습니다"
+  "shell.copyText.failed": "복사하지 못했습니다",
+  "shell.dns.provider": "제공업체",
+  "shell.dns.token": "API 토큰",
+  "shell.dns.secretAccessKey": "비밀 액세스 키",
+  "shell.dns.tsigKey": "TSIG 키",
+  "shell.dns.other": "기타 DNS 제공업체 (RFC 2136)",
+  "shell.dns.tokenRefused": "제공업체가 토큰을 거부했습니다.",
+  "shell.dns.unreachable": "제공업체에 연결하지 못했습니다.",
+  "shell.dns.accessKeyId": "액세스 키 ID",
+  "shell.dns.region": "리전",
+  "shell.dns.server": "서버",
+  "shell.dns.keyName": "키 이름",
+  "shell.dns.keyAlgorithm": "키 알고리즘"
 }

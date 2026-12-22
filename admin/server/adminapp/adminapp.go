@@ -9,13 +9,13 @@ import (
 	"github.com/eigenpost/eigenpost/admin/server/activity"
 	"github.com/eigenpost/eigenpost/admin/server/adminapi"
 	"github.com/eigenpost/eigenpost/admin/server/dnscert"
-	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
 	"github.com/eigenpost/eigenpost/admin/server/recovery"
 	"github.com/eigenpost/eigenpost/admin/server/release"
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/app"
 	"github.com/eigenpost/eigenpost/core/server/config"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 
 	buildversion "github.com/eigenpost/eigenpost/core/server/version"
 )

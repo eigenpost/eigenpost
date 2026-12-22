@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/api/apitest"
 	"github.com/eigenpost/eigenpost/core/server/auth"
@@ -25,6 +24,7 @@ import (
 	"github.com/eigenpost/eigenpost/core/server/discovery"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
+	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/settings"
 	"github.com/eigenpost/eigenpost/core/server/turnstile"
 )

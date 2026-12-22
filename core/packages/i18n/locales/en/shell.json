@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "Copied",
-  "shell.copyText.failed": "Couldn't copy"
+  "shell.copyText.failed": "Couldn't copy",
+  "shell.dns.provider": "Provider",
+  "shell.dns.token": "API token",
+  "shell.dns.secretAccessKey": "Secret access key",
+  "shell.dns.tsigKey": "TSIG key",
+  "shell.dns.other": "Other DNS providers (RFC 2136)",
+  "shell.dns.tokenRefused": "The provider refused the token.",
+  "shell.dns.unreachable": "Could not reach the provider.",
+  "shell.dns.accessKeyId": "Access key ID",
+  "shell.dns.region": "Region",
+  "shell.dns.server": "Server",
+  "shell.dns.keyName": "Key name",
+  "shell.dns.keyAlgorithm": "Key algorithm"
 }
