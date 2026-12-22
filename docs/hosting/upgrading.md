@@ -171,6 +171,32 @@ account and the import passwords with it. The `keys` folder must be writable for
 says so and the one keyset goes on sealing everything. Back up the whole `keys` folder afterwards. 0.18 can't
 open what was moved, so going back needs the dump from before, as below.
 
+## To 1.0
+
+1.0 is a new major version: one service becomes three (auth, the webmail and the admin app), and the `eigenpost`
+command takes the place of running the install script again. It doesn't upgrade by itself. These steps are for a
+server the [install script](server.md) set up, on 0.19; from an older version, go to 0.19 first.
+
+1. **Check two things.** If `/opt/eigenpost/compose.override.yaml` changes the service `backend`, give `auth`,
+   `webmail` and `admin` what they need there instead, and take `backend` out. Ports 8091 and 8092 on `127.0.0.1` must
+   be free: `ss -ltn | grep -E ':(8091|8092) '` prints nothing when they are.
+2. **Copy a backup off the server** ([Backup](backup.md)). The upgrade makes its own snapshot too, but keeps it there.
+3. **Get the command.** This changes nothing in the install:
+
+   ```sh
+   curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh
+   ```
+
+   If the install isn't in `/opt/eigenpost`, end the line with `sh -s -- --dir <folder>`.
+4. **Upgrade.** Mail waits for a few minutes; other servers send it again.
+
+   ```sh
+   eigenpost upgrade --major
+   ```
+
+People stay signed in. A failed upgrade puts 0.19 back by itself; `eigenpost rollback` does it later, without the mail
+that came in since, which it keeps beside the install.
+
 ## Going back
 
 Migrations only move forward, and an older version's `migrate` refuses a database a newer one has changed,

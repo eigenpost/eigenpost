@@ -17,18 +17,26 @@ mail is somewhere else already? It also installs [the webmail alone](#only-the-w
 
 ## Install
 
-Download the [latest release](https://github.com/eigenpost/eigenpost/releases/latest) and run it as root:
+As root, on the server:
 
 ```sh
-curl -fLO https://github.com/eigenpost/eigenpost/releases/latest/download/eigenpost-server.tar.gz
-tar -xzf eigenpost-server.tar.gz
-cd eigenpost-server
-sh install.sh
+curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh
 ```
 
-It installs from a release only: the bundle knows which images are its own.
+It downloads the latest release, checks it, and puts the `eigenpost` command on the server. The command then sets
+Eigenpost up, and looks after it from then on: `eigenpost status`, `upgrade`, `rollback`; `eigenpost help` lists
+them all.
 
-The install asks for the mail domain, the mail host (default `mail.<domain>`) and the admin app's host (default
+To answer the questions beforehand, add setup's options after `sh -s --`:
+
+```sh
+curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh -s -- --domain example.com
+```
+
+Without internet on the server, or to read everything first: download `eigenpost-server.tar.gz` from the
+[latest release](https://github.com/eigenpost/eigenpost/releases/latest), unpack it there and run `sh install.sh` in it.
+
+Setup asks for the mail domain, the mail host (default `mail.<domain>`) and the admin app's host (default
 `admin.<domain>`) and installs into
 `/opt/eigenpost`. When it finishes, it prints:
 
@@ -38,14 +46,14 @@ The install asks for the mail domain, the mail host (default `mail.<domain>`) an
    first administrator and who the server is for, then the admin app takes its place.
 
 After setup the webmail is at `https://<mail host>` and the admin app at `https://<admin host>`. Lost
-the link? Run `sh install.sh` again: it prints it until setup is done.
+the link? `eigenpost status` shows it until setup is done.
 
 ### Only the webmail
 
 For mail that stays where it is, on another mail server or at Gmail:
 
 ```sh
-sh install.sh --webmail-only
+curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh -s -- --webmail-only
 ```
 
 It asks for the webmail's host and the admin app's host. The domain, mail host, port 25 and reverse DNS above
@@ -57,12 +65,12 @@ then leaves them alone and prints what to pass on, the webmail's host to `127.0.
 app's to `127.0.0.1:8091`.
 
 Upgrading and going back work as below. The admin app's pages that manage a mail server are there but disabled.
-An admin host added later needs `sh install.sh --admin-host <host>` too, for its certificate.
+An admin host added later needs `eigenpost setup --admin-host <host>` too, for its certificate.
 
 ### Without the admin app
 
-Once setup is finished, `sh install.sh --remove admin` takes the admin app off the server, and
-`sh install.sh --add admin` brings it back with everything set in it. People keep using the webmail meanwhile,
+Once setup is finished, `eigenpost remove admin` takes the admin app off the server, and
+`eigenpost add admin` brings it back with everything set in it. People keep using the webmail meanwhile,
 but nothing checks for new versions, renews certificates proved through DNS or clears old records.
 
 ### Firewall
@@ -79,28 +87,29 @@ If a firewall sits in front of the server, open:
 
 ### Options
 
+`eigenpost setup` takes these, and so does the install line after `sh -s --`.
+
 | Flag | Does |
 |---|---|
 | `--domain`, `--mail-host`, `--admin-host` | answer the questions up front; repeat `--admin-host` for more addresses of the admin app |
 | `--dir` | install somewhere other than `/opt/eigenpost` |
 | `--webmail-only`, `--webmail-host`, `--own-proxy` | [only the webmail](#only-the-webmail) |
-| `--remove admin`, `--add admin` | [take the admin app off](#without-the-admin-app), or bring it back |
 | `--yes` | never ask; fail if an answer is missing |
 | `--ip`, `--public-ip` | the addresses mox listens on, and the public one behind a one-to-one NAT |
 | `--admin alice@example.com` | unattended: makes this mailbox the first administrator, prints its password once, skips browser setup |
 | `--forward`, `--redirect` | keep other web sites working (below) |
 | `--dns PROVIDER` | publish the DNS records through `cloudflare`, `hetzner`, `route53`, `digitalocean`, `desec` or `rfc2136` instead of printing them. Its secret goes in `EIGENPOST_DNS_TOKEN` (an API token limited to DNS, Route 53's secret access key, or the TSIG key); `route53` also takes `EIGENPOST_DNS_ACCESS_KEY_ID` and `EIGENPOST_DNS_REGION`, `rfc2136` `EIGENPOST_DNS_SERVER`, `EIGENPOST_DNS_KEY_NAME` and `EIGENPOST_DNS_KEY_ALGORITHM`. Records already there with another value are listed, to fix in the admin app's domain health |
 
-`sh install.sh --help` lists them all.
+`eigenpost setup --help` lists them all.
 
 ## Web sites already on the server
 
 mox takes ports 80 and 443, so other sites on the server are served through it. Name each one when you
-install, or on any later run:
+install, or later:
 
 ```sh
-sh install.sh --forward blog.example.com=http://127.0.0.1:8888 \
-              --redirect www.example.com=https://example.org/
+eigenpost setup --forward blog.example.com=http://127.0.0.1:8888 \
+                --redirect www.example.com=https://example.org/
 ```
 
 - `--forward host=URL` passes requests to a web server, usually one on `127.0.0.1`. It receives the
@@ -119,18 +128,15 @@ that trusted the proxy's address for `X-Forwarded-For` should now trust `127.0.0
 
 ## Upgrade
 
-Read the new release's notes first: they say whether it upgrades by running the installer or needs steps
-by hand. To upgrade with the installer, run the new release over the old install:
-
 ```sh
-rm -rf eigenpost-server eigenpost-server.tar.gz
-curl -fLO https://github.com/eigenpost/eigenpost/releases/latest/download/eigenpost-server.tar.gz
-tar -xzf eigenpost-server.tar.gz
-cd eigenpost-server
-sh install.sh      # add --dir if you installed elsewhere
+eigenpost upgrade
 ```
 
-It asks nothing, keeps your settings and sites, pulls the new versions and restarts.
+It asks nothing, keeps your settings and sites, brings the new versions and restarts. A new major version (2.0 after
+1.x) can need steps by hand: the command then stops and names the release notes. Once you have done them, run
+`eigenpost upgrade --major`.
+
+Coming from 0.19 or earlier? Follow [To 1.0](https://github.com/eigenpost/eigenpost/blob/main/docs/hosting/upgrading.md#to-10).
 
 **Safety net.** Before changing anything, the upgrade saves a snapshot in `backups/` in the install
 folder: settings, the database and a verified backup of the mail. It keeps the last three. If the
@@ -140,7 +146,7 @@ and says why.
 **Going back later.** If an upgrade looked fine but wasn't:
 
 ```sh
-sh install.sh --rollback      # --yes to skip the question
+eigenpost rollback      # --yes to skip the question
 ```
 
 This restores the last snapshot. Mail received and changes made since the upgrade are not in the

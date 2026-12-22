@@ -24,10 +24,7 @@ The script comes with every [release](https://github.com/eigenpost/eigenpost/rel
 As root, on the server:
 
 ```sh
-curl -fLO https://github.com/eigenpost/eigenpost/releases/latest/download/eigenpost-server.tar.gz
-tar -xzf eigenpost-server.tar.gz
-cd eigenpost-server
-sh install.sh
+curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh
 ```
 
 It asks for the mail domain, the mail host (`mail.<domain>` by default) and the admin app's host
@@ -37,7 +34,7 @@ reverse DNS and says what it found, then prints the DNS records to set and a set
 minute of them resolving.
 
 Open the link. Setup asks for the first administrator's mailbox and password and who the server is for, then the
-admin app takes its place. The code works for that one setup; running the install again prints the current one.
+admin app takes its place. The code works for that one setup; `eigenpost status` shows the current one.
 
 For an unattended install, `--admin alice@example.com` names the first administrator instead: the
 install prints that mailbox's one-time password, the admin app answers at `admin.<domain>` (or the
@@ -66,8 +63,8 @@ mox owns ports 80 and 443, so web sites the server already serves move into mox'
 at install time, each as many times as needed:
 
 ```sh
-sh install.sh --forward webmail.example.net=http://127.0.0.1:8888 \
-              --redirect www.example.com=https://example.org/
+eigenpost setup --forward webmail.example.net=http://127.0.0.1:8888 \
+                --redirect www.example.com=https://example.org/
 ```
 
 - `--forward host=URL` forwards the host to a web server, usually on the server's loopback. It sees
@@ -85,8 +82,9 @@ served directly need a small web server on loopback first.
 
 ## Upgrade
 
-Run `install.sh` again from a newer release. It asks nothing, updates the pinned versions and restarts;
-everything it generated stays, the sites among them, and once setup is finished it prints no code.
+`eigenpost upgrade` brings the newest version and restarts; everything generated stays, the sites among them. A
+failed upgrade undoes itself, and `eigenpost rollback` takes back one that went through. From 0.19:
+[To 1.0](upgrading.md#to-10).
 
 ## Limits
 
