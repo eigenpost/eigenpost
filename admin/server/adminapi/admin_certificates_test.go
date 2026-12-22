@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/eigenpost/eigenpost/admin/server/dnscert"
-	"github.com/eigenpost/eigenpost/admin/server/dnspub"
-	"github.com/eigenpost/eigenpost/admin/server/dnspub/cftest"
 	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
+	"github.com/eigenpost/eigenpost/core/server/dnspub/cftest"
 )
 
 // selfSignedPEM stands in for a CA's certificate for names.

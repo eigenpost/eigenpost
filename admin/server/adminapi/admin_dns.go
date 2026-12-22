@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eigenpost/eigenpost/admin/server/dnspub"
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 	"github.com/eigenpost/eigenpost/core/server/settings"
 )

@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "Скопировано",
-  "shell.copyText.failed": "Не удалось скопировать"
+  "shell.copyText.failed": "Не удалось скопировать",
+  "shell.dns.provider": "Провайдер",
+  "shell.dns.token": "API-токен",
+  "shell.dns.secretAccessKey": "Секретный ключ доступа",
+  "shell.dns.tsigKey": "Ключ TSIG",
+  "shell.dns.other": "Другие DNS-провайдеры (RFC 2136)",
+  "shell.dns.tokenRefused": "Провайдер отклонил токен.",
+  "shell.dns.unreachable": "Не удалось связаться с провайдером.",
+  "shell.dns.accessKeyId": "ID ключа доступа",
+  "shell.dns.region": "Регион",
+  "shell.dns.server": "Сервер",
+  "shell.dns.keyName": "Имя ключа",
+  "shell.dns.keyAlgorithm": "Алгоритм ключа"
 }

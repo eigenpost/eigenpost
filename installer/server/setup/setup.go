@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -99,8 +100,8 @@ type Service struct {
 	codeDir string
 	log     *slog.Logger
 	now     func() time.Time
-	// cookieKey signs this run's cookies; a restart makes a new code, so
-	// cookies needn't outlive it.
+	// cookieKey signs this run's cookies; after a restart the browser gives
+	// the code again.
 	cookieKey []byte
 
 	state atomic.Pointer[State]
@@ -117,7 +118,7 @@ func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = 
 
 // Start reads the state, making it on the first start: done when anyone has
 // signed in already, so an existing install never sees setup. While setup
-// isn't done, a new code is made, logged and written to codeDir/setup-code.
+// isn't done, its code is in codeDir/setup-code: the one there, or a new one.
 func Start(ctx context.Context, store Store, codeDir string, logger *slog.Logger, opts ...Option) (*Service, error) {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -148,7 +149,7 @@ func Start(ctx context.Context, store Store, codeDir string, logger *slog.Logger
 		return nil, err
 	}
 	if s.Needed() {
-		if err := s.newCode(ctx); err != nil {
+		if err := s.openCode(ctx); err != nil {
 			return nil, err
 		}
 	} else if err := s.removeCodeFile(); err != nil {
@@ -233,11 +234,44 @@ func (s *Service) State(ctx context.Context) (State, error) {
 // codeAlphabet is letters and digits, without those read as one another.
 const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-// newCode makes, keeps, logs and writes a new code.
-func (s *Service) newCode(ctx context.Context) error {
+// openCode keeps the code in the code file, making one when there is none, and logs it.
+func (s *Service) openCode(ctx context.Context) error {
+	code, err := KeepCode(s.codeDir)
+	if err != nil {
+		if code == "" {
+			return fmt.Errorf("setup: %w", err)
+		}
+		// The log has it too, so setup can still go on.
+		s.log.Warn("setup: could not write the setup code file", "error", err)
+	}
+	hash := hashCode(code)
+	if err := s.store.SetCode(ctx, hash); err != nil {
+		return fmt.Errorf("setup: %w", err)
+	}
+	st := s.current()
+	st.CodeHash = hash
+	s.state.Store(&st)
+	s.log.Info("setup: open the admin app's address to set up this server, with this code", "setupCode", code, "file", s.codePath())
+	return nil
+}
+
+var codeForm = regexp.MustCompile(`^[A-Z0-9]{4}(-[A-Z0-9]{4}){5}$`)
+
+// KeepCode is the code in folder dir's code file, or a new one written there: the link someone has goes on
+// working after a restart. With an error it still answers a new code that could not be written, if any.
+func KeepCode(dir string) (string, error) {
+	if dir != "" {
+		kept, err := os.ReadFile(filepath.Join(dir, CodeFile))
+		if code := strings.TrimSpace(string(kept)); err == nil && codeForm.MatchString(code) {
+			return code, nil
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
-		return fmt.Errorf("setup: %w", err)
+		return "", err
 	}
 	var b strings.Builder
 	for i, c := range raw {
@@ -247,20 +281,12 @@ func (s *Service) newCode(ctx context.Context) error {
 		// 256 is a multiple of 32, so every letter is as likely.
 		b.WriteByte(codeAlphabet[int(c)%len(codeAlphabet)])
 	}
-	code := b.String()
-	hash := hashCode(code)
-	if err := s.store.SetCode(ctx, hash); err != nil {
-		return fmt.Errorf("setup: %w", err)
-	}
-	st := s.current()
-	st.CodeHash = hash
-	s.state.Store(&st)
-	if err := s.writeCodeFile(code); err != nil {
-		// The log has it too, so setup can still go on.
-		s.log.Warn("setup: could not write the setup code file", "error", err)
-	}
-	s.log.Info("setup: open the admin app's address to set up this server, with this code", "setupCode", code, "file", s.codePath())
-	return nil
+	return b.String(), writeCodeFile(dir, b.String())
+}
+
+// SameCode reports whether typed is code, in constant time.
+func SameCode(typed, code string) bool {
+	return subtle.ConstantTimeCompare(hashCode(typed), hashCode(code)) == 1
 }
 
 // hashCode hashes a code as typed: case, spaces and dashes don't count.
@@ -287,12 +313,12 @@ func (s *Service) codePath() string {
 
 // writeCodeFile writes the code readable by its owner only, replacing any
 // earlier one.
-func (s *Service) writeCodeFile(code string) error {
-	path := s.codePath()
-	if path == "" {
+func writeCodeFile(dir, code string) error {
+	if dir == "" {
 		return errors.New("no data directory (EIGENPOST_DATA_DIR)")
 	}
-	tmp, err := os.CreateTemp(s.codeDir, ".setup-code-*")
+	path := filepath.Join(dir, CodeFile)
+	tmp, err := os.CreateTemp(dir, ".setup-code-*")
 	if err != nil {
 		return err
 	}

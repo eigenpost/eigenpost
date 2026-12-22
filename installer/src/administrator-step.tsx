@@ -29,7 +29,8 @@ export function AdministratorStep({
   passwordMinLength: number | null
   interrupted: (err: unknown) => boolean
   onDone: () => void
-  onBack: () => void
+  /** `null` when the mail server was never asked about. */
+  onBack: (() => void) | null
 }) {
   const t = useT()
   const id = useId()
@@ -147,9 +148,11 @@ export function AdministratorStep({
         )}
         <SetupActions
           back={
-            <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>
-              {t('setup.back')}
-            </Button>
+            onBack !== null && (
+              <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>
+                {t('setup.back')}
+              </Button>
+            )
           }
         >
           <Button type="submit" disabled={busy}>

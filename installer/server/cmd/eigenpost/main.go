@@ -153,8 +153,7 @@ func status(h *host.Host) error {
 		return err
 	}
 	if !installed {
-		fmt.Printf("Eigenpost isn't set up in %s. To set it up: eigenpost setup\n", h.Dir)
-		return nil
+		return notInstalled(h)
 	}
 	version, err := h.Version()
 	if err != nil {
@@ -205,9 +204,53 @@ func status(h *host.Host) error {
 	return table.Flush()
 }
 
+func notInstalled(h *host.Host) error {
+	fmt.Printf("Eigenpost isn't set up in %s.\n", h.Dir)
+	op, err := h.LastOperation()
+	if err != nil {
+		return err
+	}
+	if op != nil && op.State == host.Failed {
+		fmt.Printf("The last %s failed: %s\n", op.Kind, op.Error)
+	}
+	note, err := h.PageNote()
+	if err != nil {
+		return err
+	}
+	if note != "" {
+		fmt.Printf("\n%s\nOr here: eigenpost setup\n", note)
+		return nil
+	}
+	fmt.Println("To set it up: eigenpost setup")
+	return nil
+}
+
+// open opens setup in the browser, or asks here where there is no service to do what the browser says.
+func open(h *host.Host) error {
+	if !host.Listening() {
+		fmt.Println("The eigenpost service isn't running, so setup asks here.")
+		return setup(h, nil)
+	}
+	release, err := h.Lock()
+	if err != nil {
+		return err
+	}
+	defer release()
+	note, err := h.OpenPage(context.Background(), os.Stdout)
+	if err != nil {
+		return fmt.Errorf("%w\nTo set Eigenpost up here instead: eigenpost setup", err)
+	}
+	fmt.Printf("\n%s\nThe link is for one setup. To answer here instead: eigenpost setup\n", note)
+	return nil
+}
+
 func setup(h *host.Host, args []string) error {
 	installed, err := h.Installed()
 	if err != nil {
+		return err
+	}
+	// It has the ports an install needs.
+	if err := h.ForgetPage(); err != nil {
 		return err
 	}
 	if installed {
@@ -294,7 +337,8 @@ func rollback(h *host.Host, yes bool) error {
 	return h.StartService()
 }
 
-// install makes the bundle this program came in the server's and sets Eigenpost up. An install that is there
+// install makes the bundle this program came in the server's and opens its setup: in the browser, or here
+// when options answer it beforehand. An install that is there
 // is left as it is; one whose command is gone gets it back.
 func install(h *host.Host, args []string) error {
 	installed, err := h.Installed()
@@ -317,16 +361,18 @@ func install(h *host.Host, args []string) error {
 	if err := h.Activate(filepath.Dir(filepath.Dir(program))); err != nil {
 		return err
 	}
-	if installed {
-		if err := h.KeepDir(); err != nil {
-			return err
-		}
+	// The service works in the same folder.
+	if err := h.KeepDir(); err != nil {
+		return err
 	}
 	if err := h.StartService(); err != nil {
 		return err
 	}
 	if installed {
 		return status(h)
+	}
+	if len(args) == 0 {
+		return open(h)
 	}
 	return setup(h, args)
 }

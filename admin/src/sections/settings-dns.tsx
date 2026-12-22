@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { AlertTriangleIcon, CheckIcon, GlobeIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { ApiError, checkDns, getDnsSummary, getSettings, resetSetting } from '@eigenpost/api'
-import type { DnsCheck, DnsFields, DnsProvider, DnsSetting, DnsSettingUpdate, DnsTokenProblem, DnsWarning } from '@eigenpost/api/types'
+import type { DnsCheck, DnsFields, DnsSetting, DnsSettingUpdate, DnsTokenProblem, DnsWarning } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
 import { Spinner } from '@eigenpost/ui/components/spinner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@eigenpost/ui/components/dialog'
@@ -16,9 +16,10 @@ import { DropdownMenuItem } from '@eigenpost/ui/components/dropdown-menu'
 import { Input } from '@eigenpost/ui/components/input'
 import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@eigenpost/ui/components/select'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { cn } from '@eigenpost/ui/lib/utils'
+import { PROBLEM_TEXT, PROVIDERS, initialFields, isProvider, type Provider, type ProviderField } from '@eigenpost/session/dns-provider'
+import { DnsFieldInput, DnsProviderSelect } from '@eigenpost/session/dns-provider-fields'
 import { formatCount } from '@eigenpost/i18n/format-number'
 import { AdminListSkeleton, AdminLoadError, CancelButton, ConfirmDialog, Page, PageHeader, SectionHeading, StatusBadge } from '@/sections/admin-shared'
 import { ZoneFileButton } from '@/sections/domain-health'
@@ -36,53 +37,23 @@ import { useT, type TranslationKey } from '@/i18n'
 
 const NO_DNS: DnsSetting = { provider: '', fields: {}, tokenSet: false, zones: [], warnings: [] }
 
-type Provider = Exclude<DnsProvider, ''>
-
-const KEY_ALGORITHMS = ['hmac-sha256', 'hmac-sha512', 'hmac-sha384', 'hmac-sha224', 'hmac-sha1'].map((value) => ({ value, label: value }))
-
-/** Each provider's brand, plain fields with their defaults, and what its one secret is called. The one
- * without a brand is any other provider that takes RFC 2136 updates. */
-const PROVIDERS: Record<Provider, { brand?: string; fields: Array<{ name: string; label: TranslationKey; initial: string; more?: true }>; secret: TranslationKey; secretSet: TranslationKey }> = {
-  cloudflare: { brand: 'Cloudflare', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
-  hetzner: { brand: 'Hetzner Cloud', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
-  route53: {
-    brand: 'Amazon Route 53',
-    fields: [
-      { name: 'accessKeyId', label: 'admin.dns.field.accessKeyId', initial: '' },
-      { name: 'region', label: 'admin.dns.field.region', initial: 'us-east-1', more: true },
-    ],
-    secret: 'admin.dns.secretAccessKey',
-    secretSet: 'admin.dns.keySet',
-  },
-  digitalocean: { brand: 'DigitalOcean', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
-  desec: { brand: 'deSEC', fields: [], secret: 'admin.dns.token', secretSet: 'admin.dns.tokenSet' },
-  rfc2136: {
-    fields: [
-      { name: 'server', label: 'admin.dns.field.server', initial: '' },
-      { name: 'keyName', label: 'admin.dns.field.keyName', initial: '' },
-      { name: 'keyAlgorithm', label: 'admin.dns.field.keyAlgorithm', initial: 'hmac-sha256', more: true },
-    ],
-    secret: 'admin.dns.tsigKey',
-    secretSet: 'admin.dns.keySet',
-  },
-}
-
-const PROVIDER_ORDER = Object.keys(PROVIDERS) as Provider[]
-
-function isProvider(value: unknown): value is Provider {
-  return typeof value === 'string' && Object.hasOwn(PROVIDERS, value)
-}
+/** What an already stored secret is called. */
+const SECRET_SET = {
+  cloudflare: 'admin.dns.tokenSet',
+  hetzner: 'admin.dns.tokenSet',
+  route53: 'admin.dns.keySet',
+  digitalocean: 'admin.dns.tokenSet',
+  desec: 'admin.dns.tokenSet',
+  rfc2136: 'admin.dns.keySet',
+} as const satisfies Record<Provider, TranslationKey>
 
 /** A provider's fields: the stored ones for the stored provider, else its defaults. */
 function fieldsFor(provider: Provider, stored: DnsSetting): DnsFields {
-  return Object.fromEntries(
-    PROVIDERS[provider].fields.map((field) => [field.name, (provider === stored.provider ? stored.fields[field.name] : undefined) ?? field.initial]),
-  )
+  return { ...initialFields(provider), ...(provider === stored.provider ? stored.fields : {}) }
 }
 
-const PROBLEM_TEXT = {
-  token: 'admin.dns.problem.token',
-  unreachable: 'admin.dns.problem.unreachable',
+const TOKEN_PROBLEM_TEXT = {
+  ...PROBLEM_TEXT,
   no_zone: 'admin.dns.problem.noZone',
 } as const satisfies Record<DnsTokenProblem, TranslationKey>
 
@@ -349,7 +320,7 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
       err instanceof ApiError && err.code === 'dns_token_failed' && (err.problem === 'token' || err.problem === 'unreachable' || err.problem === 'no_zone')
         ? err.problem
         : null
-    const text = problem === null ? adminErrorText(err, fallback) : t(PROBLEM_TEXT[problem])
+    const text = problem === null ? adminErrorText(err, fallback) : t(TOKEN_PROBLEM_TEXT[problem])
     setRefused({ text, field: err instanceof ApiError ? (err.field ?? null) : null, problem: problem !== null })
     return text
   }
@@ -408,58 +379,24 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
     ) : null
   const describedBy = (name: string, ...ids: string[]) => [...(field === name ? [`${id}-error`] : []), ...ids].join(' ') || undefined
 
-  const fieldInput = (spec: (typeof PROVIDERS)[Provider]['fields'][number]) => (
-    <div key={`${provider}-${spec.name}`} className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={`${id}-fields.${spec.name}`}>{t(spec.label)}</Label>
-      {spec.name === 'keyAlgorithm' ? (
-        <Select
-          value={fields[spec.name] ?? spec.initial}
-          items={KEY_ALGORITHMS}
-          disabled={saving}
-          onValueChange={(next) => {
-            if (typeof next !== 'string') return
-            setFields((current) => ({ ...current, [spec.name]: next }))
-            edited()
-          }}
-        >
-          <SelectTrigger
-            id={`${id}-fields.${spec.name}`}
-            className="w-full"
-            aria-invalid={field === `fields.${spec.name}`}
-            aria-describedby={describedBy(`fields.${spec.name}`)}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {KEY_ALGORITHMS.map((choice) => (
-              <SelectItem key={choice.value} value={choice.value}>
-                {choice.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <Input
-          id={`${id}-fields.${spec.name}`}
-          dir="ltr"
-          autoComplete="off"
-          spellCheck={false}
-          value={fields[spec.name] ?? ''}
-          disabled={saving}
-          aria-invalid={field === `fields.${spec.name}`}
-          aria-describedby={describedBy(`fields.${spec.name}`)}
-          onChange={(event) => {
-            const value = event.target.value
-            setFields((current) => ({ ...current, [spec.name]: value }))
-            edited()
-          }}
-        />
-      )}
+  const fieldInput = (spec: ProviderField) => (
+    <DnsFieldInput
+      key={`${provider}-${spec.name}`}
+      id={`${id}-fields.${spec.name}`}
+      spec={spec}
+      value={fields[spec.name] ?? spec.initial}
+      disabled={saving}
+      invalid={field === `fields.${spec.name}`}
+      describedBy={describedBy(`fields.${spec.name}`)}
+      onChange={(value) => {
+        setFields((current) => ({ ...current, [spec.name]: value }))
+        edited()
+      }}
+    >
       {fieldError(`fields.${spec.name}`)}
-    </div>
+    </DnsFieldInput>
   )
 
-  const providerItems = PROVIDER_ORDER.map((value) => ({ value, label: PROVIDERS[value].brand ?? t('admin.dns.provider.rfc2136') }))
   const primary = !connected ? t('admin.dns.connectAction') : provider !== stored.provider ? t('admin.dns.switchTo', { provider: providerName(provider) }) : t('admin.save')
 
   return (
@@ -486,32 +423,17 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
             else if (offlineReason === undefined) void runCheck()
           }}
         >
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={`${id}-provider`}>{t('admin.dns.provider')}</Label>
-            <Select
-              value={provider}
-              items={providerItems}
-              disabled={saving}
-              onValueChange={(next) => {
-                if (!isProvider(next) || next === provider) return
-                setProvider(next)
-                setFields(fieldsFor(next, stored))
-                setToken('')
-                edited()
-              }}
-            >
-              <SelectTrigger id={`${id}-provider`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {providerItems.map((choice) => (
-                  <SelectItem key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <DnsProviderSelect
+            id={`${id}-provider`}
+            value={provider}
+            disabled={saving}
+            onChange={(next) => {
+              setProvider(next)
+              setFields(fieldsFor(next, stored))
+              setToken('')
+              edited()
+            }}
+          />
           <div className="grid gap-4 sm:grid-cols-2">
             {plainFields.map(fieldInput)}
             <div className={cn('flex min-w-0 flex-col gap-1.5', plainFields.length === 0 && 'sm:col-span-2')}>
@@ -533,7 +455,7 @@ function ConnectDialog({ open, stored, onClose, onSaved }: { open: boolean; stor
               {fieldError('token')}
               {keeps && (
                 <p id={`${id}-token-set`} className="text-xs text-muted-foreground">
-                  {t(kind.secretSet)}
+                  {t(SECRET_SET[provider])}
                 </p>
               )}
             </div>

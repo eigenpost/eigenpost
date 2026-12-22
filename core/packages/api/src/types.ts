@@ -2083,7 +2083,33 @@ export interface KeysState {
 }
 
 /** `signin` is the server's purpose, which decides who may sign in. */
-export type SetupStep = 'code' | 'server' | 'administrator' | 'signin' | 'done'
+export type SetupStep = 'code' | 'choose' | 'addresses' | 'install' | 'server' | 'administrator' | 'signin' | 'done'
+
+/** What a new install runs, and its names: `domain` and `mailHost` with a mail server, else `webmailHost`. */
+export interface InstallAnswers {
+  kind: 'mail' | 'webmail'
+  domain?: string
+  mailHost?: string
+  webmailHost?: string
+  adminHost: string
+  /** The address the internet reaches the server at, when its own is private. */
+  publicIP?: string
+}
+
+/** The address records of an install's names, looked up now; `ready` once every name leads to the server. */
+export interface InstallAddresses {
+  records: DnsRecord[]
+  ready: boolean
+}
+
+export interface InstallProgress {
+  /** `null` until the install has begun. */
+  operation: { state: 'running' | 'done' | 'failed'; step: string; error: string } | null
+  /** Where setup goes on: this page ends once the new services start. */
+  next: string
+  /** What a web server of the operator's own must pass on, and where to. */
+  forwards: Array<{ host: string; to: string }>
+}
 
 /** `GET /api/v1/setup`. */
 export interface SetupState {
@@ -2095,6 +2121,14 @@ export interface SetupState {
   passwordMinLength: number | null
   /** At the purpose, the administrator's domain, when the mail server isn't one Eigenpost installed. */
   domain: string | null
+  /** Only before anything is installed, once the code was given. */
+  before?: {
+    answers: InstallAnswers | null
+    /** The server's own address is a private one. */
+    private: boolean
+    /** Another web server has port 80 or 443, so no mail server can run here. */
+    portsTaken: boolean
+  }
 }
 
 /** Mail for the server's own domains, or a webmail for anyone. */

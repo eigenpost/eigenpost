@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eigenpost/eigenpost/admin/server/dnspub"
-	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/access"
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/auth"
 	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/settings"
 )
 

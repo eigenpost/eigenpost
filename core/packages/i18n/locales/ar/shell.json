@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "تم النسخ",
-  "shell.copyText.failed": "تعذّر النسخ"
+  "shell.copyText.failed": "تعذّر النسخ",
+  "shell.dns.provider": "المزوّد",
+  "shell.dns.token": "رمز API",
+  "shell.dns.secretAccessKey": "مفتاح الوصول السري",
+  "shell.dns.tsigKey": "مفتاح TSIG",
+  "shell.dns.other": "مزوّدو DNS آخرون (RFC 2136)",
+  "shell.dns.tokenRefused": "رفض المزوّد الرمز.",
+  "shell.dns.unreachable": "تعذّر الوصول إلى المزوّد.",
+  "shell.dns.accessKeyId": "معرّف مفتاح الوصول",
+  "shell.dns.region": "المنطقة الجغرافية",
+  "shell.dns.server": "الخادم",
+  "shell.dns.keyName": "اسم المفتاح",
+  "shell.dns.keyAlgorithm": "خوارزمية المفتاح"
 }

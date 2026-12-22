@@ -27,14 +27,23 @@ As root, on the server:
 curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh
 ```
 
-It asks for the mail domain, the mail host (`mail.<domain>` by default) and the admin app's host
-(`admin.<domain>` by default), checks port 25 and
-reverse DNS and says what it found, then prints the DNS records to set and a setup link,
-`https://<admin host>/setup?code=…`. Set the records at your DNS provider; certificates follow within a
-minute of them resolving.
+It asks nothing and prints a link, `https://<the server's address>/setup?code=…`. Open it:
 
-Open the link. Setup asks for the first administrator's mailbox and password and who the server is for, then the
-admin app takes its place. The code works for that one setup; `eigenpost status` shows the current one.
+1. **Services:** the full mail server.
+2. **Names:** your mail domain; the usual host names are filled in.
+3. **Addresses:** the records those names need. Set them at your DNS host, or give setup your DNS provider's token
+   and it does. It goes on once they lead to the server.
+4. **Install:** a few minutes. The page then moves to the admin app's address, for the first administrator's mailbox
+   and password and who the server is for. The admin app takes setup's place.
+
+Then set the mail records: the domain's DNS page in the admin app lists them, or publishes them with that token.
+Lost the link? `eigenpost status` shows it until setup is done.
+
+The certificate for the server's bare address comes from Let's Encrypt, over port 80. Where there can't be one, on a
+private network or behind another web server, the install prints an `ssh` command and a `localhost` link instead.
+
+To answer on the server and not in a browser, run `eigenpost setup`, or add its options to the install line after
+`sh -s --`: [every option](https://github.com/eigenpost/eigenpost/blob/main/installer/README.md#options).
 
 For an unattended install, `--admin alice@example.com` names the first administrator instead: the
 install prints that mailbox's one-time password, the admin app answers at `admin.<domain>` (or the

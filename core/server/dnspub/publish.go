@@ -10,8 +10,8 @@ import (
 
 	"github.com/libdns/libdns"
 
-	"github.com/eigenpost/eigenpost/admin/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
+	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 )
 
 // Publisher publishes the bundled server's records through the DNS provider

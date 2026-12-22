@@ -18,6 +18,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/eigenpost/eigenpost/installer/server/answers"
 )
 
 // fakeEngine stands in for engine.sh: it writes the version of its own bundle into the install, as the real
@@ -300,4 +302,43 @@ func TestService_RefusesMajor(t *testing.T) {
 		t.Errorf("answer %d %s", w.Code, w.Body)
 	}
 	expect(t, h, "1.0.0")
+}
+
+// ask sends body to the service's path and answers the status and what it said.
+func (s *server) testAsk(t *testing.T, path, body string) (int, string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
+	return rec.Code, rec.Body.String()
+}
+
+func TestInstallRequest(t *testing.T) {
+	h, _ := newServer(t, "1.0.0", "1.0.0")
+	s := &server{host: h, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), upgraded: func() {}}
+	const good = `{"kind":"mail","domain":"example.com","mailHost":"mail.example.com","adminHost":"admin.example.com"}`
+	for name, tc := range map[string]struct {
+		body string
+		want int
+	}{
+		"an option as a name":  {strings.Replace(good, "example.com", "--rollback", 1), http.StatusBadRequest},
+		"something it doesn't": {strings.Replace(good, "{", `{"image":"evil",`, 1), http.StatusBadRequest},
+		"on an install":        {good, http.StatusConflict},
+	} {
+		if got, said := s.testAsk(t, "/v1/install", tc.body); got != tc.want {
+			t.Errorf("%s: %d %s, want %d", name, got, said, tc.want)
+		}
+	}
+	// A failed install from the browser is tried again, with the same names only.
+	if err := h.save(&Operation{Kind: "install", State: Failed}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(h.Dir, ".env"), "AUTH_IMAGE=a\nWEBMAIL_IMAGE=b\nEIGENPOST_DOMAIN=example.com\nEIGENPOST_MAIL_HOST=mail.example.com\nEIGENPOST_ADMIN_HOSTS=admin.example.com\n")
+	a := answers.Answers{Kind: answers.KindMail, Domain: "example.com", MailHost: "mail.example.com", AdminHost: "admin.example.com"}
+	if err := h.Installable(a); err != nil {
+		t.Errorf("again: %v", err)
+	}
+	a.Domain = "example.org"
+	if err := h.Installable(a); !errors.Is(err, ErrInstalled) {
+		t.Errorf("again with another name: %v", err)
+	}
 }

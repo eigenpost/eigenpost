@@ -23,7 +23,7 @@ const (
 	Failed  = "failed"
 )
 
-// Operation is the last upgrade or rollback, kept across restarts so that whoever asked can see how it ended.
+// Operation is the last install, upgrade or rollback, kept across restarts so that whoever asked can see how it ended.
 type Operation struct {
 	Kind    string     `json:"kind"`
 	From    string     `json:"from"`
@@ -74,6 +74,9 @@ func (h *Host) CloseInterrupted() error {
 	}
 	ended := now()
 	op.State, op.Error, op.Ended = Failed, "interrupted; see eigenpost status, then upgrade again or roll back", &ended
+	if op.Kind == "install" {
+		op.Error = "interrupted; to go on: eigenpost setup"
+	}
 	return h.save(op)
 }
 
@@ -203,10 +206,16 @@ func (h *Host) SameVersion() error {
 
 // engine runs the engine script of a bundle on the install and reports its steps.
 func (h *Host) engine(bundle string, out io.Writer, step func(string), args ...string) error {
+	return h.engineWith(bundle, out, step, nil, args...)
+}
+
+// engineWith is engine with more environment variables.
+func (h *Host) engineWith(bundle string, out io.Writer, step func(string), env []string, args ...string) error {
 	watch := &watcher{out: out, step: step}
 	// Not tied to a context: stopped halfway it would leave the install between two versions.
 	cmd := exec.Command("sh", append([]string{filepath.Join(bundle, "engine.sh"), "--dir", h.Dir}, args...)...)
 	cmd.Stdout, cmd.Stderr = watch, watch
+	cmd.Env = append(os.Environ(), env...)
 	if err := cmd.Run(); err != nil {
 		if watch.reason != "" {
 			return errors.New(watch.reason)

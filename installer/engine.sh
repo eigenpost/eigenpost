@@ -82,6 +82,11 @@ DNS_PROVIDER=
 # arguments; compose then reads it from .env alone.
 DNS_TOKEN=${EIGENPOST_DNS_TOKEN:-}
 unset EIGENPOST_DNS_TOKEN
+# An install from the browser: the container with setup's first pages, which gives up ports 80 and 443 once
+# the services start, and its one-time code, which opens the rest of setup at the admin app's address.
+SETUP_PAGE=${EIGENPOST_SETUP_PAGE:-}
+SETUP_CODE=${EIGENPOST_SETUP_CODE:-}
+unset EIGENPOST_SETUP_PAGE EIGENPOST_SETUP_CODE
 # Which parts run is .env's to say.
 unset COMPOSE_PROFILES
 FAILED_BECAUSE=
@@ -1086,7 +1091,7 @@ say "Engine:         $ENGINE"
 
 # Another web server on the ports stops the install here, before it changes anything.
 listening() { cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$4 == "0A" && $2 ~ /:(0050|01BB)$/ { f = 1 } END { exit !f }'; }
-if [ -n "$WEBMAIL_ONLY" ] && [ -z "$OWN_PROXY" ] && [ -z "$(running proxy)" ] && listening; then
+if [ -n "$WEBMAIL_ONLY" ] && [ -z "$OWN_PROXY$SETUP_PAGE" ] && [ -z "$(running proxy)" ] && listening; then
 	die "a web server already uses port 80 or 443. Pass --own-proxy to put it in front of the webmail, or stop it. Nothing was changed"
 fi
 
@@ -1406,6 +1411,11 @@ fi
 STARTED=1
 # Compose leaves the containers of a part that is now off: a proxy --own-proxy replaces, or the admin app.
 [ -z "$OWN_PROXY$NO_ADMIN" ] || remove_unnamed_services
+if [ -n "$SETUP_PAGE" ]; then
+	printf '%s\n' "$SETUP_CODE" >"$DIR/admin-keys/setup-code"
+	chown 65532:65532 "$DIR/admin-keys/setup-code"
+	"$ENGINE" rm -f "$SETUP_PAGE" >/dev/null 2>&1 || :
+fi
 compose up -d --remove-orphans
 
 # $1 what is awaited, then the command that succeeds once it is there. Two minutes at most, or
@@ -1452,8 +1462,8 @@ if [ -n "$ADMIN" ] && ! [ -f "$DIR/.first-mailbox" ]; then
 	say "Password set for $ADMIN"
 fi
 
-# While the browser setup is still to do, its one-time code is in the admin app's folder: setup writes a new
-# one at every start, before it answers, and removes it once it is finished. Something answered at the admin
+# While the browser setup is still to do, its one-time code is in the admin app's folder: setup writes one
+# before it answers, and removes it once it is finished. Something answered at the admin
 # app's address above, so a code there now is the running setup's.
 setup_code=
 [ ! -s "$DIR/admin-keys/setup-code" ] || setup_code=$(tr -d '[:space:]' <"$DIR/admin-keys/setup-code")
@@ -1512,7 +1522,7 @@ done
 if [ -n "$setup_code" ]; then
 	say "Set up:         https://${WEB_ADMIN_HOSTS%% *}/setup?code=$setup_code"
 	say "Open it once the records are set. The link is for one setup: it stops working when setup is"
-	say "finished, and a restart replaces its code (eigenpost status shows the new one)."
+	say "finished (eigenpost status shows it again)."
 elif [ -n "$ADMIN" ]; then
 	say "Administrator:  $ADMIN"
 	if [ -n "$first_password" ]; then

@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/crypto/acme"
 
-	"github.com/eigenpost/eigenpost/admin/server/dnspub"
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 )
 

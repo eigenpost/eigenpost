@@ -1,4 +1,16 @@
 {
   "shell.copyText.copied": "コピーしました",
-  "shell.copyText.failed": "コピーできませんでした"
+  "shell.copyText.failed": "コピーできませんでした",
+  "shell.dns.provider": "プロバイダー",
+  "shell.dns.token": "APIトークン",
+  "shell.dns.secretAccessKey": "シークレットアクセスキー",
+  "shell.dns.tsigKey": "TSIGキー",
+  "shell.dns.other": "その他のDNSプロバイダー(RFC 2136)",
+  "shell.dns.tokenRefused": "プロバイダーがトークンを拒否しました。",
+  "shell.dns.unreachable": "プロバイダーに接続できませんでした。",
+  "shell.dns.accessKeyId": "アクセスキーID",
+  "shell.dns.region": "リージョン",
+  "shell.dns.server": "サーバー",
+  "shell.dns.keyName": "キー名",
+  "shell.dns.keyAlgorithm": "キーアルゴリズム"
 }

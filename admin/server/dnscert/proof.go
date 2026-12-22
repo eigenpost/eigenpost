@@ -10,7 +10,7 @@ import (
 
 	"github.com/libdns/libdns"
 
-	"github.com/eigenpost/eigenpost/admin/server/dnspub"
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
 )
 
 // proof is one DNS-01 proof: a TXT record of value at name in zone.

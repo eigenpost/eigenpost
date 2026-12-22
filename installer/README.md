@@ -23,11 +23,25 @@ As root, on the server:
 curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh
 ```
 
-It downloads the latest release, checks it, and puts the `eigenpost` command on the server. The command then sets
-Eigenpost up, and looks after it from then on: `eigenpost status`, `upgrade`, `rollback`; `eigenpost help` lists
-them all.
+It downloads the latest release, checks it, puts the `eigenpost` command on the server and prints a link,
+`https://<the server's address>/setup?code=…`. Everything is decided there, in the browser:
 
-To answer the questions beforehand, add setup's options after `sh -s --`:
+1. **Services:** a full mail server, or [only the webmail](#only-the-webmail).
+2. **Names:** the mail domain, and the names of the mail server and the admin app.
+3. **Addresses:** the records those names need, set by you or with your DNS provider's token.
+4. **Install.** The page then moves to the admin app's address and asks for the first administrator and who the
+   server is for.
+
+After setup the webmail is at `https://<mail host>` and the admin app at `https://<admin host>`; its DNS page has the
+mail records left to set. The command looks after the server from then on: `eigenpost status`, `upgrade`, `rollback`;
+`eigenpost help` lists them all. Lost the link? `eigenpost status` shows it until setup is done.
+
+The server needs port 80 open for the certificate of its bare address. Where there can't be one, on a private network
+or behind another web server, the install prints an `ssh` command and a `localhost` link instead.
+
+### Without a browser
+
+`eigenpost setup` asks in the terminal. To answer beforehand, add setup's [options](#options) after `sh -s --`:
 
 ```sh
 curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh -s -- --domain example.com
@@ -36,32 +50,28 @@ curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/insta
 Without internet on the server, or to read everything first: download `eigenpost-server.tar.gz` from the
 [latest release](https://github.com/eigenpost/eigenpost/releases/latest), unpack it there and run `sh install.sh` in it.
 
-Setup asks for the mail domain, the mail host (default `mail.<domain>`) and the admin app's host (default
-`admin.<domain>`) and installs into
-`/opt/eigenpost`. When it finishes, it prints:
+It installs into `/opt/eigenpost` and, when it finishes, prints:
 
 1. **DNS records.** Add them at your DNS provider, import the zone files it writes in `<install>/dns/`, or
    let the install publish them with `--dns` (below).
 2. **A setup link,** `https://<admin host>/setup?code=…`. Open it once the records are live. Setup asks for the
    first administrator and who the server is for, then the admin app takes its place.
 
-After setup the webmail is at `https://<mail host>` and the admin app at `https://<admin host>`. Lost
-the link? `eigenpost status` shows it until setup is done.
-
 ### Only the webmail
 
-For mail that stays where it is, on another mail server or at Gmail:
+For mail that stays where it is, on another mail server or at Gmail, choose it as the service in the browser. Without
+one:
 
 ```sh
 curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh -s -- --webmail-only
 ```
 
-It asks for the webmail's host and the admin app's host. The domain, mail host, port 25 and reverse DNS above
+It takes a host for the webmail and one for the admin app. The domain, mail host, port 25 and reverse DNS above
 don't apply; only ports 80 and 443 need to be open. The setup link asks where the mail is and for the first
 administrator, who signs in with an existing mailbox and its password (at Gmail, an app password).
 
-The install brings its own HTTPS. If a web server already has ports 80 and 443, add `--own-proxy`: the install
-then leaves them alone and prints what to pass on, the webmail's host to `127.0.0.1:8090` and the admin
+The install brings its own HTTPS. If a web server already has ports 80 and 443, setup in the browser leaves them
+alone, as does `--own-proxy` without one, and shows what to pass on: the webmail's host to `127.0.0.1:8090` and the admin
 app's to `127.0.0.1:8091`.
 
 Upgrading and going back work as below. The admin app's pages that manage a mail server are there but disabled.
