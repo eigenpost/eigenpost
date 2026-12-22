@@ -171,6 +171,21 @@ account and the import passwords with it. The `keys` folder must be writable for
 says so and the one keyset goes on sealing everything. Back up the whole `keys` folder afterwards. 0.18 can't
 open what was moved, so going back needs the dump from before, as below.
 
+## To 1.0
+
+1.0 is built differently: an older Eigenpost that the [install script](server.md) set up doesn't upgrade to it. It is a
+new install, and the mail moves over. The old server keeps working until the end, so there is a way back.
+
+1. **[Install 1.0](server.md) on another server,** with a mail host name of its own, such as `mx.example.com`. Of the
+   DNS records it prints, add only those for its own host names; mail keeps going to the old server.
+2. **Copy the mail.** In the new admin app, open the domain, then **Import mail**, with the old mail host as the source
+   and each mailbox's password. It brings mail and filters, and contacts given the old server's address for them.
+3. **Move the domain.** Add the remaining records. Once new mail arrives on the new server, run the import again: it
+   brings only what came in meanwhile.
+4. **Tell people the new address,** and set up their mail apps again. Calendars and the webmail's settings don't move.
+
+Keep the old server until nobody misses anything.
+
 ## Going back
 
 Migrations only move forward, and an older version's `migrate` refuses a database a newer one has changed,

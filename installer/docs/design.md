@@ -1,6 +1,20 @@
 # How the Eigenpost server is built, and why
 
-The decisions behind `install.sh`, for whoever changes it. Operators need only the [README](../README.md).
+The decisions behind the install, for whoever changes it. Operators need only the [README](../README.md).
+
+## Three pieces on the server
+
+- `install.sh` is what the one-line install runs. It downloads the release, checks it against `release.json`, and
+  starts the `eigenpost` command in it. It decides nothing else.
+- The `eigenpost` command (`server/cmd/eigenpost`) keeps the release under `/usr/local/lib/eigenpost/<version>`, with
+  `current` and `previous` as links, so one step changes the version of everything. The same program is the root
+  service, `eigenpost serve`, for the admin app: it listens on a socket only Eigenpost's containers can be given,
+  and takes no version, address or path from who asks. The worst a taken-over admin app can do with it is upgrade.
+- `engine.sh` does the work on the install, below. Only the command runs it, one at a time.
+
+An upgrade by the service ends with the service leaving, for systemd to start the new version's. Stopped during an
+upgrade, it finishes that first. A new major version is never the service's to bring: `eigenpost upgrade` links its
+notes and asks. An install from before 1.0 is refused; nothing here knows its layout.
 
 ## mox serves the web itself; no Caddy
 
@@ -106,7 +120,7 @@ given, not file modes, keep them apart.
 
 `--webmail-only` installs everything but mox and its resolver. Which parts run is `COMPOSE_PROFILES` in `.env`:
 `mail` (mox and the resolver), `proxy` (Caddy, which does the HTTPS mox does otherwise), or neither with
-`--own-proxy`. The folder `mail/` holds the mail server's share of `install.sh`, read only when the
+`--own-proxy`. The folder `mail/` holds the mail server's share of `engine.sh`, read only when the
 install has one. Such an install has `EIGENPOST_WEBMAIL_HOST` in `.env` where others have the mail host, and
 that is how a re-run knows it. `Caddyfile` is the bundle's, written on every run from the hosts in `.env`; the
 certificates are in `caddy/`, outside the snapshots, since Caddy gets new ones by itself.
@@ -153,14 +167,6 @@ Every other file is written only when it is missing: `.env`'s secrets, mox's con
 keys, the webmail's operator file. A marker keeps an unattended install's first mailbox password from
 being set twice. Admin hosts set in the admin app live in mox's `domains.conf` and the
 database; a re-run reads them from `domains.conf` to print their records.
-
-## From 0.19 to 1.0
-
-Until 1.0 one service, `backend`, was all three. The run that finds such an install moves the admin's keyset
-and mox's admin password from `keys/` and `config/` to `admin-keys/`, points `adminPasswordFile` there and the
-admin hosts' handlers at port 8091, and makes the database users' passwords; `migrate` makes the users. An
-install without an admin host gets `admin.<domain>`, since the mail host no longer opens the admin app.
-`--rollback` puts all of it back where 0.19 reads it. `PREVIOUS` in `test/run.sh` tests the whole road.
 
 ## Trusting a test CA
 

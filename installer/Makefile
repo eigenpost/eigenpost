@@ -9,7 +9,7 @@ test:
 	test/run.sh
 
 lint:
-	docker run --rm -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -x -s sh install.sh scripts/bundle.sh scripts/release-json.sh test/run.sh test/rollback.sh test/front.sh
+	docker run --rm -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -x -s sh install.sh engine.sh scripts/bundle.sh scripts/release-json.sh test/run.sh test/rollback.sh test/front.sh
 
 images:
 	for service in auth webmail admin installer; do \

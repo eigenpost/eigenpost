@@ -1,5 +1,5 @@
 # Eigenpost's server bundle: mox, the webmail, the admin app, auth and their database on one machine, and
-# setup, which runs until a new install is set up. install.sh copies this file into the install folder and
+# setup, which runs until a new install is set up. engine.sh copies this file into the install folder and
 # writes .env beside it; run it from there with that .env. COMPOSE_PROFILES there says which parts run beside
 # auth and the webmail: mail (mox and its resolver), or proxy without a mail server, and admin.
 #
@@ -59,7 +59,7 @@ x-admin: &admin
     EIGENPOST_ADMIN_KEYSET_FILE: /etc/eigenpost-admin-keys/admin-keyset.json
     # A new install's one-time setup code goes there.
     EIGENPOST_DATA_DIR: /etc/eigenpost-admin-keys
-    # The DNS provider's API token, when the operator file's dns names one (install.sh --dns).
+    # The DNS provider's API token, when the operator file's dns names one (engine.sh --dns).
     EIGENPOST_DNS_TOKEN: ${EIGENPOST_DNS_TOKEN:-}
   volumes:
     - ./config:/etc/eigenpost:ro
@@ -187,13 +187,13 @@ services:
     profiles: [admin]
     restart: on-failure
 
-  # On unless install.sh --remove admin took it off.
+  # On unless engine.sh --remove admin took it off.
   admin:
     <<: [*logging, *service, *admin]
     profiles: [admin]
 
   # HTTPS for an install without a mail server: takes 80 and 443, gets the certificates and passes each
-  # host on to its app (Caddyfile, which install.sh writes).
+  # host on to its app (Caddyfile, which engine.sh writes).
   proxy:
     <<: *logging
     image: ${PROXY_IMAGE:-}

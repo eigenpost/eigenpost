@@ -1,5 +1,5 @@
 #!/bin/sh
-# Proves install.sh end to end on a simulated internet (test/compose.yaml): three fresh servers install
+# Proves the install end to end on a simulated internet (test/compose.yaml): three fresh servers install
 # from nothing, the server under test's zone files are imported into the DNS while the other server
 # publishes its own through a fake Cloudflare (--dns cloudflare), Pebble issues the certificates, the
 # server under test is set up through its printed setup link as a browser would (the mail server, the first
@@ -10,8 +10,9 @@
 # without losing anything, or undoes itself when it fails, and --rollback goes back. The other server
 # installs unattended, with --admin, and its re-run adds an admin host and sites, keeping its person
 # signed in; its administrator orders a wildcard certificate, proved through the DNS provider, which mox
-# serves. A third server gets the webmail alone (--webmail-only), for a mailbox on the other server
-# (test/front.sh). Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
+# serves. A third server gets the webmail alone (--webmail-only), for a mailbox on the other server, as an
+# operator does it: the one-line install, then the eigenpost command and its service for everything after
+# (test/front.sh). The first two run the engine script itself. Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
 # phase took.
 #
 # The servers install the bundle a release publishes (scripts/bundle.sh), as version $SIM_VERSION.
@@ -20,10 +21,6 @@
 # $INSTALLER_IMAGE (default eigenpost-auth:dev and so on; `make images` builds them). Eigenpost's mox is the
 # published one images/Dockerfile pins, unless $MOX_IMAGE names another. Internet is needed only to pull
 # missing images, and to build the test client (test/client) the first time.
-#
-# With PREVIOUS set to the folder of an earlier release's bundle, the outside server is first installed with
-# that one, its own images included, and its re-run is the upgrade to this version: taken back with
-# --rollback, then done again.
 #
 # The simulated internet is the /24 network SIM_NET names by its first three octets (default 203.0.113,
 # a documentation range, so no address in it belongs to anyone), in the compose project SIM_PROJECT
@@ -51,17 +48,17 @@ WORK=$TEST/work/$SIM_PROJECT
 SIM_WORK=$WORK
 # The token the fake Cloudflare takes, and the outside server's install is given.
 SIM_DNS_TOKEN=sim-dns-$(date +%s)
-PREVIOUS=${PREVIOUS:+$(cd "$PREVIOUS" && pwd)}
-export SIM_NET SIM_WORK SIM_DNS_TOKEN PREVIOUS
-# The image install.sh pins under the name $1.
+export SIM_NET SIM_WORK SIM_DNS_TOKEN
+# The image the engine pins under the name $1.
 pin() { sed -n "s/^FROM \([^ ]*\) AS $1\$/\1/p" "$ROOT/images/Dockerfile"; }
 AUTH_IMAGE=${AUTH_IMAGE:-eigenpost-auth:dev}
 WEBMAIL_IMAGE=${WEBMAIL_IMAGE:-eigenpost-webmail:dev}
 ADMIN_IMAGE=${ADMIN_IMAGE:-eigenpost-admin:dev}
 INSTALLER_IMAGE=${INSTALLER_IMAGE:-eigenpost-installer:dev}
 MOX_IMAGE=${MOX_IMAGE:-$(pin mox)}
-# The version the servers install; no release has it.
-SIM_VERSION=0.0.0
+# The version the servers install, and the next one; no release has them.
+SIM_VERSION=9.0.0
+SIM_NEXT=9.0.1
 
 POSTGRES_IMAGE=$(pin postgres)
 RESOLVER_IMAGE=$(pin resolver)
@@ -192,7 +189,7 @@ queue_drained() {
 phase "preflight"
 log "Preflight"
 docker compose version >/dev/null || die "docker compose is needed"
-# Eigenpost's own go by the names a release publishes them under, which install.sh takes from VERSION.
+# Eigenpost's own go by the names a release publishes them under, which the engine takes from VERSION.
 published() {
 	docker image inspect "$2" >/dev/null 2>&1 || die "no $2 image; build it with: make images"
 	docker tag "$2" "ghcr.io/eigenpost/$1:$SIM_VERSION"
@@ -209,12 +206,6 @@ docker image inspect "$MOX_IMAGE" >/dev/null 2>&1 || docker pull "$MOX_IMAGE" ||
 docker image inspect "$POSTGRES_IMAGE" >/dev/null 2>&1 || docker pull "$POSTGRES_IMAGE"
 docker image inspect "$RESOLVER_IMAGE" >/dev/null 2>&1 || docker pull "$RESOLVER_IMAGE"
 docker image inspect "$PROXY_IMAGE" >/dev/null 2>&1 || docker pull "$PROXY_IMAGE"
-# The earlier release's Eigenpost; its mox, database and resolver are the ones under test.
-PREVIOUS_IMAGE=
-if [ -n "$PREVIOUS" ]; then
-	PREVIOUS_IMAGE=$(sed -n 's/^FROM \([^ ]*\) AS webmail$/\1/p' "$PREVIOUS/images/Dockerfile")
-	docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || docker pull "$PREVIOUS_IMAGE"
-fi
 # A pin by digest doesn't survive docker save and load, so the servers get the pinned image by a tag.
 SIM_RESOLVER_IMAGE=eigenpost-sim/resolver:pinned
 docker tag "$RESOLVER_IMAGE" "$SIM_RESOLVER_IMAGE"
@@ -312,8 +303,7 @@ load_into() {
 phase "the simulated internet"
 log "Starting DNS, Pebble, the fake Cloudflare and three fresh servers, and saving the images for them meanwhile"
 # The images the servers load (they have no internet), saved while the servers start.
-# shellcheck disable=SC2086 # PREVIOUS_IMAGE is one image or none
-job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$SIM_RESOLVER_IMAGE" "$PROXY_IMAGE" "$AUTH_IMAGE" "$WEBMAIL_IMAGE" "$ADMIN_IMAGE" "$INSTALLER_IMAGE" "$CLIENT_IMAGE" $PREVIOUS_IMAGE
+job save-images docker save -o "$WORK/images.tar" "$MOX_IMAGE" "$POSTGRES_IMAGE" "$SIM_RESOLVER_IMAGE" "$PROXY_IMAGE" "$AUTH_IMAGE" "$WEBMAIL_IMAGE" "$ADMIN_IMAGE" "$INSTALLER_IMAGE" "$CLIENT_IMAGE"
 sim up -d dns pebble cloudflare server outside front
 # The client, in the background for the whole run: its calls are processes in it.
 sim run -d --name "$CLIENT" --entrypoint tail client -f /dev/null >/dev/null 2>&1 || die "the client did not start"
@@ -364,9 +354,37 @@ done
 cat "$WORK/minica.pem" "$WORK/pebble-root.pem" "$WORK/cloudflare-ca.pem" >"$WORK/ca.pem"
 pass "test CA trusted, the fake Cloudflare's certificate with it"
 
+# --- Releases -------------------------------------------------------------------------------------
+
+# Where a server finds the newest release: a web server on its loopback, over its own folder
+# work/<project>/release-<server>, since the servers' jobs run side by side.
+RELEASES=http://127.0.0.1:8099
+# Makes version $1 the newest release for server $2.
+publish() {
+	folder=$WORK/release-$2
+	mkdir -p "$folder"
+	sh "$ROOT/scripts/bundle.sh" "$1" "$folder/eigenpost-server.tar.gz"
+	sh "$ROOT/scripts/release-json.sh" "$1" "$folder/eigenpost-server.tar.gz" >"$folder/release.json"
+	cp "$ROOT/install.sh" "$folder/"
+	chmod -R go=rX "$folder"
+}
+serve_releases() {
+	sim exec -T "$1" docker run -d --name releases --network host -v "/work/release-$1:/release:ro" "$PROXY_IMAGE" \
+		caddy file-server --root /release --listen 127.0.0.1:8099 >/dev/null
+	tries=0
+	until sim exec -T "$1" wget -q -O /dev/null "$RELEASES/release.json"; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 30 ] || die "the releases are not served on $1"
+		sleep 1
+	done
+}
+publish "$SIM_VERSION" front
+ONE_LINE="wget -q -O - $RELEASES/install.sh | sh -s --"
+
 # --- 1. Install from nothing ----------------------------------------------------------------------
 
-# Runs install.sh on server $1, with the remaining arguments, and keeps its output in work/$1-$2.log.
+# Installs on server $1, with the remaining arguments, and keeps the output in work/$1-$2.log. The shell words
+# in ROAD run it, given the arguments; the engine script unless set.
 # It is given the images in $INSTALL_WEBMAIL_IMAGE and $INSTALL_MOX_IMAGE when they are set. Eigenpost's own it
 # otherwise names itself, from its version (the servers have no internet, so a wrong name fails to start).
 install() {
@@ -387,27 +405,28 @@ install() {
 		-e EIGENPOST_DNS_TOKEN="${INSTALL_DNS_TOKEN:-}" \
 		-e EIGENPOST_RESOLVER_FORWARD="$SIM_NET.53" \
 		-e EIGENPOST_RESOLVER_IMAGE="$SIM_RESOLVER_IMAGE" \
-		"$box" sh "${INSTALL_FROM:-/src}/install.sh" --yes "$@" >"$WORK/$box-$run.log" 2>&1 || status=$?
+		-e EIGENPOST_RELEASES="$RELEASES" \
+		"$box" sh -c "${ROAD:-sh /src/engine.sh --yes} \"\$@\"" road "$@" >"$WORK/$box-$run.log" 2>&1 || status=$?
 	cat "$WORK/$box-$run.log"
-	[ "${status:-0}" -eq 0 ] || die "install.sh on $box failed ($status)"
+	[ "${status:-0}" -eq 0 ] || die "the install on $box failed ($status)"
 	[ "$box" != front ] || return 0
 	# mox looks names up through its own resolver, which asks the simulation's DNS.
-	grep -q "^mox's resolver asks $SIM_NET.53 " "$WORK/$box-$run.log" || die "install.sh on $box set up no resolver"
+	grep -q "^mox's resolver asks $SIM_NET.53 " "$WORK/$box-$run.log" || die "the install on $box set up no resolver"
 	sim exec -T "$box" sh -c 'cd /opt/eigenpost && docker compose exec -T mox cat /etc/resolv.conf' |
 		grep -qx 'nameserver 127.0.0.153' || die "mox on $box does not use its resolver"
 }
-# Runs install.sh on server $1 with the remaining arguments and requires it to stop, saying $2.
+# Runs the engine on server $1 with the remaining arguments and requires it to stop, saying $2.
 refused() {
 	box=$1
 	want=$2
 	shift 2
-	if sim exec -T "$box" sh /src/install.sh --yes "$@" >"$WORK/refused.log" 2>&1; then
+	if sim exec -T "$box" sh /src/engine.sh --yes "$@" >"$WORK/refused.log" 2>&1; then
 		cat "$WORK/refused.log"
-		die "install.sh on $box took: $*"
+		die "the engine on $box took: $*"
 	fi
 	grep -qF -- "$want" "$WORK/refused.log" || {
 		cat "$WORK/refused.log"
-		die "install.sh on $box refused $*, but not saying: $want"
+		die "the engine on $box refused $*, but not saying: $want"
 	}
 }
 # Requires the install in folder $2 of server $1, mail host $3, to have the webmail as a client of mox's
@@ -489,17 +508,11 @@ sim exec -T outside sh -c '! test -e /opt/eigenpost' || die "an install refused 
 pass "--dns without its token, without a provider's setting, or with an unknown provider refused before anything is written"
 
 log "Installing example.org on the outside server, unattended, its records published through Cloudflare"
-if [ -n "$PREVIOUS" ]; then
-	INSTALL_FROM=/previous
-	INSTALL_WEBMAIL_IMAGE=$PREVIOUS_IMAGE
-fi
 INSTALL_DNS_TOKEN=$SIM_DNS_TOKEN install outside 1 "$SIM_NET.10" --domain example.org --admin bob@example.org \
 	--redirect www.example.org=https://example.net/ --dns cloudflare
-INSTALL_FROM=
-INSTALL_WEBMAIL_IMAGE=
 check_identity outside /opt/eigenpost mail.example.org
 check_host_keys outside
-[ -n "$PREVIOUS" ] || check_secrets outside
+check_secrets outside
 grep -q 'Outbound port 25: BLOCKED' "$WORK/outside-1.log" || die "a closed port 25 was not reported"
 BOB_PASSWORD=$(password "$WORK/outside-1.log")
 [ -n "$BOB_PASSWORD" ] || die "no one-time password printed for --admin"
@@ -732,46 +745,6 @@ outside_rerun() {
 	refused outside "console.example.org is an admin host" --admin-host console.example.org --redirect console.example.org=https://example.net/
 	pass "a site on an admin host refused, given before or with the host"
 
-	# As an install from before loopback was exempt and contacts were on mox: the re-run adds both, once,
-	# and mox starts with them.
-	sim exec -T outside sh -c "sed -i '/^LoopbackUnlimited:/d; /webmail connects from loopback/d' /opt/eigenpost/mox/config/mox.conf &&
-		awk '/^\t\tCardDAVHTTPS?:\$/ { skip = 1; next } skip && /^\t\t\t/ { next } { skip = 0; print }' /opt/eigenpost/mox/config/mox.conf >/tmp/mox.conf &&
-		cat /tmp/mox.conf >/opt/eigenpost/mox/config/mox.conf"
-	[ "$(sim exec -T outside grep -cE '^		CardDAVHTTPS?:$' /opt/eigenpost/mox/config/mox.conf)" = 0 ] ||
-		die "the test could not take CardDAV out of mox.conf"
-	# As an install from before the host keys for DANE: the re-run adds them from the certificates mox
-	# has, so the ECDSA key, whose certificate the clients here were served, stays the same.
-	ECDSA_KEY=$(sim exec -T outside sh -c 'cat /opt/eigenpost/mox/config/hostkeys/*.ecdsap256.*' | sha256sum)
-	sim exec -T outside sh -c "cd /opt/eigenpost/mox/config && rm -r hostkeys &&
-		awk '!/^\t\t\tHostPrivateKeyFiles:\$/ && !/^\t\t\t\t- hostkeys\//' mox.conf >/tmp/mox.conf &&
-		cat /tmp/mox.conf >mox.conf"
-	! sim exec -T outside grep -q HostPrivateKeyFiles /opt/eigenpost/mox/config/mox.conf ||
-		die "the test could not take the host keys out of mox.conf"
-	if [ -n "$PREVIOUS" ]; then
-		log "Upgrading the outside server from $PREVIOUS_IMAGE, then taking it back"
-		# The earlier release's installer removed it as an old webmail image; a server with internet pulls it.
-		docker save "$WEBMAIL_IMAGE" | sim exec -T outside docker load
-		install outside upgrade "$SIM_NET.10"
-		check_secrets outside
-		client wait-https https://mail.example.org/healthz https://admin.example.org/healthz
-		client title https://admin.example.org/ "Eigenpost administration"
-		client_at admin.example.org login bob@example.org "$BOB_PASSWORD" >/dev/null
-		client_at mail.example.org account-opens "$(client_at mail.example.org renew "$BOB_COOKIE")" bob@example.org
-		pass "$PREVIOUS_IMAGE upgraded: each service has only its own secrets, bob is still signed in to the webmail and signs in to the admin app"
-		sim exec -T outside sh /src/install.sh --rollback --yes >"$WORK/outside-rollback.log" 2>&1 || {
-			cat "$WORK/outside-rollback.log"
-			die "--rollback to $PREVIOUS_IMAGE failed"
-		}
-		client wait-https https://mail.example.org/healthz https://admin.example.org/healthz
-		[ "$(image_of outside backend)" = "$PREVIOUS_IMAGE" ] ||
-			die "--rollback did not bring $PREVIOUS_IMAGE back"
-		sim exec -T outside sh -c 'cd /opt/eigenpost && test -s keys/admin-keyset.json && test -s config/mox-admin-password && ! test -e admin-keys' ||
-			die "--rollback did not put the keys back where $PREVIOUS_IMAGE reads them"
-		client_at admin.example.org login bob@example.org "$BOB_PASSWORD" >/dev/null
-		client expect mail.example.org bob@example.org "$BOB_PASSWORD" "$OUT_SUBJECT"
-		BOB_COOKIE=$(client_at mail.example.org login-cookie bob@example.org "$BOB_PASSWORD")
-		pass "--rollback brought $PREVIOUS_IMAGE back, its files where it reads them, bob and his mail there"
-	fi
 	# An image an earlier version left: the re-run, an upgrade, removes it and keeps the ones in use.
 	sim exec -T outside sh -s <<'EOF' || die "could not make an old webmail image on outside"
 set -e
@@ -782,12 +755,7 @@ EOF
 	log "Running the unattended install again with one more admin host and sites"
 	install outside 2 "$SIM_NET.10" --admin-host console.example.org \
 		--redirect www.example.org=https://example.net/welcome --redirect old.example.org=https://example.org/
-	grep -q '^mox.conf: loopback exempt from the per-IP limits$' "$WORK/outside-2.log" ||
-		die "the re-run did not exempt loopback in an older mox.conf"
-	[ "$(sim exec -T outside grep -cx 'LoopbackUnlimited: true' /opt/eigenpost/mox/config/mox.conf)" = 1 ] ||
-		die "the re-run's mox.conf does not exempt loopback once"
-	if [ -z "$PREVIOUS" ]; then
-		grep -q '^Old images removed: 1$' "$WORK/outside-2.log" || die "the re-run did not say it removed the old image"
+	grep -q '^Old images removed: 1$' "$WORK/outside-2.log" || die "the re-run did not say it removed the old image"
 	sim exec -T outside sh -s <<'EOF' || die "the re-run did not remove only the old webmail image"
 set -e
 img=$(sed -n 's/^WEBMAIL_IMAGE=//p' /opt/eigenpost/.env)
@@ -795,18 +763,7 @@ repo=${img%%@*}
 if docker image inspect "${repo%:*}:0.0.1-old" >/dev/null 2>&1; then exit 1; fi
 docker image inspect "$img" >/dev/null
 EOF
-	fi
 	check_secrets outside
-	grep -q '^mox.conf: contacts over CardDAV beside calendars$' "$WORK/outside-2.log" ||
-		die "the re-run did not add CardDAV to an older mox.conf"
-	[ "$(sim exec -T outside grep -cE '^		CardDAVHTTPS?:$' /opt/eigenpost/mox/config/mox.conf)" = 2 ] ||
-		die "the re-run's mox.conf does not have CardDAV on both listeners once"
-	grep -q '^mox.conf: fixed host keys for DANE$' "$WORK/outside-2.log" ||
-		die "the re-run did not add host keys to an older mox.conf"
-	check_host_keys outside
-	[ "$(sim exec -T outside sh -c 'cat /opt/eigenpost/mox/config/hostkeys/*.ecdsap256.*' | sha256sum)" = "$ECDSA_KEY" ] ||
-		die "the re-run's ECDSA host key is not the one of mox's certificate"
-	pass "the re-run gave an older mox.conf host keys for DANE, the certificate's own"
 	client carddav mail.example.org bob@example.org "$BOB_PASSWORD" >/dev/null
 	sim exec -T outside grep -qF '"console.example.org"' /opt/eigenpost/config/eigenpost.yaml ||
 		die "the new admin host is not in eigenpost.yaml"

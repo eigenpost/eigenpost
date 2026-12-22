@@ -1,0 +1,18 @@
+# Written by the eigenpost command on every install and upgrade. Upgrades Eigenpost when the admin app asks;
+# it listens on a socket on this machine only.
+[Unit]
+Description=Eigenpost upgrades
+After=docker.service podman.service network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/eigenpost serve
+RuntimeDirectory=eigenpost
+Restart=always
+RestartSec=1
+# Stopped during an upgrade, it lets the upgrade finish, or undo itself, first.
+KillMode=mixed
+TimeoutStopSec=15min
+
+[Install]
+WantedBy=multi-user.target

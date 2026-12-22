@@ -69,6 +69,8 @@ const usage = `
                                                      whose records are DIR/<zone>.records, served from
                                                      DIR/db.<zone>; it takes the token in $TOKEN and
                                                      writes its own certificate to $CA_OUT
+    client service-upgrade SOCKET VERSION            ask the eigenpost service there for an upgrade, require it
+                                                     to be to VERSION, and wait until it is done
     client serve-site PORT                           serve the page of the site that was on the server
                                                      before, on the loopback interface
 `
@@ -110,6 +112,7 @@ var commands = map[string]func([]string){
 	"lookup":            cmdLookup,
 	"order-certificate": cmdOrderCertificate,
 	"cloudflare":        cmdCloudflare,
+	"service-upgrade":   cmdServiceUpgrade,
 	"serve-site":        cmdServeSite,
 }
 

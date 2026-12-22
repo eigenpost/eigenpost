@@ -1,6 +1,6 @@
 # shellcheck shell=sh
-# The mail server's second part of install.sh, read once everything runs: the webmail signs people in to
-# mox with tokens. It uses install.sh's settings and functions.
+# The mail server's second part of engine.sh, read once everything runs: the webmail signs people in to
+# mox with tokens. It uses engine.sh's settings and functions.
 
 # Eigenpost signs people in to mox with tokens from mox's identity service and keeps no password. It
 # is the service's client eigenpost-webmail: mox.conf has a hash of the client's secret, .env the secret.
