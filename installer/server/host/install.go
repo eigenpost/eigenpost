@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eigenpost/eigenpost/core/server/hostservice"
 	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 	"github.com/eigenpost/eigenpost/installer/server/answers"
 )
@@ -48,7 +49,7 @@ func (h *Host) PageNote() (string, error) {
 // Listening reports whether the root service answers. It is given a moment, as it was only just started.
 func Listening() bool {
 	for range 25 {
-		if c, err := net.Dial("unix", Socket); err == nil {
+		if c, err := net.Dial("unix", hostservice.Socket); err == nil {
 			return c.Close() == nil
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -147,7 +148,7 @@ func (h *Host) runPage(ctx context.Context, engine, image string, addresses []ne
 	args := []string{
 		"run", "-d", "--name", pageContainer, "--restart", "unless-stopped",
 		"--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-		"-v", h.pageDir() + ":/data", "-v", filepath.Dir(Socket) + ":" + filepath.Dir(Socket),
+		"-v", h.pageDir() + ":/data", "-v", filepath.Dir(hostservice.Socket) + ":" + filepath.Dir(hostservice.Socket),
 	}
 	plainPort := "80"
 	if tunnel {

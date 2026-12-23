@@ -27,6 +27,8 @@ const (
 	ActionTwoFactorOn     VerifyAction = "two_factor_on"
 	ActionTwoFactorManage VerifyAction = "two_factor_manage"
 	ActionAppPassword     VerifyAction = "app_password"
+	// ActionUpgrade is upgrading Eigenpost, an administrator's.
+	ActionUpgrade VerifyAction = "upgrade"
 )
 
 // VerifyMethod is how someone proves who they are.
@@ -71,6 +73,7 @@ var actionMethods = map[VerifyAction][]VerifyMethod{
 	ActionTwoFactorOn:     {MethodPassword, MethodEmail},
 	ActionTwoFactorManage: {MethodAuthenticator, MethodPasskey},
 	ActionAppPassword:     {MethodPassword, MethodEmail, MethodAuthenticator, MethodPasskey},
+	ActionUpgrade:         {MethodPassword, MethodEmail, MethodAuthenticator, MethodPasskey},
 }
 
 // VerifyOptions is how this person can verify this action.
@@ -90,8 +93,8 @@ type VerifyRequest struct {
 
 // grant is a passed verification waiting for its action. Grants and codes are
 // kept in memory: they live for minutes, and a restart only asks someone to verify again.
-// The one for an app password is a signed token instead, since the webmail makes
-// those and auth verifies the person.
+// Those for an app password and an upgrade are signed tokens instead, since the webmail and
+// the admin app act on them and auth verifies the person.
 type grant struct {
 	userID string
 	action VerifyAction
@@ -311,8 +314,8 @@ func (s *service) Verify(ctx context.Context, userID string, req VerifyRequest) 
 	if err != nil {
 		return "", err
 	}
-	if req.Action == ActionAppPassword {
-		if token, err = s.tokens.mintGrant(token, userID, g.expires); err != nil {
+	if _, signed := grantContexts[req.Action]; signed {
+		if token, err = s.tokens.mintGrant(req.Action, token, userID, g.expires); err != nil {
 			return "", err
 		}
 	} else {
@@ -330,7 +333,7 @@ func (s *service) WithGrant(ctx context.Context, userID, token string, action Ve
 	if err := do(ctx); err != nil {
 		return err
 	}
-	if action == ActionAppPassword {
+	if _, signed := grantContexts[action]; signed {
 		s.verifications.useSigned(token, s.now())
 	} else {
 		s.verifications.use(token)
@@ -340,8 +343,8 @@ func (s *service) WithGrant(ctx context.Context, userID, token string, action Ve
 
 // requireGrant returns the waiting grant, leaving it usable until the action works.
 func (s *service) requireGrant(token, userID string, action VerifyAction) (grant, error) {
-	if action == ActionAppPassword {
-		if !s.tokens.checkGrant(token, userID, s.now()) || s.verifications.usedSigned(token) {
+	if _, signed := grantContexts[action]; signed {
+		if !s.tokens.checkGrant(action, token, userID, s.now()) || s.verifications.usedSigned(token) {
 			return grant{}, ErrVerificationRequired
 		}
 		return grant{userID: userID, action: action}, nil

@@ -11,11 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eigenpost/eigenpost/core/server/hostservice"
 	"github.com/eigenpost/eigenpost/installer/server/answers"
 )
-
-// Socket is where the service listens. Only the containers given its folder reach it.
-const Socket = "/run/eigenpost/eigenpost.sock"
 
 // containerGroup is the group Eigenpost's containers run as (distroless nonroot).
 const containerGroup = 65532
@@ -159,6 +157,16 @@ func (s *server) upgrade(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// Written down before the answer, as an install is.
+	from, err := s.host.Version()
+	if err == nil {
+		err = s.host.save(&Operation{Kind: "upgrade", From: from, To: rel.Version, State: Running, Started: now()})
+	}
+	if err != nil {
+		release()
+		s.fail(w, http.StatusInternalServerError, "upgrade_failed", err)
+		return
+	}
 	s.work.Go(func() {
 		s.logger.Info("upgrading", "to", rel.Version)
 		// Not the request's context: the upgrade outlives who asked, the admin app restarting among them.
@@ -200,14 +208,14 @@ func Serve(ctx context.Context, h *Host, logger *slog.Logger) error {
 	if err != nil && !errors.Is(err, ErrBusy) {
 		return err
 	}
-	if err := os.Remove(Socket); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(hostservice.Socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	listener, err := net.Listen("unix", Socket)
+	listener, err := net.Listen("unix", hostservice.Socket)
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(os.Chown(Socket, 0, containerGroup), os.Chmod(Socket, 0o660)); err != nil {
+	if err := errors.Join(os.Chown(hostservice.Socket, 0, containerGroup), os.Chmod(hostservice.Socket, 0o660)); err != nil {
 		return errors.Join(err, listener.Close())
 	}
 	ctx, stop := context.WithCancel(ctx)
@@ -216,7 +224,7 @@ func Serve(ctx context.Context, h *Host, logger *slog.Logger) error {
 	web := &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
 	failed := make(chan error, 1)
 	go func() { failed <- web.Serve(listener) }()
-	logger.Info("eigenpost service listening", "socket", Socket)
+	logger.Info("eigenpost service listening", "socket", hostservice.Socket)
 	select {
 	case err := <-failed:
 		return err

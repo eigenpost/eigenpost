@@ -29,22 +29,25 @@ func TestTokenVerifierOnlyChecks(t *testing.T) {
 	if token, err := verifier.MintAccessToken(AccessTokenClaims{UserID: "u"}); err == nil {
 		t.Errorf("a service that only checks made %q", token)
 	}
-	if _, err := verifier.mintGrant("n", "u", now.Add(time.Minute)); err == nil {
+	if _, err := verifier.mintGrant(ActionAppPassword, "n", "u", now.Add(time.Minute)); err == nil {
 		t.Error("a service that only checks made a grant")
 	}
 	// Neither kind of token passes as the other.
-	grant, err := signer.mintGrant("n", "u", now.Add(time.Minute))
+	grant, err := signer.mintGrant(ActionAppPassword, "n", "u", now.Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := verifier.VerifyAccessToken(grant, now); !errors.Is(err, ErrInvalidAccessToken) {
 		t.Errorf("a grant as an access token: %v", err)
 	}
-	if verifier.checkGrant(token, "u", now) {
+	if verifier.checkGrant(ActionAppPassword, token, "u", now) {
 		t.Error("an access token passed as a grant")
 	}
-	if !verifier.checkGrant(grant, "u", now) || verifier.checkGrant(grant, "v", now) || verifier.checkGrant(grant, "u", now.Add(2*time.Minute)) {
+	if !verifier.checkGrant(ActionAppPassword, grant, "u", now) || verifier.checkGrant(ActionAppPassword, grant, "v", now) || verifier.checkGrant(ActionAppPassword, grant, "u", now.Add(2*time.Minute)) {
 		t.Error("a grant must be good for its person alone, until it expires")
+	}
+	if verifier.checkGrant(ActionUpgrade, grant, "u", now) {
+		t.Error("an app password's grant is good for an upgrade")
 	}
 }
 

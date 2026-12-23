@@ -470,23 +470,6 @@ export function AttentionRow({ row }: { row: Concern }) {
         <span className="min-w-0 flex-1 break-words">
           {row.severity !== 'notice' && <span className="sr-only">{problem ? t('admin.overview.problem') : t('admin.overview.warning')}:</span>} {row.text}
         </span>{' '}
-        {row.links !== undefined && (
-          <span className="flex shrink-0 flex-wrap gap-x-3">
-            {row.links.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-6 items-center gap-1 rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {link.label}
-                <ExternalLinkIcon aria-hidden="true" className="size-3.5 rtl:-scale-x-100" />{' '}
-                <span className="sr-only">{t('admin.overview.opensNewTab')}</span>
-              </a>
-            ))}
-          </span>
-        )}
         {row.checkedAt !== null && (
           <span className="shrink-0 text-xs text-muted-foreground">
             {t('admin.domains.checkedAge')} <Age at={row.checkedAt} />

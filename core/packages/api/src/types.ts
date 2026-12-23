@@ -267,6 +267,11 @@ export type ApiErrorCode =
   | 'host_in_use'
   | 'webmail_site_missing'
   | 'web_server_refused'
+  // Upgrading Eigenpost
+  | 'busy'
+  | 'newest'
+  | 'major'
+  | 'newest_unknown'
   // Contacts
   | 'contact_exists'
   | 'contacts_unavailable'
@@ -1794,6 +1799,31 @@ export interface Setting<T> {
 /** Assistants are on or off for everyone who can sign in. */
 export interface AssistantsSetting {
   enabled: boolean
+}
+
+/** The server's last install, upgrade or rollback. */
+export interface UpgradeOperation {
+  kind: 'install' | 'upgrade' | 'rollback'
+  from: string
+  to: string
+  state: 'running' | 'done' | 'failed'
+  /** The engine's own name for what it does now, "" before the first. */
+  step: string
+  error: string
+  started: string
+  ended: string | null
+}
+
+/** Eigenpost's version on this server and what it could upgrade to. */
+export interface UpgradeStatus {
+  version: string
+  /** False where nothing on the server can upgrade it for the admin app: it is upgraded by hand. */
+  service: boolean
+  /** Whether `newest` was asked for and answered; `null` then means this is the newest. */
+  checked: boolean
+  /** `automatic` is false for a version that has to be brought on the server itself. */
+  newest: { version: string; notes: string; automatic: boolean } | null
+  operation: UpgradeOperation | null
 }
 
 /** Whether the server checks for new Eigenpost versions; on until an administrator turns it off. */

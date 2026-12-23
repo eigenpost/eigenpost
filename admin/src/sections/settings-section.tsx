@@ -12,6 +12,7 @@ import { Label } from '@eigenpost/ui/components/label'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { Switch } from '@eigenpost/ui/components/switch'
 import { AdminLoadError, Page, PageHeader } from '@/sections/admin-shared'
+import { EigenpostVersion } from '@/sections/eigenpost-version'
 import { MailServersCard } from '@/sections/settings-mail-servers'
 import { SaveButton, SettingCard } from '@/sections/settings-card'
 import { same, useSettingSave } from '@/sections/settings-save'
@@ -96,11 +97,14 @@ function SettingsPage({ group }: { group: SettingsGroup }) {
     )
   } else if (settings !== null) {
     cards = (
-      <VersionCheckCard
-        key={`versionCheck-${JSON.stringify(settings.versionCheck)}`}
-        setting={settings.versionCheck}
-        onSaved={(next) => update('versionCheck', next)}
-      />
+      <>
+        <EigenpostVersion checks={settings.versionCheck.value.enabled} />
+        <VersionCheckCard
+          key={`versionCheck-${JSON.stringify(settings.versionCheck)}`}
+          setting={settings.versionCheck}
+          onSaved={(next) => update('versionCheck', next)}
+        />
+      </>
     )
   }
 

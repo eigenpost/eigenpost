@@ -11,7 +11,6 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"github.com/eigenpost/eigenpost/core/server/auth"
 	"github.com/eigenpost/eigenpost/core/server/brand"
 	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/hostservice"
 	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/web"
 	"github.com/eigenpost/eigenpost/installer/server/answers"
@@ -31,8 +31,6 @@ import (
 const (
 	// Data is the folder of the code and the certificate in the container.
 	Data = "/data"
-	// Socket is the root service's.
-	Socket = "/run/eigenpost/eigenpost.sock"
 	// ReadyPath answers 200 once the page can be opened, 503 until then and 500 when it never will.
 	ReadyPath = "/ready"
 	// PlainPort and TLSPort are where it listens in the container.
@@ -92,7 +90,7 @@ func Run(args []string, logger *slog.Logger) error {
 		code: code, addresses: addresses, portsTaken: *portsTaken, secure: *https,
 		private: !publicaddr.Public(addresses[0]),
 		limiter: auth.NewLimiter(config.Limit{Attempts: config.DefaultLimitAttempts, Window: config.DefaultLimitWindow}),
-		service: newService(Socket), dns: providers{client}, logger: logger,
+		service: hostservice.Client(hostservice.Socket), dns: providers{client}, logger: logger,
 		session: rand.Text(),
 	}
 	mux := http.NewServeMux()
@@ -146,14 +144,4 @@ func Run(args []string, logger *slog.Logger) error {
 		errs = append(errs, s.Shutdown(closing))
 	}
 	return errors.Join(errs...)
-}
-
-// newService is an HTTP client of the root service, which listens on a socket.
-func newService(socket string) *http.Client {
-	return &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", socket)
-		},
-	}}
 }

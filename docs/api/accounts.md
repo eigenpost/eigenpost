@@ -421,7 +421,8 @@ imap_unavailable` when that service can't be reached).
 Changing the password, the recovery address or the second factor needs a fresh `grant`: proof, a few minutes old, that
 the person at the keyboard is the account's owner, so a stolen session alone can't take the account over.
 
-`action` is one of `change_password`, `change_recovery`, `two_factor_on`, `two_factor_manage`, `app_password`.
+`action` is one of `change_password`, `change_recovery`, `two_factor_on`, `two_factor_manage`, `app_password`,
+`upgrade` (an administrator's, [administration.md](administration.md#eigenposts-version)).
 
 - `GET /api/v1/auth/verify?action=...` → `200 {"methods": ["password", "email", "authenticator", "passkey"], "recoveryAddress": "a***@example.org" | null}`.
   Only the methods this person can use for this action: `two_factor_manage` offers `authenticator` and `passkey`

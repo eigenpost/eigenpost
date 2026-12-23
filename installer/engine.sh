@@ -1159,6 +1159,9 @@ if [ -z "$WEBMAIL_ONLY" ]; then
 fi
 # The services run as user 65532; each gets only the folders compose.yaml gives it.
 chown 65532:65532 "$DIR/config" "$DIR/keys" "$DIR/admin-keys" "$DIR/auth-keys"
+# The admin app is given it, as its own user; without systemd nothing else has made it.
+mkdir -p /run/eigenpost
+chmod 755 /run/eigenpost
 
 # --- The services' settings -----------------------------------------------------------------------
 

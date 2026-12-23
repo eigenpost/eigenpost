@@ -1,4 +1,4 @@
-import type { VerifiedStep } from '@/components/verify-dialog'
+import type { VerifiedStep } from '@eigenpost/session/verify-dialog'
 import { ApiError } from '@/lib/api'
 import { t } from '@/i18n'
 

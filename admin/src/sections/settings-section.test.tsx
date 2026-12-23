@@ -11,12 +11,16 @@ import {
   checkAdminHosts,
   findMailServer,
   getSettings,
+  getUpgrade,
   listDomains,
   listKeys,
   listSystemMailboxes,
   putSetting,
   rotateKeys,
+  startUpgrade,
   testMailServer,
+  getVerifyOptions,
+  verifyAction,
 } from '@eigenpost/api'
 import type { MailServer, OperatorSettingKey, OperatorSettings } from '@eigenpost/api/types'
 import { access, domain, openOn, renderPage } from '@/test-render'
@@ -90,6 +94,7 @@ const PAGES = {
     </>
   ),
   systemEmails: SystemEmailsSection,
+  updates: UpdatesSection,
   adminApp: () => (
     <>
       <AdminAddressesSection />
@@ -344,5 +349,52 @@ describe('Settings: keys', () => {
     const rotate = within(keys).getByRole('button', { name: 'Rotate' })
     expect(rotate).toHaveAttribute('aria-disabled', 'true')
     expect(rotate).toHaveAccessibleDescription('Resealing must finish first')
+  })
+})
+
+describe('Updates: upgrading Eigenpost', () => {
+  const notes = 'https://github.com/eigenpost/eigenpost/releases/tag/v1.0.1'
+  const running = { kind: 'upgrade', from: '1.0.0', to: '1.0.1', state: 'running', step: 'Images', error: '', started: '2026-12-23T10:00:00Z', ended: null } as const
+  const status = { version: '1.0.0', service: true, checked: true, newest: { version: '1.0.1', notes, automatic: true }, operation: null }
+
+  it('verifies who asks, upgrades and shows where it is', async () => {
+    vi.mocked(getUpgrade).mockResolvedValueOnce(status).mockResolvedValue({ ...status, operation: running })
+    vi.mocked(getVerifyOptions).mockResolvedValue({ methods: ['password'], recoveryAddress: null })
+    vi.mocked(verifyAction).mockResolvedValue('grant')
+    vi.mocked(startUpgrade).mockResolvedValue(undefined)
+    const user = setup()
+    render({ page: 'updates' })
+    await user.click(await screen.findByRole('button', { name: 'Upgrade to 1.0.1' }))
+    await user.type(await screen.findByLabelText('Password'), 'hunter2')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(startUpgrade).not.toHaveBeenCalled()
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Upgrade to 1.0.1' }))
+    expect(verifyAction).toHaveBeenCalledWith('upgrade', 'password', 'hunter2')
+    expect(startUpgrade).toHaveBeenCalledWith('grant')
+    expect(await screen.findByRole('heading', { name: 'Upgrading to 1.0.1' })).toBeInTheDocument()
+    expect(screen.getByText('Download').closest('li')).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('says why a failed one failed, and keeps a major version to the server', async () => {
+    vi.mocked(getUpgrade).mockResolvedValue({
+      ...status,
+      newest: { version: '2.0.0', notes, automatic: false },
+      operation: { ...running, state: 'failed', error: 'the webmail did not start', ended: '2026-12-23T10:05:00Z' },
+    })
+    render({ page: 'updates' })
+    const failed = await screen.findByRole('alert')
+    expect(failed).toHaveTextContent('The upgrade to 1.0.1 failed.')
+    expect(failed).toHaveTextContent('the webmail did not start')
+    expect(screen.getByRole('button', { name: /Upgrade to 2.0.0/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(/A new major version/)).toHaveTextContent('eigenpost upgrade')
+  })
+
+  it('asks for a new version only on request while the check is off', async () => {
+    vi.mocked(getSettings).mockResolvedValue({ ...settings(), versionCheck: { value: { enabled: false }, source: 'dashboard', fileSet: false } })
+    vi.mocked(getUpgrade).mockResolvedValue({ ...status, checked: false, newest: null })
+    render({ page: 'updates' })
+    await setup().click(await screen.findByRole('button', { name: 'Check now' }))
+    await waitFor(() => expect(getUpgrade).toHaveBeenLastCalledWith(true))
+    expect(vi.mocked(getUpgrade).mock.calls[0]).toEqual([false])
   })
 })

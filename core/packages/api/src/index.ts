@@ -302,6 +302,8 @@ export {
   addCertificate,
   removeCertificate,
   getOverview,
+  getUpgrade,
+  startUpgrade,
   getAdminApp,
   listUsers,
   setAdministrator,
