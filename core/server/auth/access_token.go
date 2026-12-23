@@ -57,22 +57,25 @@ func (e *TokenSigner) MintAccessToken(claims AccessTokenClaims) (string, error) 
 	return e.sign(accessTokenContext, payload), nil
 }
 
-// appPasswordContext is accessTokenContext for the proof that someone verified
-// themselves to make an app password.
-const appPasswordContext = "eigenpost-app-password-v1|"
+// grantContexts are accessTokenContext for the proof that someone verified
+// themselves, by the actions another service than auth carries out.
+var grantContexts = map[VerifyAction]string{
+	ActionAppPassword: "eigenpost-app-password-v1|",
+	ActionUpgrade:     "eigenpost-upgrade-v1|",
+}
 
-// mintGrant signs that userID verified themselves for an app password. nonce
-// makes it one of a kind, so it can be used once.
-func (e *TokenSigner) mintGrant(nonce, userID string, expires time.Time) (string, error) {
+// mintGrant signs that userID verified themselves for action, one of
+// grantContexts. nonce makes it one of a kind, so it can be used once.
+func (e *TokenSigner) mintGrant(action VerifyAction, nonce, userID string, expires time.Time) (string, error) {
 	if e.private == nil {
 		return "", errCannotSign
 	}
-	return e.sign(appPasswordContext, []byte(userID+"|"+strconv.FormatInt(expires.Unix(), 10)+"|"+nonce)), nil
+	return e.sign(grantContexts[action], []byte(userID+"|"+strconv.FormatInt(expires.Unix(), 10)+"|"+nonce)), nil
 }
 
-// checkGrant reports whether token is a mintGrant of userID's that still runs.
-func (e *TokenSigner) checkGrant(token, userID string, now time.Time) bool {
-	payload, ok := e.open(appPasswordContext, token)
+// checkGrant reports whether token is a mintGrant of userID's for action that still runs.
+func (e *TokenSigner) checkGrant(action VerifyAction, token, userID string, now time.Time) bool {
+	payload, ok := e.open(grantContexts[action], token)
 	if !ok {
 		return false
 	}

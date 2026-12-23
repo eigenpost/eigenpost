@@ -25,8 +25,8 @@ It checks, in order:
   comes back with `rollback`. This server is installed with the one line and kept with the `eigenpost` command.
 - **The command and its service:** a download with a wrong checksum, and an install from before
   1.0, are refused and nothing changes; `eigenpost
-  upgrade` brings the next version and `rollback` the one before; the root service upgrades for a container of
-  Eigenpost's and answers no other user.
+  upgrade` brings the next version and `rollback` the one before; the root service upgrades when an
+  administrator asks in the admin app, whose activity log then has the end, and answers no other user.
 - **Parts:** `--remove admin` takes the admin app off and leaves the webmail working, with and without a mail
   server; `--add admin` brings it back as it was.
 - **Upgrade:** a re-run keeps every generated file and the people and mail.

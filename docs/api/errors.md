@@ -22,6 +22,10 @@ code where it has one, else `message`.
 | `host_in_use` | 409 | `PUT admin/settings/adminHosts`, or `PUT admin/settings/access` with a domain's `webmail`, names a host the bundled mail server's web server already serves as another site (a handler for that domain that isn't Eigenpost's, or a whole-domain redirect), or a host that is already the other kind: an admin host named as a domain's `webmail`, or a domain's `webmail` host named as an admin host (on every install, bundled or not); carries `field` (`hosts[i]`, or `domains[i].webmail`) and nothing is saved |
 | `webmail_site_missing` | 409 | `PUT admin/settings/adminHosts` (or `PUT admin/settings/access` with a domain's `webmail`) adds a host while the bundled mail server's web server has no site for the webmail (the install's `eigenpost` forward, a stored name) to copy; carries `field: "hosts"` (or `"domains"`), the message is "The mail server has no site for the webmail yet, so the admin app can't be added beside it." (or "… so a domain's web address can't be added beside it.") and nothing is saved |
 | `web_server_refused` | 409 | `PUT admin/settings/adminHosts` or `PUT admin/settings/access`: the bundled mail server refused to save its web server's new configuration (it changed meanwhile, or failed its own check); its reason goes to the log only, and nothing is saved |
+| `busy` | 409 | Upgrading while an install, upgrade or rollback runs ([administration.md](administration.md#eigenposts-version)) |
+| `newest` | 409 | Upgrading when this is the newest version |
+| `major` | 409 | Upgrading to a new major version, which is brought on the server |
+| `newest_unknown` | 502 | Upgrading while the newest release can't be asked for |
 | `spare_not_published` | 409 | Rotating a domain's signing key before the spare's DNS record is seen; carries `record` |
 | `signing_key` | 409 | Removing the key that signs a domain's mail |
 | `needs_bundled_server` | 409 | Junk settings for an account on a server other than the bundled one |

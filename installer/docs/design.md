@@ -11,7 +11,9 @@ The decisions behind the install, for whoever changes it. Operators need only th
   service, `eigenpost serve`, for the admin app: it listens on a socket only Eigenpost's containers can be given,
   and takes no version, address, path or command from who asks. The worst a taken-over admin app can do with it is
   upgrade; the page below can have it install, once, on a server with nothing on it, and every answer is checked
-  again on this side.
+  again on this side. The admin app has its folder mounted; setup's own service, the webmail and auth don't. An
+  administrator verifies again before each upgrade, and the admin app, restarted by it, writes how it ended to its
+  activity log.
 - `engine.sh` does the work on the install, below. Only the command runs it, one at a time.
 
 An upgrade by the service ends with the service leaving, for systemd to start the new version's. Stopped during an

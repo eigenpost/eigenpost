@@ -191,6 +191,13 @@ services:
   admin:
     <<: [*logging, *service, *admin]
     profiles: [admin]
+    volumes:
+      # As x-admin's.
+      - ./config:/etc/eigenpost:ro
+      - ./keys:/etc/eigenpost-keys
+      - ./admin-keys:/etc/eigenpost-admin-keys
+      # The eigenpost service's socket, for "Upgrade to …". No other service here may have it.
+      - /run/eigenpost:/run/eigenpost
 
   # HTTPS for an install without a mail server: takes 80 and 443, gets the certificates and passes each
   # host on to its app (Caddyfile, which engine.sh writes).

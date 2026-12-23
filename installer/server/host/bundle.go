@@ -19,6 +19,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/eigenpost/eigenpost/core/server/hostservice"
 )
 
 //go:embed eigenpost.service
@@ -282,6 +284,10 @@ func (h *Host) wire() error {
 		return nil
 	}
 	if err := os.WriteFile(h.Unit, unit, 0o644); err != nil {
+		return err
+	}
+	// After a restart of the machine Podman starts the admin app, which has this folder mounted, before the service makes it.
+	if err := os.WriteFile("/etc/tmpfiles.d/eigenpost.conf", []byte("d "+filepath.Dir(hostservice.Socket)+" 0755 root root\n"), 0o644); err != nil {
 		return err
 	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", "eigenpost.service"}} {

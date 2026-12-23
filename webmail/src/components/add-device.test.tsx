@@ -11,7 +11,7 @@ vi.mock('@/lib/api', async () => {
 })
 
 // Verified at once: what is asked for is what these tests look at.
-vi.mock('@/components/verify-dialog', () => ({
+vi.mock('@eigenpost/session/verify-dialog', () => ({
   VerifySteps: ({ close, children }: { close: () => void; children: (step: unknown) => ReactNode }) =>
     children({ grant: 'grant-1', close, reverify: vi.fn() }),
 }))

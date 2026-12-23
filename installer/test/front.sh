@@ -110,7 +110,7 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	diff "$WORK/front-before.sum" "$WORK/front-after.sum" || die "the admin app came back with other files"
 	pass "--remove admin takes only the admin app off, refused before setup is finished, and it stays off; --add admin brings it back as it was"
 
-	log "Upgrading to $SIM_NEXT with the command, going back, then through the service"
+	log "Upgrading to $SIM_NEXT with the command, going back, then from the admin app"
 	publish "$SIM_NEXT" front
 	next_images() {
 		on_front sh -c "for s in auth webmail admin installer; do docker tag ghcr.io/eigenpost/\$s:$SIM_VERSION ghcr.io/eigenpost/\$s:$SIM_NEXT; done"
@@ -142,20 +142,21 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	front_runs "$SIM_VERSION" || die "eigenpost rollback did not bring $SIM_VERSION and its command back"
 	pass "eigenpost upgrade brings the next version, bob still signed in; a major version is asked about; rollback brings the one before back, its command with it"
 
-	# This server has no systemd: the service is started by hand, with the test's certificate authority, and ends for a restart after an upgrade.
+	# This server has no systemd: the loop starts the service, and again after an upgrade, which it ends by leaving.
 	next_images
-	on_front mkdir -p /run/eigenpost
 	sim exec -d -e EIGENPOST_RELEASES="$RELEASES" -e EIGENPOST_ACME_DIRECTORY=https://pebble:14000/dir \
-		-e EIGENPOST_EXTRA_CA=/work/ca.pem front sh -c 'eigenpost serve >/work/front-serve.log 2>&1'
+		-e EIGENPOST_EXTRA_CA=/work/ca.pem front sh -c 'while :; do eigenpost serve >>/work/front-serve.log 2>&1; sleep 1; done'
 	tries=0
 	until on_front test -S /run/eigenpost/eigenpost.sock; do
 		tries=$((tries + 1))
 		[ "$tries" -lt 30 ] || die "the service did not start: $(cat "$WORK/front-serve.log")"
 		sleep 1
 	done
-	as_container() { on_front docker run --rm --user "$1" --network none -v /run/eigenpost:/run/eigenpost "$CLIENT_IMAGE" /client service-upgrade /run/eigenpost/eigenpost.sock "$2"; }
-	if as_container 1000:1000 "$SIM_NEXT" >/dev/null 2>&1; then die "the service answers any user"; fi
-	as_container 65532:65532 "$SIM_NEXT" || die "the service did not upgrade: $(cat "$WORK/front-serve.log")"
+	on_front docker run --rm --user 1000:1000 --network none -v /run/eigenpost:/run/eigenpost "$CLIENT_IMAGE" /client service-refused /run/eigenpost/eigenpost.sock ||
+		die "the service answers any user"
+	mounted=$(on_front sh -c "cd /opt/eigenpost && docker compose config --format json" | jq -r '[.services | to_entries[] | select(any(.value.volumes[]?; .source == "/run/eigenpost")) | .key] | join(" ")')
+	[ "$mounted" = admin ] || die "the service's socket is given to: $mounted"
+	client_at post-admin.example.net admin-upgrade bob@example.org "$BOB_PASSWORD" "$SIM_NEXT" || die "the admin app did not upgrade: $(cat "$WORK/front-serve.log")"
 	tries=0
 	until front_runs "$SIM_NEXT"; do
 		tries=$((tries + 1))
@@ -164,5 +165,5 @@ post-admin.example.net. A $SIM_NET.50" ] || die "a webmail-only install printed 
 	done
 	client wait-https https://post.example.net/healthz https://post-admin.example.net/healthz
 	client_at post.example.net account-opens "$(client_at post.example.net renew "$cookie")" bob@example.org
-	pass "the service upgrades when a container of Eigenpost's asks, and answers no other user"
+	pass "an administrator verifies again and upgrades from the admin app, whose activity log has it; only that app has the service's socket, which answers no other user"
 }

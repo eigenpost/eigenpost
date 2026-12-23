@@ -68,6 +68,7 @@ import type {
   SuppressedAddress,
   SystemAddress,
   SystemAddressKind,
+  UpgradeStatus,
 } from './types'
 import { DEFAULT_BASE_URL, authorizedFetch, throwApiError, type ApiRequestInit } from './core'
 import type { Invitation } from './auth'
@@ -834,4 +835,15 @@ export async function stopImport(id: string, baseUrl: string = DEFAULT_BASE_URL)
 export async function probeImport(source: ServerEndpoint, baseUrl: string = DEFAULT_BASE_URL): Promise<ImportProbe> {
   const response = await call('/import/probe', { ...json('POST', { source }), repeatable: true }, baseUrl)
   return (await response.json()) as ImportProbe
+}
+
+/** GET /api/v1/admin/upgrade: Eigenpost's version, the last operation and, with `newest`, the newest release. */
+export async function getUpgrade(newest: boolean, baseUrl: string = DEFAULT_BASE_URL): Promise<UpgradeStatus> {
+  const response = await call(newest ? '/upgrade?newest' : '/upgrade', { method: 'GET' }, baseUrl)
+  return (await response.json()) as UpgradeStatus
+}
+
+/** POST /api/v1/admin/upgrade: starts the upgrade to the newest release, with a grant for `upgrade`. */
+export async function startUpgrade(grant: string, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
+  await call('/upgrade', json('POST', { grant }), baseUrl)
 }

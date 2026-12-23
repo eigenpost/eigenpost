@@ -11,9 +11,11 @@ import (
 	"github.com/eigenpost/eigenpost/admin/server/dnscert"
 	"github.com/eigenpost/eigenpost/admin/server/recovery"
 	"github.com/eigenpost/eigenpost/admin/server/release"
+	"github.com/eigenpost/eigenpost/admin/server/upgrade"
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/app"
 	"github.com/eigenpost/eigenpost/core/server/config"
+	"github.com/eigenpost/eigenpost/core/server/hostservice"
 	"github.com/eigenpost/eigenpost/core/server/mailadmin"
 	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 
@@ -103,16 +105,28 @@ func Mount(s *app.Server) {
 		Mailed: &release.PostgresMailed{Pool: s.DBPool},
 	}
 	go versionCheck.Run(s.Jobs)
+	newVersion := func() (string, string, bool) {
+		rel, ok := versionCheck.Available()
+		return rel.Version, rel.URL, ok
+	}
+	// Upgrades by the root service on the server; the one that started this version may still be running.
+	hostService := upgrade.New(hostservice.Socket)
+	keepOutcome := func() { hostService.KeepOutcome(s.Jobs, activityLog, s.Logger) }
+	go keepOutcome()
+	upgradeHandler := api.RequireAccessToken(s.Tokens, s.AccessCheck)(adminapi.NewUpgradeAdminHandlers(adminapi.UpgradeAdmin{
+		Auth: s.AuthService, Service: hostService, Activity: activityLog, Running: buildversion.String(), NewVersion: newVersion,
+		Started: func() { go keepOutcome() },
+	}))
+	for _, pattern := range adminapi.UpgradeAdminRoutes {
+		s.Mux.Handle(pattern, upgradeHandler)
+	}
 	mailAdminHandler := api.RequireAccessToken(s.Tokens, s.AccessCheck)(adminapi.NewMailAdminHandlers(adminapi.MailAdmin{
 		Auth: s.AuthService, Server: s.Bundled.Server(), Refresh: app.RefreshDomains(s.Resolver, s.Notices), Activity: activityLog, Background: s.Jobs,
 		RoutedElsewhere: app.RoutedElsewhere(s.OperatorConfig), Checks: &mailadmin.PostgresChecks{Pool: s.DBPool}, SignInAt: s.OperatorConfig.SignInAt,
 		Webmail: s.OperatorConfig.WebmailOf, SignInOnlyThere: s.OperatorConfig.SignInOnlyThere, Settings: s.OperatorSettings,
 		DKIMKeys: dkimKeys, SenderProblem: s.DomainSenders.Problem, DNS: dns, Certificates: certs,
 		DNSProvider: func() string { return s.OperatorConfig.DNS().Provider },
-		NewVersion: func() (string, string, bool) {
-			rel, ok := versionCheck.Available()
-			return rel.Version, rel.URL, ok
-		},
+		NewVersion:  newVersion,
 	}))
 	for _, pattern := range adminapi.MailAdminRoutes() {
 		s.Mux.Handle(pattern, mailAdminHandler)

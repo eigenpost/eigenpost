@@ -9,9 +9,6 @@ import type { Translate } from '@/i18n'
 /** `notice` is neutral: something to know, nothing wrong. */
 type Severity = 'problem' | 'warning' | 'notice'
 
-/** Where the upgrade is explained, for a new version. */
-const UPGRADE_GUIDE = 'https://github.com/eigenpost/eigenpost/blob/main/docs/hosting/upgrading.md'
-
 /** One row of Needs attention: how bad, what, and where it's fixed (`null`: nowhere to send it). */
 export interface Concern {
   key: string
@@ -21,8 +18,6 @@ export interface Concern {
   /** The domain a row is about, so the domain list doesn't say it again. */
   domain: string | null
   checkedAt: string | null
-  /** Pages elsewhere, opened in a new tab. */
-  links?: Array<{ href: string; label: string }>
 }
 
 const PROBLEM_KINDS = new Set(['domain_not_ready', 'blocklisted', 'queue_failing'])
@@ -50,7 +45,7 @@ function describe(item: AttentionItem, t: Translate): { to: string | null; text:
     case 'sign_in_failures':
       return { to: '/sign-in-log?show=failed', text: t('admin.attention.signInFailures', { count: item.count ?? 0 }) }
     case 'new_version':
-      return { to: null, text: t('admin.attention.newVersion', { version: target }) }
+      return { to: '/updates', text: t('admin.attention.newVersion', { version: target }) }
     default:
       return { to: null, text: target ? t('admin.attention.unknownTarget', { target }) : t('admin.attention.unknown') }
   }
@@ -73,13 +68,6 @@ export function concerns(items: AttentionItem[], unprotected: AdminUser[], domai
       ...describe(item, t),
       domain,
       checkedAt: known?.checkedAt ?? null,
-      links:
-        item.kind === 'new_version' && item.url !== undefined
-          ? [
-              { href: item.url, label: t('admin.attention.releaseNotes') },
-              { href: UPGRADE_GUIDE, label: t('admin.attention.upgradeGuide') },
-            ]
-          : undefined,
     })
   })
   for (const user of unprotected) {

@@ -3,7 +3,8 @@
 Each release publishes `ghcr.io/eigenpost/auth`, `webmail` and `admin` at its version and moves `latest`. Pin the version in
 `EIGENPOST_VERSION`, so the machine changes only when you say. Read the release notes first.
 The admin app's Overview says when a new version is out, and each administrator gets one mail about it
-(Settings › Admin app › Updates turns the check off).
+(Settings › Updates turns the check off). With [Eigenpost's own server](server.md#upgrade) that page upgrades too;
+the steps below are for an install by hand.
 
 ## Upgrade
 

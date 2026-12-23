@@ -190,7 +190,7 @@ export async function verifyTwoFactor(
   return (await response.json()) as RecoveryCodesResponse
 }
 
-export type VerifyAction = 'change_password' | 'change_recovery' | 'two_factor_on' | 'two_factor_manage' | 'app_password'
+export type VerifyAction = 'change_password' | 'change_recovery' | 'two_factor_on' | 'two_factor_manage' | 'app_password' | 'upgrade'
 export type VerifyMethod = 'password' | 'email' | 'authenticator' | 'passkey'
 export interface VerifyOptions {
   methods: VerifyMethod[]

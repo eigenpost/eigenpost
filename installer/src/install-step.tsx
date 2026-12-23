@@ -3,13 +3,11 @@
  * it waits for the admin app's address to answer, where setup goes on.
  */
 import { useEffect, useState } from 'react'
-import { CircleCheckIcon, CircleIcon } from 'lucide-react'
 import { getInstall, startInstall } from '@eigenpost/api'
 import type { InstallProgress } from '@eigenpost/api/types'
 import { Button } from '@eigenpost/ui/components/button'
 import { Notice } from '@eigenpost/ui/components/notice'
-import { Spinner } from '@eigenpost/ui/components/spinner'
-import { cn } from '@eigenpost/ui/lib/utils'
+import { PhaseList } from '@eigenpost/ui/components/phase-list'
 import { SetupActions, SetupShell } from '@/setup-shell'
 import { needsCode, setupErrorText } from '@/setup-errors'
 import { useLatest } from '@/use-latest'
@@ -110,27 +108,7 @@ export function InstallStep({ interrupted }: { interrupted: (err: unknown) => bo
   const host = next === null ? '' : new URL(next).host
   return (
     <SetupShell screen="install" title={t('setup.step.install')}>
-      <ol className="flex flex-col gap-3">
-        {PHASES.map((label, index) => (
-          <li key={label} aria-current={index === phase ? 'step' : undefined} className={cn('flex items-center gap-3 text-sm', index > phase && 'text-muted-foreground')}>
-            {index < phase ? (
-              <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0 text-success" />
-            ) : index === phase && !failed ? (
-              <Spinner />
-            ) : (
-              <CircleIcon aria-hidden="true" className="size-4 shrink-0 text-foreground/25" />
-            )}
-            {index < phase ? (
-              <>
-                <span aria-hidden="true">{t(label)}</span>
-                <span className="sr-only">{t('setup.stepDone', { step: t(label) })}</span>
-              </>
-            ) : (
-              t(label)
-            )}
-          </li>
-        ))}
-      </ol>
+      <PhaseList phases={PHASES.map((label) => t(label))} current={phase} stopped={failed} spokenDone={(step) => t('setup.stepDone', { step })} />
       {failed && <Notice tone="danger">{progress?.operation?.error || t('setup.install.failed')}</Notice>}
       {error !== null && <Notice tone="danger">{error}</Notice>}
       {progress !== null && progress.forwards.length > 0 && (

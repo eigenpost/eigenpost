@@ -6,7 +6,7 @@ import { Label } from '@eigenpost/ui/components/label'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { Skeleton } from '@eigenpost/ui/components/skeleton'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
-import { getPasskey, passkeyCancelled, passkeysAvailable } from '@eigenpost/session/passkey'
+import { getPasskey, passkeyCancelled, passkeysAvailable } from './passkey'
 import {
   ApiError,
   getVerifyOptions,
@@ -16,9 +16,9 @@ import {
   type VerifyAction,
   type VerifyMethod,
   type VerifyOptions,
-} from '@/lib/api'
-import { useT } from '@/i18n'
-import { FactorUseContext } from '@/lib/factor-use'
+} from '@eigenpost/api'
+import { useT } from '@eigenpost/i18n'
+import { FactorUseContext } from './factor-use'
 
 export interface VerifiedStep {
   /** Proof for the action: valid once, for a few minutes. */

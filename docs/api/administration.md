@@ -360,6 +360,24 @@ problem). `target` and `count` are `null` when not applicable; `url` is only on 
 
 `webmailUrl` is the operator file's top-level `webmail` address, or `null` when unset.
 
+## Eigenpost's version
+
+The Updates page. The root service on the server does the upgrade, and restarts the admin app halfway: requests fail
+meanwhile, and `operation` then says how it ended.
+
+| Method and path | Body / answer |
+|---|---|
+| `GET upgrade` | `{version, service, checked, newest, operation}` |
+| `POST upgrade` | `{grant}`, for the action `upgrade` ([accounts.md](accounts.md#verifying-before-a-sensitive-change)) → `202 {version}`, the newest release it upgrades to; it takes no version. `403 verification_required`; `409 busy`, `newest` or `major`; `502 newest_unknown`; `404 unsupported` without the service |
+
+- `service` is `false` where the server has no such service and is upgraded by hand.
+- With `?newest` GitHub is asked for the newest release: `newest` is `{version, notes, automatic}`, or `null` for none
+  newer. `automatic` is `false` for a new major version, brought only on the server. `checked` says whether it was
+  asked and answered. Without the service, `newest` is what the daily check found.
+- `operation` is the server's last install, upgrade or rollback, or `null`: `{kind, from, to, state, step, error,
+  started, ended}`, `kind` `install`, `upgrade` or `rollback`, `state` `running`, `done` or `failed`. A failed upgrade
+  has gone back to the version before unless `error` says otherwise.
+
 ## Administrators
 
 | Method and path | Body / answer |
@@ -385,7 +403,7 @@ first, 100 a page. `id` is a string; `next` is the `before` value for the next p
 `queue.release`, `queue.remove`, `hold_rule.add`, `hold_rule.remove`, `suppressed.remove` (target: the mailbox),
 `dkim.rotate`, `dkim.remove`, `user.grant_admin`, `user.revoke_admin`, `user.disable_2fa`,
 `user.sign_out`, `user.end_session` (target: the person's address), `invitation.add`, `invitation.resend`, `invitation.remove`, `settings.<key>` (the
-settings key, as `settings.signIn`), `settings.systemMail.test` (a test of the sender, sent or not), `keys.rotate`, `setup.finish`, `import.start`, `import.stop` ([moving-in.md](moving-in.md)). `target` is the address,
+settings key, as `settings.signIn`), `settings.systemMail.test` (a test of the sender, sent or not), `keys.rotate`, `setup.finish`, `upgrade.start`, `upgrade.done`, `upgrade.failed` (target: the version; the end is written in the name of who started it), `import.start`, `import.stop` ([moving-in.md](moving-in.md)). `target` is the address,
 domain, provider, queue id or person's address. Never a password, secret or message content.
 
 ## Design pass amendments (after the Impeccable critique)
