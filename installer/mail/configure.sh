@@ -203,7 +203,7 @@ else
 		say "ACME:"
 		say "${T}acme:"
 		say "${T}${T}DirectoryURL: $ACME_DIRECTORY"
-		say "${T}${T}ContactEmail: ${ADMIN:-$POSTMASTER}"
+		say "${T}${T}ContactEmail: $POSTMASTER"
 		say "Listeners:"
 		say "${T}public:"
 		say "${T}${T}IPs:"
@@ -338,7 +338,6 @@ else
 		say "${T}${T}${T}Mailbox: TLSRPT"
 		say "Accounts:"
 		account "$POSTMASTER"
-		if [ -n "$ADMIN" ] && [ "$ADMIN" != "$POSTMASTER" ]; then account "$ADMIN"; fi
 		say "# The mail host's web requests go to the webmail, the admin hosts' to the admin app; mox answers"
 		say "# ACME, MTA-STS and autoconfig itself, before these handlers."
 		say "# Handlers named site-<host> are the other web sites, from sites.conf."

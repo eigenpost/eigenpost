@@ -19,12 +19,15 @@ type Field = 'address' | 'password' | 'repeat' | 'form'
 
 export function AdministratorStep({
   bundled,
+  initialAddress,
   passwordMinLength,
   interrupted,
   onDone,
   onBack,
 }: {
   bundled: boolean
+  /** The address the setup link carried, "" for none. */
+  initialAddress: string
   /** The shortest password the server takes; `null` when unknown. */
   passwordMinLength: number | null
   interrupted: (err: unknown) => boolean
@@ -34,7 +37,7 @@ export function AdministratorStep({
 }) {
   const t = useT()
   const id = useId()
-  const [address, setAddress] = useState('')
+  const [address, setAddress] = useState(initialAddress)
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [error, setError] = useState<{ field: Field; text: string } | null>(null)
@@ -102,7 +105,7 @@ export function AdministratorStep({
             id={`${id}-address`}
             type="email"
             dir="ltr"
-            autoFocus
+            autoFocus={initialAddress === ''}
             autoComplete={bundled ? 'off' : 'username'}
             autoCapitalize="none"
             spellCheck={false}
@@ -123,6 +126,7 @@ export function AdministratorStep({
           <Input
             id={`${id}-password`}
             type="password"
+            autoFocus={initialAddress !== ''}
             autoComplete={bundled ? 'new-password' : 'current-password'}
             value={password}
             aria-invalid={error?.field === 'password'}

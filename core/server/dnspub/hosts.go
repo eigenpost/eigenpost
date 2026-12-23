@@ -57,7 +57,7 @@ func lookupHost(ctx context.Context, resolver, host, typ string) ([]Record, erro
 	// A zone below the one asked answers with its own name servers instead: three steps are plenty.
 	for range 3 {
 		var in *dns.Msg
-		if in, err = askAny(ctx, servers, host, typ); err != nil {
+		if in, err = askAny(ctx, servers, host, dns.StringToType[typ]); err != nil {
 			break
 		}
 		if answer = in.Answer; len(answer) > 0 || in.Authoritative {
@@ -154,17 +154,11 @@ func serverAddresses(ctx context.Context, records []dns.RR) []string {
 }
 
 // askAny is the first answer of servers.
-func askAny(ctx context.Context, servers []string, host, typ string) (*dns.Msg, error) {
+func askAny(ctx context.Context, servers []string, host string, typ uint16) (*dns.Msg, error) {
 	err := errors.New("dnspub: no name server to ask")
 	for _, server := range servers {
-		q := new(dns.Msg)
-		q.SetQuestion(dns.Fqdn(host), dns.StringToType[typ])
-		asked, cancel := context.WithTimeout(ctx, lookupTimeout)
-		var c dns.Client
 		var in *dns.Msg
-		in, _, err = c.ExchangeContext(asked, q, server)
-		cancel()
-		if err != nil {
+		if in, err = exchange(ctx, server, host, typ); err != nil {
 			continue
 		}
 		if in.Rcode == dns.RcodeSuccess || in.Rcode == dns.RcodeNameError {

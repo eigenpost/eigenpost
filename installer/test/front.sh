@@ -35,7 +35,9 @@ front_server() {
 	{ [ "$(sim exec -T front ls -A /opt/old)" = .env ] && ! sim exec -T front test -e /usr/local/bin/eigenpost; } ||
 		die "refusing an install from before 1.0 changed something"
 	pass "an install from before 1.0 is refused with the way to 1.0, and nothing changes"
-	ROAD="$ONE_LINE --yes" install front 1 "$SIM_NET.20" --webmail-only --webmail-host post.example.net --admin-host post-admin.example.net
+	# Without the administrator's password it installs, and leaves the rest to who opens the link.
+	ROAD="$ONE_LINE --yes" INSTALL_LOG=1 INSTALL_STATUS=3 install front 1 "$SIM_NET.20" --services webmail --webmail-host post.example.net --admin-host post-admin.example.net
+	grep -q '^Installed. The administrator opens this link' "$WORK/front-1.log" || die "setup did not say what is left to do"
 	services=$(sim exec -T front sh -c 'cd /opt/eigenpost && docker compose ps --services | sort | tr "\n" " "')
 	[ "$services" = "admin auth postgres proxy setup webmail " ] || die "a webmail-only install runs: $services"
 	sim exec -T front sh -c 'cd /opt/eigenpost && ! test -e mox && ! grep -Eq "^(MOX|RESOLVER)_IMAGE=|^EIGENPOST_MAIL_HOST=" .env && ! grep -q "^bundled:" config/eigenpost.yaml' ||

@@ -3,7 +3,7 @@
 `make images`, then `make test` here (or `make test-install` at the root), runs the install end to end on a simulated internet in containers, then tears it
 down. The servers install the bundle a release publishes, made by `scripts/bundle.sh`. The simulation has a DNS server, Let's Encrypt's test CA (Pebble), a mail client (`test/client`, a small Go program the test builds), and three fresh servers:
 `example.com`, the install under test, and `example.org`, someone else's mail server, installed
-unattended with `--admin`; the third gets the webmail alone.
+without a browser, by `eigenpost setup` with every answer given; the third gets the webmail alone.
 
 It checks, in order:
 
@@ -20,7 +20,7 @@ It checks, in order:
 - **Mail:** both directions, with DKIM, SPF and DMARC passing; a filter files a message at delivery
   without a new-mail event for the inbox; a forward keeps its DKIM signature; an auto-reply goes out once
   for two messages.
-- **The webmail alone:** `--webmail-only` installs no mail server, gets its own certificates, is set up with a
+- **The webmail alone:** `--services webmail` installs no mail server, gets its own certificates, is set up with a
   mailbox on `example.org`, reads and sends; it runs again, goes behind another web server (`--own-proxy`) and
   comes back with `rollback`. This server is installed with the one line and kept with the `eigenpost` command.
 - **The command and its service:** a download with a wrong checksum, and an install from before

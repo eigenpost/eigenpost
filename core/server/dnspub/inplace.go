@@ -49,6 +49,44 @@ func (p *Publisher) ZoneStates(ctx context.Context) ([]ZoneState, error) {
 	return out, nil
 }
 
+// States is each record the server needs and its state. As LookupHosts, it asks the zones' own name servers.
+func (p *Publisher) States(ctx context.Context) ([]Status, error) {
+	byZone, err := p.byZone(ctx)
+	if err != nil {
+		return nil, err
+	}
+	server := p.Resolver
+	if server == "" {
+		if server, err = systemResolver(); err != nil {
+			return nil, err
+		}
+	}
+	var needed []Record
+	serversOf := map[string][]string{}
+	for _, z := range slices.Sorted(maps.Keys(byZone)) {
+		// nameServers starts above the name it is given.
+		servers := nameServers(ctx, server, "x."+z)
+		for _, r := range byZone[z] {
+			needed = append(needed, r)
+			serversOf[r.Name] = servers
+		}
+	}
+	out := make([]Status, len(needed))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, parallelLookups)
+	for i, need := range needed {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			// Another needed record at the name is never this one's wrong one.
+			at := slices.DeleteFunc(authoritative(ctx, serversOf[need.Name], server, need), func(r Record) bool { return r != need && slices.Contains(needed, r) })
+			out[i] = StateOf(need, at)
+		})
+	}
+	wg.Wait()
+	return out, nil
+}
+
 // inPlace is how many of recs server answers at their value.
 func inPlace(ctx context.Context, server string, recs []Record) int {
 	var n atomic.Int64
@@ -69,6 +107,14 @@ func inPlace(ctx context.Context, server string, recs []Record) int {
 
 // lookup is server's answer for name and typ, over TCP when it doesn't fit.
 func lookup(ctx context.Context, server, name string, typ uint16) ([]dns.RR, error) {
+	in, err := exchange(ctx, server, name, typ)
+	if err != nil {
+		return nil, err
+	}
+	return in.Answer, nil
+}
+
+func exchange(ctx context.Context, server, name string, typ uint16) (*dns.Msg, error) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
 	q := new(dns.Msg)
@@ -80,10 +126,7 @@ func lookup(ctx context.Context, server, name string, typ uint16) ([]dns.RR, err
 		c.Net = "tcp"
 		in, _, err = c.ExchangeContext(ctx, q, server)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return in.Answer, nil
+	return in, err
 }
 
 // pointedElsewhere reports whether server answers host with a CNAME, or with
@@ -117,13 +160,40 @@ func pointedElsewhere(ctx context.Context, server, host string, ours []netip.Add
 	return false
 }
 
-// found reports whether server answers r's value at its name. A lookup
-// that fails finds nothing, as it would for anyone else.
+// found reports whether server answers r's value at its name.
 func found(ctx context.Context, server string, r Record) bool {
+	return slices.Contains(answered(ctx, server, r), r)
+}
+
+// answered is what server answers for r's name and type. A lookup that fails finds nothing, as it would for
+// anyone else.
+func answered(ctx context.Context, server string, r Record) []Record {
 	answer, err := lookup(ctx, server, r.Name, dns.StringToType[r.Type])
 	if err != nil {
-		return false
+		return nil
 	}
+	return recordsAt(r, answer)
+}
+
+// authoritative is answered by the name's own servers, by resolver when they are out of reach from here.
+func authoritative(ctx context.Context, servers []string, resolver string, r Record) []Record {
+	if r.Type == "A" || r.Type == "AAAA" {
+		at, err := lookupHost(ctx, resolver, r.Name, r.Type)
+		if err != nil {
+			return nil
+		}
+		return at
+	}
+	in, err := askAny(ctx, servers, r.Name, dns.StringToType[r.Type])
+	if err != nil {
+		return answered(ctx, resolver, r)
+	}
+	return recordsAt(r, in.Answer)
+}
+
+// recordsAt are the records of r's name and type in answer.
+func recordsAt(r Record, answer []dns.RR) []Record {
+	var out []Record
 	for _, rr := range answer {
 		h := rr.Header()
 		if dns.TypeToString[h.Rrtype] != r.Type || normalName(h.Name) != r.Name {
@@ -133,9 +203,38 @@ func found(ctx context.Context, server string, r Record) bool {
 		if txt, ok := rr.(*dns.TXT); ok {
 			value = strings.Join(txt.Txt, "")
 		}
-		if normalValue(r.Type, value) == r.Value {
-			return true
+		out = append(out, Record{Name: r.Name, Type: r.Type, Value: normalValue(r.Type, value)})
+	}
+	return out
+}
+
+// Reverse is the names an address leads back to, from the address's own name servers: the system's lookup
+// answers this machine's own addresses with its host name.
+func Reverse(ctx context.Context, ip netip.Addr) ([]string, error) {
+	server, err := systemResolver()
+	if err != nil {
+		return nil, err
+	}
+	name, err := dns.ReverseAddr(ip.String())
+	if err != nil {
+		return nil, err
+	}
+	var answer []dns.RR
+	in, err := askAny(ctx, nameServers(ctx, server, name), name, dns.TypePTR)
+	if err == nil {
+		answer = in.Answer
+	}
+	// Out of reach from here, or an alias to a customer's own zone: the resolver follows it.
+	if err != nil || slices.ContainsFunc(answer, func(rr dns.RR) bool { return rr.Header().Rrtype == dns.TypeCNAME }) {
+		if answer, err = lookup(ctx, server, name, dns.TypePTR); err != nil {
+			return nil, err
 		}
 	}
-	return false
+	var out []string
+	for _, rr := range answer {
+		if ptr, ok := rr.(*dns.PTR); ok {
+			out = append(out, normalName(ptr.Ptr))
+		}
+	}
+	return out, nil
 }

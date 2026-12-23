@@ -69,3 +69,16 @@ func TestPublishHosts_ReplacesOnlyWhenTold(t *testing.T) {
 		t.Errorf("not replaced: %v", at)
 	}
 }
+
+func TestReverse(t *testing.T) {
+	f := newFakeDNS(t, "2.0.192.in-addr.arpa")
+	useResolver(t, f)
+	ip := thisServer[0]
+	if names, err := Reverse(t.Context(), ip); err != nil || len(names) != 0 {
+		t.Fatalf("without a record: %v, %v", names, err)
+	}
+	f.add("2.0.192.in-addr.arpa", "10.2.0.192.in-addr.arpa. 60 IN PTR mail.example.com.")
+	if names, err := Reverse(t.Context(), ip); err != nil || len(names) != 1 || names[0] != "mail.example.com" {
+		t.Errorf("names %v, %v", names, err)
+	}
+}

@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,6 +24,7 @@ import (
 	"github.com/eigenpost/eigenpost/core/server/config"
 	"github.com/eigenpost/eigenpost/core/server/publicaddr"
 	"github.com/eigenpost/eigenpost/core/server/web"
+	"github.com/eigenpost/eigenpost/installer/server/answers"
 	"github.com/eigenpost/eigenpost/installer/server/setup"
 )
 
@@ -76,7 +76,7 @@ func Run(args []string, logger *slog.Logger) error {
 	if len(addresses) == 0 {
 		return errors.New("no --address")
 	}
-	client, err := httpClient(*extraCA)
+	client, err := answers.HTTPClient(*extraCA)
 	if err != nil {
 		return err
 	}
@@ -146,25 +146,6 @@ func Run(args []string, logger *slog.Logger) error {
 		errs = append(errs, s.Shutdown(closing))
 	}
 	return errors.Join(errs...)
-}
-
-func httpClient(extraCA string) (*http.Client, error) {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if extraCA != "" {
-		roots, err := x509.SystemCertPool()
-		if err != nil {
-			return nil, err
-		}
-		b, err := os.ReadFile(extraCA)
-		if err != nil {
-			return nil, err
-		}
-		if !roots.AppendCertsFromPEM(b) {
-			return nil, fmt.Errorf("%s holds no certificate", extraCA)
-		}
-		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
-	}
-	return &http.Client{Transport: transport, Timeout: 30 * time.Second}, nil
 }
 
 // newService is an HTTP client of the root service, which listens on a socket.

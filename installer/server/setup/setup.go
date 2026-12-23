@@ -30,11 +30,11 @@ const (
 	StepCode          = "code"
 	StepServer        = "server"
 	StepAdministrator = "administrator"
-	StepPurpose       = "signin" // a stored name, from when it asked who may sign in
+	StepSignIn        = "signin" // a stored name
 	StepDone          = "done"
 )
 
-// The steps earlier versions had after the purpose: the admin app's
+// The steps earlier versions had after it: the admin app's
 // addresses, which the operator file has, and before that the brand, by which
 // everything setup needed was done.
 const (
@@ -84,7 +84,7 @@ type Store interface {
 	// Advance moves to step to when the state is at one of from, and
 	// reports whether it did.
 	Advance(ctx context.Context, from []string, to, server string) (bool, error)
-	// Claim makes userID the first administrator and moves to the purpose
+	// Claim makes userID the first administrator and moves to the sign-in
 	// step, in one write, unless an administrator exists or the step is past
 	// the administrator: then ErrDone.
 	Claim(ctx context.Context, userID string) error
@@ -167,7 +167,7 @@ func (s *Service) load(ctx context.Context) error {
 		return errors.New("setup: no state")
 	}
 	if st.Step == stepHosts {
-		st.Step = StepPurpose
+		st.Step = StepSignIn
 	}
 	s.state.Store(&st)
 	return nil
@@ -194,7 +194,7 @@ func (s *Service) finishIfAdministrator(ctx context.Context, admins bool) error 
 }
 
 // steps is every step in order.
-var steps = []string{StepCode, StepServer, StepAdministrator, StepPurpose, StepDone}
+var steps = []string{StepCode, StepServer, StepAdministrator, StepSignIn, StepDone}
 
 func order(step string) int { return slices.Index(steps, step) }
 
@@ -452,7 +452,7 @@ func (s *Service) Administrator(ctx context.Context, create func(ctx context.Con
 		return err
 	}
 	st := s.current()
-	st.Step = StepPurpose
+	st.Step = StepSignIn
 	s.state.Store(&st)
 	return nil
 }

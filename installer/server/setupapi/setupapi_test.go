@@ -109,7 +109,7 @@ func (m *memSetupStore) Claim(_ context.Context, userID string) error {
 		return setup.ErrDone
 	}
 	m.admins = append(m.admins, userID)
-	m.state.Step = setup.StepPurpose
+	m.state.Step = setup.StepSignIn
 	return nil
 }
 
@@ -320,7 +320,7 @@ func TestSetupCodeGate(t *testing.T) {
 }
 
 // On the bundled server: the mailbox (and its domain) are made on mox, the
-// person becomes the first administrator, and the purpose ends setup: the code
+// person becomes the first administrator, and who can sign in ends setup: the code
 // stops working.
 func TestSetupBundled(t *testing.T) {
 	t.Parallel()
@@ -361,9 +361,9 @@ func TestSetupBundled(t *testing.T) {
 	if out := f.expect("GET", "/api/v1/setup", "", 200, ""); out["domain"] != nil {
 		t.Errorf("a server with domains of its own names %v", out["domain"])
 	}
-	f.expect("POST", "/api/v1/setup/purpose", `{"purpose":"everything"}`, 400, "invalid_request")
-	if out := f.expect("POST", "/api/v1/setup/purpose", `{"purpose":"own"}`, 200, ""); out["admin"] != "https://admin.example.com" || out["webmail"] != "https://mail.example.com" {
-		t.Errorf("purpose = %v", out)
+	f.expect("POST", "/api/v1/setup/sign-in", `{"signIn":"everything"}`, 400, "invalid_request")
+	if out := f.expect("POST", "/api/v1/setup/sign-in", `{"signIn":"domains"}`, 200, ""); out["admin"] != "https://admin.example.com" || out["webmail"] != "https://mail.example.com" {
+		t.Errorf("sign-in = %v", out)
 	}
 	f.signsIn(map[string]bool{"bob@example.com": true, "someone@example.net": false})
 	if f.ended != 1 {
@@ -374,7 +374,7 @@ func TestSetupBundled(t *testing.T) {
 	}
 	f.expect("POST", "/api/v1/setup/code", `{"code":"`+f.code+`"}`, 404, "not_found")
 	f.expect("POST", "/api/v1/setup/server", `{"kind":"bundled"}`, 404, "not_found")
-	f.expect("POST", "/api/v1/setup/purpose", `{"purpose":"anyone"}`, 404, "not_found")
+	f.expect("POST", "/api/v1/setup/sign-in", `{"signIn":"anyone"}`, 404, "not_found")
 }
 
 // A server Eigenpost didn't install: found from its domain or given outright,
@@ -416,8 +416,8 @@ func TestSetupExisting(t *testing.T) {
 		t.Errorf("after the administrator = %v", out)
 	}
 	// With no admin app address in the operator file, it's the one setup was opened at.
-	if out := f.expect("POST", "/api/v1/setup/purpose", `{"purpose":"own"}`, 200, ""); out["admin"] != "https://example.com" {
-		t.Errorf("purpose = %v", out)
+	if out := f.expect("POST", "/api/v1/setup/sign-in", `{"signIn":"domains"}`, 200, ""); out["admin"] != "https://example.com" {
+		t.Errorf("sign-in = %v", out)
 	}
 	if !f.cfg.IsAdminHost("example.com") {
 		t.Errorf("admin hosts = %v", f.cfg.AdminHosts())
@@ -474,9 +474,9 @@ func TestSetupForAnyone(t *testing.T) {
 	f := newSetupFixture(t, false, &memSetupStore{})
 	f.giveCode()
 	f.expect("POST", "/api/v1/setup/server", `{"kind":"existing","domain":"example.org"}`, 200, "")
-	f.expect("POST", "/api/v1/setup/purpose", `{"purpose":"anyone"}`, 400, "invalid_request")
+	f.expect("POST", "/api/v1/setup/sign-in", `{"signIn":"anyone"}`, 400, "invalid_request")
 	f.expect("POST", "/api/v1/setup/administrator", `{"address":"alice@example.org","password":"right-password-1"}`, 204, "")
-	f.expect("POST", "/api/v1/setup/purpose", `{"purpose":"anyone"}`, 200, "")
+	f.expect("POST", "/api/v1/setup/sign-in", `{"signIn":"anyone"}`, 200, "")
 	f.signsIn(map[string]bool{"alice@example.org": true, "someone@example.net": true})
 }
 

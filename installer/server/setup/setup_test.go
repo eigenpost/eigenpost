@@ -77,7 +77,7 @@ func (m *memStore) Claim(_ context.Context, userID string) error {
 		return ErrDone
 	}
 	m.admins = append(m.admins, userID)
-	m.state.Step = StepPurpose
+	m.state.Step = StepSignIn
 	return nil
 }
 
@@ -211,7 +211,7 @@ func TestSteps(t *testing.T) {
 		t.Fatalf("server again: %+v, %v", store.state, err)
 	}
 	err := s.Administrator(ctx, func(context.Context) (string, error) { return "user-1", nil }, func(context.Context) {})
-	if err != nil || store.state.Step != StepPurpose || !slices.Equal(store.admins, []string{"user-1"}) {
+	if err != nil || store.state.Step != StepSignIn || !slices.Equal(store.admins, []string{"user-1"}) {
 		t.Fatalf("administrator: %+v, %v", store.state, err)
 	}
 	if err := s.ChooseServer(ctx, ServerExisting); !errors.Is(err, ErrDone) {
@@ -233,10 +233,10 @@ func TestSteps(t *testing.T) {
 }
 
 // A setup an earlier version left at the admin app's addresses, no longer a
-// step, asks for the purpose, the last there is now.
+// step, asks who can sign in, the last there is now.
 func TestOldHostsStep(t *testing.T) {
 	s, code := start(t, &memStore{state: &State{Step: stepHosts, Server: ServerBundled}, users: []string{"user-1"}, admins: []string{"user-1"}}, t.TempDir())
-	if st, err := s.State(context.Background()); err != nil || st.Step != StepPurpose || code == "" {
+	if st, err := s.State(context.Background()); err != nil || st.Step != StepSignIn || code == "" {
 		t.Errorf("State = %+v, %v, code %q", st, err, code)
 	}
 }

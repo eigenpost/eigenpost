@@ -520,7 +520,7 @@ func TestServices_Integration_Setup(t *testing.T) {
 	page.must(http.StatusForbidden, browser{}, "POST", "/api/v1/setup/server", map[string]string{"kind": "bundled"})
 	page.must(http.StatusOK, withCode, "POST", "/api/v1/setup/server", map[string]string{"kind": "bundled"})
 	page.must(http.StatusNoContent, withCode, "POST", "/api/v1/setup/administrator", map[string]string{"address": alice, "password": password})
-	if where := string(page.must(http.StatusOK, withCode, "POST", "/api/v1/setup/purpose", map[string]string{"purpose": "own"})); !strings.Contains(where, "admin.example.test") {
+	if where := string(page.must(http.StatusOK, withCode, "POST", "/api/v1/setup/sign-in", map[string]string{"signIn": "domains"})); !strings.Contains(where, "admin.example.test") {
 		t.Errorf("setup ended with %s", where)
 	}
 

@@ -302,7 +302,7 @@ func cmdSetupRefused(args []string) {
 		403, "setup_code_invalid")
 	require("a wrong code", api("POST", "/api/v1/setup/code", "", map[string]string{"code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"}),
 		403, "setup_code_invalid")
-	require("purpose without the code", api("POST", "/api/v1/setup/purpose", "", map[string]string{"purpose": "own"}),
+	require("sign-in without the code", api("POST", "/api/v1/setup/sign-in", "", map[string]string{"signIn": "domains"}),
 		403, "setup_code_invalid")
 	fmt.Println("setup open at step code; every step and a wrong code refused with 403 setup_code_invalid")
 }
@@ -331,7 +331,7 @@ func cmdSetup(args []string) {
 	if state := setupState(); get(state.body, "step") != "signin" {
 		fail("after the first administrator: %s", state.raw)
 	}
-	where := require("the purpose", api("POST", "/api/v1/setup/purpose", "", map[string]string{"purpose": "own"}), 200, "")
+	where := require("who can sign in", api("POST", "/api/v1/setup/sign-in", "", map[string]string{"signIn": "domains"}), 200, "")
 	if admin, _ := get(where.body, "admin").(string); !strings.HasPrefix(admin, "https://"+env("WEBMAIL_HOST")) {
 		fail("the admin app after setup: %s", where.raw)
 	}

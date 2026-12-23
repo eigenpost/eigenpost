@@ -2,6 +2,7 @@ package adminapp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 
 const dnsUsage = `usage:
   eigenpost dns publish                   publish every missing DNS record through the DNS provider and list each record's state
+  eigenpost dns check                     list, as JSON, every DNS record the server needs and whether a plain lookup finds it
   eigenpost dns export [zone...] [-o dir] write <zone>.zone, a BIND zone file of the records the server needs, for each zone given, else all
 `
 
@@ -33,7 +35,7 @@ func runDNSCommand(args []string, stdout, stderr io.Writer) int {
 	var zones []string
 	dir := "."
 	switch {
-	case len(args) == 1 && args[0] == "publish":
+	case len(args) == 1 && (args[0] == "publish" || args[0] == "check"):
 	case len(args) > 0 && args[0] == "export":
 		for i := 1; i < len(args); i++ {
 			switch {
@@ -97,10 +99,26 @@ func runDNSCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	addresses := publicaddr.New(listening(bundled), logger)
 	pub := dnsPublisher(cfg, store, bundled.Server(), addresses.Get)
+	if args[0] == "check" {
+		return dnsCheckCommand(ctx, pub, stdout, stderr)
+	}
 	if args[0] == "export" {
 		return dnsExportCommand(ctx, pub, zones, dir, stdout, stderr)
 	}
 	return dnsPublishCommand(ctx, pub, stdout, stderr)
+}
+
+// dnsCheckCommand prints each record's state as JSON, for the eigenpost command on the server.
+func dnsCheckCommand(ctx context.Context, pub *dnspub.Publisher, stdout, stderr io.Writer) int {
+	states, err := pub.States(ctx)
+	if err == nil {
+		err = json.NewEncoder(stdout).Encode(states)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "%v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // dnsExportCommand writes <zone>.zone into dir for each of zones, every zone

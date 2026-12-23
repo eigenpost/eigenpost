@@ -78,8 +78,9 @@ func (a *Answers) Check() error {
 			}
 			continue
 		}
-		*n.value = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(*n.value)), ".")
-		if len(*n.value) > 253 || !name.MatchString(*n.value) {
+		plain, ok := Name(*n.value)
+		*n.value = plain
+		if !ok {
 			return &FieldError{n.field, "Not a valid name."}
 		}
 	}
@@ -97,6 +98,12 @@ func (a *Answers) Check() error {
 		return a.DNS.check()
 	}
 	return nil
+}
+
+// Name is typed in the form names are kept in, and whether it can be one.
+func Name(typed string) (plain string, ok bool) {
+	plain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(typed)), ".")
+	return plain, len(plain) <= 253 && name.MatchString(plain)
 }
 
 func (d *DNS) check() error {
@@ -130,7 +137,13 @@ func (a Answers) WebHost() string {
 }
 
 // Hosts are the names that must lead to this server.
-func (a Answers) Hosts() []string { return []string{a.WebHost(), a.AdminHost} }
+func (a Answers) Hosts() []string {
+	// An install whose admin app was taken off has none.
+	if a.AdminHost == "" {
+		return []string{a.WebHost()}
+	}
+	return []string{a.WebHost(), a.AdminHost}
+}
 
 // Engine is the engine script's options for a, and the DNS provider's settings as environment variables: a
 // secret is never in a process's arguments. Call it after Check.
@@ -147,16 +160,21 @@ func (a Answers) Engine() (options, env []string) {
 	if a.DNS == nil {
 		return options, nil
 	}
-	env = []string{"EIGENPOST_DNS_TOKEN=" + a.DNS.Token}
-	for key, value := range a.DNS.Fields {
-		env = append(env, fmt.Sprintf("EIGENPOST_DNS_%s=%s", engineFields[key], value))
-	}
-	slices.Sort(env)
-	return append(options, "--dns", a.DNS.Provider), env
+	return append(options, "--dns", a.DNS.Provider), a.DNS.Environment()
 }
 
-// engineFields are the engine's names for the providers' fields.
-var engineFields = map[string]string{
+// Environment is the engine's environment variables for d.
+func (d DNS) Environment() []string {
+	env := []string{"EIGENPOST_DNS_TOKEN=" + d.Token}
+	for key, value := range d.Fields {
+		env = append(env, fmt.Sprintf("EIGENPOST_DNS_%s=%s", DNSFieldNames[key], value))
+	}
+	slices.Sort(env)
+	return env
+}
+
+// DNSFieldNames are the names of the providers' fields in the environment, after EIGENPOST_DNS_.
+var DNSFieldNames = map[string]string{
 	"accessKeyId": "ACCESS_KEY_ID", "region": "REGION",
 	"server": "SERVER", "keyName": "KEY_NAME", "keyAlgorithm": "KEY_ALGORITHM",
 }

@@ -3,16 +3,16 @@
 # from nothing, the server under test's zone files are imported into the DNS while the other server
 # publishes its own through a fake Cloudflare (--dns cloudflare), Pebble issues the certificates, the
 # server under test is set up through its printed setup link as a browser would (the mail server, the first
-# administrator, who it is for), the administrator adds an admin host and a mailbox through the admin app's
+# administrator, who can sign in), the administrator adds an admin host and a mailbox through the admin app's
 # API, mail goes out and comes back signed, filters, the auto-reply and forwarding set through the
 # webmail act on mail from outside, web sites that were on the server before keep working through mox (a
 # forward to a service on the server's loopback and redirects), and a second run of the install upgrades
 # without losing anything, or undoes itself when it fails, and --rollback goes back. The other server
-# installs unattended, with --admin, and its re-run adds an admin host and sites, keeping its person
+# is set up without a browser, by `eigenpost setup` with every answer given, and its re-run adds an admin host and sites, keeping its person
 # signed in; its administrator orders a wildcard certificate, proved through the DNS provider, which mox
 # serves. A third server gets the webmail alone (--webmail-only), for a mailbox on the other server, as an
 # operator does it: the one-line install, then the eigenpost command and its service for everything after
-# (test/front.sh). The first two run the engine script itself. Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
+# (test/front.sh). The server under test runs the engine script itself. Everything is torn down at the end; KEEP=1 keeps it. The end lists every PASS and what each
 # phase took.
 #
 # The servers install the bundle a release publishes (scripts/bundle.sh), as version $SIM_VERSION.
@@ -384,7 +384,9 @@ ONE_LINE="wget -q -O - $RELEASES/install.sh | sh -s --"
 # --- 1. Install from nothing ----------------------------------------------------------------------
 
 # Installs on server $1, with the remaining arguments, and keeps the output in work/$1-$2.log. The shell words
-# in ROAD run it, given the arguments; the engine script unless set.
+# in ROAD run it, given the arguments; the engine script unless set. With INSTALL_LOG set, the engine's own
+# output, which setup keeps in a file, goes after it. INSTALL_STATUS is the exit status it must end with, 0
+# unless set.
 # It is given the images in $INSTALL_WEBMAIL_IMAGE and $INSTALL_MOX_IMAGE when they are set. Eigenpost's own it
 # otherwise names itself, from its version (the servers have no internet, so a wrong name fails to start).
 install() {
@@ -403,12 +405,14 @@ install() {
 		-e EIGENPOST_PORT25_CHECK="$port25" \
 		-e EIGENPOST_FIRST_TIME_SENDER_DELAY=0s \
 		-e EIGENPOST_DNS_TOKEN="${INSTALL_DNS_TOKEN:-}" \
+		-e EIGENPOST_ADMIN_PASSWORD="${INSTALL_ADMIN_PASSWORD:-}" \
 		-e EIGENPOST_RESOLVER_FORWARD="$SIM_NET.53" \
 		-e EIGENPOST_RESOLVER_IMAGE="$SIM_RESOLVER_IMAGE" \
 		-e EIGENPOST_RELEASES="$RELEASES" \
 		"$box" sh -c "${ROAD:-sh /src/engine.sh --yes} \"\$@\"" road "$@" >"$WORK/$box-$run.log" 2>&1 || status=$?
+	[ -z "${INSTALL_LOG:-}" ] || sim exec -T "$box" cat /var/lib/eigenpost/setup.log >>"$WORK/$box-$run.log"
 	cat "$WORK/$box-$run.log"
-	[ "${status:-0}" -eq 0 ] || die "the install on $box failed ($status)"
+	[ "$status" -eq "${INSTALL_STATUS:-0}" ] || die "the install on $box ended with $status"
 	[ "$box" != front ] || return 0
 	# mox looks names up through its own resolver, which asks the simulation's DNS.
 	grep -q "^mox's resolver asks $SIM_NET.53 " "$WORK/$box-$run.log" || die "the install on $box set up no resolver"
@@ -493,7 +497,6 @@ import_zone_files() {
 		write_zone "$zone"
 	done
 }
-password() { sed -n 's/^Password: *//p' "$1"; }
 setup_code() { sed -n 's|^Set up: *https://admin\.example\.com/setup?code=||p' "$1"; }
 # Adds name $1 with address $2 to zone $3's records, as the operator does for an admin host.
 add_record() {
@@ -507,17 +510,52 @@ refused outside "--dns takes cloudflare, hetzner, route53" --domain example.org 
 sim exec -T outside sh -c '! test -e /opt/eigenpost' || die "an install refused for its DNS provider wrote files"
 pass "--dns without its token, without a provider's setting, or with an unknown provider refused before anything is written"
 
-log "Installing example.org on the outside server, unattended, its records published through Cloudflare"
-INSTALL_DNS_TOKEN=$SIM_DNS_TOKEN install outside 1 "$SIM_NET.10" --domain example.org --admin bob@example.org \
-	--redirect www.example.org=https://example.net/ --dns cloudflare
+log "Setting example.org up on the outside server as an AI agent would: no questions, no browser, JSON"
+# Runs setup's JSON road on outside with the remaining arguments, requires exit status $1 and state $2, and
+# keeps the JSON in work/outside.json.
+outside_setup() {
+	want=$1 state=$2
+	shift 2
+	status=0
+	sim exec -T -e EIGENPOST_EXTRA_CA=/work/ca.pem outside sh /src/install.sh --json "$@" </dev/null >"$WORK/outside.json" 2>"$WORK/outside-setup.log" || status=$?
+	{ [ "$status" = "$want" ] && [ "$(outside_said state)" = "$state" ]; } || {
+		cat "$WORK/outside.json" "$WORK/outside-setup.log"
+		die "setup $* ended with $status"
+	}
+}
+outside_said() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$WORK/outside.json"; }
+outside_setup 2 invalid
+grep -q '"option": "--services"' "$WORK/outside.json" || die "setup without answers did not name the first one"
+outside_setup 2 invalid --domain example.org --admin bob@example.com
+grep -q '"option": "--admin"' "$WORK/outside.json" || die "an administrator of another domain was not refused"
+outside_setup 3 waiting --domain example.org --admin bob@example.org --sign-in domains
+grep -q '"name": "admin.example.org"' "$WORK/outside.json" || die "setup did not name the records to set"
+sim exec -T outside sh -c '! test -e /opt/eigenpost' || die "setup installed before the names lead to the server"
+pass "setup without a browser names a missing answer, one that can't be and the records to set, and installs nothing before"
+BOB_PASSWORD=sim-$(date +%s)-bob
+OUTSIDE_SETUP='</dev/null >/work/outside.json sh /src/install.sh --json --domain example.org --admin bob@example.org --sign-in domains --redirect www.example.org=https://example.net/ --dns cloudflare'
+ROAD=$OUTSIDE_SETUP INSTALL_LOG=1 INSTALL_ADMIN_PASSWORD=$BOB_PASSWORD INSTALL_DNS_TOKEN=$SIM_DNS_TOKEN install outside 1 "$SIM_NET.10"
+cat "$WORK/outside.json"
+[ "$(outside_said state)" = "done" ] || die "setup did not say it is done"
+for check in '"name": "https",
+      "ok": true' '"name": "dns",
+      "ok": true' '"name": "port25",
+      "ok": false'; do
+	tr -d '\n' <"$WORK/outside.json" | grep -qF "$(printf '%s' "$check" | tr -d '\n')" || die "the report lacks $check"
+done
+! grep -qF "$BOB_PASSWORD" "$WORK/outside.json" "$WORK/outside-1.log" || die "setup printed the administrator's password"
+sim exec -T outside sh -c '! test -e /opt/eigenpost/admin-keys/setup-code' || die "the setup code file outlived setup"
+outside_files() { sim exec -T outside sh -c 'cd /opt/eigenpost && sha256sum .env sites.conf config/* mox/config/*.conf'; }
+outside_files >"$WORK/outside-before.sum"
+ROAD=$OUTSIDE_SETUP INSTALL_LOG=1 INSTALL_ADMIN_PASSWORD=$BOB_PASSWORD INSTALL_DNS_TOKEN=$SIM_DNS_TOKEN install outside again "$SIM_NET.10"
+[ "$(outside_said state)" = "done" ] || die "the same setup again did not say it is done"
+outside_files | diff "$WORK/outside-before.sum" - || die "the same setup again changed files"
+pass "outside set up in one command: names, records, install, administrator and who can sign in; it says what is left, and the same command again changes nothing"
 check_identity outside /opt/eigenpost mail.example.org
 check_host_keys outside
 check_secrets outside
 grep -q 'Outbound port 25: BLOCKED' "$WORK/outside-1.log" || die "a closed port 25 was not reported"
-BOB_PASSWORD=$(password "$WORK/outside-1.log")
-[ -n "$BOB_PASSWORD" ] || die "no one-time password printed for --admin"
-! grep -q 'setup?code=' "$WORK/outside-1.log" || die "an unattended install printed a setup link"
-pass "outside installed with --admin: one-time password, no setup link, the identity service on; closed port 25 reported and not fatal"
+pass "outside has the identity service on; closed port 25 reported and not fatal"
 ! grep -q '^BEGIN DNS RECORDS$' "$WORK/outside-1.log" || die "an install with --dns printed records to copy"
 grep -Eq '^published +example\.org MX 10 mail\.example\.org\.?$' "$WORK/outside-1.log" || die "the MX was not published"
 ! grep -Eq '^(missing|wrong|manual) ' "$WORK/outside-1.log" || die "not every record was published"
@@ -538,9 +576,6 @@ grep -q 'Outbound port 25: open' "$WORK/server-1.log" || die "the open port 25 w
 grep -qF "Reverse DNS of $SIM_NET.10: mail.example.com (matches)" "$WORK/server-1.log" || die "reverse DNS not checked"
 SETUP_CODE=$(setup_code "$WORK/server-1.log")
 [ -n "$SETUP_CODE" ] || die "no setup link printed"
-[ -z "$(password "$WORK/server-1.log")" ] || die "a password was printed without --admin"
-sim exec -T server sh -c '! grep -q "^EIGENPOST_BOOTSTRAP_ADMIN_EMAIL=" /opt/eigenpost/.env' ||
-	die "the install named an administrator without --admin"
 [ "$(sim exec -T server cat /opt/eigenpost/admin-keys/setup-code | tr -d '[:space:]')" = "$SETUP_CODE" ] ||
 	die "the printed code is not setup's"
 grep -q '^Site: *https://webmail.example.net (forward to http://127.0.0.1:8888/)$' "$WORK/server-1.log" ||
@@ -599,7 +634,7 @@ sim exec -T server sh -c '! test -e /opt/eigenpost/admin-keys/setup-code' || die
 [ -z "$(sim exec -T server sh -c 'cd /opt/eigenpost && docker compose ps -q setup')" ] || die "setup still runs after it finished"
 client title https://mail.example.com/ "Eigenpost"
 client title https://admin.example.com/ "Eigenpost administration"
-pass "setup refused without the code; with it the bundled server, the first administrator and the purpose set; then setup is gone, its code with it, and the admin app answers in its place"
+pass "setup refused without the code; with it the bundled server, the first administrator and who can sign in set; then setup is gone, its code with it, and the admin app answers in its place"
 
 log "An admin host added in the admin app gets its record, certificate and the admin app"
 TOKEN=$(client_at admin.example.com login admin@example.com "$ADMIN_PASSWORD")
@@ -767,7 +802,6 @@ EOF
 	client carddav mail.example.org bob@example.org "$BOB_PASSWORD" >/dev/null
 	sim exec -T outside grep -qF '"console.example.org"' /opt/eigenpost/config/eigenpost.yaml ||
 		die "the new admin host is not in eigenpost.yaml"
-	grep -q '^Password: *unchanged' "$WORK/outside-2.log" || die "adding an admin host changed the password"
 	sim exec -T outside sed -n '/^dns:$/,/^[^ ]/p' /opt/eigenpost/config/eigenpost.yaml | grep -qx '  provider: cloudflare' ||
 		die "the re-run lost the DNS provider"
 	grep -Eq '^published +console\.example\.org A ' "$WORK/outside-2.log" || die "the re-run did not publish the new admin host"

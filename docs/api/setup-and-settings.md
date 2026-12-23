@@ -13,9 +13,9 @@ there, which has none of these paths (`404 not_found`).
 | `POST /api/v1/setup/code` | `{code}` → 204 and a host-only `eigenpost_setup` cookie (1 hour); `403 setup_code_invalid` |
 | `POST /api/v1/setup/server` | `{kind: "bundled"}` \| `{kind: "existing", domain}` \| `{kind: "existing", imap: {host, port, tls}, smtp: {host, port, tls}}` → `{imap, smtp, sieve}` (`sieve` null when none; for `bundled`, the `bundled` block's `sieve`); `422 mail_server_unreachable` with `which: "imap"\|"smtp"`; `404 not_found` for a domain nothing is found for |
 | `POST /api/v1/setup/administrator` | `{address, password}` → 204. Bundled: creates the mailbox, and its domain while the server has none (`400 invalid_request`, `field: "address"` for a domain it doesn't have); existing: signs in at the server, to prove the password. The person becomes the first administrator; nobody is signed in. `422 password_rejected`, `401 invalid_credentials` |
-| `POST /api/v1/setup/purpose` | `{purpose: "own" \| "anyone"}` → `{admin, webmail}`, the two apps' addresses (`webmail` null when unknown), and setup is done. `own`: the server's own domains may sign in, or with an existing server the administrator's; `anyone`: every address. `422 signin_locks_you_out` when the operator file's rules would then stop the administrator |
+| `POST /api/v1/setup/sign-in` | `{signIn: "domains" \| "anyone"}` → `{admin, webmail}`, the two apps' addresses (`webmail` null when unknown), and setup is done. `domains`: the server's own domains may sign in, or with an existing server the administrator's; `anyone`: every address. `422 signin_locks_you_out` when the operator file's rules would then stop the administrator |
 
-`step` is one of `code`, `server`, `administrator`, `signin` (the purpose), `done`; it's stored, so an
+`step` is one of `code`, `server`, `administrator`, `signin` (who can sign in), `done`; it's stored, so an
 interrupted setup resumes. `tls` is `tls`, `starttls` or `none`. Every route but `GET` and `code` needs the
 setup cookie: `403 setup_code_invalid` without it.
 
@@ -97,7 +97,8 @@ bundled server.
   `EIGENPOST_BOOTSTRAP_ADMIN_EMAIL`. Every other install starts with `step` `done`. An administrator appearing
   by any other route ends setup.
 - **The code** is sent as typed or pasted; case and dashes don't matter. The install's setup link carries it
-  as `?code=`, which the page takes and removes from the address.
+  as `?code=`, which the page takes and removes from the address, as it does `admin` and `signin`: the
+  administrator's address and who can sign in, when `eigenpost setup` was told them.
 - **Without the setup cookie**, `GET /api/v1/setup` answers `step: "code"` whatever step is stored.
 - **`409 setup_done`**: another setup finished first; the page sends the person to the admin app. A setup
   route after that answers `404 not_found`, read the same way.

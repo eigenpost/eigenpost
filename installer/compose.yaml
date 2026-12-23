@@ -44,7 +44,7 @@ x-env: &env
 
 # What auth and the admin app both need.
 x-people: &people
-  # Set only by an unattended install, which skips the browser setup.
+  # Set by hand only, to make a person an administrator when none can sign in.
   EIGENPOST_BOOTSTRAP_ADMIN_EMAIL: ${EIGENPOST_BOOTSTRAP_ADMIN_EMAIL:-}
   # The system mailbox's secret, when the operator file's systemMail signs in with one.
   EIGENPOST_SYSTEM_MAIL_SECRET: ${EIGENPOST_SYSTEM_MAIL_SECRET:-}

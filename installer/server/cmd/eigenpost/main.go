@@ -16,14 +16,14 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"text/tabwriter"
 
 	"github.com/eigenpost/eigenpost/installer/server/host"
+	"github.com/eigenpost/eigenpost/installer/server/terminal"
 )
 
 const usage = `Usage: eigenpost <command>
 
-  status             what runs, and whether there is a newer version
+  status             what runs, whether there is a newer version, and what is left to do outside this server
   setup [options]    set Eigenpost up, or add a host or site to it; eigenpost setup --help lists the options
   upgrade            go to the newest version; a failed upgrade undoes itself
   rollback           go back to how the server was before the last upgrade
@@ -32,6 +32,7 @@ const usage = `Usage: eigenpost <command>
 
 Options:
   --yes              don't ask (upgrade, rollback)
+  --json             the answer as JSON (status, setup)
   --dir FOLDER       the install's folder (default /opt/eigenpost, or the one used last)
 `
 
@@ -41,6 +42,10 @@ func main() {
 		var engine *exec.ExitError
 		if errors.As(err, &engine) {
 			os.Exit(engine.ExitCode())
+		}
+		var told exit
+		if errors.As(err, &told) {
+			os.Exit(int(told))
 		}
 		fmt.Fprintln(os.Stderr, "eigenpost:", err)
 		os.Exit(1)
@@ -58,11 +63,8 @@ func run(args []string) error {
 		return err
 	}
 	if command == "setup" && slices.ContainsFunc(args, func(a string) bool { return a == "-h" || a == "--help" }) {
-		h, err := host.New(dir)
-		if err != nil {
-			return err
-		}
-		return h.Attached("--help")
+		fmt.Print(terminal.Usage)
+		return nil
 	}
 	if os.Geteuid() != 0 {
 		return errors.New("run this as root")
@@ -76,10 +78,11 @@ func run(args []string) error {
 	}
 	switch command {
 	case "status":
-		if err := none(args); err != nil {
+		asJSON, err := flag(args, "--json")
+		if err != nil {
 			return err
 		}
-		return status(h)
+		return terminal.Status(context.Background(), h, asJSON)
 	case "setup":
 		return setup(h, args)
 	case "upgrade":
@@ -147,84 +150,6 @@ func flag(args []string, name string) (bool, error) {
 	return false, none(args)
 }
 
-func status(h *host.Host) error {
-	installed, err := h.Installed()
-	if err != nil {
-		return err
-	}
-	if !installed {
-		return notInstalled(h)
-	}
-	version, err := h.Version()
-	if err != nil {
-		return err
-	}
-	if version == "" {
-		version = "(images of your own)"
-	}
-	fmt.Printf("Eigenpost %s in %s\n", version, h.Dir)
-	var major *host.MajorError
-	r, err := h.Upgradable(context.Background())
-	switch {
-	case err == nil:
-		fmt.Printf("Version %s is out: eigenpost upgrade\n", r.Version)
-	case errors.Is(err, host.ErrNewest):
-		fmt.Println("This is the newest version.")
-	case errors.As(err, &major):
-		fmt.Println(major)
-	default:
-		fmt.Println("Newest version unknown:", err)
-	}
-	op, err := h.LastOperation()
-	if err != nil {
-		return err
-	}
-	if op != nil && op.State == host.Running {
-		fmt.Printf("Running now: %s (%s)\n", op.Kind, op.Step)
-	} else if op != nil && op.State == host.Failed {
-		fmt.Printf("The last %s, %s, failed: %s\n", op.Kind, op.Started.Format("2006-01-02 15:04 UTC"), op.Error)
-	}
-	link, err := h.SetupLink()
-	if err != nil {
-		return err
-	}
-	if link != "" {
-		fmt.Println("Set up:", link)
-	}
-	services, err := h.Services()
-	if err != nil {
-		return err
-	}
-	fmt.Println()
-	table := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-	slices.SortFunc(services, func(a, b host.Service) int { return strings.Compare(a.Name, b.Name) })
-	for _, s := range services {
-		fmt.Fprintf(table, "%s\t%s\n", s.Name, s.State)
-	}
-	return table.Flush()
-}
-
-func notInstalled(h *host.Host) error {
-	fmt.Printf("Eigenpost isn't set up in %s.\n", h.Dir)
-	op, err := h.LastOperation()
-	if err != nil {
-		return err
-	}
-	if op != nil && op.State == host.Failed {
-		fmt.Printf("The last %s failed: %s\n", op.Kind, op.Error)
-	}
-	note, err := h.PageNote()
-	if err != nil {
-		return err
-	}
-	if note != "" {
-		fmt.Printf("\n%s\nOr here: eigenpost setup\n", note)
-		return nil
-	}
-	fmt.Println("To set it up: eigenpost setup")
-	return nil
-}
-
 // open opens setup in the browser, or asks here where there is no service to do what the browser says.
 func open(h *host.Host) error {
 	if !host.Listening() {
@@ -244,22 +169,18 @@ func open(h *host.Host) error {
 	return nil
 }
 
+// setup is setup here, its outcome in the exit status.
 func setup(h *host.Host, args []string) error {
-	installed, err := h.Installed()
-	if err != nil {
-		return err
+	if code := terminal.Setup(context.Background(), h, args); code != 0 {
+		return exit(code)
 	}
-	// It has the ports an install needs.
-	if err := h.ForgetPage(); err != nil {
-		return err
-	}
-	if installed {
-		if err := h.SameVersion(); err != nil {
-			return err
-		}
-	}
-	return change(h, args...)
+	return nil
 }
+
+// exit is an exit status whose reason has been told.
+type exit int
+
+func (e exit) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
 
 // change runs the engine script on the operator's terminal, with nothing else at work on the install.
 func change(h *host.Host, args ...string) error {
@@ -337,9 +258,9 @@ func rollback(h *host.Host, yes bool) error {
 	return h.StartService()
 }
 
-// install makes the bundle this program came in the server's and opens its setup: in the browser, or here
-// when options answer it beforehand. An install that is there
-// is left as it is; one whose command is gone gets it back.
+// install makes the bundle this program came in the server's and opens its setup: in the browser, or here with
+// options. An install that is there is left as it is, and options go on with its setup; one whose command is
+// gone gets it back.
 func install(h *host.Host, args []string) error {
 	installed, err := h.Installed()
 	if err != nil {
@@ -347,6 +268,9 @@ func install(h *host.Host, args []string) error {
 	}
 	if installed {
 		if _, err := os.Stat(h.Bin); err == nil {
+			if len(args) > 0 {
+				return setup(h, args)
+			}
 			fmt.Printf("Eigenpost is in %s already. To go on with its setup: eigenpost setup. To upgrade it: eigenpost upgrade\n", h.Dir)
 			return nil
 		}
@@ -368,8 +292,8 @@ func install(h *host.Host, args []string) error {
 	if err := h.StartService(); err != nil {
 		return err
 	}
-	if installed {
-		return status(h)
+	if installed && len(args) == 0 {
+		return terminal.Status(context.Background(), h, false)
 	}
 	if len(args) == 0 {
 		return open(h)

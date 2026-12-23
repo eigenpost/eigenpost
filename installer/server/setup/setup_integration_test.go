@@ -86,7 +86,7 @@ func TestSetup_Integration_Claim(t *testing.T) {
 	if won != 1 || admins != 1 {
 		t.Fatalf("%d claims won, %d administrators", won, admins)
 	}
-	if st, _, err := store.Load(ctx); err != nil || st.Step != StepPurpose || st.Server != ServerBundled {
+	if st, _, err := store.Load(ctx); err != nil || st.Step != StepSignIn || st.Server != ServerBundled {
 		t.Fatalf("state = %+v, %v", st, err)
 	}
 	if address, err := store.Administrator(ctx); err != nil || !slices.Contains([]string{"alice@example.org", "bob@example.org", "carol@example.org"}, address) {

@@ -1,7 +1,7 @@
 // Setting up an install from the browser before its first administrator exists
 // (docs/api/setup-and-settings.md), which only the installer's pages do. These routes need no session; all
 // but the first two need the setup cookie `POST setup/code` sets.
-import type { DnsFields, DnsProvider, InstallAddresses, InstallAnswers, InstallProgress, SetupPurpose, SetupResult, SetupServerRequest, SetupServerResult, SetupState } from './types'
+import type { DnsFields, DnsProvider, InstallAddresses, InstallAnswers, InstallProgress, SetupSignIn, SetupResult, SetupServerRequest, SetupServerResult, SetupState } from './types'
 import { DEFAULT_BASE_URL, send, throwApiError } from './core'
 
 const SETUP = '/api/v1/setup'
@@ -48,9 +48,9 @@ export async function setupAdministrator(address: string, password: string, base
   await post('/administrator', { address, password }, baseUrl)
 }
 
-/** POST /api/v1/setup/purpose: sets who may sign in and ends setup; the code stops working. */
-export async function setupPurpose(purpose: SetupPurpose, baseUrl: string = DEFAULT_BASE_URL): Promise<SetupResult> {
-  const response = await post('/purpose', { purpose }, baseUrl)
+/** POST /api/v1/setup/sign-in: sets who may sign in and ends setup; the code stops working. */
+export async function setupSignIn(signIn: SetupSignIn, baseUrl: string = DEFAULT_BASE_URL): Promise<SetupResult> {
+  const response = await post('/sign-in', { signIn }, baseUrl)
   return (await response.json()) as SetupResult
 }
 

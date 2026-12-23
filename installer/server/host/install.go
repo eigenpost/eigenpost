@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,7 +62,7 @@ func (h *Host) OpenPage(ctx context.Context, out io.Writer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	addresses, err := ownAddresses()
+	addresses, err := OwnAddresses()
 	if err != nil {
 		return "", err
 	}
@@ -227,9 +228,9 @@ func (h *Host) ForgetPage() error {
 	return errors.Join(h.closePage(engine), os.RemoveAll(h.pageDir()), os.RemoveAll(h.pageNote()))
 }
 
-// ownAddresses are the machine's, the one the internet knows it by first. As in engine.sh: the source
+// OwnAddresses are the machine's, the one the internet knows it by first. As in engine.sh: the source
 // addresses of the default routes.
-func ownAddresses() ([]netip.Addr, error) {
+func OwnAddresses() ([]netip.Addr, error) {
 	var out []netip.Addr
 	// Documentation addresses are never contacted; they only pick a route.
 	for network, target := range map[string]string{"udp4": "192.0.2.1:9", "udp6": "[2001:db8::1]:9"} {
@@ -251,6 +252,20 @@ func ownAddresses() ([]netip.Addr, error) {
 		return nil, errors.New("this server has no address on the internet; set Eigenpost up with: eigenpost setup")
 	}
 	return out, nil
+}
+
+// OtherWebServer reports whether a web server that isn't setup's own page has port 80 or 443. Ask it only of a
+// server without an install, whose services have them too.
+func (h *Host) OtherWebServer() (bool, error) {
+	engine, err := containerEngine()
+	if err != nil {
+		return false, err
+	}
+	// It has both, unless it is open for a tunnel only.
+	if b, err := exec.Command(engine, "port", pageContainer, "8443").Output(); err == nil && len(b) > 0 {
+		return false, nil
+	}
+	return portsTaken(), nil
 }
 
 // portsTaken reports whether something already listens on port 80 or 443.
@@ -284,7 +299,7 @@ func (h *Host) Installable(a answers.Answers) error {
 	}
 	for name, want := range map[string]string{
 		"EIGENPOST_DOMAIN": a.Domain, "EIGENPOST_MAIL_HOST": a.MailHost,
-		"EIGENPOST_WEBMAIL_HOST": a.WebmailHost, "EIGENPOST_ADMIN_HOSTS": a.AdminHost,
+		"EIGENPOST_WEBMAIL_HOST": a.WebmailHost,
 	} {
 		if kept, err := h.Setting(name); err != nil {
 			return err
@@ -292,29 +307,72 @@ func (h *Host) Installable(a answers.Answers) error {
 			return ErrInstalled
 		}
 	}
+	// One of several, where more were added.
+	hosts, err := h.Setting("EIGENPOST_ADMIN_HOSTS")
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(strings.Split(hosts, ","), a.AdminHost) {
+		return ErrInstalled
+	}
 	return nil
 }
 
-// Install installs Eigenpost as a says, which has been checked. The caller holds the lock.
-func (h *Host) Install(a answers.Answers, out io.Writer) error {
+// Answers are those the install in Dir was made with, the DNS provider left out, and the admin app's host when
+// it was taken off.
+func (h *Host) Answers() (answers.Answers, error) {
+	var a answers.Answers
+	hosts := ""
+	for name, value := range map[string]*string{
+		"EIGENPOST_DOMAIN": &a.Domain, "EIGENPOST_MAIL_HOST": &a.MailHost, "EIGENPOST_WEBMAIL_HOST": &a.WebmailHost,
+		"EIGENPOST_ADMIN_HOSTS": &hosts, "EIGENPOST_PUBLIC_IP": &a.PublicIP,
+	} {
+		var err error
+		if *value, err = h.Setting(name); err != nil {
+			return a, err
+		}
+	}
+	profiles, err := h.Setting("COMPOSE_PROFILES")
+	if err != nil {
+		return a, err
+	}
+	if profiles == "" || slices.Contains(strings.Split(profiles, ","), "admin") {
+		a.AdminHost, _, _ = strings.Cut(hosts, ",")
+	}
+	a.Kind = answers.KindMail
+	if a.WebmailHost != "" {
+		a.Kind = answers.KindWebmail
+	}
+	return a, nil
+}
+
+// Install installs Eigenpost as a says, which has been checked, with more of the engine's options after its
+// own. The caller holds the lock.
+func (h *Host) Install(a answers.Answers, out io.Writer, more ...string) error {
 	version, err := BundleVersion(h.Current())
 	if err != nil {
 		return err
 	}
 	return h.operate(Operation{Kind: "install", To: version}, func(step func(string)) error {
 		options, env := a.Engine()
-		env = append(env, "EIGENPOST_SETUP_PAGE="+pageContainer)
-		// The code the browser has opens the setup that goes on at the admin app's address.
+		options = append(options, more...)
+		// The code the browser has opens the setup that goes on at the admin app's address. Without the page
+		// setup makes its own.
 		code, err := os.ReadFile(filepath.Join(h.pageDir(), "setup-code"))
+		if err == nil {
+			env = append(env, "EIGENPOST_SETUP_PAGE="+pageContainer, "EIGENPOST_SETUP_CODE="+strings.TrimSpace(string(code)))
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		installed, err := h.Installed()
 		if err != nil {
 			return err
 		}
-		env = append(env, "EIGENPOST_SETUP_CODE="+strings.TrimSpace(string(code)))
-		if a.Kind == answers.KindWebmail {
-			// Its page is on the tunnel's port when another web server has these.
-			if engine, err := containerEngine(); err != nil {
+		// One that failed keeps what it had: its own services may have the ports by now.
+		if a.Kind == answers.KindWebmail && !installed {
+			if taken, err := h.OtherWebServer(); err != nil {
 				return err
-			} else if b, err := exec.Command(engine, "port", pageContainer, "8443").Output(); err != nil || len(b) == 0 {
+			} else if taken {
 				options = append(options, "--own-proxy")
 			}
 		}
