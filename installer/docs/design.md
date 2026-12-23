@@ -85,9 +85,7 @@ hosts, sites, `mta-sts` and `autoconfig` would get no certificate.
 `quickstart` checks the real internet (DNSSEC resolver, port 25 to a big provider, domain age) and failed
 in a container. The install writes `mox.conf` and `domains.conf` itself, shaped like quickstart's and
 like the dashboard's domains: two RSA DKIM keys from `mox dkim genrsa` (one signs, one is a spare),
-DMARC and TLS reports to the domain's `postmaster@` account, MTA-STS in enforce mode. With `--admin`,
-the first mailbox is written into `domains.conf` without mox's `NoCustomPassword`, so its person can
-change their password in the webmail; its password is set with `mox setaccountpassword` once mox runs.
+DMARC and TLS reports to the domain's `postmaster@` account, MTA-STS in enforce mode.
 
 ## Fixed host keys for DANE
 
@@ -168,8 +166,14 @@ always has. Setup makes the first mailbox on mox.
 Admin hosts added in the admin app go into mox's web server as copies of the install's forward for its admin
 host. The admin app finds these handlers by name, so their names change only together with the admin app's.
 
-With `--admin`, the address goes to auth and the admin app as `EIGENPOST_BOOTSTRAP_ADMIN_EMAIL`, which skips setup;
-auth makes that person administrator at their first sign-in.
+## Setup without a browser
+
+`eigenpost setup` (`server/terminal`) asks the same questions with the same rules: it checks the names and looks up the
+records with the code of setup's first pages, starts the same install, then answers the setup API on `127.0.0.1:8091`
+as the page would, with the code from the file. So nothing is decided twice, and it can go on where a browser stopped
+or leave the rest to one. The link it ends with when it has no administrator's password carries the address and who can
+sign in, which decide nothing without the code. The engine script asks nothing; its output is in
+`/var/lib/eigenpost/setup.log`.
 
 ## Keys
 
@@ -182,8 +186,7 @@ Only the image lines of `.env` (the versions are the bundle's) and `compose.yaml
 file), and, when `--admin-host` names a new host, the admin hosts in `.env`, `admin.hosts` in
 `config/eigenpost.yaml` and a new handler in mox's `domains.conf`; the services then restart to read it.
 Every other file is written only when it is missing: `.env`'s secrets, mox's configuration and
-keys, the webmail's operator file. A marker keeps an unattended install's first mailbox password from
-being set twice. Admin hosts set in the admin app live in mox's `domains.conf` and the
+keys, the webmail's operator file. Admin hosts set in the admin app live in mox's `domains.conf` and the
 database; a re-run reads them from `domains.conf` to print their records.
 
 ## Trusting a test CA

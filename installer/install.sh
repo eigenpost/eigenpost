@@ -4,8 +4,8 @@
 #
 # It downloads the newest release, checks it, and hands over to the eigenpost command in it, which stays on
 # the server for upgrades and prints the link to setup in the browser. With options, which are eigenpost
-# setup's, it sets everything up right away instead:
-#   curl -fsSL … | sh -s -- --domain example.com --admin alice@example.com
+# setup's, setup goes on here instead, without a browser:
+#   curl -fsSL … | sh -s -- --domain example.com
 #
 # In an unpacked release (eigenpost-server.tar.gz) it installs that one and downloads nothing.
 #

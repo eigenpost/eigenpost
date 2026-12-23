@@ -336,7 +336,7 @@ export {
   enterSetupCode,
   setupServer,
   setupAdministrator,
-  setupPurpose,
+  setupSignIn,
   setInstallAnswers,
   getInstallAddresses,
   publishInstallAddresses,

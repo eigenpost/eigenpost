@@ -15,7 +15,7 @@ import { useT, type TranslationKey } from '@/i18n'
  * code is the way in, not a step, and Ready follows the last: neither shows the bar. A mail server
  * Eigenpost installed is taken without a screen. */
 const BEFORE = ['run', 'names', 'addresses', 'install'] as const
-const AFTER = ['server', 'administrator', 'purpose'] as const
+const AFTER = ['server', 'administrator', 'signIn'] as const
 type Step = (typeof BEFORE)[number] | (typeof AFTER)[number]
 const STEP_LABEL: Record<Step, TranslationKey> = {
   run: 'setup.step.run',
@@ -24,7 +24,7 @@ const STEP_LABEL: Record<Step, TranslationKey> = {
   install: 'setup.step.install',
   server: 'setup.step.server',
   administrator: 'setup.step.administrator',
-  purpose: 'setup.step.purpose',
+  signIn: 'setup.step.signIn',
 }
 
 export function SetupShell({ screen, title, children }: { screen: 'code' | Step | 'ready'; title: string; children: ReactNode }) {

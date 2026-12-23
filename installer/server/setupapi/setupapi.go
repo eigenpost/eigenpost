@@ -1,5 +1,5 @@
 // Package setupapi serves the browser setup of a new install: the mail server,
-// the first administrator and who the server is for. Nobody has a session yet:
+// the first administrator and who can sign in. Nobody has a session yet:
 // the one-time code's cookie opens every step.
 package setupapi
 
@@ -57,7 +57,7 @@ type Setup struct {
 	FindSieve func(ctx context.Context, imapHost string) *config.Endpoint
 	// Test names the first of a server's parts that didn't answer, "" when all did.
 	Test func(ctx context.Context, server config.Server) string
-	// Access is the rules in force, to refuse a purpose that would shut the
+	// Access is the rules in force, to refuse an answer that would shut the
 	// administrator out.
 	Access access.Evaluator
 	// Config has the addresses of the admin app and the webmail in force.
@@ -75,7 +75,7 @@ var Routes = []string{
 	"POST /api/v1/setup/code",
 	"POST /api/v1/setup/server",
 	"POST /api/v1/setup/administrator",
-	"POST /api/v1/setup/purpose",
+	"POST /api/v1/setup/sign-in",
 }
 
 // New serves setup.
@@ -85,7 +85,7 @@ func New(d Setup) http.Handler {
 	mux.HandleFunc(Routes[1], d.code)
 	mux.HandleFunc(Routes[2], d.withCode(d.server))
 	mux.HandleFunc(Routes[3], d.withCode(d.administrator))
-	mux.HandleFunc(Routes[4], d.withCode(d.purpose))
+	mux.HandleFunc(Routes[4], d.withCode(d.signIn))
 	return mux
 }
 
@@ -126,7 +126,7 @@ func (d Setup) get(w http.ResponseWriter, r *http.Request) {
 	}
 	// Whose mail the server is for, when it isn't its own domains'.
 	var domain any
-	if step == setup.StepPurpose && st.Server == setup.ServerExisting {
+	if step == setup.StepSignIn && st.Server == setup.ServerExisting {
 		address, err := d.State.AdministratorAddress(r.Context())
 		if err != nil {
 			api.WriteInternalError(w, r, err)
@@ -414,23 +414,23 @@ func (d Setup) createMailbox(ctx context.Context, address, password string) erro
 	return nil
 }
 
-// The purposes: mail for the organization, or a webmail for anyone.
+// Who can sign in: people on the server's domains, or anyone with a mail account.
 const (
-	purposeOwn    = "own"
-	purposeAnyone = "anyone"
+	signInDomains = "domains"
+	signInAnyone  = "anyone"
 )
 
-// purpose sets who may sign in, by what the server is for, and ends setup. It
+// signIn sets who can sign in and ends setup. It
 // answers where the admin app and the webmail are.
-func (d Setup) purpose(w http.ResponseWriter, r *http.Request) {
+func (d Setup) signIn(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Purpose string `json:"purpose"`
+		SignIn string `json:"signIn"`
 	}
 	if !api.DecodeStrictJSON(w, r, &body, api.InvalidRequestBody) {
 		return
 	}
-	if body.Purpose != purposeOwn && body.Purpose != purposeAnyone {
-		api.WriteInvalid(w, "purpose", "purpose must be own or anyone")
+	if body.SignIn != signInDomains && body.SignIn != signInAnyone {
+		api.WriteInvalid(w, "signIn", "signIn must be domains or anyone")
 		return
 	}
 	ctx := r.Context()
@@ -440,7 +440,7 @@ func (d Setup) purpose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch st.Step {
-	case setup.StepPurpose:
+	case setup.StepSignIn:
 	case setup.StepDone:
 		writeSetupDone(w)
 		return
@@ -459,7 +459,7 @@ func (d Setup) purpose(w http.ResponseWriter, r *http.Request) {
 	if st.Server == setup.ServerExisting {
 		domain = domainOf(administrator)
 	}
-	rules.Rules = signInRules(rules.Rules, body.Purpose == purposeAnyone, domain)
+	rules.Rules = signInRules(rules.Rules, body.SignIn == signInAnyone, domain)
 	value, err := json.Marshal(rules)
 	if err != nil {
 		api.WriteInternalError(w, r, err)

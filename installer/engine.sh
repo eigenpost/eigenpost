@@ -6,7 +6,10 @@
 # forwards the mail host's web requests to the webmail and the admin hosts' to the admin app, on the loopback
 # interface.
 #
-# The command runs it as root with setup's options (usage below), and with these of its own:
+# The command runs it as root and asks whatever there is to ask before; nothing is asked here. A new install
+# takes --domain, --mail-host and --admin-host, or --webmail-only, --webmail-host and --admin-host; and as
+# `eigenpost setup --help` has them: --ip, --public-ip, --own-proxy, --forward, --redirect and --dns, whose
+# secret is in the environment. Beside them:
 #   --dir /opt/eigenpost   the install's folder
 #   --yes                  a run on an install that is there: the upgrade, to the version of this bundle
 #   --rollback             the last snapshot back
@@ -68,7 +71,6 @@ OWN_PROXY=
 ADD_PART=
 REMOVE_PART=
 ADMIN_HOSTS=
-ADMIN=
 # The web sites given as flags, one "kind|host|URL" word each.
 NEW_SITES=
 # Set by --dir; /opt/eigenpost otherwise.
@@ -101,74 +103,9 @@ die() {
 	exit 1
 }
 
-usage() {
-	cat <<'EOF'
-Usage: eigenpost setup [--domain example.com] [--mail-host mail.example.com]
-                       [--ip ADDRESS[,ADDRESS]] [--public-ip ADDRESS] [--yes]
-                       [--admin alice@example.com] [--admin-host admin.example.com]...
-                       [--forward host=http://127.0.0.1:PORT]... [--redirect host=https://other.example/]...
-                       [--dns PROVIDER] [--dir /opt/eigenpost]
-       eigenpost setup --webmail-only [--webmail-host webmail.example.com] [--admin-host admin.example.com]...
-                       [--own-proxy] [--dir /opt/eigenpost] [--yes]
-
-  --domain      the first mail domain
-  --mail-host   the mail server's host name (default mail.<domain>); the webmail answers there
-  --dir         where everything is kept (default /opt/eigenpost)
-  --ip          the addresses mox listens on for the internet (default: this server's outgoing ones)
-  --public-ip   the public address, when the server sits behind a one-to-one NAT
-  --yes         never ask; fail when an answer is missing
-
-  --admin-host  a host name for the admin app, on any domain (default admin.<domain>); repeat for
-                more. On a re-run, each one given is added to those already there
-
-For mail you keep somewhere else (another mail server, or Gmail):
-
-  --webmail-only  install the webmail and the admin app without a mail server. The setup link asks
-                  where the mail is. The flags for the mail server don't go with it
-  --webmail-host  the webmail's host name
-  --own-proxy     a web server already on this machine (nginx, Caddy, Traefik) does HTTPS and passes
-                  both hosts on. Without it the install brings its own, on ports 80 and 443
-
-Without --admin, the install prints a one-time setup link, and the first administrator and who may sign
-in are set in the browser. For an unattended install:
-
-  --admin       the administrator's address in the domain; it becomes the first mailbox, with a
-                password printed once, and the browser setup is skipped. A new install only
-
-Other web sites on this server, served through mox, which owns ports 80 and 443 (each gets its
-certificate through mox and its DNS record printed at the end):
-
-  --forward     host=URL: forward the host's requests to a web server, usually one on this machine
-                (http://127.0.0.1:8888). It gets the original Host header and the client's address in
-                X-Forwarded-For. Repeat for more
-  --redirect    host=URL: redirect the host's requests. https://other.example/ keeps the path
-                (/a?b goes to https://other.example/a?b); a URL with a path sends every request
-                there. Repeat for more
-
-The DNS records are printed at the end to set at your DNS provider, or published through its API:
-
-  --dns         cloudflare, hetzner, route53, digitalocean, desec or rfc2136: publish every missing
-                record through the provider. Its secret goes in the environment as EIGENPOST_DNS_TOKEN:
-                an API token limited to DNS, Route 53's secret access key, or rfc2136's TSIG key
-                (base64). Its settings too: route53 takes EIGENPOST_DNS_ACCESS_KEY_ID and
-                EIGENPOST_DNS_REGION (default us-east-1); rfc2136 takes EIGENPOST_DNS_SERVER
-                (host:port), EIGENPOST_DNS_KEY_NAME and EIGENPOST_DNS_KEY_ALGORITHM (default
-                hmac-sha256). Records already there with another value are listed and left alone; fix
-                them in the admin app's domain health. A re-run keeps it, and publishes what a new
-                admin host or site needs
-
-Without --dns, the records are also written as zone files in the install folder's dns/, to import at
-your DNS host.
-
-Sites are kept in sites.conf in the install folder. A re-run keeps them, adds the ones it is given,
-and changes a host given again. The mail host and the admin app's hosts can't be sites.
-EOF
-}
-
 while [ $# -gt 0 ]; do
 	case $1 in
 	--domain) DOMAIN=${2:-}; shift 2 ;;
-	--admin) ADMIN=${2:-}; shift 2 ;;
 	--mail-host) MAIL_HOST=${2:-}; shift 2 ;;
 	--webmail-only) WEBMAIL_ONLY=1; shift ;;
 	--webmail-host) WEBMAIL_HOST=${2:-}; shift 2 ;;
@@ -194,8 +131,7 @@ while [ $# -gt 0 ]; do
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--rollback) ROLLBACK=1; shift ;;
 	--dns) DNS_PROVIDER=${2:-}; shift 2 ;;
-	-h | --help) usage; exit 0 ;;
-	*) usage >&2; die "unknown option: $1" ;;
+	*) die "unknown option: $1" ;;
 	esac
 done
 
@@ -773,7 +709,7 @@ rollback() {
 }
 
 if [ -n "$ROLLBACK" ]; then
-	if [ -n "$DOMAIN$MAIL_HOST$ADMIN$ADMIN_HOSTS$NEW_SITES$IPS$PUBLIC_IP$DNS_PROVIDER$WEBMAIL_ONLY$WEBMAIL_HOST$OWN_PROXY$ADD_PART$REMOVE_PART" ]; then
+	if [ -n "$DOMAIN$MAIL_HOST$ADMIN_HOSTS$NEW_SITES$IPS$PUBLIC_IP$DNS_PROVIDER$WEBMAIL_ONLY$WEBMAIL_HOST$OWN_PROXY$ADD_PART$REMOVE_PART" ]; then
 		die "--rollback takes only --dir and --yes"
 	fi
 	rollback
@@ -788,8 +724,8 @@ elif [ -n "$WEBMAIL_ONLY" ] && [ -f "$DIR/.env" ]; then
 fi
 if [ -z "$WEBMAIL_ONLY" ]; then
 	[ -z "$WEBMAIL_HOST$OWN_PROXY" ] || die "--webmail-host and --own-proxy go with --webmail-only"
-elif [ -n "$DOMAIN$MAIL_HOST$ADMIN$NEW_SITES$DNS_PROVIDER" ]; then
-	die "--domain, --mail-host, --admin, --forward, --redirect and --dns are for an install with a mail server, not with --webmail-only"
+elif [ -n "$DOMAIN$MAIL_HOST$NEW_SITES$DNS_PROVIDER" ]; then
+	die "--domain, --mail-host, --forward, --redirect and --dns are for an install with a mail server, not with --webmail-only"
 fi
 
 # The admin app is the one part that comes and goes; without it the install still runs its one-off tools.
@@ -809,11 +745,6 @@ if [ -n "$ADD_PART$REMOVE_PART" ]; then
 		fi
 		NO_ADMIN=1
 	fi
-fi
-
-# The administrator is named only by --admin, on a new install; a re-run reads the one named then.
-if [ -n "$ADMIN" ] && [ -f "$DIR/.env" ] && [ -z "$(env_value EIGENPOST_BOOTSTRAP_ADMIN_EMAIL)" ]; then
-	die "--admin names the administrator of a new install; add administrators in the admin app"
 fi
 
 # The value of field $1 in the install's dns block, without quotes.
@@ -862,34 +793,17 @@ fi
 
 [ -n "$DOMAIN" ] || DOMAIN=$(env_value EIGENPOST_DOMAIN)
 [ -n "$MAIL_HOST" ] || MAIL_HOST=$(env_value EIGENPOST_MAIL_HOST)
-[ -n "$ADMIN" ] || ADMIN=$(env_value EIGENPOST_BOOTSTRAP_ADMIN_EMAIL)
 [ -n "$IPS" ] || IPS=$(env_value EIGENPOST_IPS)
 [ -n "$PUBLIC_IP" ] || PUBLIC_IP=$(env_value EIGENPOST_PUBLIC_IP)
 
-ask() {
-	# $1 the question, $2 a default; the answer is printed.
-	if [ -n "$ASSUME_YES" ] || ! [ -t 0 ]; then
-		[ -n "$2" ] || die "missing answer: $1 (pass it as a flag)"
-		printf '%s' "$2"
-		return
-	fi
-	if [ -n "$2" ]; then
-		printf '%s [%s]: ' "$1" "$2" >&2
-	else
-		printf '%s: ' "$1" >&2
-	fi
-	read -r answer
-	printf '%s' "${answer:-$2}"
-}
-
 if [ -n "$WEBMAIL_ONLY" ]; then
 	[ -n "$WEBMAIL_HOST" ] || WEBMAIL_HOST=$(env_value EIGENPOST_WEBMAIL_HOST)
-	[ -n "$WEBMAIL_HOST" ] || WEBMAIL_HOST=$(ask "Webmail host name (webmail.example.com)" "")
-	# Only for the admin app's suggested name.
+	[ -n "$WEBMAIL_HOST" ] || die "--webmail-only needs --webmail-host"
+	# Only for the admin app's usual name.
 	DOMAIN=${WEBMAIL_HOST#*.}
 else
-	[ -n "$DOMAIN" ] || DOMAIN=$(ask "Mail domain (example.com)" "")
-	[ -n "$MAIL_HOST" ] || MAIL_HOST=$(ask "Mail server host name" "mail.$DOMAIN")
+	[ -n "$DOMAIN" ] || die "no install in $DIR; a new one needs --domain"
+	[ -n "$MAIL_HOST" ] || MAIL_HOST=mail.$DOMAIN
 	# The webmail answers on the mail host.
 	WEBMAIL_HOST=$MAIL_HOST
 fi
@@ -904,14 +818,13 @@ fi
 # answers nowhere else, so there is always one.
 KEPT_ADMIN_HOSTS=$(env_value EIGENPOST_ADMIN_HOSTS | tr ',' ' ')
 if [ -z "$(printf '%s' "$ADMIN_HOSTS$KEPT_ADMIN_HOSTS$CONF_ADMIN_HOSTS" | tr -d ' ')" ]; then
-	ADMIN_HOSTS=$(ask "Admin app host name" "admin.$DOMAIN")
+	ADMIN_HOSTS=admin.$DOMAIN
 fi
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 DOMAIN=$(lower "$DOMAIN")
 MAIL_HOST=$(lower "$MAIL_HOST")
 WEBMAIL_HOST=$(lower "$WEBMAIL_HOST")
-ADMIN=$(lower "$ADMIN")
 
 valid_name() {
 	case $1 in
@@ -934,15 +847,6 @@ for host in $KEPT_ADMIN_HOSTS $ADMIN_HOSTS; do
 	esac
 done
 ADMIN_HOSTS=$merged
-if [ -n "$ADMIN" ]; then
-	case $ADMIN in
-	*@"$DOMAIN") ;;
-	*) die "the administrator's address must be in $DOMAIN: $ADMIN" ;;
-	esac
-	case ${ADMIN%@*} in
-	"" | *[!a-z0-9._+-]*) die "not a mailbox address: $ADMIN" ;;
-	esac
-fi
 POSTMASTER=postmaster@$DOMAIN
 
 # --- Other web sites ------------------------------------------------------------------------------
@@ -1074,7 +978,6 @@ else
 	say "Domain:         $DOMAIN"
 	say "Mail host:      $MAIL_HOST"
 fi
-say "Administrator:  ${ADMIN:-set up in the browser}"
 if [ -n "$NO_ADMIN" ]; then say "Admin app:      off"; else say "Admin app:      ${ADMIN_HOSTS:-$CONF_ADMIN_HOSTS}"; fi
 if [ -n "$WEBMAIL_ONLY" ]; then
 	# Kept from the first run unless given now; COMPOSE_PROFILES in .env names what runs.
@@ -1204,10 +1107,6 @@ POSTGRES_PASSWORD=$db_password
 EIGENPOST_DATABASE_URL=postgres://eigenpost:$db_password@127.0.0.1:5432/eigenpost?sslmode=disable
 EIGENPOST_MASTER_KEY=$master_key
 EOF
-	# Naming the administrator outright skips the browser setup.
-	if [ -n "$ADMIN" ]; then
-		printf '\n# The first administrator, named by --admin; the browser setup is skipped.\nEIGENPOST_BOOTSTRAP_ADMIN_EMAIL=%s\n' "$ADMIN" >>"$DIR/.env"
-	fi
 	say "$DIR/.env written"
 fi
 if ! grep -qx "COMPOSE_PROFILES=$PROFILES" "$DIR/.env"; then
@@ -1452,17 +1351,7 @@ fi
 [ -z "$proxy_changed" ] || compose restart proxy >/dev/null
 say "Running: ${MAIL_HOST:+mox }auth webmail$([ -n "$NO_ADMIN" ] || echo " admin")"
 
-# The first mailbox's password, for an administrator named outright: set once, shown once, never
-# stored here.
-first_password=
-if [ -n "$ADMIN" ] && ! [ -f "$DIR/.first-mailbox" ]; then
-	first_password=$(rand_hex 12)
-	printf '%s\n' "$first_password" | compose exec -T mox mox setaccountpassword "$ADMIN" >/dev/null
-	date -u >"$DIR/.first-mailbox"
-	say "Password set for $ADMIN"
-fi
-
-# While the browser setup is still to do, its one-time code is in the admin app's folder: setup writes one
+# While setup is still to do, its one-time code is in the admin app's folder: setup writes one
 # before it answers, and removes it once it is finished. Something answered at the admin
 # app's address above, so a code there now is the running setup's.
 setup_code=
@@ -1523,14 +1412,6 @@ if [ -n "$setup_code" ]; then
 	say "Set up:         https://${WEB_ADMIN_HOSTS%% *}/setup?code=$setup_code"
 	say "Open it once the records are set. The link is for one setup: it stops working when setup is"
 	say "finished (eigenpost status shows it again)."
-elif [ -n "$ADMIN" ]; then
-	say "Administrator:  $ADMIN"
-	if [ -n "$first_password" ]; then
-		say "Password:       $first_password"
-		say "This password is shown only now. Sign in and change it in Settings."
-	else
-		say "Password:       unchanged"
-	fi
 elif [ -z "$NO_ADMIN" ]; then
 	say "Setup is finished. Administrators sign in to the admin app with their mailbox address."
 fi

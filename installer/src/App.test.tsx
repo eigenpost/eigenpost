@@ -15,7 +15,7 @@ import {
   publishInstallAddresses,
   setInstallAnswers,
   setupAdministrator,
-  setupPurpose,
+  setupSignIn,
   setupServer,
   startInstall,
 } from '@eigenpost/api'
@@ -28,7 +28,7 @@ vi.mock('@eigenpost/api', async (original) => ({
   enterSetupCode: vi.fn(),
   setupServer: vi.fn(),
   setupAdministrator: vi.fn(),
-  setupPurpose: vi.fn(),
+  setupSignIn: vi.fn(),
   setInstallAnswers: vi.fn(),
   getInstallAddresses: vi.fn(),
   publishInstallAddresses: vi.fn(),
@@ -252,7 +252,7 @@ describe('Setup: the first administrator', () => {
     expect(setupAdministrator).not.toHaveBeenCalled()
   })
 
-  it('creates the administrator on the bundled server, on to what the server is for', async () => {
+  it('creates the administrator on the bundled server, on to who can sign in', async () => {
     const user = setup()
     setupAt('administrator', ['signin'], { passwordMinLength: 8 })
     open('/')
@@ -261,9 +261,9 @@ describe('Setup: the first administrator', () => {
     await user.type(screen.getByLabelText('Repeat password'), 'correct horse')
     await user.click(screen.getByRole('button', { name: 'Create administrator' }))
     await waitFor(() => expect(setupAdministrator).toHaveBeenCalledWith('alice@example.org', 'correct horse'))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Purpose' })).toHaveFocus()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign-in' })).toHaveFocus()
     // Nothing chosen yet starts on the narrower answer.
-    expect(screen.getByRole('radio', { name: /Mail for your organization/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /People on your domains/ })).toBeChecked()
   })
 
   it('shows what is wrong with the address at the address', async () => {
@@ -294,16 +294,16 @@ describe('Setup: the first administrator', () => {
   })
 })
 
-describe('Setup: what the server is for', () => {
+describe('Setup: who can sign in', () => {
   const result = { admin: 'https://admin.example.org', webmail: 'https://mail.example.org' }
 
   it('ends setup, and opens the admin app once it answers', async () => {
     const user = setup()
     setupAt('signin')
-    vi.mocked(setupPurpose).mockResolvedValue(result)
+    vi.mocked(setupSignIn).mockResolvedValue(result)
     open('/')
     await user.click(await screen.findByRole('button', { name: 'Continue' }))
-    expect(setupPurpose).toHaveBeenCalledWith('own')
+    expect(setupSignIn).toHaveBeenCalledWith('domains')
     vi.mocked(getSetup).mockRejectedValueOnce(new TypeError('Failed to fetch'))
     expect(await screen.findByRole('heading', { level: 1, name: 'Ready' })).toBeInTheDocument()
     expect(screen.getByText('https://admin.example.org')).toBeInTheDocument()
@@ -314,7 +314,7 @@ describe('Setup: what the server is for', () => {
   it('waits for the admin app while nothing answers here', async () => {
     const user = setup()
     setupAt('signin')
-    vi.mocked(setupPurpose).mockImplementation(async () => {
+    vi.mocked(setupSignIn).mockImplementation(async () => {
       vi.mocked(getSetup).mockRejectedValue(new ApiError({ status: 502, code: undefined, message: 'Bad Gateway' }))
       return result
     })
@@ -328,12 +328,29 @@ describe('Setup: what the server is for', () => {
   it('names the administrator’s domain before someone else’s mail server, or lets anyone sign in', async () => {
     const user = setup()
     setupAt('signin', [], { bundled: false, domain: 'example.org' })
-    vi.mocked(setupPurpose).mockResolvedValue(result)
+    vi.mocked(setupSignIn).mockResolvedValue(result)
     open('/')
-    expect(await screen.findByRole('radio', { name: /Mail at example\.org/ })).toBeChecked()
-    await user.click(screen.getByRole('radio', { name: /A webmail for any mail account/ }))
+    expect(await screen.findByRole('radio', { name: /People at example\.org/ })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: /Anyone with a mail account/ }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(setupPurpose).toHaveBeenCalledWith('anyone'))
+    await waitFor(() => expect(setupSignIn).toHaveBeenCalledWith('anyone'))
+  })
+})
+
+describe('Setup: a link with answers', () => {
+  it('asks only for the password, and ends setup with who can sign in as told', async () => {
+    const user = setup()
+    setupAt('administrator', ['signin'], { passwordMinLength: 8 })
+    vi.mocked(setupSignIn).mockResolvedValue({ admin: 'https://admin.example.org', webmail: null })
+    open('/?admin=alice%40example.org&signin=anyone')
+    expect(await screen.findByLabelText('Address')).toHaveValue('alice@example.org')
+    expect(window.location.search).toBe('')
+    expect(screen.getByLabelText(/^Password/)).toHaveFocus()
+    await user.type(screen.getByLabelText(/^Password/), 'correct horse')
+    await user.type(screen.getByLabelText('Repeat password'), 'correct horse')
+    await user.click(screen.getByRole('button', { name: 'Create administrator' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ready' })).toBeInTheDocument()
+    expect(setupSignIn).toHaveBeenCalledWith('anyone')
   })
 })
 

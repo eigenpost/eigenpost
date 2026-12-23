@@ -34,7 +34,7 @@ It asks nothing and prints a link, `https://<the server's address>/setup?code=â€
 3. **Addresses:** the records those names need. Set them at your DNS host, or give setup your DNS provider's token
    and it does. It goes on once they lead to the server.
 4. **Install:** a few minutes. The page then moves to the admin app's address, for the first administrator's mailbox
-   and password and who the server is for. The admin app takes setup's place.
+   and password and who can sign in. The admin app takes setup's place.
 
 Then set the mail records: the domain's DNS page in the admin app lists them, or publishes them with that token.
 Lost the link? `eigenpost status` shows it until setup is done.
@@ -42,12 +42,11 @@ Lost the link? `eigenpost status` shows it until setup is done.
 The certificate for the server's bare address comes from Let's Encrypt, over port 80. Where there can't be one, on a
 private network or behind another web server, the install prints an `ssh` command and a `localhost` link instead.
 
-To answer on the server and not in a browser, run `eigenpost setup`, or add its options to the install line after
-`sh -s --`: [every option](https://github.com/eigenpost/eigenpost/blob/main/installer/README.md#options).
+**Without a browser,** `eigenpost setup` asks the same in the terminal. The two can take over from each other at any
+step. With its [options](https://github.com/eigenpost/eigenpost/blob/main/installer/README.md#options) it asks nothing,
+for a script or [an AI agent](agents.md).
 
-For an unattended install, `--admin alice@example.com` names the first administrator instead: the
-install prints that mailbox's one-time password, the admin app answers at `admin.<domain>` (or the
-`--admin-host` names) and there is no browser setup.
+`eigenpost status` says what is left to do outside the server: DNS records, certificates, port 25, reverse DNS.
 
 Administrators sign in to the admin app at its addresses. More are added there, under **Settings**: any names, on
 any domain, each with its certificate once its record points at the server. It also has:

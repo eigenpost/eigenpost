@@ -11,12 +11,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
-	"slices"
 	"sync"
 
 	"github.com/eigenpost/eigenpost/core/server/api"
 	"github.com/eigenpost/eigenpost/core/server/auth"
-	"github.com/eigenpost/eigenpost/core/server/config"
 	"github.com/eigenpost/eigenpost/core/server/dnspub"
 	"github.com/eigenpost/eigenpost/installer/server/answers"
 	"github.com/eigenpost/eigenpost/installer/server/setup"
@@ -57,20 +55,7 @@ type dnsProviders interface {
 type providers struct{ client *http.Client }
 
 func (p providers) publish(ctx context.Context, d answers.DNS, hosts []string, needed []dnspub.Record, replace bool) error {
-	conf := config.DNS{Provider: d.Provider, Fields: d.Fields}
-	reach, err := dnspub.CheckToken(ctx, conf, d.Token, p.client, hosts)
-	if err != nil {
-		return err
-	}
-	if len(reach.Missing) > 0 {
-		return &dnspub.TokenError{Problem: dnspub.ProblemNoZone}
-	}
-	prov, err := dnspub.New(conf, d.Token, p.client)
-	if err != nil {
-		return err
-	}
-	_, err = dnspub.PublishHosts(ctx, prov, needed, replace)
-	return err
+	return answers.Publish(ctx, p.client, d, hosts, needed, replace)
 }
 
 func (providers) lookup(ctx context.Context, needed []dnspub.Record) ([]dnspub.Status, error) {
@@ -192,27 +177,6 @@ func writeRefused(w http.ResponseWriter, r *http.Request, err error) {
 	api.WriteInvalid(w, refused.Field, refused.Message)
 }
 
-// needed is the address record of each name.
-func (p *page) needed(a answers.Answers) []dnspub.Record {
-	addrs := p.addresses
-	if ip, err := netip.ParseAddr(a.PublicIP); err == nil {
-		addrs = []netip.Addr{ip}
-	}
-	return dnspub.Addresses(a.Hosts(), addrs)
-}
-
-// lead reports whether each of hosts leads to this server and nowhere else. An IPv6 address nobody set a
-// record for doesn't count: the server then goes without.
-func lead(hosts []string, states []dnspub.Status) bool {
-	for _, host := range hosts {
-		if !slices.ContainsFunc(states, func(s dnspub.Status) bool { return s.Name == host && s.State == dnspub.StatePublished }) ||
-			slices.ContainsFunc(states, func(s dnspub.Status) bool { return s.Name == host && s.State == dnspub.StateWrong }) {
-			return false
-		}
-	}
-	return true
-}
-
 func writeNotYet(w http.ResponseWriter, message string) {
 	api.WriteJSON(w, http.StatusConflict, map[string]any{"error": "not_ready", "message": message})
 }
@@ -223,8 +187,8 @@ func (p *page) look(ctx context.Context) (states []dnspub.Status, ready bool, er
 	if a == nil {
 		return nil, false, nil
 	}
-	states, err = p.dns.lookup(ctx, p.needed(*a))
-	return states, err == nil && lead(a.Hosts(), states), err
+	states, err = p.dns.lookup(ctx, a.Needed(p.addresses))
+	return states, err == nil && answers.Lead(a.Hosts(), states), err
 }
 
 func (p *page) records(w http.ResponseWriter, r *http.Request) {
@@ -258,7 +222,7 @@ func (p *page) publish(w http.ResponseWriter, r *http.Request) {
 		writeRefused(w, r, err)
 		return
 	}
-	if err := p.dns.publish(r.Context(), *a.DNS, a.Hosts(), p.needed(*a), body.Replace); err != nil {
+	if err := p.dns.publish(r.Context(), *a.DNS, a.Hosts(), a.Needed(p.addresses), body.Replace); err != nil {
 		p.logger.Warn("could not set the records", "provider", a.DNS.Provider, "error", err)
 		problem := "write"
 		var token *dnspub.TokenError

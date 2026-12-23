@@ -9,7 +9,7 @@ your machine holds.
 Starting with no mail server at all? [Eigenpost with its own mail server](server.md) installs one with the webmail.
 
 They do it by hand with Docker Compose. The installer can do it for you, HTTPS, upgrades and going back
-included: `--webmail-only`, with [the installer](https://github.com/eigenpost/eigenpost/tree/main/installer#only-the-webmail).
+included: `--services webmail`, with [the installer](https://github.com/eigenpost/eigenpost/tree/main/installer#only-the-webmail).
 
 ## What you need
 

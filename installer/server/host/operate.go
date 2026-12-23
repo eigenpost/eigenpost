@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/eigenpost/eigenpost/core/server/dnspub"
 )
 
 // What became of an operation.
@@ -223,6 +225,39 @@ func (h *Host) engineWith(bundle string, out io.Writer, step func(string), env [
 		return fmt.Errorf("the engine stopped: %w", err)
 	}
 	return nil
+}
+
+// Change runs the engine script on a finished install with options that add to it, its output going to out. The
+// caller holds the lock.
+func (h *Host) Change(out io.Writer, env []string, args ...string) error {
+	return h.engineWith(h.Current(), out, func(string) {}, env, append([]string{"--yes"}, args...)...)
+}
+
+// DNSRecords is every record the install's mail server needs, and whether the internet sees it.
+func (h *Host) DNSRecords(ctx context.Context) ([]dnspub.Status, error) {
+	engine, err := containerEngine()
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"compose", "--project-directory", h.Dir, "-f", filepath.Join(h.Dir, "compose.yaml")}
+	if own := filepath.Join(h.Dir, "compose.override.yaml"); exists(own) {
+		args = append(args, "-f", own)
+	}
+	args = append(args, "--env-file", filepath.Join(h.Dir, ".env"), "run", "--rm", "--no-deps", "-T", "admin", "dns", "check")
+	cmd := exec.CommandContext(ctx, engine, args...)
+	var said bytes.Buffer
+	cmd.Stderr = &said
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("could not check the DNS records: %w: %s", err, strings.TrimSpace(said.String()))
+	}
+	var records []dnspub.Status
+	return records, json.Unmarshal(out, &records)
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // Attached is the engine script of the current bundle on the terminal the command was given, for what the

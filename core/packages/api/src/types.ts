@@ -2082,7 +2082,7 @@ export interface KeysState {
   resealFailed: boolean
 }
 
-/** `signin` is the server's purpose, which decides who may sign in. */
+/** `signin` asks who can sign in. */
 export type SetupStep = 'code' | 'choose' | 'addresses' | 'install' | 'server' | 'administrator' | 'signin' | 'done'
 
 /** What a new install runs, and its names: `domain` and `mailHost` with a mail server, else `webmailHost`. */
@@ -2119,7 +2119,7 @@ export interface SetupState {
   bundled: boolean
   /** The shortest password the first administrator's server takes; `null` when unknown. */
   passwordMinLength: number | null
-  /** At the purpose, the administrator's domain, when the mail server isn't one Eigenpost installed. */
+  /** At `signin`, the administrator's domain, when the mail server isn't one Eigenpost installed. */
   domain: string | null
   /** Only before anything is installed, once the code was given. */
   before?: {
@@ -2132,7 +2132,7 @@ export interface SetupState {
 }
 
 /** Mail for the server's own domains, or a webmail for anyone. */
-export type SetupPurpose = 'own' | 'anyone'
+export type SetupSignIn = 'domains' | 'anyone'
 
 /** Where the admin app and the webmail are, once setup is done; `webmail` is null when none is known. */
 export interface SetupResult {

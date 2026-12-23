@@ -29,8 +29,8 @@ It downloads the latest release, checks it, puts the `eigenpost` command on the 
 1. **Services:** a full mail server, or [only the webmail](#only-the-webmail).
 2. **Names:** the mail domain, and the names of the mail server and the admin app.
 3. **Addresses:** the records those names need, set by you or with your DNS provider's token.
-4. **Install.** The page then moves to the admin app's address and asks for the first administrator and who the
-   server is for.
+4. **Install.** The page then moves to the admin app's address and asks for the first administrator and who can
+   sign in.
 
 After setup the webmail is at `https://<mail host>` and the admin app at `https://<admin host>`; its DNS page has the
 mail records left to set. The command looks after the server from then on: `eigenpost status`, `upgrade`, `rollback`;
@@ -41,30 +41,29 @@ or behind another web server, the install prints an `ssh` command and a `localho
 
 ### Without a browser
 
-`eigenpost setup` asks in the terminal. To answer beforehand, add setup's [options](#options) after `sh -s --`:
+`eigenpost setup` asks the same in the terminal, up to who can sign in, and ends with what is left to do. It and the
+browser can take over from each other at any step.
+
+With [options](#options) it asks only what they leave open, and with `--yes` or `--json` nothing at all: a missing
+answer is named instead. They also go on the install line, after `sh -s --`:
 
 ```sh
-curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh -s -- --domain example.com
+curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh -s -- \
+  --yes --json --domain example.com --admin alice@example.com --sign-in domains
 ```
+
+While the names don't lead to the server it lists the records to set and stops; run the same command again and it goes
+on. Without the administrator's password it ends with a link where they choose it.
+[For AI agents](https://github.com/eigenpost/eigenpost/blob/main/docs/hosting/agents.md) has the JSON and the exit
+statuses.
 
 Without internet on the server, or to read everything first: download `eigenpost-server.tar.gz` from the
 [latest release](https://github.com/eigenpost/eigenpost/releases/latest), unpack it there and run `sh install.sh` in it.
 
-It installs into `/opt/eigenpost` and, when it finishes, prints:
-
-1. **DNS records.** Add them at your DNS provider, import the zone files it writes in `<install>/dns/`, or
-   let the install publish them with `--dns` (below).
-2. **A setup link,** `https://<admin host>/setup?code=…`. Open it once the records are live. Setup asks for the
-   first administrator and who the server is for, then the admin app takes its place.
-
 ### Only the webmail
 
-For mail that stays where it is, on another mail server or at Gmail, choose it as the service in the browser. Without
-one:
-
-```sh
-curl -fsSL https://github.com/eigenpost/eigenpost/releases/latest/download/install.sh | sh -s -- --webmail-only
-```
+For mail that stays where it is, on another mail server or at Gmail, choose it as the service, in the browser or in
+`eigenpost setup`; as an option it is `--services webmail`.
 
 It takes a host for the webmail and one for the admin app. The domain, mail host, port 25 and reverse DNS above
 don't apply; only ports 80 and 443 need to be open. The setup link asks where the mail is and for the first
@@ -99,16 +98,25 @@ If a firewall sits in front of the server, open:
 
 `eigenpost setup` takes these, and so does the install line after `sh -s --`.
 
-| Flag | Does |
+| Option | Does |
 |---|---|
-| `--domain`, `--mail-host`, `--admin-host` | answer the questions up front; repeat `--admin-host` for more addresses of the admin app |
-| `--dir` | install somewhere other than `/opt/eigenpost` |
-| `--webmail-only`, `--webmail-host`, `--own-proxy` | [only the webmail](#only-the-webmail) |
-| `--yes` | never ask; fail if an answer is missing |
-| `--ip`, `--public-ip` | the addresses mox listens on, and the public one behind a one-to-one NAT |
-| `--admin alice@example.com` | unattended: makes this mailbox the first administrator, prints its password once, skips browser setup |
+| `--services` | `mail`, a full mail server, or `webmail`, [only the webmail](#only-the-webmail) |
+| `--domain`, `--mail-host`, `--webmail-host`, `--admin-host` | the names; repeat `--admin-host` for more addresses of the admin app |
+| `--admin`, `--sign-in` | the first administrator's address, and who can sign in: `domains` or `anyone` |
+| `--imap`, `--smtp` | only the webmail: the mail server, when it can't be found by the administrator's domain |
+| `--dns PROVIDER` | set the DNS records through `cloudflare`, `hetzner`, `route53`, `digitalocean`, `desec` or `rfc2136`. A mail record already there with another value is listed, to fix in the admin app's domain health |
+| `--replace-records` | with `--dns`: replace address records of the names above that lead elsewhere |
+| `--skip-dns-check` | install before the names lead to the server, as when a proxy is in front of it |
+| `--yes`, `--json` | never ask; the outcome as JSON |
 | `--forward`, `--redirect` | keep other web sites working (below) |
-| `--dns PROVIDER` | publish the DNS records through `cloudflare`, `hetzner`, `route53`, `digitalocean`, `desec` or `rfc2136` instead of printing them. Its secret goes in `EIGENPOST_DNS_TOKEN` (an API token limited to DNS, Route 53's secret access key, or the TSIG key); `route53` also takes `EIGENPOST_DNS_ACCESS_KEY_ID` and `EIGENPOST_DNS_REGION`, `rfc2136` `EIGENPOST_DNS_SERVER`, `EIGENPOST_DNS_KEY_NAME` and `EIGENPOST_DNS_KEY_ALGORITHM`. Records already there with another value are listed, to fix in the admin app's domain health |
+| `--own-proxy` | a web server of yours does HTTPS ([only the webmail](#only-the-webmail)) |
+| `--ip`, `--public-ip` | the addresses mox listens on, and the public one behind a one-to-one NAT |
+| `--dir` | install somewhere other than `/opt/eigenpost` |
+
+Secrets go in the environment, or in a file named by the same variable with `_FILE` after it:
+`EIGENPOST_ADMIN_PASSWORD`, and `EIGENPOST_DNS_TOKEN` (an API token limited to DNS, Route 53's secret access key, or the
+TSIG key). `route53` also takes `EIGENPOST_DNS_ACCESS_KEY_ID` and `EIGENPOST_DNS_REGION`, `rfc2136`
+`EIGENPOST_DNS_SERVER`, `EIGENPOST_DNS_KEY_NAME` and `EIGENPOST_DNS_KEY_ALGORITHM`.
 
 `eigenpost setup --help` lists them all.
 
@@ -165,7 +173,7 @@ database.
 
 ## Good to know
 
-- The install checks port 25 and reverse DNS and says what it found. Mail to other servers waits until
+- `eigenpost status` checks the DNS records, certificates, port 25 and reverse DNS, and says where each is fixed. Mail to other servers waits until
   port 25 is open.
 - mox sees every webmail sign-in as coming from the server itself, so its slowdown after failed
   sign-ins applies to everyone at once.
