@@ -174,7 +174,7 @@ Times are RFC 3339 UTC strings. Every change is written to the activity log (bel
   recipients per day, `0` none. `name` is `""` when unset (read-only here).
 - `system` (also in each `GET mailboxes` item): a mailbox used by a system, such as Eigenpost's own system mail. It
   refuses every sign-in, its password included, on every protocol and on the web; it only sends, through submission,
-  with a send key as the password (PLAIN or LOGIN). Turning it off makes the password work again. `disabled` still
+  with a send key as the password (PLAIN, LOGIN or SCRAM). Turning it off makes the password work again. `disabled` still
   wins: a disabled system mailbox refuses its send keys too.
 - Set-password link: emails `sendTo`, an address outside the mailbox, a link to choose the mailbox's password
   ([accounts.md](accounts.md#set-password-links)). The administrator never sees or types the password. Valid 72
