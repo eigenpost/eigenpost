@@ -398,7 +398,7 @@ snapshot_mail() {
 	# mox can, in its data folder, where the messages are linked; from there it moves into the snapshot.
 	mox=$(running mox)
 	if [ -n "$mox" ]; then
-		# A backup makes the spam filter of an account that has none yet, and mox before v0.0.15.12 copies it
+		# A backup makes the spam filter of an account that has none yet, and mox before v0.0.18.1 copies it
 		# unfinished: put back, it would refuse that account's mail. The next backup copies it whole.
 		for a in "$DIR"/mox/data/accounts/*/; do
 			[ -d "$a" ] || continue

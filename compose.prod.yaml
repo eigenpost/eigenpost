@@ -177,7 +177,7 @@ services:
   caddy:
     <<: *logging
     profiles: [caddy]
-    image: caddy:2.10.2-alpine
+    image: caddy:2.11.9-alpine
     environment:
       EIGENPOST_SITE: ${EIGENPOST_SITE:-}
       EIGENPOST_ADMIN_SITE: ${EIGENPOST_ADMIN_SITE:-}

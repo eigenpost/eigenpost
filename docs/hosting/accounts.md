@@ -132,8 +132,8 @@ with the new password.
 A mailbox that only sends, such as the one behind `systemMail`, shouldn't have a password anyone can sign in with.
 On its page in the admin app, turn on **System mailbox**: it then refuses every sign-in, on every protocol and on
 the web, and sends only with a **send key**. Create one under **Send keys**, give it a name (the program that uses
-it), and copy it: it is shown once. A send key works only for sending (SMTP submission, PLAIN or LOGIN inside
-TLS), only from that mailbox's own addresses, and can be removed on its own. Its last use is shown next to it, and
+it), and copy it: it is shown once. A send key works only for sending (SMTP submission inside TLS, with PLAIN, LOGIN or
+SCRAM), only from that mailbox's own addresses, and can be removed on its own. Its last use is shown next to it, and
 its name appears in the mailbox's sign-ins.
 
 For `systemMail`, put the key in `.env.prod` as `EIGENPOST_SYSTEM_MAIL_SECRET`, with `auth` left at `password`,
