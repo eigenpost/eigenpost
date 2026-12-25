@@ -126,7 +126,7 @@ services:
 
   # http://localhost:8080 is the webmail, http://admin.localhost:8080 the admin app.
   web:
-    image: caddy:2.10.2-alpine
+    image: caddy:2.11.9-alpine
     volumes:
       - ./dev.Caddyfile:/etc/caddy/Caddyfile:ro
     ports:
