@@ -33,11 +33,9 @@ type Mox struct {
 	// where a person acts as themselves.
 	accountAPI string
 	password   string
-	// webmailKey gives a webmail client its key, nil for the administrator's
-	// own client, and admin is the latter beside a webmail client that has it.
-	webmailKey WebmailKey
-	admin      *Mox
-	// key is the webmail client's key, nil until it first signs in, and refused
+	// limitedKey gives a limited client its key, nil for the administrator's.
+	limitedKey LimitedKey
+	// key is the limited client's key, nil until it first signs in, and refused
 	// the last one the server no longer took, not tried again. login keeps
 	// refused, one at a time.
 	key     atomic.Pointer[string]
@@ -473,43 +471,42 @@ func (m *Mox) forget(csrf string) {
 	m.session <- current
 }
 
-// WebmailKey gives the key a webmail client signs in with, another than refused,
+// LimitedKey gives the key a limited client signs in with, another than refused,
 // the last one the server no longer takes ("" for none).
-type WebmailKey func(ctx context.Context, refused string) (string, error)
+type LimitedKey func(ctx context.Context, refused string) (string, error)
 
-// NewWebmail returns a client that can do only what the webmail needs, for a
-// process without the administrator password: it signs in with key's.
-func NewWebmail(adminURL string, key WebmailKey) (*Mox, error) {
+// NewLimited returns a client that can do only what its key's service needs, for
+// a process without the administrator password.
+func NewLimited(adminURL string, key LimitedKey) (*Mox, error) {
 	m, err := NewMox(adminURL, "")
 	if err != nil {
 		return nil, err
 	}
-	m.webmailKey = key
+	m.limitedKey = key
 	return m, nil
 }
 
-// Webmail is NewWebmail for m's server, in a process that has the administrator
-// password. A server that has no webmail keys gets that password, with a warning.
-func (m *Mox) Webmail(key WebmailKey) (*Mox, error) {
-	w, err := NewWebmail(strings.TrimSuffix(m.api, "/api/"), key)
-	if err != nil {
-		return nil, err
-	}
-	w.admin = m
-	// One call at the server at a time, over both clients.
-	w.turn, w.checks = m.turn, m.checks
-	return w, nil
+// NewWebmailKey makes the webmail's key, which ends the previous one and its
+// sessions: it reads domains and accounts and changes junk settings.
+// ErrNotSupported on a mox without them.
+func (m *Mox) NewWebmailKey(ctx context.Context) (string, error) {
+	return m.newKey(ctx, "WebmailKeyCreate")
 }
 
-// NewWebmailKey makes the webmail's key, which ends the previous one and its
-// sessions. ErrNotSupported on a mox without them.
-func (m *Mox) NewWebmailKey(ctx context.Context, _ string) (string, error) {
+// NewAuthKey is NewWebmailKey for auth's key, which also makes mailboxes, sets
+// passwords and makes send keys of system mailboxes. Once there is one, second
+// factors change only with it.
+func (m *Mox) NewAuthKey(ctx context.Context) (string, error) {
+	return m.newKey(ctx, "AuthKeyCreate")
+}
+
+func (m *Mox) newKey(ctx context.Context, function string) (string, error) {
 	var key string
-	if err := m.call(ctx, "WebmailKeyCreate", nil, &key); err != nil {
+	if err := m.call(ctx, function, nil, &key); err != nil {
 		return "", err
 	}
 	if key == "" {
-		return "", &ErrUnavailable{Err: errors.New("WebmailKeyCreate gave no key")}
+		return "", &ErrUnavailable{Err: errors.New(function + " gave no key")}
 	}
 	return key, nil
 }
@@ -522,10 +519,10 @@ func (m *Mox) secret() string {
 	return m.password
 }
 
-// login starts a session, for a webmail client with its key, asked for when
+// login starts a session, for a limited client with its key, asked for when
 // there is none or the server refuses it.
 func (m *Mox) login(ctx context.Context) (string, error) {
-	if m.webmailKey == nil {
+	if m.limitedKey == nil {
 		return m.loginWith(ctx, m.password)
 	}
 	if key := m.secret(); key != "" && key != m.refused {
@@ -535,11 +532,7 @@ func (m *Mox) login(ctx context.Context) (string, error) {
 		}
 		m.refused = key
 	}
-	key, err := m.webmailKey(ctx, m.refused)
-	if errors.Is(err, ErrNotSupported) && m.admin != nil {
-		slog.Default().WarnContext(ctx, "mailadmin: the mail server has no webmail keys, so the webmail uses the administrator password; upgrade the mail server")
-		return m.loginWith(ctx, m.admin.password)
-	}
+	key, err := m.limitedKey(ctx, m.refused)
 	if err != nil {
 		return "", err
 	}

@@ -39,9 +39,10 @@ when one of them is `email`, else `null`. For a mailbox on the bundled server th
 factors are the mail server's own ([Second factor on the bundled server](#second-factor-on-the-bundled-server)); for
 any other, the webmail's authenticator app and recovery codes as before (`factors` then never holds `passkey`).
 
-**200 OK**, signed in but a second factor must be set up first (the mailbox's domain requires one and it has none):
+**200 OK**, signed in but a second factor must be set up first (the person has none, and is an administrator or on a domain
+that requires one; an administrator who signs in with Google or Microsoft has theirs there):
 the session cookie and token are set and the body is as signed in plus `"setupRequired": true`. Until a factor is
-added, every route except the factor routes, `GET /api/v1/auth/session` and sign-out answers
+added, every route except the factor routes, `POST /api/v1/auth/2fa/enroll` and `/verify`, `GET /api/v1/auth/session` and sign-out answers
 `403 second_factor_setup_required`.
 
 **Errors**:
@@ -540,9 +541,9 @@ the sign-in limit for the password); `502 imap_unavailable` when the mail server
 
 | Route | Request | Answer |
 |---|---|---|
-| `POST /api/v1/auth/2fa/enroll` | proof | `200 {"provisioningUri": "otpauth://totp/Eigenpost:alice@example.com?secret=...&issuer=Eigenpost"}` |
+| `POST /api/v1/auth/2fa/enroll` | proof; none while setup is required | `200 {"provisioningUri": "otpauth://totp/Eigenpost:alice@example.com?secret=...&issuer=Eigenpost"}` |
 | `POST /api/v1/auth/2fa/verify` | `{"code": "123456"}` from the app | `200 {"recoveryCodes": ["ABCD-1234", "..."]}`: two-factor is on. The codes are shown once; `422 invalid_code` for a wrong code |
-| `POST /api/v1/auth/2fa/disable` | proof | `204`; not checked when two-factor is already off |
+| `POST /api/v1/auth/2fa/disable` | proof | `204`; not checked when two-factor is already off; `409 last_factor` for an administrator |
 | `POST /api/v1/auth/2fa/recovery-codes/regenerate` | proof | `200 {"recoveryCodes": [...]}`, replacing the old ones; `404 not_found` when two-factor is off |
 
 ### Second factor on the bundled server
@@ -552,7 +553,7 @@ it outside Eigenpost: authenticator apps and passkeys, several of each, and reco
 (`/auth/2fa/…`) then answer `409 managed_by_server`.
 
 - `GET /api/v1/auth/factors` → `200 {"factors": [{id, type, name, createdAt, lastUsedAt}], "recoveryCodesLeft": 8,
-  "required": true}`; `type` `totp` | `passkey` | `email` (its `name` is the masked address); `required`: the domain requires a factor. `404 not_supported` for
+  "required": true}`; `type` `totp` | `passkey` | `email` (its `name` is the masked address); `required`: the domain requires a factor, or the person is an administrator. `404 not_supported` for
   a mailbox elsewhere.
 - `POST /api/v1/auth/factors/totp` with `{"grant"}` → `200 {"enrollToken", "secret", "provisioningUri"}`; then
   `POST /api/v1/auth/factors/totp/finish` with `{"enrollToken", "code", "name"}` → `201 {"factor": {…},
@@ -568,7 +569,7 @@ it outside Eigenpost: authenticator apps and passkeys, several of each, and reco
   recovery address, the code proving it as the confirmation link would. Then `POST /api/v1/auth/factors/email/finish` with `{"enrollToken",
   "code"}` → `201 {"factor": {…}, "recoveryCodes": null}`; `422 invalid_code`; `409 no_recovery_address`; `409
   exists` when the person has it already. One per person.
-- `DELETE /api/v1/auth/factors/{id}` with `{"grant"}` → `204`; `409 last_factor` when the domain requires one.
+- `DELETE /api/v1/auth/factors/{id}` with `{"grant"}` → `204`; `409 last_factor` for the only one where one is `required`.
 - `POST /api/v1/auth/factors/recovery-codes` with `{"grant"}` → `200 {"recoveryCodes": [...]}`: ten new ones,
   replacing any left; also how a person with only passkeys gets codes. Someone who loses their only passkey and has
   no codes is let back in by an administrator's reset.
@@ -590,7 +591,7 @@ Both values are masked in answers, so a stolen session can't read them.
 - `PUT /api/v1/auth/recovery-address` with `{"grant": "...", "address": "bob@example.net"}` → `204`: a confirmation
   link went to the new address. `422 invalid_address` when it is empty, malformed or one of the person's own mailboxes.
   On the bundled server, confirming the new address removes the email factor (add it again for the new one); `409
-  last_factor` up front when it is the person's only factor and the domain requires one.
+  last_factor` up front when it is the person's only factor and one is `required`.
 - `POST /api/v1/auth/recovery-address/confirm` with `{"token": "..."}`, no credentials needed → `204`, or
   `410 link_invalid`.
 

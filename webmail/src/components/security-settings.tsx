@@ -396,9 +396,11 @@ function TwoFactorRow() {
           <Button type="button" variant="outline" size="sm" onClick={() => setDialog('codes')}>
             {t('settings.security.twoFactor.newCodes')}
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setDialog('off')}>
-            {t('settings.security.twoFactor.turnOff')}
-          </Button>
+          <UnavailableIf reason={session.isAdministrator ? t('settings.security.twoFactor.administrator') : undefined}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setDialog('off')}>
+              {t('settings.security.twoFactor.turnOff')}
+            </Button>
+          </UnavailableIf>
         </>
       ) : (
         <Button type="button" variant="outline" size="sm" onClick={() => setDialog('on')}>

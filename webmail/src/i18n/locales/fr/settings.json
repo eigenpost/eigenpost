@@ -414,6 +414,7 @@
   "settings.security.twoFactor.newCodes": "Nouveaux codes de récupération",
   "settings.security.twoFactor.turnOn": "Activer",
   "settings.security.twoFactor.turnOff": "Désactiver",
+  "settings.security.twoFactor.administrator": "L’authentification à deux facteurs est obligatoire pour les administrateurs.",
   "settings.security.twoFactor.turnOnTitle": "Activer l’authentification à deux facteurs",
   "settings.security.twoFactor.turnOffTitle": "Désactiver l’authentification à deux facteurs",
   "settings.security.twoFactor.done": "Terminé",

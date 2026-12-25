@@ -124,7 +124,7 @@ func New(logger *slog.Logger, service Service, afterDatabase func(*Server)) *Ser
 		s.Logger.Error("could not set up the bundled mail server", "error", err)
 		os.Exit(1)
 	}
-	if err := s.Bundled.LimitWebmail(s.Keys.Webmail.Keyring); err != nil {
+	if err := s.Bundled.UseKeys(service, s.Keys.Webmail.Keyring); err != nil {
 		s.Logger.Error("could not set up the bundled mail server", "error", err)
 		os.Exit(1)
 	}

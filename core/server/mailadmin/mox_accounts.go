@@ -110,7 +110,7 @@ func (m *Mox) CreateMailbox(ctx context.Context, address, password string) error
 		if err := m.KeepHistory(ctx, address); err != nil {
 			slog.Default().WarnContext(ctx, "mailadmin: keeping the new mailbox's delivery history failed", "mailbox", address, "error", err)
 		}
-		// Last: with a webmail key, a mailbox that has its password can't be
+		// Last: with auth's key, a mailbox that has its password can't be
 		// changed or removed any more.
 		if err = m.SetPassword(ctx, address, password); err == nil {
 			return nil

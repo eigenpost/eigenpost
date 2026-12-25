@@ -169,6 +169,11 @@ func (d Factors) account(w http.ResponseWriter, r *http.Request) (string, auth.M
 	return user.ID, account, true
 }
 
+// writeLastFactor refuses to remove the only factor of someone who must have one.
+func writeLastFactor(w http.ResponseWriter) {
+	WriteJSON(w, http.StatusConflict, map[string]any{"error": "last_factor", "message": "A second factor is required here; add another before removing this one."})
+}
+
 func writeFactorsUnsupported(w http.ResponseWriter) {
 	WriteJSON(w, http.StatusNotFound, map[string]any{"error": "not_supported", "message": "Second factors here are kept by Eigenpost."})
 }
@@ -217,8 +222,9 @@ func (d Factors) list(w http.ResponseWriter, r *http.Request) {
 		writeFactorError(w, r, err)
 		return
 	}
-	required := false
-	if d.Required != nil {
+	user, _ := UserFromContext(r.Context())
+	required := user.IsAdministrator
+	if !required && d.Required != nil {
 		required, err = d.Required(r.Context(), account.IMAPUsername)
 		if err != nil {
 			writeFactorError(w, r, err)
@@ -376,6 +382,16 @@ func (d Factors) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = d.authorize(r.Context(), userID, account, body.Grant, func(ctx context.Context) error {
+		// The mail server keeps the last one only where the domain requires it.
+		if user, _ := UserFromContext(ctx); user.IsAdministrator {
+			list, err := d.Service.ListFactors(ctx, userID, account.ID)
+			if err != nil {
+				return err
+			}
+			if len(list.Factors) < 2 {
+				return identity.ErrLastFactor
+			}
+		}
 		return d.Service.RemoveFactor(ctx, userID, account.ID, id)
 	})
 	if err != nil {
@@ -522,7 +538,7 @@ func writeFactorError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, identity.ErrInvalidCredential):
 		WriteJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "invalid_credential", "message": "The passkey wasn't accepted."})
 	case errors.Is(err, identity.ErrLastFactor):
-		WriteJSON(w, http.StatusConflict, map[string]any{"error": "last_factor", "message": "Your domain requires a second factor; add another before removing this one."})
+		writeLastFactor(w)
 	case errors.Is(err, identity.ErrNotFound):
 		WriteJSON(w, http.StatusNotFound, map[string]any{"error": "not_found", "message": MsgNotFound})
 	case errors.Is(err, identity.ErrInvalidRequest):

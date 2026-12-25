@@ -43,8 +43,8 @@ func (e *ErrTwoFactorRequired) Error() string {
 var ErrResetNeedsAdministrator = errors.New("auth: the reset needs an administrator")
 
 // ErrLastFactor means a change would remove the person's only second factor
-// while their domain requires one.
-var ErrLastFactor = errors.New("auth: the domain requires a second factor; this is the only one")
+// while they must have one: an administrator, or by their domain.
+var ErrLastFactor = errors.New("auth: a second factor is required; this is the only one")
 
 // ErrManagedByServer means the person's second factor is kept by the
 // bundled mail server, not by Eigenpost: its own two-factor routes don't apply.

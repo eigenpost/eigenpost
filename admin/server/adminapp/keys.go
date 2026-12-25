@@ -62,6 +62,7 @@ func sealedColumns() []sealedColumn {
 		out = append(out, sealedColumn{Column: c, idType: "uuid"})
 	}
 	return append(out, sealedColumn{Column: auth.PushPrivateKeyColumn, idType: "smallint"}, sealedColumn{Column: provider.SecretColumn, idType: "text"}, sealedColumn{Column: app.WebmailKeyColumn, idType: "smallint"},
+		sealedColumn{Column: app.AuthKeyColumn, idType: "smallint"},
 		sealedColumn{Column: settings.SealedColumn, idType: "text", rows: "key <> 'dns'"}, sealedColumn{Column: settings.InvitationsSealedColumn, idType: "text"},
 		sealedColumn{Column: settings.SealedColumn, idType: "text", rows: "key = 'dns'", admin: true},
 		sealedColumn{Column: importer.PasswordColumn, idType: "text", admin: true}, sealedColumn{Column: dnscert.AccountKeyColumn, idType: "text", admin: true})

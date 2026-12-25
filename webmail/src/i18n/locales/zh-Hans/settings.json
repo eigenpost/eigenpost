@@ -406,6 +406,7 @@
   "settings.security.twoFactor.newCodes": "新的恢复码",
   "settings.security.twoFactor.turnOn": "开启",
   "settings.security.twoFactor.turnOff": "关闭",
+  "settings.security.twoFactor.administrator": "管理员必须使用两步验证。",
   "settings.security.twoFactor.turnOnTitle": "开启两步验证",
   "settings.security.twoFactor.turnOffTitle": "关闭两步验证",
   "settings.security.twoFactor.done": "完成",

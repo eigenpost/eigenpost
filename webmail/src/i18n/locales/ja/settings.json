@@ -406,6 +406,7 @@
   "settings.security.twoFactor.newCodes": "新しいリカバリーコード",
   "settings.security.twoFactor.turnOn": "オンにする",
   "settings.security.twoFactor.turnOff": "オフにする",
+  "settings.security.twoFactor.administrator": "管理者には2段階認証が必須です。",
   "settings.security.twoFactor.turnOnTitle": "2段階認証をオンにする",
   "settings.security.twoFactor.turnOffTitle": "2段階認証をオフにする",
   "settings.security.twoFactor.done": "完了",

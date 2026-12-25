@@ -1,8 +1,9 @@
 /**
- * "Set up a second factor": the whole page after a password sign-in on a domain that requires one,
- * before any mail. Three choices, an authenticator app, a passkey (disabled where the browser has
+ * "Set up a second factor": the whole page after a password sign-in by an administrator, or on a domain
+ * that requires one, before any mail. Three choices, an authenticator app, a passkey (disabled where the browser has
  * none) or an email code to the recovery address; the recovery codes once the first is added; then the
- * mail. No grant is asked: the sign-in just now is the proof. Sign out leaves without one.
+ * mail. No grant is asked: the sign-in just now is the proof. Sign out leaves without one. For a mailbox
+ * on another server Eigenpost keeps the factor itself, which is only ever an authenticator app.
  *
  * Until a factor is set, only the factor routes answer, so the recovery address can't be read here: the
  * email code starts without one, and asks where codes go when the server says there is none.
@@ -16,8 +17,9 @@ import { Button } from '@eigenpost/ui/components/button'
 import { Notice } from '@eigenpost/ui/components/notice'
 import { UnavailableIf } from '@eigenpost/ui/components/unavailable'
 import { EmailEnroll, PasskeyEnroll, RecoveryCodesView, TotpEnroll } from '@/components/factor-enroll'
+import { useOnce } from '@/hooks/use-once'
 import { useSession } from '@/hooks/use-session'
-import { getSession, logout, setAccessToken, startEmailFactor, startPasskeyFactor, startTotpFactor } from '@/lib/api'
+import { ApiError, enrollTwoFactor, getSession, listFactors, logout, setAccessToken, startEmailFactor, startPasskeyFactor, startTotpFactor } from '@/lib/api'
 import { useT } from '@/i18n'
 
 type Stage = { kind: 'choose' } | { kind: 'totp' } | { kind: 'passkey' } | { kind: 'email' } | { kind: 'codes'; codes: string[] }
@@ -28,6 +30,20 @@ export function SecondFactorSetupScreen() {
   const [stage, setStage] = useState<Stage>({ kind: 'choose' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [own, setOwn] = useState(false)
+  useOnce(() => {
+    listFactors().catch((err: unknown) => {
+      if (err instanceof ApiError && err.code === 'not_supported') setOwn(true)
+      else console.warn('Could not read which second factors this mailbox takes', err)
+    })
+  })
+  const appOnly = own ? t('auth.setup.appOnly') : undefined
+
+  /** Starts Eigenpost's own authenticator, in the shape of the mail server's. */
+  async function startOwn() {
+    const { provisioningUri } = await enrollTwoFactor('')
+    return { enrollToken: '', provisioningUri, secret: new URL(provisioningUri).searchParams.get('secret') ?? '' }
+  }
 
   /** A factor is in place: a fresh session, and on into the mail. */
   async function finish() {
@@ -73,20 +89,28 @@ export function SecondFactorSetupScreen() {
             <SmartphoneIcon />
             {t('auth.setup.app')}
           </Button>
-          <UnavailableIf reason={passkeysAvailable() ? undefined : t('auth.passkey.unsupported')}>
+          <UnavailableIf reason={appOnly ?? (passkeysAvailable() ? undefined : t('auth.passkey.unsupported'))}>
             <Button type="button" variant="outline" className="h-auto w-full justify-start gap-3 py-3" onClick={() => setStage({ kind: 'passkey' })}>
               <KeyRoundIcon />
               {t('auth.setup.passkey')}
             </Button>
           </UnavailableIf>
-          <Button type="button" variant="outline" className="h-auto w-full justify-start gap-3 py-3" onClick={() => setStage({ kind: 'email' })}>
-            <MailIcon />
-            {t('auth.setup.email')}
-          </Button>
+          <UnavailableIf reason={appOnly}>
+            <Button type="button" variant="outline" className="h-auto w-full justify-start gap-3 py-3" onClick={() => setStage({ kind: 'email' })}>
+              <MailIcon />
+              {t('auth.setup.email')}
+            </Button>
+          </UnavailableIf>
         </div>
       )}
 
-      {stage.kind === 'totp' && <TotpEnroll start={() => startTotpFactor(undefined)} onAdded={added} />}
+      {stage.kind === 'totp' && (
+        <TotpEnroll
+          own={own ? (codes) => setStage({ kind: 'codes', codes }) : undefined}
+          start={own ? startOwn : () => startTotpFactor(undefined)}
+          onAdded={added}
+        />
+      )}
       {stage.kind === 'passkey' && <PasskeyEnroll start={() => startPasskeyFactor(undefined)} onAdded={added} />}
       {stage.kind === 'email' && <EmailEnroll start={(address) => startEmailFactor(undefined, address)} askAddress={false} onAdded={added} />}
       {stage.kind === 'codes' && <RecoveryCodesView codes={stage.codes} doneLabel={t('auth.setup.continue')} onDone={() => void finish()} />}

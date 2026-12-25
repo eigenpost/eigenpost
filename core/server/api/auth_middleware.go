@@ -138,11 +138,12 @@ func RequireAccessToken(tokens *auth.TokenSigner, check AccessCheck) func(http.H
 	}
 }
 
-// setupRoute reports whether path is one of the factor routes, the only ones
-// open while a second factor must be set up. GET /auth/session and sign-out
+// setupRoute reports whether path sets a second factor up, the only routes
+// open while one must be. GET /auth/session and sign-out
 // go by the session cookie and never reach this check.
 func setupRoute(path string) bool {
-	return path == FactorsPath || strings.HasPrefix(path, FactorsPath+"/")
+	return path == FactorsPath || strings.HasPrefix(path, FactorsPath+"/") ||
+		path == "/api/v1/auth/2fa/enroll" || path == "/api/v1/auth/2fa/verify"
 }
 
 // writeSetupRequired answers a request from someone who must set up a second

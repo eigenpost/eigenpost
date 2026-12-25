@@ -189,7 +189,9 @@ func TestSetupGateLetsOnlyTheFactorRoutesThrough(t *testing.T) {
 		{true, "/api/v1/auth/factors/7", 200},
 		{true, "/api/v1/accounts", 403},
 		{true, "/api/v1/auth/factorsx", 403},
-		{true, "/api/v1/auth/2fa/enroll", 403},
+		{true, "/api/v1/auth/2fa/enroll", 200},
+		{true, "/api/v1/auth/2fa/verify", 200},
+		{true, "/api/v1/auth/2fa/disable", 403},
 		{false, "/api/v1/accounts", 200},
 	} {
 		token, err := enc.MintAccessToken(auth.AccessTokenClaims{App: auth.AppWebmail, UserID: "u1", ExpiresAt: time.Now().Add(time.Minute), SecondFactorSetup: tc.setup, SignIn: "bob@example.org"})
@@ -339,6 +341,7 @@ type factorsFixture struct {
 	recovery string
 	adopted  []string
 	grants   []string // "token action" of each grant asked
+	admin    bool     // u1 is an administrator
 	h        http.Handler
 }
 
@@ -369,7 +372,7 @@ func newFactorsFixture(t *testing.T) *factorsFixture {
 			if token != "g1" {
 				return auth.ErrVerificationRequired
 			}
-			return do(context.Background())
+			return do(WithUserContext(context.Background(), auth.User{ID: "u1", IsAdministrator: f.admin}))
 		},
 	}
 	f.h = NewFactorHandlers(Factors{Service: f.service, Auth: auth, SecureCookies: true, Required: func(ctx context.Context, address string) (bool, error) {
@@ -381,7 +384,7 @@ func newFactorsFixture(t *testing.T) *factorsFixture {
 func (f *factorsFixture) do(method, path, body string) (int, map[string]any) {
 	f.t.Helper()
 	req := httptest.NewRequest(method, "https://mail.example.org"+path, strings.NewReader(body))
-	req = req.WithContext(WithUserContext(req.Context(), auth.User{ID: "u1"}))
+	req = req.WithContext(WithUserContext(req.Context(), auth.User{ID: "u1", IsAdministrator: f.admin}))
 	rec := httptest.NewRecorder()
 	f.h.ServeHTTP(rec, req)
 	if rec.Code == http.StatusNoContent {

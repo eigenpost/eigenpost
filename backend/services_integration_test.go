@@ -32,6 +32,7 @@ import (
 	"github.com/eigenpost/eigenpost/core/server/mailadmin/moxtest"
 	"github.com/eigenpost/eigenpost/installer/server/setup"
 	"github.com/jackc/pgx/v5"
+	"github.com/pquerna/otp/totp"
 )
 
 // half is one running process.
@@ -198,6 +199,55 @@ func (h half) signIn(email, password string) browser {
 		h.t.Fatal("signing in set no session cookie")
 	}
 	return p
+}
+
+// renew is someone with a new access token of the same session.
+func (h half) renew(as browser) browser {
+	h.t.Helper()
+	var body struct{ AccessToken string }
+	if err := json.Unmarshal(h.must(http.StatusOK, as, "GET", "/api/v1/auth/session", nil), &body); err != nil {
+		h.t.Fatal(err)
+	}
+	as.token = body.AccessToken
+	return as
+}
+
+// secondFactor sets an authenticator up for an administrator who just signed in, which nothing else works
+// without: at the bundled mail server, or Eigenpost's own for a mailbox elsewhere.
+func (h half) secondFactor(as browser) browser {
+	h.t.Helper()
+	if answer := h.must(http.StatusForbidden, as, "GET", "/api/v1/admin/settings", nil); !strings.Contains(string(answer), "second_factor_setup_required") {
+		h.t.Fatalf("an administrator without a second factor: %s", answer)
+	}
+	code := func(secret string) string {
+		code, err := totp.GenerateCode(secret, time.Now())
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		return code
+	}
+	var started struct{ EnrollToken, Secret, ProvisioningURI string }
+	status, answer, _ := h.call(as, "POST", "/api/v1/auth/factors/totp", map[string]string{})
+	own := status == http.StatusNotFound
+	if own {
+		answer = h.must(http.StatusOK, as, "POST", "/api/v1/auth/2fa/enroll", map[string]string{})
+	} else if status != http.StatusOK {
+		h.t.Fatalf("starting an authenticator answered %d: %s", status, answer)
+	}
+	if err := json.Unmarshal(answer, &started); err != nil {
+		h.t.Fatal(err)
+	}
+	if own {
+		uri, err := url.Parse(started.ProvisioningURI)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		h.must(http.StatusOK, as, "POST", "/api/v1/auth/2fa/verify", map[string]string{"code": code(uri.Query().Get("secret"))})
+	} else {
+		h.must(http.StatusCreated, as, "POST", "/api/v1/auth/factors/totp/finish",
+			map[string]string{"enrollToken": started.EnrollToken, "code": code(started.Secret), "name": "Phone"})
+	}
+	return h.renew(as)
 }
 
 // ownDatabase makes an empty database for this test alone and returns its address: changes are
@@ -397,6 +447,8 @@ func TestServices_Integration_ThreeProcesses(t *testing.T) {
 	// the request says of itself.
 	email, password := os.Getenv("EIGENPOST_TEST_IMAP_USER")+"@example.com", os.Getenv("EIGENPOST_TEST_IMAP_PASS")
 	reader, me := webmail.signIn(email, password), admin.signIn(email, password)
+	me = admin.secondFactor(me)
+	reader = webmail.renew(reader)
 	admin.must(http.StatusOK, me, "GET", "/api/v1/auth/session", nil)
 	admin.must(http.StatusOK, me, "GET", "/api/v1/admin/settings", nil)
 	webmail.must(http.StatusOK, reader, "GET", "/api/v1/auth/session", nil)
@@ -533,7 +585,7 @@ func TestServices_Integration_Setup(t *testing.T) {
 		return strings.Contains(string(page.must(http.StatusOK, browser{}, "GET", "/", nil)), "the admin app")
 	})
 	page.must(http.StatusNotFound, browser{}, "GET", "/api/v1/setup", nil)
-	page.must(http.StatusOK, page.signIn(alice, password), "GET", "/api/v1/admin/settings", nil)
+	page.must(http.StatusOK, page.secondFactor(page.signIn(alice, password)), "GET", "/api/v1/admin/settings", nil)
 	if _, err := os.Stat(filepath.Join(in.dir, "setup-code")); !os.IsNotExist(err) {
 		t.Errorf("the code's file outlived setup: %v", err)
 	}

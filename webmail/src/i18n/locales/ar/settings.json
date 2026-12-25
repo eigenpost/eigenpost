@@ -426,6 +426,7 @@
   "settings.security.twoFactor.newCodes": "رموز استرداد جديدة",
   "settings.security.twoFactor.turnOn": "تفعيل",
   "settings.security.twoFactor.turnOff": "إيقاف",
+  "settings.security.twoFactor.administrator": "المصادقة الثنائية مطلوبة للمسؤولين.",
   "settings.security.twoFactor.turnOnTitle": "تفعيل المصادقة الثنائية",
   "settings.security.twoFactor.turnOffTitle": "إيقاف المصادقة الثنائية",
   "settings.security.twoFactor.done": "تم",

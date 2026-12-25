@@ -73,7 +73,8 @@ func TestEmailFactor_Integration(t *testing.T) {
 	inbox := &codeInbox{server: server, user: codesAddress, pass: codesPassword}
 
 	svc, store, mailer := bundledMox(t, server, moxClient, domain)
-	client, err := identity.NewClient(server.IdentityURL(), clientID, secret)
+	client, err := identity.NewClient(server.IdentityURL(), clientID, secret,
+		identity.WithAuthKey(func(ctx context.Context, _ string) (string, error) { return moxClient.NewAuthKey(ctx) }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +119,34 @@ func TestEmailFactor_Integration(t *testing.T) {
 	if len(list.Factors) != 1 || list.Factors[0].Type != identity.MethodEmail {
 		t.Fatalf("factors after adding: %+v", list.Factors)
 	}
+
+	// What someone who broke into the webmail holds, its key at the mail server and everyone's tokens,
+	// changes neither the password nor the factor.
+	webmail, err := mailadmin.NewLimited(server.AdminURL, func(ctx context.Context, _ string) (string, error) { return moxClient.NewWebmailKey(ctx) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := webmail.Account(ctx, address); err != nil {
+		t.Fatalf("reading the mailbox with the webmail's key: %v", err)
+	}
+	if err := webmail.SetMailboxPassword(ctx, address, "taken-over-password"); !errors.Is(err, mailadmin.ErrForbidden) {
+		t.Fatalf("setting a password with the webmail's key = %v, want ErrForbidden", err)
+	}
+	keyless, err := identity.NewClient(server.IdentityURL(), clientID, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stolen := identity.NewTokens(keyless, &sealedSessions{svc: svc, store: store})
+	if err := stolen.RemoveFactor(ctx, userID, account.ID, list.Factors[0].ID); err == nil {
+		t.Fatal("the factor was removed without auth's key")
+	}
+	if _, err := stolen.BeginTOTP(ctx, userID, account.ID); err == nil {
+		t.Fatal("another factor was started without auth's key")
+	}
+	if list, err := stolen.ListFactors(ctx, userID, account.ID); err != nil || len(list.Factors) != 1 {
+		t.Fatalf("factors after trying to remove it: %+v, %v", list.Factors, err)
+	}
+
 	if got, ok, err := store.GetRecoveryAddress(ctx, userID); err != nil || !ok || got != codesAddress {
 		t.Fatalf("recovery address %q %v, %v", got, ok, err)
 	}

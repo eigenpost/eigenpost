@@ -857,10 +857,18 @@ table is closed to both until listed there, and a test fails until someone decid
 **Work that any could do belongs to the admin:** copying the operator file's brands, handing looks and languages to
 mox as it starts, and promoting the first administrator.
 
-**The webmail's key at mox** (`core/server/app/webmail_key.go`) does only what the webmail needs. Mox has one at a time
-and a new one ends the one before, so every service shares it: whoever has the administrator password makes it and
-keeps it in `webmail_mail_key`, sealed with the webmail's keyset. When mox refuses it, `webmail-api` asks for another
-(topic `mailkey`), and the new one is announced as `domains`.
+**Two keys at mox** (`core/server/app/mail_keys.go`). Mox has one of each at a time and a new one ends the one before,
+so the admin, which has the administrator password, makes both and keeps them sealed with the webmail's keyset. When
+mox refuses one, its service asks for another (topic `mailkey`), and the new one is announced as `domains`.
+
+- `webmail_mail_key`: the webmail's. It reads domains and accounts and sets junk settings, nothing else.
+- `auth_mail_key`: auth's. It makes mailboxes, sets passwords and makes send keys, and mox changes a second factor only
+  with it. The webmail's database user can't read the table: the webmail holds everyone's tokens, so with this key a
+  break-in there could become an administrator.
+
+**An administrator always has a second factor** (`needsFactor` in `core/server/auth/second_factor.go`), whatever their
+domain says and whichever mail server they are on, and can't remove the last one. The webmail sees passwords being
+typed, and in a webmail-only install keeps them; a password alone never opens the admin app.
 
 - **Bound to their place.** Associated data is `<table>.<column>:<row id>`, so a value copied to another
   row or column doesn't open. The password a verification grant holds uses `grant:<user id>`. Account ids

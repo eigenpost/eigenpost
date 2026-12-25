@@ -365,7 +365,7 @@ func writeAccountAccessError(w http.ResponseWriter, err error) {
 	case errors.Is(err, auth.ErrResetNeedsAdministrator):
 		WriteJSON(w, http.StatusConflict, map[string]any{"error": "reset_needs_administrator", "message": "Ask your administrator to reset your password."})
 	case errors.Is(err, auth.ErrLastFactor):
-		WriteJSON(w, http.StatusConflict, map[string]any{"error": "last_factor", "message": "Your domain requires a second factor; add another first."})
+		writeLastFactor(w)
 	case errors.Is(err, auth.ErrResetUnavailable):
 		WriteJSON(w, http.StatusConflict, map[string]any{"error": "reset_unavailable", "message": "This password can't be reset here."})
 	case errors.Is(err, auth.ErrInvalidAddress):

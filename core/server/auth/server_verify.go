@@ -107,7 +107,8 @@ func (s *service) factorMethods(ctx context.Context, userID string, action Verif
 }
 
 // serverHasFactor reports whether the bundled server keeps a second factor
-// for user's primary mailbox. A failure to find out answers no and is logged.
+// for user's primary mailbox. A failure to find out is logged and answers as
+// last time, so a mail server that restarts turns no administrator away.
 func (s *service) serverHasFactor(ctx context.Context, user User) bool {
 	if s.identity == nil || user.SecondFactorSetup {
 		return false
@@ -122,8 +123,10 @@ func (s *service) serverHasFactor(ctx context.Context, user User) bool {
 	list, err := s.identity.ListFactors(ctx, user.ID, account.ID)
 	if err != nil {
 		slog.Default().InfoContext(ctx, "auth: reading the mail server's factors failed", "accountID", account.ID, "error", err)
-		return false
+		had, _ := s.hadFactor.Load(user.ID)
+		return had == true
 	}
+	s.hadFactor.Store(user.ID, len(list.Factors) > 0)
 	return len(list.Factors) > 0
 }
 

@@ -102,8 +102,10 @@ func storeLegacyData(t *testing.T, pool *pgxpool.Pool, keyring *secrets.Keyring,
 		t.Fatalf("provider account: %v", err)
 	}
 	d.providerUserID, d.providerAccountID = providerUser.ID, providerAccount.ID
-	if _, err := pool.Exec(ctx, `INSERT INTO webmail_mail_key (key_sealed) VALUES ($1)`, seal("mail-key")); err != nil {
-		t.Fatal(err)
+	for _, table := range []string{"webmail_mail_key", "auth_mail_key"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO `+table+` (key_sealed) VALUES ($1)`, seal("mail-key")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO push_keys (id, public_key, private_key_encrypted) VALUES (1, $1, $2)`,
 		[]byte("public"), seal("vapid-private")); err != nil {

@@ -287,7 +287,7 @@ func (s *service) SecondFactorSetup(ctx context.Context, userID string) (bool, e
 	if err != nil {
 		return false, fmt.Errorf("auth: second factor: %w", err)
 	}
-	return s.secondFactorSetup(ctx, user), nil
+	return s.mustSetUpFactor(ctx, user), nil
 }
 
 // serverKeepsFactors is ErrManagedByServer when userID's second factor is the
@@ -326,6 +326,38 @@ func (s *service) secondFactorSetup(ctx context.Context, user User) bool {
 		return false
 	}
 	return setup
+}
+
+// mustSetUpFactor is secondFactorSetup, and whether user is an administrator
+// without a second factor. Only auth can ask: the webmail can't read the factors
+// Eigenpost keeps itself.
+func (s *service) mustSetUpFactor(ctx context.Context, user User) bool {
+	return s.secondFactorSetup(ctx, user) || user.IsAdministrator && s.needsFactor(ctx, user, s.hasFactor(ctx, user))
+}
+
+// needsFactor reports whether user is an administrator without a second factor
+// (has says they have one), on whatever server: a password alone, which the
+// webmail sees, never opens the admin app. Not being able to tell counts as none.
+func (s *service) needsFactor(ctx context.Context, user User, has bool) bool {
+	if !user.IsAdministrator || has {
+		return false
+	}
+	account, err := s.store.GetMailAccount(ctx, user.ID, user.PrimaryAccountID)
+	if err != nil {
+		slog.Default().WarnContext(ctx, "auth: reading an administrator's primary account for the second factor failed", "userID", user.ID, "error", err)
+		return true
+	}
+	return !account.IsProvider() // Google and Microsoft ask for their own second factor.
+}
+
+// hasFactor reports whether user has a second factor, Eigenpost's own or at the
+// bundled server.
+func (s *service) hasFactor(ctx context.Context, user User) bool {
+	cred, ok, err := s.store.GetTwoFactorCredential(ctx, user.ID)
+	if err != nil {
+		slog.Default().WarnContext(ctx, "auth: reading two-factor failed", "userID", user.ID, "error", err)
+	}
+	return err == nil && ok && len(cred.TOTPSecretEncrypted) > 0 || s.serverHasFactor(ctx, user)
 }
 
 // moveTwoFactor moves user's own authenticator and unused recovery codes,

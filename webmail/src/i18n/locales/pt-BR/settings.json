@@ -414,6 +414,7 @@
   "settings.security.twoFactor.newCodes": "Novos códigos de recuperação",
   "settings.security.twoFactor.turnOn": "Ativar",
   "settings.security.twoFactor.turnOff": "Desativar",
+  "settings.security.twoFactor.administrator": "A verificação em duas etapas é obrigatória para administradores.",
   "settings.security.twoFactor.turnOnTitle": "Ativar a verificação em duas etapas",
   "settings.security.twoFactor.turnOffTitle": "Desativar a verificação em duas etapas",
   "settings.security.twoFactor.done": "Concluir",

@@ -87,7 +87,7 @@ func (s *service) ChangeRecoveryAddress(ctx context.Context, userID string, proo
 		// A recovery address inside the mailbox it recovers would be lost with it.
 		return ErrInvalidAddress
 	}
-	if err := s.emailFactorMayGo(ctx, userID); err != nil {
+	if err := s.emailFactorMayGo(ctx, user); err != nil {
 		return err
 	}
 
@@ -211,12 +211,18 @@ func (s *service) emailFactor(ctx context.Context, userID string) (account MailA
 }
 
 // emailFactorMayGo is ErrLastFactor when the email factor, which a new
-// recovery address removes, is userID's only factor and their domain requires
-// one: said before a link is sent, not after it is followed.
-func (s *service) emailFactorMayGo(ctx context.Context, userID string) error {
-	account, _, count, ok, err := s.emailFactor(ctx, userID)
-	if err != nil || !ok || count > 1 || s.factorRequired == nil {
+// recovery address removes, is user's only factor and they must have one, as
+// an administrator or because their domain says so: said before a link is sent, not after it is followed.
+func (s *service) emailFactorMayGo(ctx context.Context, user User) error {
+	account, _, count, ok, err := s.emailFactor(ctx, user.ID)
+	if err != nil || !ok || count > 1 {
 		return err
+	}
+	if user.IsAdministrator {
+		return ErrLastFactor
+	}
+	if s.factorRequired == nil {
+		return nil
 	}
 	required, err := s.factorRequired(ctx, account.IMAPUsername)
 	if err != nil {

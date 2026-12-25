@@ -215,6 +215,116 @@ func TestSetupRequiredAtSignIn(t *testing.T) {
 	}
 }
 
+// An administrator needs a second factor whatever their domain says, and keeps
+// their last one; anyone else on an optional domain doesn't.
+func TestAdministratorNeedsASecondFactor(t *testing.T) {
+	ctx := context.Background()
+	promote := func(store *fakeStore, userID string) {
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		u := store.users[userID]
+		u.IsAdministrator = true
+		store.users[userID] = u
+	}
+	setup := func(t *testing.T, svc *service, session string) bool {
+		t.Helper()
+		user, err := svc.CurrentUser(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if asked, err := svc.SecondFactorSetup(ctx, user.ID); err != nil || asked != user.SecondFactorSetup {
+			t.Fatalf("SecondFactorSetup = %v, %v; CurrentUser says %v", asked, err, user.SecondFactorSetup)
+		}
+		return user.SecondFactorSetup
+	}
+
+	t.Run("on the bundled server", func(t *testing.T) {
+		f := newIdentityFixture(t)
+		login := LoginRequest{Email: "bob@example.org", Password: "Bob-password-1"}
+		result, err := f.svc.Login(ctx, login)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session := result.Session.Token
+		if result.SetupRequired || setup(t, f.svc, session) {
+			t.Error("asked of someone who is no administrator")
+		}
+		promote(f.store, result.Session.UserID)
+		if !setup(t, f.svc, session) {
+			t.Error("an administrator without a factor isn't asked")
+		}
+		if again, err := f.svc.Login(ctx, login); err != nil || !again.SetupRequired {
+			t.Errorf("signing in: setup %v, %v", again.SetupRequired, err)
+		}
+		// Not known to have one: asked.
+		f.id.listErr = identity.ErrUnavailable
+		if !setup(t, f.svc, session) {
+			t.Error("let through while the factors can't be read")
+		}
+		f.id.listErr = nil
+		f.id.factors = identity.FactorList{Factors: []identity.Factor{{ID: 11, Type: identity.MethodTOTP, Name: "Phone"}}}
+		if setup(t, f.svc, session) {
+			t.Error("asked with a factor in place")
+		}
+		f.id.listErr = identity.ErrUnavailable
+		if setup(t, f.svc, session) {
+			t.Error("turned away while the mail server restarts")
+		}
+	})
+
+	t.Run("on another server", func(t *testing.T) {
+		svc, store := newTestService(t, func(_ context.Context, cfg imap.SessionConfig) error {
+			if cfg.Secret == "" {
+				return errors.New("refused")
+			}
+			return nil
+		})
+		result, err := svc.Login(ctx, sampleLoginRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		userID, session := result.Session.UserID, result.Session.Token
+		if setup(t, svc, session) {
+			t.Error("asked of someone who is no administrator")
+		}
+		if _, err := svc.EnrollTwoFactor(ctx, userID, TwoFactorProof{}); err == nil {
+			t.Error("two-factor started without the password")
+		}
+		promote(store, userID)
+		if !setup(t, svc, session) {
+			t.Fatal("an administrator without a factor isn't asked")
+		}
+		enrollment, err := svc.EnrollTwoFactor(ctx, userID, TwoFactorProof{})
+		if err != nil {
+			t.Fatalf("setting one up after signing in: %v", err)
+		}
+		if !setup(t, svc, session) {
+			t.Error("let through before the code is confirmed")
+		}
+		secret := extractTOTPSecret(t, enrollment.ProvisioningURI)
+		if _, err := svc.VerifyTwoFactor(ctx, userID, currentTOTPCode(t, secret)); err != nil {
+			t.Fatal(err)
+		}
+		if setup(t, svc, session) {
+			t.Error("asked with a factor in place")
+		}
+		if err := svc.DisableTwoFactor(ctx, userID, TwoFactorProof{Code: currentTOTPCode(t, secret)}); !errors.Is(err, ErrLastFactor) {
+			t.Errorf("turning it off = %v, want ErrLastFactor", err)
+		}
+		// Google and Microsoft ask for their own.
+		store.mu.Lock()
+		delete(store.twoFactor, userID)
+		for id, a := range store.mailAccounts {
+			a.SignInKind = SignInGoogle
+			store.mailAccounts[id] = a
+		}
+		store.mu.Unlock()
+		if setup(t, svc, session) {
+			t.Error("asked of an administrator who signs in with Google")
+		}
+	})
+}
+
 // webmailTwoFactor gives userID Eigenpost's own authenticator and recovery
 // codes, the last used, and returns the secret.
 func webmailTwoFactor(t *testing.T, f *identityFixture, userID string) (string, []string) {

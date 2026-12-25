@@ -406,6 +406,7 @@
   "settings.security.twoFactor.newCodes": "새 복구 코드",
   "settings.security.twoFactor.turnOn": "켜기",
   "settings.security.twoFactor.turnOff": "끄기",
+  "settings.security.twoFactor.administrator": "관리자에게는 2단계 인증이 필수입니다.",
   "settings.security.twoFactor.turnOnTitle": "2단계 인증 켜기",
   "settings.security.twoFactor.turnOffTitle": "2단계 인증 끄기",
   "settings.security.twoFactor.done": "완료",

@@ -51,7 +51,11 @@ func (b *Bundled) IdentityTokens(logger *slog.Logger, keyring *secrets.Keyring) 
 		logger.Warn("the bundled server's identity service is named, but its client secret isn't set; mailboxes keep their passwords", "env", IdentityClientSecretEnv)
 		return nil, nil, nil
 	}
-	client, err := identity.NewClient(b.Config.Identity.URL, b.Config.Identity.ClientID, secret)
+	var opts []identity.Option
+	if b.authKey != nil {
+		opts = append(opts, identity.WithAuthKey(b.authKey.another))
+	}
+	client, err := identity.NewClient(b.Config.Identity.URL, b.Config.Identity.ClientID, secret, opts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("bundled server identity service: %w", err)
 	}

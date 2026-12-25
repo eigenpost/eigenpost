@@ -135,6 +135,8 @@ type Client struct {
 	secret     string
 	http       *http.Client
 	now        func() time.Time
+	// authKey gives auth's key at the mail server, which changing second factors takes; nil without it.
+	authKey func(ctx context.Context, refused string) (string, error)
 }
 
 // Option changes a Client.
@@ -143,6 +145,12 @@ type Option func(*Client)
 // WithHTTPClient sends the requests through c, such as a test server's.
 func WithHTTPClient(c *http.Client) Option {
 	return func(cl *Client) { cl.http = c }
+}
+
+// WithAuthKey has changes of second factors carry the key it gives, another than
+// refused, the one the server just turned down ("" for none).
+func WithAuthKey(key func(ctx context.Context, refused string) (string, error)) Option {
+	return func(cl *Client) { cl.authKey = key }
 }
 
 // NewClient returns a client of the identity service at baseURL (such as

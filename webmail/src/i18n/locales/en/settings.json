@@ -410,6 +410,7 @@
   "settings.security.twoFactor.newCodes": "New recovery codes",
   "settings.security.twoFactor.turnOn": "Turn on",
   "settings.security.twoFactor.turnOff": "Turn off",
+  "settings.security.twoFactor.administrator": "Administrators need two-factor authentication.",
   "settings.security.twoFactor.turnOnTitle": "Turn on two-factor authentication",
   "settings.security.twoFactor.turnOffTitle": "Turn off two-factor authentication",
   "settings.security.twoFactor.done": "Done",

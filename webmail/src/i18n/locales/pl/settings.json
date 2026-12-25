@@ -418,6 +418,7 @@
   "settings.security.twoFactor.newCodes": "Nowe kody odzyskiwania",
   "settings.security.twoFactor.turnOn": "Włącz",
   "settings.security.twoFactor.turnOff": "Wyłącz",
+  "settings.security.twoFactor.administrator": "Administratorzy muszą używać uwierzytelniania dwuskładnikowego.",
   "settings.security.twoFactor.turnOnTitle": "Włącz uwierzytelnianie dwuskładnikowe",
   "settings.security.twoFactor.turnOffTitle": "Wyłącz uwierzytelnianie dwuskładnikowe",
   "settings.security.twoFactor.done": "Gotowe",
