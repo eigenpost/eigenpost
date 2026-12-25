@@ -577,12 +577,19 @@ func TestServices_Integration_Setup(t *testing.T) {
 	}
 
 	page.eventually("the admin app at setup's address", func() bool {
-		resp, err := http.Get(page.base + "/healthz")
+		// Between the two nothing listens there.
+		req, err := http.NewRequest("GET", page.base+"/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = page.host
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return false
 		}
-		_ = resp.Body.Close()
-		return strings.Contains(string(page.must(http.StatusOK, browser{}, "GET", "/", nil)), "the admin app")
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		return err == nil && resp.StatusCode == http.StatusOK && strings.Contains(string(body), "the admin app")
 	})
 	page.must(http.StatusNotFound, browser{}, "GET", "/api/v1/setup", nil)
 	page.must(http.StatusOK, page.secondFactor(page.signIn(alice, password)), "GET", "/api/v1/admin/settings", nil)
