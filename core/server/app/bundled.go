@@ -23,11 +23,13 @@ import (
 // file names one.
 type Bundled struct {
 	Config config.Bundled
-	Mox    *mailadmin.Mox // nil in the webmail alone, which has no administrator password
-	// Webmail is the client for everything the webmail does, Mox itself until
-	// LimitWebmail, and key where its key comes from after.
-	Webmail *mailadmin.Mox
-	key     *webmailKey
+	Mox    *mailadmin.Mox // nil outside the admin, which alone has the administrator password
+	// Client is what the service at hand reaches it with: Mox in the admin, else a
+	// client with the service's own key, which UseKeys sets up.
+	Client *mailadmin.Mox
+	// authKey is auth's key, and webmailKey the webmail's; the admin keeps both, the
+	// others have theirs alone.
+	authKey, webmailKey *mailKey
 	// identity is its identity service as Eigenpost's client, and mail the
 	// system mail it makes; nil without the service.
 	identity *identity.Client
@@ -44,40 +46,52 @@ func NewBundled(cfg *config.Config) (*Bundled, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bundled server: %w", err)
 	}
-	return &Bundled{Config: b, Mox: mox, Webmail: mox}, nil
+	return &Bundled{Config: b, Mox: mox, Client: mox}, nil
 }
 
-// LimitWebmail has everything the webmail does sign in with a key of its own,
-// which can do no more than that, instead of the administrator password. It needs
-// UseDatabase before its first call.
-func (b *Bundled) LimitWebmail(keyring *secrets.Keyring) error {
+// UseKeys has auth and the webmail sign in with a key of their own, which can do
+// no more than the service needs, and the admin make both. It needs UseDatabase
+// before the first call.
+func (b *Bundled) UseKeys(service Service, keyring *secrets.Keyring) error {
 	if b == nil {
 		return nil
 	}
-	b.key = &webmailKey{url: b.Config.AdminURL, keyring: keyring}
-	var err error
-	if b.Config.AdminPassword == "" {
-		b.Mox = nil
-		b.Webmail, err = mailadmin.NewWebmail(b.Config.AdminURL, b.key.another)
-	} else {
-		b.key.admin = b.Mox
-		b.Webmail, err = b.Mox.Webmail(b.key.another)
+	webmail := &mailKey{column: WebmailKeyColumn, url: b.Config.AdminURL, keyring: keyring}
+	authOwn := &mailKey{column: AuthKeyColumn, url: b.Config.AdminURL, keyring: keyring}
+	own := webmail
+	switch service {
+	case Admin:
+		webmail.make, authOwn.make = b.Mox.NewWebmailKey, b.Mox.NewAuthKey
+		b.webmailKey, b.authKey = webmail, authOwn
+		return nil
+	case Auth:
+		own, b.authKey = authOwn, authOwn
+	default:
+		b.webmailKey = webmail
 	}
-	if err != nil {
+	b.Mox = nil
+	var err error
+	if b.Client, err = mailadmin.NewLimited(b.Config.AdminURL, own.another); err != nil {
 		return fmt.Errorf("bundled server: %w", err)
 	}
 	return nil
 }
 
-// UseDatabase keeps the webmail's key in db. Where the administrator password is,
-// a key the mail server takes is seen to at each start and whenever another service asks.
+// UseDatabase keeps the services' keys in db. In the admin, keys the mail server
+// takes are seen to at each start and whenever another service asks.
 func (b *Bundled) UseDatabase(db *pgxpool.Pool, notices *changes.Notices) {
 	if b == nil {
 		return
 	}
-	b.key.pool, b.key.notices = db, notices
-	if b.key.admin != nil {
-		notices.On(changes.MailKey, func(ctx context.Context, _ string) error { return b.key.check(ctx) })
+	for _, k := range []*mailKey{b.webmailKey, b.authKey} {
+		if k != nil {
+			k.pool, k.notices = db, notices
+		}
+	}
+	if b.Mox != nil {
+		notices.On(changes.MailKey, func(ctx context.Context, _ string) error {
+			return errors.Join(b.webmailKey.check(ctx), b.authKey.check(ctx))
+		})
 	}
 }
 
@@ -96,7 +110,7 @@ func (b *Bundled) ResolverOptions() []discovery.Option {
 		return nil
 	}
 	return []discovery.Option{discovery.WithBundledDomains(func(ctx context.Context) ([]string, error) {
-		domains, err := b.Webmail.Domains(ctx)
+		domains, err := b.Client.Domains(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -176,7 +190,7 @@ func (b *Bundled) AuthOptions(resolver *discovery.Resolver) []auth.ServiceOption
 		if !resolver.ServesBundled(domain) {
 			return nil
 		}
-		return b.Webmail
+		return b.Client
 	})}
 }
 
@@ -186,7 +200,7 @@ func (b *Bundled) DomainSender() *domainSender {
 	if b == nil {
 		return nil
 	}
-	return newDomainSender(b.Webmail, b.Config.SMTP)
+	return newDomainSender(b.Client, b.Config.SMTP)
 }
 
 // server is the bundled server's administration client, nil without one.
@@ -209,7 +223,7 @@ func (b *Bundled) SecondFactorRequired() func(ctx context.Context, address strin
 		if !ok {
 			return false, nil
 		}
-		conf, err := b.Webmail.DomainConfig(ctx, strings.ToLower(domain))
+		conf, err := b.Client.DomainConfig(ctx, strings.ToLower(domain))
 		if errors.Is(err, mailadmin.ErrNotFound) {
 			return false, nil
 		}

@@ -25,7 +25,7 @@ var (
 		"access_token_key", "account_links", "mail_accounts", "recovery_addresses", "sessions", "sign_ins",
 		"two_factor_credentials", "two_factor_recovery_codes", "user_preferences", "users",
 	}
-	authReads = []string{"brand_assignments", "brands", "domain_checks", "operator_settings", "provider_settings", "signatures", "webmail_mail_key"}
+	authReads = []string{"auth_mail_key", "brand_assignments", "brands", "domain_checks", "operator_settings", "provider_settings", "signatures"}
 
 	webmailWrites = []string{
 		"assistant_activity", "assistant_connection_accounts", "assistant_connections", "assistant_drafts", "calendar_links",

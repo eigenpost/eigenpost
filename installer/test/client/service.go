@@ -26,7 +26,7 @@ func cmdAdminUpgrade(args []string) {
 	want(args, 3)
 	email, password, version := args[0], args[1], args[2]
 	const path = "/api/v1/admin/upgrade"
-	token := str("accessToken", get(signIn(email, password).body, "accessToken"))
+	token := sessionToken(signIn(email, password))
 
 	offered := require("GET upgrade", api("GET", path+"?newest", token, nil), 200, "")
 	if newest := get(offered.body, "newest"); get(newest, "version") != version || get(newest, "automatic") != true {

@@ -414,6 +414,7 @@
   "settings.security.twoFactor.newCodes": "Nuovi codici di recupero",
   "settings.security.twoFactor.turnOn": "Attiva",
   "settings.security.twoFactor.turnOff": "Disattiva",
+  "settings.security.twoFactor.administrator": "La verifica in due passaggi è obbligatoria per gli amministratori.",
   "settings.security.twoFactor.turnOnTitle": "Attiva la verifica in due passaggi",
   "settings.security.twoFactor.turnOffTitle": "Disattiva la verifica in due passaggi",
   "settings.security.twoFactor.done": "Fine",

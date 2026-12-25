@@ -100,7 +100,8 @@ func newIdentityRig(t *testing.T) *identityRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bundled.LimitWebmail(secretstest.Keyring(t)); err != nil {
+	// As the admin, which makes the keys: the tests set the mail server up too.
+	if err := bundled.UseKeys(app.Admin, secretstest.Keyring(t)); err != nil {
 		t.Fatal(err)
 	}
 	bundled.UseDatabase(pool, changes.New(pool, slog.New(slog.DiscardHandler)))

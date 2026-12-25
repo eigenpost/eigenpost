@@ -18,6 +18,8 @@ func RunCommand(args []string) (status int, ok bool) {
 		return app.RunMigrateCommand(args[1:], os.Stdout, os.Stderr), true
 	case isInviteCommand(args[0]):
 		return runInviteCommand(args, os.Stdout, os.Stderr), true
+	case args[0] == "reset-second-factor": // lets an administrator who lost theirs back in
+		return runResetSecondFactorCommand(args[1:], os.Stdout, os.Stderr), true
 	case args[0] == "dns": // publishes the records through the DNS provider, as the installer's last step
 		return runDNSCommand(args[1:], os.Stdout, os.Stderr), true
 	case args[0] == "import": // copies another server's mailboxes into the bundled one, in a maintenance window

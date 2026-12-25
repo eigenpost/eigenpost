@@ -174,6 +174,15 @@ People add both in Settings → Security ([the user's guide](../guide/accounts.m
 in the admin app you can remove an app password, which signs that device out, or use **Reset second factor…** for
 someone locked out.
 
+**Administrators always need one**, whatever their domain says and on any mail server: without it the admin app sends
+them to the webmail to set one up, and they can't remove the last. Whoever signs in with Google or Microsoft uses the
+second factor there. If the only administrator lost their phone and the recovery codes, reset it on the server, in the
+install's folder:
+
+```sh
+docker compose run --rm admin reset-second-factor alice@example.com
+```
+
 This needs the Eigenpost build of mox.
 
 ## A webmail address per domain

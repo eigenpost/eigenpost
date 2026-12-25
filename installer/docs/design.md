@@ -112,6 +112,11 @@ which shows mail from strangers, doesn't open the server:
 | `auth-keys/` (what signs access tokens) | write | | |
 | `EIGENPOST_MASTER_KEY`, `EIGENPOST_DNS_TOKEN` | | | yes |
 | its own database user, made by `migrate` | yes | yes | yes |
+| a key at the mail server that sets passwords and changes second factors | yes | | makes it |
+| a key there that reads domains and accounts | | yes | makes it |
+
+The webmail does see what is typed into it. Someone who controls it can catch an administrator's password and code as
+they sign in there and use them at once, so an administrator signs in to the admin app at its own address.
 
 A fourth, `setup`, stands in for the admin app until a new install is set up, with what the admin app gets.
 

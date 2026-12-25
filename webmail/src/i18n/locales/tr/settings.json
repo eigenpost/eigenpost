@@ -410,6 +410,7 @@
   "settings.security.twoFactor.newCodes": "Yeni kurtarma kodları",
   "settings.security.twoFactor.turnOn": "Aç",
   "settings.security.twoFactor.turnOff": "Kapat",
+  "settings.security.twoFactor.administrator": "Yöneticiler için iki adımlı doğrulama zorunludur.",
   "settings.security.twoFactor.turnOnTitle": "İki adımlı doğrulamayı aç",
   "settings.security.twoFactor.turnOffTitle": "İki adımlı doğrulamayı kapat",
   "settings.security.twoFactor.done": "Bitti",

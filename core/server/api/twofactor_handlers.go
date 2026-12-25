@@ -56,6 +56,8 @@ func writeTwoFactorProofError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrManagedByServer):
 		writeManagedByServer(w)
+	case errors.Is(err, auth.ErrLastFactor):
+		writeLastFactor(w)
 	case errors.Is(err, auth.ErrVerificationRequired):
 		WriteJSON(w, http.StatusForbidden, map[string]any{"error": "verification_required", "message": "Verify again to continue."})
 	case errors.As(err, &tooMany):

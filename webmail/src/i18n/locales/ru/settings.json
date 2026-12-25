@@ -418,6 +418,7 @@
   "settings.security.twoFactor.newCodes": "Новые резервные коды",
   "settings.security.twoFactor.turnOn": "Включить",
   "settings.security.twoFactor.turnOff": "Отключить",
+  "settings.security.twoFactor.administrator": "Для администраторов двухфакторная аутентификация обязательна.",
   "settings.security.twoFactor.turnOnTitle": "Включить двухфакторную аутентификацию",
   "settings.security.twoFactor.turnOffTitle": "Отключить двухфакторную аутентификацию",
   "settings.security.twoFactor.done": "Готово",

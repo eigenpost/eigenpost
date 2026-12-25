@@ -19,7 +19,7 @@ import { useCopyText } from '@eigenpost/ui/hooks/use-copy-text'
 import { useOfflineReason } from '@/context/connection-context'
 import { QrCode } from '@/components/qr-code'
 import { useOnce } from '@/hooks/use-once'
-import { ApiError, finishEmailFactor, finishPasskeyFactor, finishTotpFactor, saveBlob } from '@/lib/api'
+import { ApiError, finishEmailFactor, finishPasskeyFactor, finishTotpFactor, saveBlob, verifyTwoFactor } from '@/lib/api'
 import { t as translate, useT } from '@/i18n'
 
 /** The longest name a factor takes. */
@@ -116,8 +116,11 @@ function useStart<Start>(start: () => Promise<Start>, onRefused: ((err: unknown)
   return { started, error }
 }
 
-/** An authenticator app: the QR code and key, a name, and a code from the app to finish. */
-export function TotpEnroll({ start, onAdded, onRefused }: EnrollProps<TotpFactorStart>) {
+/**
+ * An authenticator app: the QR code and key, a name, and a code from the app to finish. `own` takes
+ * the recovery codes of the one Eigenpost keeps itself (a mailbox elsewhere): there is only one, so it has no name.
+ */
+export function TotpEnroll({ start, onAdded, onRefused, own }: EnrollProps<TotpFactorStart> & { own?: (recoveryCodes: string[]) => void }) {
   const t = useT()
   const id = useId()
   const offlineReason = useOfflineReason()
@@ -137,7 +140,8 @@ export function TotpEnroll({ start, onAdded, onRefused }: EnrollProps<TotpFactor
     setError(null)
     setBusy(true)
     try {
-      onAdded(await finishTotpFactor({ enrollToken: started.enrollToken, code: code.trim(), name: name.trim() }))
+      if (own !== undefined) own((await verifyTwoFactor(code.trim())).recoveryCodes)
+      else onAdded(await finishTotpFactor({ enrollToken: started.enrollToken, code: code.trim(), name: name.trim() }))
     } catch (err) {
       if (onRefused?.(err) === true) return
       setError(refusalText(err) ?? (err instanceof ApiError && err.message ? err.message : t('auth.setup.failed')))
@@ -168,17 +172,19 @@ export function TotpEnroll({ start, onAdded, onRefused }: EnrollProps<TotpFactor
           onFocus={(event) => event.target.select()}
         />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-name`}>{t('auth.setup.name')}</Label>
-        <Input
-          id={`${id}-name`}
-          required
-          autoComplete="off"
-          maxLength={FACTOR_NAME_MAX}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </div>
+      {own === undefined && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-name`}>{t('auth.setup.name')}</Label>
+          <Input
+            id={`${id}-name`}
+            required
+            autoComplete="off"
+            maxLength={FACTOR_NAME_MAX}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-code`}>{t('auth.setup.code')}</Label>
         <Input

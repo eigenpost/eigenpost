@@ -7,7 +7,7 @@
 # mox that offers ManageSieve gets it enabled, and the webmail's filters and auto-reply with it, and one
 # that offers the identity service signs the webmail's people in with tokens. They go together: this
 # Eigenpost is made for this mox.
-FROM ghcr.io/eigenpost/mox:v0.0.18.1 AS mox
+FROM ghcr.io/eigenpost/mox:v0.0.18.2 AS mox
 # Only minor versions move: a new major version of Postgres can't open the data of the old one.
 FROM postgres:16.16-alpine AS postgres
 # mox's DNS resolver: Alpine's own unbound image, which publishes only latest, so pinned by digest.

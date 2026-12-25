@@ -35,7 +35,7 @@ const (
 	Choices = "choices"
 	// SignedIn is a person who just signed in on the bundled mail server.
 	SignedIn = "signedin"
-	// MailKey asks the admin for a key the bundled mail server takes from the webmail.
+	// MailKey asks the admin for keys the bundled mail server takes from auth and the webmail.
 	MailKey = "mailkey"
 	// TokenKey is the key access tokens are checked with.
 	TokenKey = "tokenkey"

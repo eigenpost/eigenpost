@@ -271,6 +271,7 @@ services:
       - ../core/server/migrations/0044_webmail_mail_key.up.sql:/docker-entrypoint-initdb.d/0044.sql:ro
       - ../core/server/migrations/0045_access_token_key.up.sql:/docker-entrypoint-initdb.d/0045.sql:ro
       - ../core/server/migrations/0046_session_app.up.sql:/docker-entrypoint-initdb.d/0046.sql:ro
+      - ../core/server/migrations/0047_auth_mail_key.up.sql:/docker-entrypoint-initdb.d/0047.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "eigenpost", "-d", "eigenpost"]
       interval: 2s

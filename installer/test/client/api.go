@@ -4,7 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha1"
 	"crypto/tls"
+	"encoding/base32"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -151,38 +156,116 @@ func require(what string, a answer, status int, code string) answer {
 	return a
 }
 
-func signIn(email, password string) answer {
+// signIn signs in and returns the session's cookie, with the person's authenticator where they have
+// one. An administrator without one sets it up first, as the webmail asks of them.
+func signIn(email, password string) string {
 	a := api("POST", "/api/v1/auth/login", "", map[string]string{"email": email, "password": password})
+	if get(a.body, "status") == "two_factor_required" {
+		pending, secret := get(a.body, "pendingLoginToken"), loadAuthenticator(email)
+		// The mail server takes a code once: signing in again needs the next one.
+		for deadline := time.Now().Add(70 * time.Second); ; time.Sleep(5 * time.Second) {
+			a = api("POST", "/api/v1/auth/login/2fa", "", map[string]any{"pendingLoginToken": pending, "code": totp(secret)})
+			if a.status != 401 || past(deadline) {
+				break
+			}
+		}
+	}
 	if a.status != 200 || get(a.body, "status") != "ok" {
 		fail("login %s: %s", email, a)
 	}
-	return a
+	if get(a.body, "setupRequired") == true {
+		setUpAuthenticator(email, str("accessToken", get(a.body, "accessToken")))
+	}
+	for _, cookie := range a.cookies {
+		if cookie.Name == sessionCookie {
+			return cookie.Value
+		}
+	}
+	fail("login %s: no %s cookie", email, sessionCookie)
+	return ""
+}
+
+// setUpAuthenticator adds an authenticator for someone who may do nothing else yet: at the bundled
+// mail server, or Eigenpost's own for a mailbox elsewhere.
+func setUpAuthenticator(email, token string) {
+	require("the admin API before a second factor", api("GET", "/api/v1/admin/mailboxes?domain=example.com", token, nil), 403, "second_factor_setup_required")
+	a := api("POST", "/api/v1/auth/factors/totp", token, map[string]string{})
+	if a.status == 404 {
+		a = require("two-factor", api("POST", "/api/v1/auth/2fa/enroll", token, map[string]string{}), 200, "")
+		uri, err := url.Parse(str("provisioningUri", get(a.body, "provisioningUri")))
+		if err != nil {
+			fail("provisioningUri: %v", err)
+		}
+		secret := uri.Query().Get("secret")
+		require("the authenticator's code", api("POST", "/api/v1/auth/2fa/verify", token, map[string]string{"code": totp(secret)}), 200, "")
+		saveAuthenticator(email, secret)
+		return
+	}
+	require("an authenticator", a, 200, "")
+	secret := str("secret", get(a.body, "secret"))
+	require("the authenticator's code", api("POST", "/api/v1/auth/factors/totp/finish", token,
+		map[string]any{"enrollToken": get(a.body, "enrollToken"), "code": totp(secret), "name": "Phone"}), 201, "")
+	saveAuthenticator(email, secret)
+}
+
+// authenticatorFile keeps email's secret at the install that serves WEBMAIL_HOST, between commands.
+func authenticatorFile(email string) string {
+	addresses, err := net.LookupHost(env("WEBMAIL_HOST"))
+	if err != nil {
+		fail("%v", err)
+	}
+	return "/tmp/authenticator-" + email + "-" + addresses[0]
+}
+
+func saveAuthenticator(email, secret string) {
+	if err := os.WriteFile(authenticatorFile(email), []byte(secret), 0o600); err != nil {
+		fail("%v", err)
+	}
+}
+
+func loadAuthenticator(email string) string {
+	secret, err := os.ReadFile(authenticatorFile(email))
+	if err != nil {
+		fail("%s is asked for a second factor this client never set up: %v", email, err)
+	}
+	return string(secret)
+}
+
+// totp is the authenticator code of now (RFC 6238: SHA-1, 30 seconds, 6 digits).
+func totp(secret string) string {
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.TrimRight(secret, "="))
+	if err != nil {
+		fail("the authenticator's secret: %v", err)
+	}
+	mac := hmac.New(sha1.New, key)
+	mac.Write(binary.BigEndian.AppendUint64(nil, uint64(time.Now().Unix()/30)))
+	sum := mac.Sum(nil)
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[19]&15:])&0x7fffffff%1_000_000)
 }
 
 func cmdLogin(args []string) {
 	want(args, 2)
-	fmt.Println(str("accessToken", get(signIn(args[0], args[1]).body, "accessToken")))
+	fmt.Println(sessionToken(signIn(args[0], args[1])))
 }
 
 func cmdLoginCookie(args []string) {
 	want(args, 2)
-	for _, cookie := range signIn(args[0], args[1]).cookies {
-		if cookie.Name == sessionCookie {
-			fmt.Println(cookie.Value)
-			return
-		}
-	}
-	fail("login %s: no %s cookie", args[0], sessionCookie)
+	fmt.Println(signIn(args[0], args[1]))
 }
 
 func cmdRenew(args []string) {
 	want(args, 1)
+	fmt.Println(sessionToken(args[0]))
+}
+
+// sessionToken is an access token of the session the cookie names, which must still be signed in.
+func sessionToken(cookie string) string {
 	// Straight in the header: this client runs anew for every command, so its cookie jar is empty.
 	req, err := http.NewRequest("GET", "https://"+env("WEBMAIL_HOST")+"/api/v1/auth/session", nil)
 	if err != nil {
 		fail("session: %v", err)
 	}
-	req.Header.Set("Cookie", sessionCookie+"="+args[0])
+	req.Header.Set("Cookie", sessionCookie+"="+cookie)
 	resp, err := newHTTP("", 30*time.Second, true).Do(req)
 	if err != nil {
 		fail("session: %v", err)
@@ -198,7 +281,7 @@ func cmdRenew(args []string) {
 	if err := json.Unmarshal(raw, &body); err != nil || body.AccessToken == nil {
 		fail("session: %s %v", raw, err)
 	}
-	fmt.Println(*body.AccessToken)
+	return *body.AccessToken
 }
 
 func cmdLoginRefused(args []string) {

@@ -29,6 +29,8 @@ var (
 	ErrInvalidCode = errors.New("identity: wrong authenticator code")
 	// ErrInvalidCredential is a passkey the service refused to add.
 	ErrInvalidCredential = errors.New("identity: the passkey was refused")
+	// errAuthKey is a change of factors without auth's key, or with one replaced since.
+	errAuthKey = fmt.Errorf("%w: auth's key was refused", ErrUnavailable)
 	// ErrLastFactor is removing the account's last factor while its domain
 	// requires one.
 	ErrLastFactor = errors.New("identity: the domain requires a second factor; this is the last one")
@@ -382,7 +384,7 @@ func (c *Client) BeginTOTP(ctx context.Context, accessToken string) (TOTPEnrollm
 		Secret      string `json:"secret"`
 		URI         string `json:"uri"`
 	}
-	if err := c.accountCall(ctx, step, c.factors+"/totp/begin", accessToken, nil, http.StatusOK, &a); err != nil {
+	if err := c.changeFactors(ctx, step, c.factors+"/totp/begin", accessToken, nil, http.StatusOK, &a); err != nil {
 		return TOTPEnrollment{}, err
 	}
 	if a.EnrollToken == "" || a.Secret == "" || !strings.HasPrefix(a.URI, "otpauth://") {
@@ -411,7 +413,7 @@ func (c *Client) BeginPasskey(ctx context.Context, accessToken, rpID, origin str
 		Options     json.RawMessage `json:"options"`
 	}
 	form := url.Values{"rp_id": {rpID}, "origin": {origin}}
-	if err := c.accountCall(ctx, step, c.factors+"/passkey/begin", accessToken, form, http.StatusOK, &a); err != nil {
+	if err := c.changeFactors(ctx, step, c.factors+"/passkey/begin", accessToken, form, http.StatusOK, &a); err != nil {
 		return PasskeyEnrollment{}, err
 	}
 	if a.EnrollToken == "" || len(a.Options) == 0 || string(a.Options) == "null" {
@@ -438,7 +440,7 @@ func (c *Client) BeginEmail(ctx context.Context, accessToken, address string) (s
 	var a struct {
 		EnrollToken string `json:"enroll_token"`
 	}
-	if err := c.accountCall(ctx, step, c.factors+"/email/begin", accessToken, url.Values{"address": {address}}, http.StatusOK, &a); err != nil {
+	if err := c.changeFactors(ctx, step, c.factors+"/email/begin", accessToken, url.Values{"address": {address}}, http.StatusOK, &a); err != nil {
 		return "", err
 	}
 	if a.EnrollToken == "" {
@@ -456,7 +458,7 @@ func (c *Client) FinishEmail(ctx context.Context, accessToken, enrollToken, code
 
 func (c *Client) addFactor(ctx context.Context, step, endpoint, accessToken string, form url.Values) (Factor, []string, error) {
 	var a factorAnswer
-	if err := c.accountCall(ctx, step, endpoint, accessToken, form, http.StatusCreated, &a); err != nil {
+	if err := c.changeFactors(ctx, step, endpoint, accessToken, form, http.StatusCreated, &a); err != nil {
 		return Factor{}, nil, err
 	}
 	f, err := a.factor()
@@ -471,7 +473,7 @@ func (c *Client) addFactor(ctx context.Context, step, endpoint, accessToken stri
 // ErrInvalidToken; anything else ErrUnavailable.
 func (c *Client) RemoveFactor(ctx context.Context, accessToken string, id int64) error {
 	form := url.Values{"id": {strconv.FormatInt(id, 10)}}
-	return c.accountCall(ctx, "removing a second factor", c.factors+"/remove", accessToken, form, http.StatusNoContent, nil)
+	return c.changeFactors(ctx, "removing a second factor", c.factors+"/remove", accessToken, form, http.StatusNoContent, nil)
 }
 
 // RegenerateRecoveryCodes replaces the account's recovery codes with ten new
@@ -481,7 +483,7 @@ func (c *Client) RegenerateRecoveryCodes(ctx context.Context, accessToken string
 	var a struct {
 		Codes []string `json:"codes"`
 	}
-	if err := c.accountCall(ctx, step, c.factors+"/recovery", accessToken, nil, http.StatusOK, &a); err != nil {
+	if err := c.changeFactors(ctx, step, c.factors+"/recovery", accessToken, nil, http.StatusOK, &a); err != nil {
 		return nil, err
 	}
 	if len(a.Codes) == 0 {
@@ -549,7 +551,31 @@ func (c *Client) VerifyFactor(ctx context.Context, accessToken string, check Fac
 // else ErrUnavailable.
 func (c *Client) ImportFactor(ctx context.Context, accessToken, secret string, recoveryHashes []string) error {
 	form := url.Values{"totp_secret": {secret}, "recovery_hashes": {strings.Join(recoveryHashes, ",")}}
-	return c.accountCall(ctx, "importing an authenticator app", c.factors+"/import", accessToken, form, http.StatusCreated, nil)
+	return c.changeFactors(ctx, "importing an authenticator app", c.factors+"/import", accessToken, form, http.StatusCreated, nil)
+}
+
+// changeFactors is accountCall for a change of the person's second factors, which
+// also takes auth's key: the webmail has the person's token too.
+func (c *Client) changeFactors(ctx context.Context, step, endpoint, accessToken string, form url.Values, want int, result any) error {
+	if c.authKey == nil {
+		return c.accountCall(ctx, step, endpoint, accessToken, form, want, result)
+	}
+	if form == nil {
+		form = url.Values{}
+	}
+	var refused string
+	for {
+		key, err := c.authKey(ctx, refused)
+		if err != nil {
+			return fmt.Errorf("identity: %s: %w: %w", step, ErrUnavailable, err)
+		}
+		form.Set("auth_key", key)
+		// Once more with the key that replaced a refused one.
+		if err := c.accountCall(ctx, step, endpoint, accessToken, form, want, result); !errors.Is(err, errAuthKey) || refused != "" {
+			return err
+		}
+		refused = key
+	}
 }
 
 // accountCall posts form with the person's access token to endpoint and
@@ -598,7 +624,7 @@ func (c *Client) accountCallUpTo(ctx context.Context, step, endpoint, accessToke
 	}
 	known := map[int]map[string]error{
 		http.StatusUnauthorized: {"invalid_token": ErrInvalidToken},
-		http.StatusForbidden:    {"setup_required": ErrSetupRequired, "factor_required": ErrFactorNeeded},
+		http.StatusForbidden:    {"setup_required": ErrSetupRequired, "factor_required": ErrFactorNeeded, "auth_key_required": errAuthKey},
 		http.StatusConflict:     {"exists": ErrExists, "last_factor": ErrLastFactor, "no_passkey": ErrNoPasskey, "sending": ErrSending},
 		http.StatusNotFound:     {"not_found": ErrNotFound},
 		http.StatusBadRequest: {

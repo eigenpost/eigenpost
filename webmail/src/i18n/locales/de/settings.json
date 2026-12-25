@@ -410,6 +410,7 @@
   "settings.security.twoFactor.newCodes": "Neue Wiederherstellungscodes",
   "settings.security.twoFactor.turnOn": "Einschalten",
   "settings.security.twoFactor.turnOff": "Ausschalten",
+  "settings.security.twoFactor.administrator": "Für Administratoren ist die Zwei-Faktor-Authentifizierung Pflicht.",
   "settings.security.twoFactor.turnOnTitle": "Zwei-Faktor-Authentifizierung einschalten",
   "settings.security.twoFactor.turnOffTitle": "Zwei-Faktor-Authentifizierung ausschalten",
   "settings.security.twoFactor.done": "Fertig",

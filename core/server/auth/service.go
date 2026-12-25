@@ -556,6 +556,10 @@ type service struct {
 	// now is a seam for tests; production callers get the real clock.
 	now func() time.Time
 
+	// hadFactor is whether the bundled server kept a second factor for a
+	// User ID when it last answered.
+	hadFactor sync.Map
+
 	// connectIMAP/connectSMTP/connectSieve are seams for tests;
 	// production callers get defaultIMAPConnect/defaultSMTPConnect/
 	// defaultSieveConnect.

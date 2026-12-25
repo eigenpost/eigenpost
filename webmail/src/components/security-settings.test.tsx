@@ -49,9 +49,9 @@ function render(ui: ReactElement) {
 
 const setTwoFactorEnabled = vi.fn()
 
-function session(twoFactorEnabled: boolean) {
+function session(twoFactorEnabled: boolean, isAdministrator = false) {
   vi.mocked(useSession).mockReturnValue({
-    session: { status: 'authenticated', userId: 'u1', isAdministrator: false, twoFactorEnabled },
+    session: { status: 'authenticated', userId: 'u1', isAdministrator, twoFactorEnabled },
     activeAccountId: 'a1',
     setAuthenticated: vi.fn(),
     setTwoFactorPending: vi.fn(),
@@ -215,6 +215,12 @@ describe('SecuritySettings', () => {
 
     expect(await screen.findByText('code-1')).toBeInTheDocument()
     expect(setTwoFactorEnabled).toHaveBeenCalledWith(true)
+  })
+
+  it('keeps an administrator from turning two-factor off', async () => {
+    session(true, true)
+    render(<SecuritySettings />)
+    expect(await screen.findByRole('button', { name: 'Turn off' })).toHaveAccessibleDescription('Administrators need two-factor authentication.')
   })
 
   it('turns two-factor off with the authenticator', async () => {

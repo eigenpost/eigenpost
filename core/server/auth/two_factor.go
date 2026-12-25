@@ -398,7 +398,11 @@ func (s *service) EnrollTwoFactor(ctx context.Context, userID string, proof TwoF
 	if ok && len(existing.TOTPSecretEncrypted) > 0 {
 		err = s.requireTwoFactorCode(ctx, userID, existing, proof)
 	} else {
-		err = s.requirePassword(ctx, userID, proof)
+		var setup bool
+		// Someone who must set one up gave the password just now, to get here.
+		if setup, err = s.SecondFactorSetup(ctx, userID); err == nil && !setup {
+			err = s.requirePassword(ctx, userID, proof)
+		}
 	}
 	if err != nil {
 		return TwoFactorEnrollment{}, err
@@ -506,6 +510,13 @@ func (s *service) DisableTwoFactor(ctx context.Context, userID string, proof Two
 		return fmt.Errorf("auth: disable two-factor: %w", err)
 	}
 	if ok && len(cred.TOTPSecretEncrypted) > 0 {
+		user, err := s.store.GetUserByID(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("auth: disable two-factor: %w", err)
+		}
+		if user.IsAdministrator {
+			return ErrLastFactor
+		}
 		if err := s.requireTwoFactorCode(ctx, userID, cred, proof); err != nil {
 			return err
 		}

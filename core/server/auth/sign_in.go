@@ -195,7 +195,7 @@ func (s *service) signedIn(ctx context.Context, user User) (LoginResult, error) 
 		s.onSignedIn(user.ID)
 	}
 
-	user.SecondFactorSetup = s.secondFactorSetup(ctx, user)
+	user.SecondFactorSetup = s.mustSetUpFactor(ctx, user)
 	accessToken, accessTokenExpiresAt, err := s.mintAccessToken(ctx, user)
 	if err != nil {
 		return LoginResult{}, fmt.Errorf("auth: login: mint access token: %w", err)
@@ -581,12 +581,8 @@ func (s *service) CurrentUser(ctx context.Context, token string) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	if cred, ok, err := s.store.GetTwoFactorCredential(ctx, user.ID); err == nil && ok && len(cred.TOTPSecretEncrypted) > 0 {
-		user.TwoFactorEnabled = true
-	}
-	if !user.TwoFactorEnabled {
-		user.TwoFactorEnabled = s.serverHasFactor(ctx, user)
-	}
+	user.TwoFactorEnabled = s.hasFactor(ctx, user)
+	user.SecondFactorSetup = user.SecondFactorSetup || s.needsFactor(ctx, user, user.TwoFactorEnabled)
 	return user, nil
 }
 
